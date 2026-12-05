@@ -266,7 +266,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // A friend link, ?friend=1 (Luke, 25 Nov 2026): the full assessment, rank and hero, but the entry never goes to Tommy's
   // dashboard, and the page leaves out his plan, calls and messages. The Mac decides from the saved answers (form.friend).
   var FRIEND = /[?&]friend=1(&|$)/.test(location.search);
-  var CALENDLY = "https://calendly.com/thomas-ashmanathletics/coaching-check-in";  // Tommy's coaching check-in link (he sent it on the 23 Nov 2026 call)
+  // Tommy's Calendly check-in link was switched off on 4 Dec 2026; calls are booked on this page since (callBox).
   var TOKEN_KEY = "hmf-v3-token";  // the last link this device got back, so the shared link can find it again
   // 18 Nov 2026: the home-screen app (and a tapped notification) can open without #t=; it goes to this phone's link.
   if (!preview && !token && window.HMFApp && HMFApp.standalone()) {
@@ -1120,14 +1120,129 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var plans = part("TRAINING PLAN", r.training).concat(older("training"), part("NUTRITION PLAN", r.plan), older("nutrition"));
     out.push(h("div", { class: "win" }, [h("h2", { text: "COACH TOMMY'S PLAN" })].concat(plans.length ? plans :
       [h("p", { class: "promise", style: "margin:0", text: "Coach Tommy is reading your answers. Your plan, with your nutrition, shows here once he sends it." })])));
-    // Weekly calls with Tommy (Luke, 18 Nov 2026: weekly until Tommy says otherwise). Calendly shows the times in the
-    // client's own time zone.
-    out.push(h("div", { class: "win" }, [h("h2", { text: "WEEKLY CALL WITH COACH TOMMY" }),
-      h("p", { style: "margin:0 0 10px", text: "Book your weekly coaching call. Pick a time that works for you, and it shows in your own time zone." }),
-      h("a", { class: "btn solid", href: CALENDLY, target: "_blank", rel: "noopener", style: "text-decoration:none", text: "Book a call" })]));
+    // Weekly calls with Tommy (Luke, 18 Nov 2026: weekly until Tommy says otherwise), booked right here since 5 Dec 2026.
+    out.push(callBox());
     if (!preview && token && r.v3 === true) { out.push(messageBox()); if (window.HMFApp) out.push(HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)); }
     if (!preview && token) out.push(linkBox());
     return out;
+  }
+
+  // --- Booking a call with Coach Tommy (5 Dec 2026; Luke: as painless as possible, no Calendly) --------------
+  // The script shows his open times from his Google Calendar and puts the call straight on it. Times show in the
+  // client's own time zone. An older script (before this change is deployed) answers without slots: then the box
+  // says to message him instead, so nothing ever links to the switched-off Calendly page.
+  function bk() { return s.book || (s.book = { open: false, loading: false, slots: null, booking: null, day: null, pick: null, busy: false, error: "", off: false, sure: false,
+    checked: false, declined: null }); }
+  // The client's own time zone, named the way their device names it (e.g. "Central European Standard Time").
+  function zoneName() {
+    try { var z = new Intl.DateTimeFormat([], { timeZoneName: "long" }).formatToParts(new Date()).filter(function (x) { return x.type === "timeZoneName"; })[0];
+      return z ? z.value : Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return "your time zone"; }
+  }
+  function bookCall(fields) {
+    if (!preview) return post(fields);
+    // Preview: made-up open times and a pretend booking, nothing sent.
+    var b = bk(), out = [], t = Math.ceil((Date.now() + 12 * 3600000) / 1800000) * 1800000;
+    for (; out.length < 60; t += 1800000) { var hr = new Date(t).getHours(); if (hr >= 9 && hr < 17) out.push(new Date(t).toISOString()); }
+    if (fields.action === "book") return Promise.resolve({ ok: true, booking: { start: fields.start, end: new Date(Date.parse(fields.start) + 1800000).toISOString(), link: "" } });
+    if (fields.action === "book_cancel") return Promise.resolve({ ok: true, booking: null, slots: out });
+    return Promise.resolve({ ok: true, slots: out, booking: b.booking, settings: { minutes: 30 } });
+  }
+  function dayKey(iso) { var d = new Date(iso); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+  function whenText(iso) {
+    var d = new Date(iso);
+    return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
+  // quiet: the check when the page opens (is a call booked? did Tommy decline one?), without opening the time picker.
+  function loadSlots(quiet) {
+    var b = bk(); b.checked = true;
+    if (!quiet) { b.open = true; b.loading = true; b.error = ""; render(); }
+    bookCall({ action: "book_slots" }).then(function (reply) {
+      b.loading = false;
+      if (reply && reply.ok && reply.slots) { b.slots = reply.slots; b.booking = reply.booking || null; b.day = b.slots.length ? dayKey(b.slots[0]) : null;
+        if (reply.declined) { b.declined = reply.declined; b.open = true; } }
+      else if (!quiet) b.off = true;  // not set up yet (or the older script): message him instead
+      render();
+    }).catch(function () { b.loading = false; if (!quiet) { b.error = "Couldn't load his times. Check your connection and try again."; render(); } });
+  }
+  function confirmBook() {
+    var b = bk(); if (b.busy || !b.pick) return;
+    b.busy = true; b.error = ""; render();
+    bookCall({ action: "book", start: b.pick }).then(function (reply) {
+      b.busy = false;
+      if (reply && reply.ok) { b.booking = reply.booking; b.pick = null; }
+      else { b.error = (reply && reply.error) || "That didn't go through. Please try again."; if (reply && reply.slots) b.slots = reply.slots; b.pick = null;
+        if (reply && reply.booking) b.booking = reply.booking; }
+      render();
+    }).catch(function () { b.busy = false; b.error = "That didn't go through. Check your connection and try again."; render(); });
+  }
+  function cancelBook() {
+    var b = bk(); if (b.busy) return;
+    b.busy = true; b.error = ""; render();
+    bookCall({ action: "book_cancel" }).then(function (reply) {
+      b.busy = false; b.sure = false;
+      if (reply && reply.ok) { b.booking = null; if (reply.slots) { b.slots = reply.slots; b.day = b.slots.length ? dayKey(b.slots[0]) : null; } }
+      else b.error = (reply && reply.error) || "That didn't go through. Please try again.";
+      render();
+    }).catch(function () { b.busy = false; b.error = "That didn't go through. Check your connection and try again."; render(); });
+  }
+  // "Add to my calendar": Google Calendar's own add-event page, and an .ics file for Apple and Outlook.
+  function calStamp(iso) { return new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
+  function addLinks(bkg) {
+    var title = "Coaching call with Coach Tommy", details = bkg.link ? "Call link: " + bkg.link : "Coach Tommy will be in touch with the call link.";
+    var g = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(title) + "&dates=" + calStamp(bkg.start) + "/" + calStamp(bkg.end) +
+      "&details=" + encodeURIComponent(details);
+    var ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hero Made Fit//EN", "BEGIN:VEVENT", "UID:" + calStamp(bkg.start) + "-tommy@heromadefit.com",
+      "DTSTAMP:" + calStamp(new Date().toISOString()), "DTSTART:" + calStamp(bkg.start), "DTEND:" + calStamp(bkg.end), "SUMMARY:" + title,
+      "DESCRIPTION:" + details.replace(/[,;]/g, " "), "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    return h("div", { class: "choices", style: "margin-top:10px" }, [
+      h("a", { class: "btn", href: g, target: "_blank", rel: "noopener", style: "text-decoration:none;font-size:14px", text: "Add to Google Calendar" }),
+      h("a", { class: "btn", href: URL.createObjectURL(new Blob([ics], { type: "text/calendar" })), download: "call-with-coach-tommy.ics",
+        style: "text-decoration:none;font-size:14px", text: "Add to Apple or Outlook" })]);
+  }
+  function callBox() {
+    var b = bk(), kids = [h("h2", { text: "WEEKLY CALL WITH COACH TOMMY" })];
+    if (!b.checked && token && !preview) { b.checked = true; setTimeout(function () { loadSlots(true); }, 0); }
+    if (b.declined && !b.booking) kids.push(h("p", { class: "promise", style: "margin:0 0 10px;border-color:var(--warn)",
+      text: "Coach Tommy can't make " + whenText(b.declined) + ". Please pick another time." }));
+    if (b.booking) {
+      kids.push(h("p", { class: "promise", style: "margin:0", text: "Your call: " + whenText(b.booking.start) + " (" + zoneName() + "). 30 minutes with Coach Tommy." }));
+      if (b.booking.link && /^https:\/\//.test(b.booking.link))
+        kids.push(h("p", { style: "margin:10px 0 0" }, [h("a", { href: b.booking.link, target: "_blank", rel: "noopener", style: "color:var(--gold)", text: "Join the call" })]));
+      kids.push(addLinks(b.booking));
+      kids.push(b.sure
+        ? h("div", { class: "choices", style: "margin-top:10px" }, [
+            h("button", { type: "button", class: "btn", disabled: b.busy, text: b.busy ? "Cancelling…" : "Yes, cancel it", onclick: cancelBook }),
+            h("button", { type: "button", class: "btn", text: "Keep it", onclick: function () { b.sure = false; render(); } })])
+        : h("button", { type: "button", class: "btn", style: "margin-top:10px;border-color:var(--gold-dim);color:var(--muted)", text: "Cancel or change this call",
+            onclick: function () { b.sure = true; render(); } }));
+    } else if (!b.open) {
+      kids.push(h("p", { style: "margin:0 0 10px", text: "Pick a time that suits you, shown in your own time zone. Coach Tommy gets it straight away." }));
+      kids.push(h("button", { type: "button", class: "btn", text: "Book a call", onclick: function () { loadSlots(false); } }));
+    } else if (b.loading) {
+      kids.push(h("p", { class: "note", style: "margin:0", text: "Loading Coach Tommy's open times…" }));
+    } else if (b.off) {
+      kids.push(h("p", { class: "promise", style: "margin:0", text: "Booking in the app opens soon. For now, send Coach Tommy a message below and he'll set up a time with you." }));
+    } else if (b.slots) {
+      var days = [], byDay = {};
+      b.slots.forEach(function (x) { var k = dayKey(x); if (!byDay[k]) { byDay[k] = []; days.push(k); } byDay[k].push(x); });
+      if (!days.length) kids.push(h("p", { class: "promise", style: "margin:0", text: "No open times in the next two weeks. Send Coach Tommy a message below and he'll fit you in." }));
+      else {
+        if (!byDay[b.day]) b.day = days[0];
+        kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: "Pick a day, then a time. Times are in your time zone: " + zoneName() + "." }));
+        kids.push(h("div", { class: "chips", style: "margin-bottom:12px" }, days.map(function (k) {
+          var d = new Date(byDay[k][0]);
+          return h("button", { type: "button", class: "chip" + (k === b.day ? " on" : ""), "aria-pressed": k === b.day ? "true" : "false",
+            text: d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }), onclick: function () { b.day = k; b.pick = null; render(); } }); })));
+        kids.push(h("div", { class: "chips" }, byDay[b.day].map(function (x) {
+          return h("button", { type: "button", class: "chip" + (x === b.pick ? " on" : ""), "aria-pressed": x === b.pick ? "true" : "false",
+            text: new Date(x).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), onclick: function () { b.pick = x; render(); } }); })));
+        if (b.pick) kids.push(h("div", { style: "margin-top:12px;display:grid;gap:8px" }, [
+          h("p", { class: "promise", style: "margin:0", text: "Book " + whenText(b.pick) + " with Coach Tommy?" }),
+          h("button", { type: "button", class: "btn", disabled: b.busy, text: b.busy ? "Booking…" : "Book this call", onclick: function () { b.declined = null; confirmBook(); } })]));
+      }
+    }
+    if (b.error) kids.push(h("div", { class: "err", style: "margin-top:8px", text: b.error }));
+    return h("div", { class: "win", id: "call-box" }, kids);
   }
 
   // --- Messages with Coach Tommy (18 Nov 2026) ---------------------------------------------------------
