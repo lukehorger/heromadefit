@@ -289,7 +289,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     exp: null, does: {}, doesNote: "", days: null, mins: null, gear: {}, goals: {}, ownGoal: "", note: "",
     pushups: "", pullups: "", lifts: {}, tests: {}, kbUnit: null, wUnit: null, farUnit: null,  // null = lb / mi, or kg / km after Metric
     metric: false, hCm: "", jCm: "", cardio: null, jFt: "", jIn: "", sprint: "", sprintDist: "40yd", runDist: "1_mile", runMin: "", runSec: "", far: "", farKind: "Run",
-    enjoy: {}, canJog: null, trains: {}, health: {}, healthNote: "", sleep: null, stress: null, nemesis: {}, nemesisOther: "", style: {}, styleOther: "", checkins: null, food: {}, allergy: "", budget: null, likes: "", dislikes: "", way: null, outfit: null, skipped: {},
+    enjoy: {}, canJog: null, trains: {}, health: {}, healthNote: "", surgery: null, surgeryNote: "", sleep: null, stress: null, nemesis: {}, nemesisOther: "", beliefs: {}, beliefNote: "", style: {}, styleOther: "", checkins: null, food: {}, allergy: "", budget: null, likes: "", dislikes: "", way: null, outfit: null, skipped: {},
     // The hero step, as v2: the signed release, the photo (a canvas plus its base64 JPEG), the camera, the description.
     photoAgreed: false, signedName: "", photo: null, cam: null, look: { extra: "" }, drawNote: "", describeAgreed: false,
     // Sending and results, as v2.
@@ -321,6 +321,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   var DOCTOR = { "Heart or blood pressure": 1, "Chest pain or dizziness when active": 1, "Pregnant or recently had a baby": 1 };
   var SLEEP = ["Under 6 h", "6–7 h", "7–8 h", "8+ h"], STRESS = ["Low", "Medium", "High"];
   var NEMESIS = ["Not enough time", "Motivation", "Staying consistent", "Injury or pain", "Not knowing what to do", "Boredom", "Life got busy", "Nothing yet: I'm new", "Other"];
+  // Tommy's 4 Dec 2026 call: before he advises anyone he wants past surgeries and what they believe holds them back (Luke approved).
+  var SURGERY = ["No", "Yes"];
+  var BELIEFS = ["I'm too old", "I don't have the genetics", "I don't have enough time", "I'll get bulky", "Cardio will eat my muscle",
+    "I need a gym to see results", "I've tried before and nothing worked", "I'm just not flexible"];
   var STYLE = ["Tough love", "Encouraging", "Numbers and data", "Other"], CHECKINS = ["Daily", "A few times a week", "Weekly"];
   // Quest stages instead of "11 / 17" (proposal 5); the bar starts a little filled.
   var STAGES = [["Origin", ["start", "consent", "basics", "health", "recovery", "training", "time", "gear", "goals", "nemesis", "coaching"]],
@@ -385,7 +389,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 
   // --- Flow ---------------------------------------------------------------------------------------
   // Seconds per screen, for the "about N min left" hint.
-  var ETA = { start: 20, consent: 30, basics: 30, health: 20, recovery: 10, nemesis: 20, coaching: 10, training: 15, time: 10, gear: 15, goals: 20, strength: 30, belts: 60, cardio: 5, agility: 20,
+  var ETA = { start: 20, consent: 30, basics: 30, health: 25, recovery: 10, nemesis: 30, coaching: 10, training: 15, time: 10, gear: 15, goals: 20, strength: 30, belts: 60, cardio: 5, agility: 20,
     endurance: 20, start_cardio: 15, food: 20, budget: 10, likes: 30, hero: 15, release: 40, photo: 30, describe: 30, outfit: 15, review: 15 };
   function steps() {
     var out = ["start", "consent", "basics", "health", "recovery", "training", "time", "gear", "goals", "nemesis", "coaching", "strength", "cardio", "agility"];  // no belt tests (Tommy, 18 Nov 2026: belts confusing for now)
@@ -414,7 +418,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       case "time": return !!s.days && !!s.mins;
       case "gear": return Object.keys(s.gear).length > 0;
       case "goals": return Object.keys(s.goals).length > 0 || s.ownGoal.trim().length > 0;
-      case "health": return Object.keys(s.health).length > 0;
+      case "health": return Object.keys(s.health).length > 0 && !!s.surgery;
       case "recovery": return !!s.sleep && !!s.stress;
       case "nemesis": return Object.keys(s.nemesis).length > 0;
       case "coaching": return Object.keys(s.style).length > 0 && !!s.checkins;
@@ -555,13 +559,15 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     f.answers = a;
     f.club = club;  // the contract's top-level copy, for v3.validate
     var goalNote = [s.ownGoal.trim() && "Own goal: " + s.ownGoal.trim(), s.note.trim()].filter(Boolean).join(". ");
-    f.v3 = { health: { tags: picked(s.health, HEALTH), note: s.health.None ? "" : cap(s.healthNote) },
+    f.v3 = { health: { tags: picked(s.health, HEALTH), note: s.health.None ? "" : cap(s.healthNote),
+        surgery: s.surgery, surgery_note: s.surgery === "Yes" ? cap(s.surgeryNote) : "" },
       sleep: s.sleep, stress: s.stress,
       training: { years: s.exp, kinds: picked(s.does, DOES), note: (s.does["A sport"] || s.does["Other"]) && s.doesNote.trim() ? s.doesNote.trim() : null },
       time: { days: s.days, minutes: s.mins },
       gear: GEAR.filter(function (g) { return s.gear[g.key]; }).map(function (g) { return g.key; }),
       goals: { tags: picked(s.goals, GOALS), note: cap(goalNote) },
-      nemesis: { tags: picked(s.nemesis, NEMESIS), other: s.nemesis.Other ? cap(s.nemesisOther) : "" },
+      nemesis: { tags: picked(s.nemesis, NEMESIS), other: s.nemesis.Other ? cap(s.nemesisOther) : "",
+        beliefs: picked(s.beliefs, BELIEFS), belief: cap(s.beliefNote) },
       coaching: { style: picked(s.style, STYLE), other: s.style.Other ? cap(s.styleOther) : "", checkins: s.checkins },
       cardio: s.cardio,
       start_cardio: s.cardio === "want" && !s.skipped.start_cardio ? { likes: picked(s.enjoy, ENJOY), can_20min: s.canJog } : null,
@@ -723,13 +729,17 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         var hn = textIn("healthNote", "e.g. old knee injury, sore on stairs", 160), doc = Object.keys(s.health).some(function (k) { return DOCTOR[k]; });
         return [head("Health", "Injuries and health", "So Tommy can keep you safe. Tap any that apply.", true), many(null, HEALTH, "health", "None"),
           s.health.None ? null : field("Anything Tommy should know about it? (optional)", hn),
+          one("Any past surgeries?", SURGERY, "surgery"),
+          s.surgery === "Yes" ? field("Which, and when? (optional)", textIn("surgeryNote", "e.g. knee meniscus, 2015", 160)) : null,
           doc ? h("div", { class: "promise", text: FRIEND ? "Please check with your doctor before starting a new training plan." : "Please check with your doctor before starting a new training plan. Tommy will see this and adjust." }) : null];
       case "recovery":
         return [head("Recovery", "Sleep and stress", "Both change how hard Tommy should push you.", true), one("Usual sleep a night", SLEEP, "sleep"), one("Stress lately", STRESS, "stress")];
       case "nemesis":
         // "Other" opens a short box (Luke, 15 Nov 2026); the "Why now?" box is gone.
         return [head("Your nemesis", "Every hero has a nemesis", "What's gotten in the way before? Tap any.", true), many(null, NEMESIS, "nemesis", "Nothing yet: I'm new"),
-          s.nemesis.Other ? withHint(field("What else got in the way? (optional)", textIn("nemesisOther", "One line", 160))) : null];
+          s.nemesis.Other ? withHint(field("What else got in the way? (optional)", textIn("nemesisOther", "One line", 160))) : null,
+          many("Do you believe any of these? Tap any (optional).", BELIEFS, "beliefs"),
+          field("What do you believe is holding you back? (optional)", textIn("beliefNote", "In your own words", 160))];
       case "coaching":
         // Several styles at once, and "Other" opens a short box (Luke, 15 Nov 2026).
         return [head("Coaching", "How should Tommy coach you?", null, true),
@@ -909,9 +919,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     row("Time", s.days && s.mins ? s.days + " days a week, " + s.mins.toLowerCase() + " each" : null, true);
     row("Equipment", GEAR.filter(function (g) { return s.gear[g.key]; }).map(function (g) { return g.name; }).join("\n"), true);
     row("Goals", [list(s.goals), s.ownGoal.trim()].filter(Boolean).join(", ") + (s.note.trim() ? "\nNote: " + s.note.trim() : ""));
-    row("Health", list(s.health) + (s.healthNote.trim() && !s.health.None ? "\n" + s.healthNote.trim() : ""), true);
+    row("Health", list(s.health) + (s.healthNote.trim() && !s.health.None ? "\n" + s.healthNote.trim() : "") +
+      (s.surgery === "Yes" ? "\nPast surgery" + (s.surgeryNote.trim() ? ": " + s.surgeryNote.trim() : "") : s.surgery === "No" ? "\nNo past surgeries" : ""), true);
     row("Recovery", s.sleep && s.stress ? "Sleep " + s.sleep.toLowerCase() + " · stress " + s.stress.toLowerCase() : null, true);
-    row("Nemesis", list(s.nemesis) + (s.nemesis.Other && s.nemesisOther.trim() ? "\nOther: " + s.nemesisOther.trim() : ""), true);
+    row("Nemesis", list(s.nemesis) + (s.nemesis.Other && s.nemesisOther.trim() ? "\nOther: " + s.nemesisOther.trim() : "") +
+      (Object.keys(s.beliefs).length ? "\nBelieves: " + list(s.beliefs) : "") + (s.beliefNote.trim() ? "\nIn their words: " + s.beliefNote.trim() : ""), true);
     row("Coaching", [list(s.style), s.checkins && "check-ins " + s.checkins.toLowerCase()].filter(Boolean).join(" · ") +
       (s.style.Other && s.styleOther.trim() ? "\nOther: " + s.styleOther.trim() : ""), true);
     var lf = C.lifts.filter(function (l) { return parseFloat(s.lifts[l.key]) > 0; }).map(function (l) { return l.name + " " + s.lifts[l.key] + (s.metric ? " kg" : " lb"); });
