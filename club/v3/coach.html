@@ -278,7 +278,7 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .bubble { max-width: 88%; padding: 8px 11px; border: 1px solid var(--frame-dim); white-space: pre-line; font: 400 15px/1.45 var(--body); }
 .bubble.me { justify-self: end; border-color: var(--gold-dim); background: rgba(255,202,87,.06); }
 .bubble small { display: block; margin-top: 4px; font: 500 11px var(--mono); color: var(--muted); }
-textarea.msg { width: 100%; min-height: 64px; resize: vertical; background: rgba(3,5,11,.6); color: var(--text); border: 1px solid var(--frame-dim); padding: 10px; font: 400 16px/1.45 var(--body); }
+textarea.msg { width: 100%; min-height: 64px; max-height: 65vh; overflow-y: auto; resize: vertical; background: rgba(3,5,11,.6); color: var(--text); border: 1px solid var(--frame-dim); padding: 10px; font: 400 16px/1.45 var(--body); }
 details.earlier { margin-top: 12px; border-top: 1px solid var(--frame-dim); padding-top: 10px; }
 details.earlier summary { cursor: pointer; font: 600 13px var(--mono); color: var(--ice); }
 details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1.5 var(--body); color: var(--muted); border-left: 2px solid var(--frame-dim); padding-left: 10px; }
@@ -663,18 +663,20 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       return h("div", { class: "old" }, [h("div", { class: "note", text: "Sent " + day(p.sent_at) }), p.text]);
     })));
   }
+  // The message box grows with the text (Luke, 7 Dec 2026: pasting a long message left a tiny box to edit in).
+  function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
   // Messages with one client (18 Nov 2026): the thread, oldest first, and a box to reply.
   function messageBox(it) {
     var t = it.token, busy = r.busy["m" + t];
     var area = h("textarea", { class: "msg", maxlength: "2000", "aria-label": "Message to " + name(it), placeholder: "Write to " + name(it) + "…",
-      oninput: function (e) { r.drafts[t] = e.target.value; btn.disabled = !e.target.value.trim() || !!busy; } });
+      oninput: function (e) { growBox(e.target); r.drafts[t] = e.target.value; btn.disabled = !e.target.value.trim() || !!busy; } });
     area.value = r.drafts[t] || "";
     var btn = h("button", { type: "button", class: "btn solid", text: busy ? "Sending…" : "Send message", onclick: function () { sendMessage(it); } });
     btn.disabled = !area.value.trim() || !!busy;
     var list = h("div", { class: "thread" }, it.messages.length ? it.messages.slice(-50).map(function (m) {
       return h("div", { class: "bubble" + (m.from === "coach" ? " me" : "") }, [m.text, h("small", { text: (m.from === "coach" ? "You" : name(it)) + " · " + when(m.at) })]);
     }) : [h("p", { class: "note", style: "margin:0", text: "No messages yet. " + name(it) + " can write to you from their results page, and you can write first." })]);
-    setTimeout(function () { list.scrollTop = list.scrollHeight; }, 0);
+    setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
     return h("div", { class: "win" }, [h("h2", { text: "MESSAGES" }), list, area,
       r.err["m" + t] ? h("div", { class: "err", style: "margin-top:8px", text: r.err["m" + t] }) : null,
       h("div", { style: "margin-top:8px" }, [btn])]);

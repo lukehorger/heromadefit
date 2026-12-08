@@ -1,7 +1,7 @@
 {
-  "name": "Coach Tommy",
-  "short_name": "Coach Tommy",
-  "description": "Your results, plans and messages from Coach Tommy.",
+  "name": "Coach Tom",
+  "short_name": "Coach Tom",
+  "description": "Your results, plans and messages from Coach Tom.",
   "scope": "./",
   "display": "standalone",
   "background_color": "#03050b",

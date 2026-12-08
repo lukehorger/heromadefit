@@ -6,7 +6,7 @@ self.addEventListener("activate", function (e) { e.waitUntil(self.clients.claim(
 self.addEventListener("push", function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : "" }; }
-  e.waitUntil(self.registration.showNotification(d.title || "Coach Tommy", {
+  e.waitUntil(self.registration.showNotification(d.title || "Coach Tom", {
     body: d.body || "Something new is waiting for you.", tag: d.tag || undefined, renotify: !!d.tag,
     icon: "icon-192.png", badge: "icon-192.png", data: { url: d.url || "./" } }));
 });

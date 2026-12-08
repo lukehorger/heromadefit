@@ -975,15 +975,15 @@ window.HERO_CATALOG = {
  "v3_consent": {
   "version": "2026-11-15club-v3-web",
   "intro": [
-   "Your answers, stats and hero go to Tommy Ashman to coach you (he may keep his own copy), and to Luke Horger (founder of Hero Made Fit), who builds and improves this fitness assessment with him.",
-   "Some questions ask about your health. Your data is used only to help Tommy coach you safely, and is never sold or used for ads.",
-   "Tommy reviews your answers himself, supported by AI data analysis. Nothing here is medical advice.",
+   "Your answers, stats and hero go to Tom Ashman to coach you (he may keep his own copy), and to Luke Horger (founder of Hero Made Fit), who builds and improves this fitness assessment with him.",
+   "Some questions ask about your health. Your data is used only to help Tom coach you safely, and is never sold or used for ads.",
+   "Tom reviews your answers himself, supported by AI data analysis. Nothing here is medical advice.",
    "See or delete your data any time: privacy@heromadefit.com. Full policy: heromadefit.com/privacy.html"
   ],
   "boxes": [
    "I'm 18 or older.",
    "I agree to Hero Made Fit collecting my answers, including my health answers, to set up my coaching.",
-   "I agree to my answers going to Coach Tommy, as described above."
+   "I agree to my answers going to Coach Tom, as described above."
   ],
   "photo_release": [
    "To draw your hero from a photo, we need your OK first. Some state laws, like Illinois' Biometric Information Privacy Act, treat face data as special.",
@@ -991,7 +991,7 @@ window.HERO_CATALOG = {
    "• Anything you type in the description box goes to Higgsfield and xAI with your photo, to draw your hero.",
    "• Why: only to draw your hero picture. We don't use it to identify you or for anything else, and we never sell, rent or trade it.",
    "• Who receives it: Hero Made Fit, run by Luke Horger; Higgsfield, the AI service that draws the art; and xAI, the company behind the Grok drawing model Higgsfield uses. On its way to us, your photo passes through Luke's private Google account, where it's permanently deleted as soon as it arrives. We've turned off Higgsfield's setting that lets it train its AI on our uploads. Higgsfield couldn't confirm that the setting covers every model, and xAI handles your photo under its own terms, so we can't promise your photo will never be used to train AI.",
-   "• Coach Tommy sees your hero art on his private dashboard, not your photo, and it isn't in the copy he can download.",
+   "• Coach Tom sees your hero art on his private dashboard, not your photo, and it isn't in the copy he can download.",
    "• How long we keep it: we delete your photo from our computer within 30 days after your hero is drawn, or sooner if you ask. We also ask Higgsfield to delete it. Higgsfield reviews deletion requests under its own policy and may keep copies for a while, and xAI follows its own policy. We never keep it more than 3 years.",
    "• Your hero art and results aren't face data. We keep them so your link keeps working, until you ask us to delete them.",
    "• You can say no and describe yourself instead. If you change your mind later, email privacy@heromadefit.com and we'll delete your photo.",

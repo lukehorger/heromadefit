@@ -1,7 +1,7 @@
 {
-  "name": "Tommy's clients",
+  "name": "Tom's clients",
   "short_name": "My clients",
-  "description": "Coach Tommy's client dashboard.",
+  "description": "Coach Tom's client dashboard.",
   "scope": "./",
   "display": "standalone",
   "background_color": "#03050b",

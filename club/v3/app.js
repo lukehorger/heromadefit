@@ -60,7 +60,7 @@ window.HMFApp = (function () {
   // address the page loaded with, so it needs a reload first or the home screen copy opens at the start (Luke, 18 Nov).
   function box(h, who, save, rerender, fresh) {
     var st = state(), msg = null;
-    var what = who === "coach" ? "a client messages you" : "Coach Tommy messages you or sends a new plan";
+    var what = who === "coach" ? "a client messages you" : "Coach Tom messages you or sends a new plan";
     var kids = [h("h2", { text: "NOTIFICATIONS" })];
     if (st === "on") kids.push(h("p", { class: "note", style: "margin:0", text: "On. This phone gets a notification when " + what + "." }));
     else if (st === "ios-install") kids.push(

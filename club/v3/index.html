@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Tommy's Assessment v3</title>
+<title>Tom's Assessment v3</title>
 <link rel="manifest" href="manifest-client.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Coach Tommy">
+<meta name="apple-mobile-web-app-title" content="Coach Tom">
 <meta name="theme-color" content="#03050b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700;125,900&family=Cinzel:wght@600;800&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap">
 <style>
 /* Tom's club page (28 Oct 2026). Building your character feels like an old-school RPG's character sheet: gold
-   frames on a starry night, like Tommy's skill tree poster. The result is the Hero app's System status screen
+   frames on a starry night, like Tom's skill tree poster. The result is the Hero app's System status screen
    (ios/Hunter/App/Theme.swift). Inspired by both, copied from neither: our own frames, fonts and art. */
 :root {
   --void: #03050b; --deep: #070e1e; --glass: rgba(10, 23, 46, .72); --frame: #4dbaff; --frame-dim: rgba(77, 186, 255, .3);
@@ -112,7 +112,7 @@ footer a { color: var(--ice); }
 .bubble { max-width: 88%; padding: 8px 11px; border: 1px solid var(--frame-dim); white-space: pre-line; font: 400 15px/1.45 var(--body); }
 .bubble.me { justify-self: end; border-color: var(--gold-dim); background: rgba(255,202,87,.06); }
 .bubble small { display: block; margin-top: 4px; font: 500 11px var(--mono); color: var(--muted); }
-textarea.msg { width: 100%; min-height: 64px; resize: vertical; background: rgba(3,5,11,.6); color: var(--text); border: 1px solid var(--frame-dim); padding: 10px; font: 400 16px/1.45 var(--body); }
+textarea.msg { width: 100%; min-height: 64px; max-height: 65vh; overflow-y: auto; resize: vertical; background: rgba(3,5,11,.6); color: var(--text); border: 1px solid var(--frame-dim); padding: 10px; font: 400 16px/1.45 var(--body); }
 details.earlier { margin-top: 12px; border-top: 1px solid var(--frame-dim); padding-top: 10px; }
 details.earlier summary { cursor: pointer; font: 600 13px var(--mono); color: var(--ice); }
 details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1.5 var(--body); color: var(--muted); border-left: 2px solid var(--frame-dim); padding-left: 10px; }
@@ -274,13 +274,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (token) history.replaceState(null, "", "#t=" + token);
   }
   if (!preview && token) { try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {} }
-  var FULL = "Coach Tommy's assessment is full for today. Please try again tomorrow.";
+  var FULL = "Coach Tom's assessment is full for today. Please try again tomorrow.";
   // Where the redraw message sends people (Luke, 16 Nov 2026). Privacy and deleting data stay on privacy@.
   var SUPPORT_EMAIL = "support@heromadefit.com";
   var HEALTH_HINT = "Please keep health details in the health section.";  // under the boxes that reach Tommy's CSV
   // Preview only, when the catalog has no v3 consent yet: stand-in boxes. The real page never uses these.
   var PREVIEW_CONSENT = { version: "preview", intro: ["Preview: the consent text from the catalog shows here."],
-    boxes: ["I'm 18 or older.", "I agree to my answers being collected.", "I agree to my answers going to Coach Tommy."],
+    boxes: ["I'm 18 or older.", "I agree to my answers being collected.", "I agree to my answers going to Coach Tom."],
     photo_release: ["Preview: the photo release from the catalog shows here."], photo_agree: "I agree" };
   function consent() { return (C && C.v3_consent) || (preview ? PREVIEW_CONSENT : null); }
   var TEST = {}; (K ? K.tests : []).forEach(function (t) { TEST[t.key] = t; });
@@ -311,7 +311,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function has(k) { return !!s.gear[k] || (!!s.gear.gym && !!IN_GYM[k]); }
   var CARDIO = [
     { key: "yes", name: "Yes, I do cardio", note: "Running, riding, swimming, rowing or similar.", ico: "🏃" },
-    { key: "want", name: "Not now, but I'd like to", note: "Tommy can help you start.", ico: "🌱" },
+    { key: "want", name: "Not now, but I'd like to", note: "Tom can help you start.", ico: "🌱" },
     { key: "no", name: "No, it's not for me", note: "No cardio questions. Endurance shows N/A.", ico: "🙅" }];
   var ENJOY = ["Walking or hiking", "Running", "Cycling", "Swimming", "Rowing", "Jump rope", "A sport", "Not sure yet"];
 
@@ -685,18 +685,18 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       case "start":
         var nm = textIn("name", "First name or nickname", 40); nm.style.font = "700 22px var(--body)";
         var saved = !preview && !token && savedToken();
-        return [preview ? h("div", { class: "preview", text: "Preview of version 3 for Luke and Tommy. Nothing you type is sent or saved." }) : null,
-          head("Coach Tommy", "Your fitness assessment", FRIEND ? "About 5 minutes. See your stats and rank, and get your own anime hero." : "About 5 minutes. See your stats and rank, get your own anime hero, and get a plan from Coach Tommy."),
+        return [preview ? h("div", { class: "preview", text: "Preview of version 3 for Luke and Tom. Nothing you type is sent or saved." }) : null,
+          head("Coach Tom", "Your fitness assessment", FRIEND ? "About 5 minutes. See your stats and rank, and get your own anime hero." : "About 5 minutes. See your stats and rank, get your own anime hero, and get a plan from Coach Tom."),
           field("First name or nickname", nm),
           h("p", { class: "promise", text: "Don't know a number? Skip it. Every stats question has a skip button, and a skipped stat just doesn't count." }),
           saved ? h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--ice)", text: "Already sent yours? See your results",
             onclick: function () { location.hash = "t=" + saved; } }) : null];
       case "consent":
         // The catalog's v3 consent (docs/club/v3-consent-draft-2026-11-15.md): the bullets, then three unticked boxes.
-        if (!c) return [head("Coach Tommy", "Before you start"), h("div", { class: "err", text: "This page didn't load properly. Please reload it." })];
+        if (!c) return [head("Coach Tom", "Before you start"), h("div", { class: "err", text: "This page didn't load properly. Please reload it." })];
         function box(i, key) { return h("label", { class: "toggle", style: "font:600 15px/1.4 var(--body)" }, [c.boxes[i],
           h("input", { type: "checkbox", checked: s[key], onchange: function (e) { s[key] = e.target.checked; bar(); } })]); }
-        return [head("Coach Tommy", "Before you start", "Please read this first."),
+        return [head("Coach Tom", "Before you start", "Please read this first."),
           h("div", { class: "sheet" }, [h("h2", { text: "WHAT HAPPENS TO YOUR ANSWERS" }),
             h("ul", { class: "howto", style: "color:var(--text)" }, lines(c.intro).map(function (l) { return h("li", { text: l }); }))]),
           box(0, "adult"), box(1, "collect"), box(2, "share")];
@@ -715,25 +715,25 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
           which ? field(s.does["A sport"] && !s.does["Other"] ? "Which sport? (optional)" : s.does["Other"] && !s.does["A sport"] ? "What else? (optional)" : "Which sport, and what else? (optional)",
             textIn("doesNote", "e.g. soccer, yoga, climbing", 80)) : null, which ? hint() : null];
       case "time":
-        return [head("Training time", "How much time do you have?", "So Tommy can build a plan that fits your week.", true),
+        return [head("Training time", "How much time do you have?", "So Tom can build a plan that fits your week.", true),
           one("Days a week you can train", DAYS, "days"), one("Time per workout", MINS, "mins")];
       case "gear":
-        return [head("Equipment", "What can you train with?", "Tap everything you have at home or at your gym. Your tests and Tommy's plan only use what you have.", true),
+        return [head("Equipment", "What can you train with?", "Tap everything you have at home or at your gym. Your tests and Tom's plan only use what you have.", true),
           opts(GEAR, "gear", true)];
       case "goals":
         var own = textIn("ownGoal", "Or write your own", 80), nt = h("textarea", { placeholder: "Optional. Anything that helps him coach you.", maxlength: 1000, autocomplete: "off",
           oninput: function () { s.note = nt.value; bar(); } });  // a bigger box, up to 1,000 characters (Luke, 18 Nov 2026)
         nt.value = s.note; nt.rows = 5;
-        return [head("Goals", "What do you want?", "Tap as many as you like."), many(null, GOALS, "goals"), own, withHint(field("Anything else Tommy should know?", nt))];
+        return [head("Goals", "What do you want?", "Tap as many as you like."), many(null, GOALS, "goals"), own, withHint(field("Anything else Tom should know?", nt))];
       case "health":
         var hn = textIn("healthNote", "e.g. old knee injury, sore on stairs", 160), doc = Object.keys(s.health).some(function (k) { return DOCTOR[k]; });
-        return [head("Health", "Injuries and health", "So Tommy can keep you safe. Tap any that apply.", true), many(null, HEALTH, "health", "None"),
-          s.health.None ? null : field("Anything Tommy should know about it? (optional)", hn),
+        return [head("Health", "Injuries and health", "So Tom can keep you safe. Tap any that apply.", true), many(null, HEALTH, "health", "None"),
+          s.health.None ? null : field("Anything Tom should know about it? (optional)", hn),
           one("Any past surgeries?", SURGERY, "surgery"),
           s.surgery === "Yes" ? field("Which, and when? (optional)", textIn("surgeryNote", "e.g. knee meniscus, 2015", 160)) : null,
-          doc ? h("div", { class: "promise", text: FRIEND ? "Please check with your doctor before starting a new training plan." : "Please check with your doctor before starting a new training plan. Tommy will see this and adjust." }) : null];
+          doc ? h("div", { class: "promise", text: FRIEND ? "Please check with your doctor before starting a new training plan." : "Please check with your doctor before starting a new training plan. Tom will see this and adjust." }) : null];
       case "recovery":
-        return [head("Recovery", "Sleep and stress", "Both change how hard Tommy should push you.", true), one("Usual sleep a night", SLEEP, "sleep"), one("Stress lately", STRESS, "stress")];
+        return [head("Recovery", "Sleep and stress", "Both change how hard Tom should push you.", true), one("Usual sleep a night", SLEEP, "sleep"), one("Stress lately", STRESS, "stress")];
       case "nemesis":
         // "Other" opens a short box (Luke, 15 Nov 2026); the "Why now?" box is gone.
         return [head("Your nemesis", "Every hero has a nemesis", "What's gotten in the way before? Tap any.", true), many(null, NEMESIS, "nemesis", "Nothing yet: I'm new"),
@@ -742,7 +742,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
           field("What do you believe is holding you back? (optional)", textIn("beliefNote", "In your own words", 160))];
       case "coaching":
         // Several styles at once, and "Other" opens a short box (Luke, 15 Nov 2026).
-        return [head("Coaching", "How should Tommy coach you?", null, true),
+        return [head("Coaching", "How should Tom coach you?", null, true),
           h("div", {}, [label("Coaching style"), h("p", { class: "how", text: "Tap all that apply." }), many(null, STYLE, "style")]),
           s.style.Other ? withHint(field("How else do you like to be coached? (optional)", textIn("styleOther", "One line", 160))) : null,
           one("How often would you like to check in?", CHECKINS, "checkins")];
@@ -759,7 +759,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         return kids;
       case "belts":
         var groups = BELT_GROUPS.filter(function (g) { return beltTests(g).length || gateShown(g); });
-        var out = [head("Tommy's belts", "Quick belt tests", "Only tests at your level and for your equipment. Your best in the last 3 months; a good guess is fine. Leave blank anything you haven't tried.")];
+        var out = [head("Tom's belts", "Quick belt tests", "Only tests at your level and for your equipment. Your best in the last 3 months; a good guess is fine. Leave blank anything you haven't tried.")];
         if (!tier2("pullups") && !tier2("pushups")) out.push(h("p", { class: "note", text: "Harder tests appear at " + K.tier2_from.pullups + " pull-ups or " + K.tier2_from.pushups + " push-ups." }));
         groups.forEach(function (g) {
           var gate = g.gate ? [h("div", { style: "margin-bottom:10px" }, [label(g.gate), h("div", { class: "chips" }, [["yes", "Yes"], ["no", "No"]].map(function (o) {
@@ -793,12 +793,12 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
           h("div", {}, [label("Your longest in the past year"), kind]),
           num("far", "Distance", unitSwitch(["mi", "km"], farUnit(), function (u) { s.farUnit = u; }, "Distance in"), { decimal: true, max: 5 })];
       case "start_cardio":
-        return [head("Cardio", "Getting started", "No times or stats. This just tells Tommy where to begin.", true),
+        return [head("Cardio", "Getting started", "No times or stats. This just tells Tom where to begin.", true),
           many("What would you enjoy? Tap any.", ENJOY, "enjoy"),
           one("Can you walk briskly or jog for 20 minutes without stopping?", ["Yes", "Not yet", "Not sure"], "canJog")];
       case "food":
         var al = textIn("allergy", "e.g. sesame, eggs", 120);
-        return [head("Food", "Restrictions and allergies", "Tommy's nutrition plan never includes these."), many(null, FOOD, "food", "None"),
+        return [head("Food", "Restrictions and allergies", "Tom's nutrition plan never includes these."), many(null, FOOD, "food", "None"),
           s.food.Other ? field("Which allergies or foods?", al) : null];
       case "budget":
         return [head("Food", "Weekly grocery budget"), one(null, BUDGET, "budget")];
@@ -956,7 +956,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (s.cardio === "no") items.push("No cardio");
     var goals = [list(s.goals), s.ownGoal.trim()].filter(Boolean).join(", ");
     if (goals) items.push("Goals: " + goals.toLowerCase());
-    return h("div", { class: "sheet" }, [h("h2", { text: "BUILT AROUND YOU" }), h("div", { class: "note", style: "margin-bottom:8px", text: "Coach Tommy builds your plan around:" }),
+    return h("div", { class: "sheet" }, [h("h2", { text: "BUILT AROUND YOU" }), h("div", { class: "note", style: "margin-bottom:8px", text: "Coach Tom builds your plan around:" }),
       h("ul", { class: "howto", style: "color:var(--text)" }, items.map(function (x) { return h("li", { text: x }); }))]);
   }
 
@@ -988,7 +988,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (s.sleep === "Under 6 h") flags.push("Short on sleep");
     if (s.stress === "High") flags.push("High stress");
     return [h("div", { class: "preview", text: "Sample result: the layout is real, the numbers are stand-ins. The real scores and ranks come from the Mac." })]
-      .concat(resultScreen(sample), [head("Preview", "What Coach Tommy sees", "Sent to his dashboard (not really: nothing leaves this page)."),
+      .concat(resultScreen(sample), [head("Preview", "What Coach Tom sees", "Sent to his dashboard (not really: nothing leaves this page)."),
       h("div", { class: "win" }, [h("h2", { text: "CLIENT ROW" }),
         flags.length ? h("div", { style: "margin-bottom:10px" }, flags.map(function (f) { return h("span", { class: "flag", text: f.toUpperCase() }); })) : null,
         tomSheet(true),
@@ -1018,7 +1018,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     function copied() { s.copied = true; render(); }
     function fallback() { inp.focus(); inp.select(); try { document.execCommand("copy"); copied(); } catch (e) { s.error = "Couldn't copy. Press and hold the link to copy it."; render(); } }
     return h("div", { class: "sheet" }, [h("h2", { text: "SAVE THIS LINK" }),
-      h("p", { style: "margin:0 0 10px;font:400 15px/1.5 var(--body)", text: "Save this link to see your results. Bookmark it or keep it somewhere safe: it's how you get back to them" + (FRIEND || (s.result && s.result.friend === true) ? "." : ", and to Coach Tommy's plan.") }),
+      h("p", { style: "margin:0 0 10px;font:400 15px/1.5 var(--body)", text: "Save this link to see your results. Bookmark it or keep it somewhere safe: it's how you get back to them" + (FRIEND || (s.result && s.result.friend === true) ? "." : ", and to Coach Tom's plan.") }),
       h("div", { class: "field linkfield" }, [inp]),
       h("button", { type: "button", class: "btn", style: "margin-top:10px", text: s.copied ? "Copied ✓" : "Copy link", onclick: function () {
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(copied, fallback); else fallback(); } })]);
@@ -1033,7 +1033,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         "Your stats, rank and hero art usually take a few minutes, and always under 24 hours. They show up right here on this link."),
       linkBox(),
       h("div", { class: "hex wait", text: "?" }),
-      h("div", { class: "win" }, [h("h2", { text: "SYSTEM" }), h("div", { text: "Your strength, agility and endurance set your hero rank. Then Coach Tommy reads your answers and sends your plan here." })]),
+      h("div", { class: "win" }, [h("h2", { text: "SYSTEM" }), h("div", { text: "Your strength, agility and endurance set your hero rank. Then Coach Tom reads your answers and sends your plan here." })]),
       h("p", { class: "note", text: "Want to see or delete your data? Email privacy@heromadefit.com." })];
   }
 
@@ -1051,16 +1051,16 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var kids = [h("div", { class: "t" }, [h("b", { text: b.name.toUpperCase() }), h("span", { text: who })]),
       h("div", { class: "beltline" }, [beltBar(b), h("div", { class: "beltname" }, [b.emoji + " " + b.belt + " Belt",
         h("small", { text: (b.animal ? b.animal + " · " : "") + "Level " + b.level + stripes(b.stripes) + (b.top ? " · top of the draft" : "") })])])];
-    kids.push(h("div", { class: "draft", text: !b.source ? "Everyone starts here, at Level 1" : b.source === "draft" ? "Placed on a draft level, for Tommy to confirm" : "Placed on Tommy's own tests" }));
-    if (b.maybe) kids.push(h("div", { class: "maybe", text: "You may already be Level " + b.maybe + ". Tell Coach Tommy your numbers for the tests marked ○ below." }));
+    kids.push(h("div", { class: "draft", text: !b.source ? "Everyone starts here, at Level 1" : b.source === "draft" ? "Placed on a draft level, for Tom to confirm" : "Placed on Tom's own tests" }));
+    if (b.maybe) kids.push(h("div", { class: "maybe", text: "You may already be Level " + b.maybe + ". Tell Coach Tom your numbers for the tests marked ○ below." }));
     if (b.next) {
       var nx = b.next, to = nx.belt_test ? nx.belt_test.toUpperCase() + " → " + nx.belt.toUpperCase() + " BELT" :
         "LEVEL " + nx.level + (nx.stripes ? " · " + nx.stripes + " STRIPE" + (nx.stripes === 1 ? "" : "S") : "");
       kids.push(h("div", { class: "levelup" }, [h("div", { class: "h", text: "▲ NEXT LEVEL-UP: " + to }),
         h("ul", {}, nx.tests.map(function (t) { return h("li", { class: t.status }, [h("span", { text: t.status === "met" ? "✓" : t.status === "not_yet" ? "▸" : "○" }), h("span", { text: t.test }),
           h("span", { class: "y", text: t.status === "not_answered" ? "not answered yet" : "yours: " + t.yours })]); })),
-        nx.belt_test ? h("div", { class: "draft", style: "margin-top:4px;color:var(--ice)", text: "Belt tests are approved by Tommy: post your video in his club." }) : null,
-        nx.source === "draft" ? h("div", { class: "draft", style: "margin-top:4px", text: "Draft level, for Tommy to confirm" }) : null,
+        nx.belt_test ? h("div", { class: "draft", style: "margin-top:4px;color:var(--ice)", text: "Belt tests are approved by Tom: post your video in his club." }) : null,
+        nx.source === "draft" ? h("div", { class: "draft", style: "margin-top:4px", text: "Draft level, for Tom to confirm" }) : null,
         nx.unclear ? h("div", { class: "draft", style: "margin-top:4px", text: "Note: " + nx.unclear + "." }) : null]));
     }
     return h("div", { class: "disc" }, kids);
@@ -1092,9 +1092,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var out = [head("Your result", r.first_name + (st.length ? ", " + (top ? "world class hero" : r.rank + "-rank hero") : ""), "Where you stand now, and your next step up."), h("div", { class: "win" }, sys)];
     if (s.sentHere || preview) out.push(builtAround());
     if (SHOW_BELTS && club.belts && club.belts.length) {
-      out.push(h("div", { class: "win" }, [h("h2", { text: "COACH TOMMY'S BELTS" })].concat(club.belts.map(discipline), [
-        h("p", { class: "note", style: "margin-top:10px", text: "Belts are Tommy's, from his Body Improvement Club courses. Levels marked draft are our best guess until Tommy confirms them." })])));
-      if (club.skool_url) out.push(h("a", { class: "cta", href: club.skool_url, target: "_blank", rel: "noopener", text: "Train for your next belt in Tommy's club →" }));
+      out.push(h("div", { class: "win" }, [h("h2", { text: "COACH TOM'S BELTS" })].concat(club.belts.map(discipline), [
+        h("p", { class: "note", style: "margin-top:10px", text: "Belts are Tom's, from his Body Improvement Club courses. Levels marked draft are our best guess until Tom confirms them." })])));
+      if (club.skool_url) out.push(h("a", { class: "cta", href: club.skool_url, target: "_blank", rel: "noopener", text: "Train for your next belt in Tom's club →" }));
     }
     out.push(s.avatar ? h("div", { class: "win" }, [h("h2", { text: "YOUR HERO" }), h("img", { class: "hero-img", src: "data:image/jpeg;base64," + s.avatar, alt: "Your anime hero" }),
         h("p", { class: "note", text: "Press and hold the picture to save it." }), redrawBox(r)]) :
@@ -1105,7 +1105,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     function part(title, p) {
       return p && p.text ? [h("h3", { style: "margin:14px 0 6px;font:700 13px/1.3 var(--body);letter-spacing:.12em;color:var(--gold)", text: title }),
         h("div", { style: "white-space:pre-line;font:400 15px/1.55 var(--body)", text: p.text }),
-        p.sent_at ? h("p", { class: "note", style: "margin:10px 0 0", text: "From Coach Tommy, " + new Date(p.sent_at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) + "." }) : null] : [];
+        p.sent_at ? h("p", { class: "note", style: "margin:10px 0 0", text: "From Coach Tom, " + new Date(p.sent_at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) + "." }) : null] : [];
     }
     // Earlier plans (18 Nov 2026): when Tommy sends a new week's plan, the one before folds away under it.
     function older(kind) {
@@ -1115,15 +1115,17 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     }
     if (r.friend === true) {  // a friend link: no plan, calls or messages with Tommy
       if (!preview && token) out.push(linkBox());
+      out.push(feedbackBox());
       return out;
     }
     var plans = part("TRAINING PLAN", r.training).concat(older("training"), part("NUTRITION PLAN", r.plan), older("nutrition"));
-    out.push(h("div", { class: "win" }, [h("h2", { text: "COACH TOMMY'S PLAN" })].concat(plans.length ? plans :
-      [h("p", { class: "promise", style: "margin:0", text: "Coach Tommy is reading your answers. Your plan, with your nutrition, shows here once he sends it." })])));
+    out.push(h("div", { class: "win" }, [h("h2", { text: "COACH TOM'S PLAN" })].concat(plans.length ? plans :
+      [h("p", { class: "promise", style: "margin:0", text: "Coach Tom is reading your answers. Your plan, with your nutrition, shows here once he sends it." })])));
     // Weekly calls with Tommy (Luke, 18 Nov 2026: weekly until Tommy says otherwise), booked right here since 5 Dec 2026.
     out.push(callBox());
     if (!preview && token && r.v3 === true) { out.push(messageBox()); if (window.HMFApp) out.push(HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)); }
     if (!preview && token) out.push(linkBox());
+    out.push(feedbackBox());
     return out;
   }
 
@@ -1188,7 +1190,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // "Add to my calendar": Google Calendar's own add-event page, and an .ics file for Apple and Outlook.
   function calStamp(iso) { return new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
   function addLinks(bkg) {
-    var title = "Coaching call with Coach Tommy", details = bkg.link ? "Call link: " + bkg.link : "Coach Tommy will be in touch with the call link.";
+    var title = "Coaching call with Coach Tom", details = bkg.link ? "Call link: " + bkg.link : "Coach Tom will be in touch with the call link.";
     var g = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(title) + "&dates=" + calStamp(bkg.start) + "/" + calStamp(bkg.end) +
       "&details=" + encodeURIComponent(details);
     var ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hero Made Fit//EN", "BEGIN:VEVENT", "UID:" + calStamp(bkg.start) + "-tommy@heromadefit.com",
@@ -1196,16 +1198,16 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       "DESCRIPTION:" + details.replace(/[,;]/g, " "), "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     return h("div", { class: "choices", style: "margin-top:10px" }, [
       h("a", { class: "btn", href: g, target: "_blank", rel: "noopener", style: "text-decoration:none;font-size:14px", text: "Add to Google Calendar" }),
-      h("a", { class: "btn", href: URL.createObjectURL(new Blob([ics], { type: "text/calendar" })), download: "call-with-coach-tommy.ics",
+      h("a", { class: "btn", href: URL.createObjectURL(new Blob([ics], { type: "text/calendar" })), download: "call-with-coach-tom.ics",
         style: "text-decoration:none;font-size:14px", text: "Add to Apple or Outlook" })]);
   }
   function callBox() {
-    var b = bk(), kids = [h("h2", { text: "WEEKLY CALL WITH COACH TOMMY" })];
+    var b = bk(), kids = [h("h2", { text: "WEEKLY CALL WITH COACH TOM" })];
     if (!b.checked && token && !preview) { b.checked = true; setTimeout(function () { loadSlots(true); }, 0); }
     if (b.declined && !b.booking) kids.push(h("p", { class: "promise", style: "margin:0 0 10px;border-color:var(--warn)",
-      text: "Coach Tommy can't make " + whenText(b.declined) + ". Please pick another time." }));
+      text: "Coach Tom can't make " + whenText(b.declined) + ". Please pick another time." }));
     if (b.booking) {
-      kids.push(h("p", { class: "promise", style: "margin:0", text: "Your call: " + whenText(b.booking.start) + " (" + zoneName() + "). 30 minutes with Coach Tommy." }));
+      kids.push(h("p", { class: "promise", style: "margin:0", text: "Your call: " + whenText(b.booking.start) + " (" + zoneName() + "). 30 minutes with Coach Tom." }));
       if (b.booking.link && /^https:\/\//.test(b.booking.link))
         kids.push(h("p", { style: "margin:10px 0 0" }, [h("a", { href: b.booking.link, target: "_blank", rel: "noopener", style: "color:var(--gold)", text: "Join the call" })]));
       kids.push(addLinks(b.booking));
@@ -1216,16 +1218,16 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         : h("button", { type: "button", class: "btn", style: "margin-top:10px;border-color:var(--gold-dim);color:var(--muted)", text: "Cancel or change this call",
             onclick: function () { b.sure = true; render(); } }));
     } else if (!b.open) {
-      kids.push(h("p", { style: "margin:0 0 10px", text: "Pick a time that suits you, shown in your own time zone. Coach Tommy gets it straight away." }));
+      kids.push(h("p", { style: "margin:0 0 10px", text: "Pick a time that suits you, shown in your own time zone. Coach Tom gets it straight away." }));
       kids.push(h("button", { type: "button", class: "btn", text: "Book a call", onclick: function () { loadSlots(false); } }));
     } else if (b.loading) {
-      kids.push(h("p", { class: "note", style: "margin:0", text: "Loading Coach Tommy's open times…" }));
+      kids.push(h("p", { class: "note", style: "margin:0", text: "Loading Coach Tom's open times…" }));
     } else if (b.off) {
-      kids.push(h("p", { class: "promise", style: "margin:0", text: "Booking in the app opens soon. For now, send Coach Tommy a message below and he'll set up a time with you." }));
+      kids.push(h("p", { class: "promise", style: "margin:0", text: "Booking in the app opens soon. For now, send Coach Tom a message below and he'll set up a time with you." }));
     } else if (b.slots) {
       var days = [], byDay = {};
       b.slots.forEach(function (x) { var k = dayKey(x); if (!byDay[k]) { byDay[k] = []; days.push(k); } byDay[k].push(x); });
-      if (!days.length) kids.push(h("p", { class: "promise", style: "margin:0", text: "No open times in the next two weeks. Send Coach Tommy a message below and he'll fit you in." }));
+      if (!days.length) kids.push(h("p", { class: "promise", style: "margin:0", text: "No open times in the next two weeks. Send Coach Tom a message below and he'll fit you in." }));
       else {
         if (!byDay[b.day]) b.day = days[0];
         kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: "Pick a day, then a time. Times are in your time zone: " + zoneName() + "." }));
@@ -1237,7 +1239,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
           return h("button", { type: "button", class: "chip" + (x === b.pick ? " on" : ""), "aria-pressed": x === b.pick ? "true" : "false",
             text: new Date(x).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), onclick: function () { b.pick = x; render(); } }); })));
         if (b.pick) kids.push(h("div", { style: "margin-top:12px;display:grid;gap:8px" }, [
-          h("p", { class: "promise", style: "margin:0", text: "Book " + whenText(b.pick) + " with Coach Tommy?" }),
+          h("p", { class: "promise", style: "margin:0", text: "Book " + whenText(b.pick) + " with Coach Tom?" }),
           h("button", { type: "button", class: "btn", disabled: b.busy, text: b.busy ? "Booking…" : "Book this call", onclick: function () { b.declined = null; confirmBook(); } })]));
       }
     }
@@ -1245,22 +1247,56 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     return h("div", { class: "win", id: "call-box" }, kids);
   }
 
+  // The message box grows with the text (Luke, 7 Dec 2026: pasting a long message left a tiny box to edit in).
+  function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
+  // --- Page feedback (Luke, 7 Dec 2026: "have feedback about how this page could be better? Share below") ----------
+  // A small button at the very bottom; tapping it opens a box. The note goes to the script's Feedback tab (the hero demo's
+  // feedback, 24 Oct 2026), which the Mac takes every 2 minutes; Luke gets a daily round-up. Coach Tom doesn't see it.
+  function feedbackBox() {
+    var f = s.fb || (s.fb = { open: false, text: "", busy: false, sent: false, error: "" });
+    if (f.sent) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "promise", style: "margin:0", text: "Thanks! Luke reads every note and uses them to make this page better." })]);
+    if (!f.open) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below." }),
+      h("button", { type: "button", class: "btn", text: "Share feedback", onclick: function () { f.open = true; render(); setTimeout(function () { var a = document.getElementById("fb-text"); if (a) a.focus(); }, 0); } })]);
+    var area = h("textarea", { class: "msg", id: "fb-text", maxlength: "1000", "aria-label": "Feedback about this page", placeholder: "What was confusing, missing, or could be better?",
+      oninput: function (e) { growBox(e.target); f.text = e.target.value; btn.disabled = !e.target.value.trim() || f.busy; },
+      onblur: function () { if (s.renderLater) { s.renderLater = false; setTimeout(render, 0); } } });
+    area.value = f.text;
+    var btn = h("button", { type: "button", class: "btn", text: f.busy ? "Sending…" : "Send feedback", onclick: sendFeedback });
+    btn.disabled = !f.text.trim() || f.busy;
+    setTimeout(function () { if (area.value) growBox(area); }, 0);
+    var mine = !preview && token && s.result && s.result.v3 === true && s.result.friend !== true;
+    return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below. It goes to Luke, who builds this page" + (mine ? ". For your training, message Coach Tom above." : ".") }),
+      area, f.error ? h("div", { class: "err", style: "margin-top:8px", text: f.error }) : null, h("div", { style: "margin-top:8px" }, [btn])]);
+  }
+  function sendFeedback() {
+    var f = s.fb, text = (f.text || "").trim();
+    if (!text || f.busy) return;
+    if (preview || !token) { f.sent = true; render(); return; }  // preview: nothing is sent
+    f.busy = true; f.error = ""; render();
+    post({ action: "feedback", text: text }).then(function (reply) {
+      f.busy = false;
+      if (reply && reply.ok) { f.sent = true; f.text = ""; } else f.error = (reply && reply.error) || "That didn't send. Please try again.";
+      render();
+    }).catch(function () { f.busy = false; f.error = "That didn't send. Check your connection and try again."; render(); });
+  }
+
   // --- Messages with Coach Tommy (18 Nov 2026) ---------------------------------------------------------
   function messageBox() {
     var msgs = s.messages || [];
-    var area = h("textarea", { class: "msg", maxlength: "2000", "aria-label": "Message to Coach Tommy", placeholder: "Write to Coach Tommy…",
-      oninput: function (e) { s.msgDraft = e.target.value; btn.disabled = !e.target.value.trim() || !!s.msgBusy; },
+    var area = h("textarea", { class: "msg", maxlength: "2000", "aria-label": "Message to Coach Tom", placeholder: "Write to Coach Tom…",
+      oninput: function (e) { growBox(e.target); s.msgDraft = e.target.value; btn.disabled = !e.target.value.trim() || !!s.msgBusy; },
       onblur: function () { if (s.renderLater) { s.renderLater = false; setTimeout(render, 0); } } });
     area.value = s.msgDraft || "";
-    var btn = h("button", { type: "button", class: "btn", text: s.msgBusy ? "Sending…" : "Send to Coach Tommy", onclick: sendMessage });
+    var btn = h("button", { type: "button", class: "btn", text: s.msgBusy ? "Sending…" : "Send to Coach Tom", onclick: sendMessage });
     btn.disabled = !area.value.trim() || !!s.msgBusy;
     var list = h("div", { class: "thread" }, msgs.length ? msgs.slice(-50).map(function (m) {
       var d = new Date(m.at);
-      return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [m.text, h("small", { text: (m.from === "client" ? "You" : "Coach Tommy") + " · " +
+      return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [m.text, h("small", { text: (m.from === "client" ? "You" : "Coach Tom") + " · " +
         d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })]);
-    }) : [h("p", { class: "note", style: "margin:0", text: "Questions about your plan? Write to Coach Tommy here. His replies show up on this page." })]);
-    setTimeout(function () { list.scrollTop = list.scrollHeight; }, 0);
-    return h("div", { class: "win" }, [h("h2", { text: "MESSAGES · COACH TOMMY" }), list, area,
+    }) : [h("p", { class: "note", style: "margin:0", text: "Questions about your plan? Write to Coach Tom here. His replies show up on this page." })]);
+    setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
+    return h("div", { class: "win" }, [h("h2", { text: "MESSAGES · COACH TOM" }), list, area,
       s.msgError ? h("div", { class: "err", style: "margin-top:8px", text: s.msgError }) : null, h("div", { style: "margin-top:8px" }, [btn])]);
   }
   function sendMessage() {
@@ -1401,7 +1437,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function render() {
     var m = document.getElementById("main"), all = steps();
     if (s.step >= all.length) s.step = all.length - 1;
-    var kids = s.closed ? [head(null, "This link is closed", s.closed), h("p", { class: "closed-note", text: "Ask Coach Tommy if you'd like a new one." })] :
+    var kids = s.closed ? [head(null, "This link is closed", s.closed), h("p", { class: "closed-note", text: "Ask Coach Tom if you'd like a new one." })] :
       s.checking ? [head(null, "Opening your link…", "One moment.")] : s.done ? doneScreen() : screen();
     m.replaceChildren.apply(m, kids.filter(Boolean));
     nav(); bar(); footer();
