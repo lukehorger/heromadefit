@@ -1257,7 +1257,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (f.sent) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "promise", style: "margin:0", text: "Thanks! Luke reads every note and uses them to make this page better." })]);
     if (!f.open) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below." }),
       h("button", { type: "button", class: "btn", text: "Share feedback", onclick: function () { f.open = true; render(); setTimeout(function () { var a = document.getElementById("fb-text"); if (a) a.focus(); }, 0); } })]);
-    var area = h("textarea", { class: "msg", id: "fb-text", maxlength: "1000", "aria-label": "Feedback about this page", placeholder: "What was confusing, missing, or could be better?",
+    var area = h("textarea", { class: "msg", id: "fb-text", maxlength: "1000", "aria-label": "Feedback about this page",
       oninput: function (e) { growBox(e.target); f.text = e.target.value; btn.disabled = !e.target.value.trim() || f.busy; },
       onblur: function () { if (s.renderLater) { s.renderLater = false; setTimeout(render, 0); } } });
     area.value = f.text;
