@@ -9,6 +9,14 @@
 // one plain-text message ("📋 WORKOUT REPORT …", under the script's 2,000 characters) in their thread with Tom;
 // report(text) draws that message as a card on both pages. Kept on the phone until sent, under the ticks' key + "fb".
 //   HMFPlan(h, {send(text) → Promise<reply>, sent(reply)}).training(...);  HMFPlan(h).report(text) → node or null.
+// Other training (Luke, 22 Dec 2026: judo Tue/Thu nights isn't in Tom's plan): log() is a small box for anything
+// outside the plan (Judo / Run / Lift / Other, day, minutes, effort, note). It sends one "✅ TRAINING LOG …" message;
+// report() draws that as a card too. Type and minutes per type are remembered on the phone (localStorage hmf-log:fb).
+// The Mac reads Luke's own logs and reports back into his week file (sync/src/fitcoach/own_log.py): keep the format.
+// Sets (Luke, 22 Dec 2026, "like Hevy"): each exercise logs set rows (weight, reps, optional RIR with a "?" help) with
+// a ✓ per set. Ticking a set starts a rest timer (bar at the bottom, optional ping) using Tom's rest from that line,
+// or a "Rest …" line of its own, else 1:30. Ticking the last set ticks the exercise. The report's "what you did" is
+// made from the sets: "95 lb × 7, 8, 5 · RIR 2, 1, 0" (+ " · " notes).
 (function () {
   var st = document.createElement("style");
   st.textContent = [
@@ -43,6 +51,28 @@
     ".fb-pain.on { border-color: var(--warn); color: var(--warn); }",
     ".fb-fill { background: none; border: 1px dashed var(--gold); color: var(--gold); font: 600 13px var(--body); padding: 6px 10px; cursor: pointer; justify-self: start; }",
     ".fb-fill[hidden] { display: none !important; }",
+    ".lg-box .fb-row { grid-template-columns: 70px 1fr; }",
+    ".st-grid { display: grid; grid-template-columns: 30px 1fr 1fr 62px 40px; gap: 6px; align-items: center; }",
+    ".st-grid .hd { font: 700 10px var(--mono); letter-spacing: .1em; color: var(--muted); text-align: center; }",
+    ".st-grid .hd button { background: none; border: 0; color: var(--gold); font: 700 10px var(--mono); letter-spacing: .1em; padding: 4px; cursor: pointer; }",
+    ".st-grid .sn { font: 800 14px var(--body); color: var(--frame); text-align: center; }",
+    ".st-grid input, .st-grid select { width: 100%; box-sizing: border-box; min-width: 0; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 600 16px var(--body); padding: 7px 4px; text-align: center; border-radius: 0; -webkit-appearance: none; appearance: none; }",
+    ".st-grid input::placeholder { color: var(--muted); opacity: .55; }",
+    ".st-grid .sd { width: 38px; height: 36px; border: 1px solid var(--frame-dim); background: none; color: var(--muted); font: 700 16px var(--body); cursor: pointer; padding: 0; }",
+    ".st-grid .sd.on { background: var(--done); border-color: var(--done); color: #03140d; }",
+    ".st-row-done input, .st-row-done select { border-color: rgba(95,237,187,.45); }",
+    ".st-help { font: 400 13px/1.45 var(--body); color: var(--muted); margin: 2px 0 0; }",
+    ".st-add { background: none; border: 1px dashed var(--frame-dim); color: var(--muted); font: 600 13px var(--body); padding: 7px 10px; cursor: pointer; justify-self: start; }",
+    ".st-open { grid-column: 2 / 4; background: none; border: 1px solid var(--frame-dim); color: var(--ice); font: 600 13px var(--body); padding: 7px 10px; cursor: pointer; justify-self: start; }",
+    ".st-open[hidden], .st-help[hidden] { display: none !important; }",
+    ".tp-rest { display: inline-block; margin-top: 4px; font: 600 12px var(--mono); color: var(--ice); }",
+    ".rt-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #0b1224; border-top: 2px solid var(--gold); }",
+    ".rt-bar[hidden] { display: none !important; }",
+    ".rt-bar .rt-t { font: 800 22px var(--mono); color: var(--text); min-width: 0; overflow: hidden; white-space: nowrap; } .rt-bar .rt-t small { display: block; font: 600 10px var(--mono); letter-spacing: .1em; color: var(--gold); }",
+    ".rt-bar button { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 13px var(--body); padding: 8px 9px; min-width: 40px; cursor: pointer; }",
+    ".rt-bar.over { border-top-color: var(--done); } .rt-bar.over .rt-t { color: var(--done); }",
+    ".lg-box input[hidden] { display: none !important; }",
+    ".wr-log { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; margin: 0 0 6px; font: 700 15px/1.4 var(--body); }",
     "textarea.fb-in { overflow: hidden; resize: none; }",
     ".fb-send { margin-top: 4px; width: 100%; }",
     ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden] { display: none !important; }",
@@ -64,6 +94,53 @@
     ".wr-tag.easy { color: var(--ice); border-color: var(--ice); } .wr-tag.right, .wr-tag.normal { color: var(--done); border-color: var(--done); } .wr-tag.hard { color: var(--gold); border-color: var(--gold); }"
   ].join("\n");
   document.head.appendChild(st);
+
+  // One rest timer per page (22 Dec 2026): a bar at the bottom with the time left, −15 / +15, sound on/off and Skip.
+  // It counts from an end time, so a phone that sleeps the page catches up when it wakes. The ping is a short beep
+  // (Web Audio, unlocked by the tap that started it) and a buzz where the phone allows; with the screen locked, iPhones
+  // won't play it, so the bar says "Rest over" when the page is opened again.
+  var timer = (function () {
+    var bar = null, t = null, lbl = null, snd = null, end = 0, tick = 0, ctx = null, hideAt = 0;
+    function soundOn() { try { return localStorage.getItem("hmf-rest-sound") !== "off"; } catch (e) { return true; } }
+    function mm(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+    function beep() {
+      try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+      if (!soundOn() || !ctx) return;
+      try {
+        [0, 0.25, 0.5].forEach(function (d) {
+          var o = ctx.createOscillator(), g = ctx.createGain(), at = ctx.currentTime + d;
+          o.frequency.value = 880; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.3, at + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 0.18); o.connect(g); g.connect(ctx.destination); o.start(at); o.stop(at + 0.2);
+        });
+      } catch (e) {}
+    }
+    function btn(text, label, fn) { var b = document.createElement("button"); b.type = "button"; b.textContent = text; b.setAttribute("aria-label", label); b.onclick = fn; return b; }
+    function build() {
+      bar = document.createElement("div"); bar.className = "rt-bar"; bar.hidden = true; bar.setAttribute("role", "timer");
+      var box = document.createElement("div"); box.className = "rt-t"; lbl = document.createElement("small"); t = document.createElement("span");
+      box.appendChild(lbl); box.appendChild(t);
+      snd = btn(soundOn() ? "🔔" : "🔕", "Sound on or off", function () {
+        try { localStorage.setItem("hmf-rest-sound", soundOn() ? "off" : "on"); } catch (e) {} snd.textContent = soundOn() ? "🔔" : "🔕"; });
+      [box, btn("−15", "15 seconds less", function () { end -= 15000; draw(); }), btn("+15", "15 seconds more", function () { end += 15000; draw(); }), snd,
+        btn("Skip", "Stop the rest timer", stop)].forEach(function (c) { bar.appendChild(c); });
+      document.body.appendChild(bar);
+    }
+    function draw() {
+      var left = (end - Date.now()) / 1000;
+      if (left > 0) { bar.classList.remove("over"); t.textContent = mm(left); return; }
+      if (!hideAt) { hideAt = Date.now() + 6000; bar.classList.add("over"); lbl.textContent = "REST OVER"; t.textContent = "Next set"; beep(); }
+      if (Date.now() > hideAt) stop();
+    }
+    function start(secs, name) {
+      if (!bar) build();
+      try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch (e) { ctx = null; }
+      end = Date.now() + secs * 1000; hideAt = 0; lbl.textContent = "REST" + (name ? " · " + String(name).split(/\s+/).slice(0, 3).join(" ").slice(0, 18).toUpperCase() : "");
+      bar.hidden = false; document.body.style.paddingBottom = "84px"; clearInterval(tick); tick = setInterval(draw, 250); draw();
+    }
+    function stop() { clearInterval(tick); hideAt = 0; if (bar) { bar.hidden = true; document.body.style.paddingBottom = ""; } }
+    document.addEventListener("visibilitychange", function () { if (bar && !bar.hidden && !document.hidden) draw(); });
+    return { start: start, stop: stop };
+  })();
 
   window.HMFPlan = function (h, opts) {
     opts = opts || {};
@@ -130,23 +207,28 @@
       var fb = key && opts.send ? loadFb(key) : null;
       var count = h("p", { class: "tp-count" });
       function tally() { var n = done.filter(Boolean).length; count.textContent = n ? n + " of " + lines.length + " done" : ""; count.style.display = n ? "" : "none"; }
-      var names = [];
+      var names = [], allRest = 0;
+      lines.forEach(function (l) { if (/^\s*(?:rest|take)\b/i.test(l) && restOf(l)) allRest = restOf(l); });  // a "Rest 90 sec between sets" line
       var items = lines.map(function (l, i) {
         var line = l.replace(LEAD, "");
         line = line.charAt(0).toUpperCase() + line.slice(1);
         var cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line, rest = cut > 0 && cut <= 70 ? line.slice(cut + 1).trim() : "";
         rest = rest.charAt(0).toUpperCase() + rest.slice(1);
         names.push(first.length > 60 ? first.slice(0, 57) + "…" : first);
-        var log = fb ? exerciseLog(fb, key, i, line) : null;
+        var restS = restOf(line) || allRest, isRest = /^\s*(?:rest|take)\b/i.test(l) && restOf(l);
+        var log = fb && !isRest ? exerciseLog(fb, key, i, line, restS, names[i], function () { if (!done[i]) btn.click(); }) : null;
+        var opener = log ? h("button", { type: "button", class: "st-open", text: "Log sets ▸", onclick: function () {
+          fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
           "aria-label": "Mark exercise " + (i + 1) + " done", text: "✓", onclick: function () {
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
             if (key) try { if (done[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); } catch (e) {}
-            if (log) log.hidden = !done[i];
+            if (log) { log.hidden = !done[i] && !fb.ex[i].open; opener.hidden = !log.hidden; }
             tally(); } });
-        [h("div", { class: "n", text: String(i + 1) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [])), btn, log]
+        var restTag = restS && !isRest ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) }) : null;
+        [h("div", { class: "n", text: String(i + 1) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? [h("br"), restTag] : [])), btn, opener, log]
           .forEach(function (c) { if (c) li.appendChild(c); });
-        if (log) log.hidden = !done[i];
+        if (log) { log.hidden = !done[i] && !fb.ex[i].open; opener.hidden = !log.hidden; }
         return li;
       });
       tally();
@@ -165,13 +247,14 @@
     function saveFb(key, fb) { try { localStorage.setItem(key + "fb", JSON.stringify(fb)); } catch (e) {} }
     function clean(v, n) { return String(v || "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").replace(/^["“”\s]+|["“”\s]+$/g, "").slice(0, n); }
     // A row of choices; tapping the chosen one again clears it.
-    function seg(fb, key, path, choices, label) {
+    function seg(fb, key, path, choices, label, after) {
       var get = function () { return path.reduce(function (o, k) { return o && o[k]; }, fb); };
       var set = function (v) { var o = fb; path.slice(0, -1).forEach(function (k) { o = o[k] = o[k] || {}; }); o[path[path.length - 1]] = v; saveFb(key, fb); };
       var btns = choices.map(function (c) {
         return h("button", { type: "button", class: get() === c ? "on" : null, "aria-pressed": get() === c ? "true" : "false", text: c, onclick: function () {
           set(get() === c ? "" : c);
           btns.forEach(function (b) { var on = b.textContent === get(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+          if (after) after(get());
         } });
       });
       return h("div", { class: "fb-seg", role: "group", "aria-label": label }, btns);
@@ -192,7 +275,7 @@
         field(fb, key, ["note"], "Anything Tom should know? e.g. busy weekend, sore legs", 300, 2)]);
     }
     // line: the plan's text for this exercise. Its "2×10" becomes a one-tap fill the client can edit ("2×8").
-    function exerciseLog(fb, key, i, line) {
+    function exerciseLog(fb, key, i, line, restS, name, markDone) {
       var ex = (fb.ex = fb.ex || {})[i] = fb.ex[i] || {};
       var plan = /(\d+)\s*[x×]\s*(\d+(?:\s*[-–]\s*\d+)?)/i.exec(line || "") || /(\d+)\s+sets?\s+of\s+(\d+(?:\s*[-–]\s*\d+)?)(\s*(?:seconds?|secs?|minutes?|mins?)\b)?/i.exec(line || "");
       var planned = plan ? plan[1] + "×" + plan[2].replace(/\s+/g, "") + (plan[3] ? " " + plan[3].trim().replace(/^(sec|min)[a-z]*$/i, "$1") : "") : "";
@@ -201,15 +284,51 @@
       var pb = h("button", { type: "button", class: "fb-pain" + (pain.hidden ? "" : " on"), text: "⚠ Pain or discomfort", onclick: function () {
         pain.hidden = !pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
         pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (!pain.hidden) pain.focus(); } });
-      var did = field(fb, key, ["ex", i, "did"], "What you did: sets × reps, weight, anything else", 80), fill = null;
-      if (planned) {
-        fill = h("button", { type: "button", class: "fb-fill", text: "As planned: " + planned, onclick: function () {
-          did.value = ex.did = planned + " "; saveFb(key, fb); fill.hidden = true; did.focus(); try { did.setSelectionRange(did.value.length, did.value.length); } catch (e) {} } });
-        did.onfill = function () { fill.hidden = !!did.value.trim(); };
-        fill.hidden = !!(ex.did || "").trim();
+      var did = field(fb, key, ["ex", i, "did"], "Notes (optional)", 80);
+      var nSets = plan ? Math.max(1, Math.min(10, parseInt(plan[1], 10))) : 1, repsHint = plan && /^\d+$/.test(plan[2].trim()) ? plan[2].trim() : plan ? plan[2].replace(/\s+/g, "") : "";
+      var secs = plan && plan[3] ? "SEC" : "REPS";
+      var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
+      var grid = h("div", { class: "st-grid" });
+      var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
+      function keep() { ex.sets = rows; saveFb(key, fb); }
+      function weightAbove(j) { for (var k = j - 1; k >= 0; k--) if (String(rows[k].w || "").trim()) return String(rows[k].w).trim(); return ""; }
+      function draw() {
+        var u = unit();
+        grid.replaceChildren.apply(grid, [h("div", { class: "hd", text: "SET" }),
+          h("div", { class: "hd" }, [h("button", { type: "button", "aria-label": "Switch pounds and kilograms", text: u.toUpperCase() + " ⇄", onclick: function () { setUnit(u === "lb" ? "kg" : "lb"); } })]),
+          h("div", { class: "hd", text: secs }),
+          h("div", { class: "hd" }, ["RIR", h("button", { type: "button", "aria-label": "What is RIR?", text: "?", onclick: function () { help.hidden = !help.hidden; } })]),
+          h("div", { class: "hd", text: "" })].concat([].concat.apply([], rows.map(function (r, j) {
+          var w = h("input", { type: "text", inputmode: "decimal", "aria-label": "Set " + (j + 1) + " weight", placeholder: weightAbove(j) || "–", maxlength: "6",
+            oninput: function (e) { r.w = e.target.value; keep(); } });
+          w.value = r.w || "";
+          var rp = h("input", { type: "text", inputmode: "numeric", "aria-label": "Set " + (j + 1) + " " + secs.toLowerCase(), placeholder: repsHint || "–", maxlength: "5",
+            oninput: function (e) { r.r = e.target.value; keep(); } });
+          rp.value = r.r || "";
+          var rir = h("select", { "aria-label": "Set " + (j + 1) + " reps in reserve", onchange: function (e) { r.rir = e.target.value; keep(); } },
+            ["", "0", "1", "2", "3", "4+"].map(function (v) { var o = h("option", { value: v, text: v || "–" }); if ((r.rir || "") === v) o.selected = true; return o; }));
+          var sd = h("button", { type: "button", class: "sd" + (r.done ? " on" : ""), "aria-pressed": r.done ? "true" : "false", "aria-label": "Set " + (j + 1) + " done", text: "✓", onclick: function () {
+            r.done = !r.done;
+            if (r.done) {  // like Hevy: an empty box takes what it shows (the weight above, the planned reps)
+              if (!String(r.w || "").trim() && weightAbove(j)) r.w = weightAbove(j);
+              if (!String(r.r || "").trim() && /^\d+$/.test(repsHint)) r.r = repsHint;
+            }
+            keep(); draw();
+            if (r.done) {
+              if (rows.every(function (x) { return x.done; })) { markDone(); timer.stop(); }
+              else timer.start(restS || 90, name);
+            }
+          } });
+          var cells = [h("div", { class: "sn", text: String(j + 1) }), w, rp, rir, sd];
+          if (r.done) cells.slice(1, 4).forEach(function (c) { c.classList.add("st-row-done"); });
+          return cells;
+        }))));
       }
-      return h("div", { class: "fb-ex" }, [did, fill,
-        seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, pain].filter(Boolean));
+      draw();
+      unitWatch.push(draw);
+      var add = h("button", { type: "button", class: "st-add", text: "+ Add set", onclick: function () { rows.push({}); keep(); draw(); } });
+      return h("div", { class: "fb-ex" }, [grid, help, add, did,
+        seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, pain]);
     }
     function finish(fb, key, names, done, day) {
       var msg = h("div", { class: "fb-msg", hidden: true });
@@ -243,7 +362,8 @@
       if (clean(fb.note, 300)) out.push("Before: \"" + clean(fb.note, 300) + "\"");
       names.forEach(function (n, i) {
         var ex = (fb.ex || {})[i] || {}, parts = [(i + 1) + ". " + clean(n, 60)];
-        parts.push(done[i] ? clean(ex.did, 80) || "done" : "not done");
+        var made = [setsText(ex.sets), clean(ex.did, 80)].filter(Boolean).join(" · ");
+        parts.push(done[i] ? made.slice(0, 200) || "done" : "not done");
         if (done[i] && ex.effort) parts.push(ex.effort);
         if (clean(ex.pain, 120)) parts.push("⚠ Pain: " + clean(ex.pain, 120));
         out.push(parts.join(" | "));
@@ -255,6 +375,17 @@
     // A "📋 WORKOUT REPORT" message as a card (both pages); anything else → null.
     function report(text) {
       var lines = String(text || "").split("\n");
+      if (/^✅ TRAINING LOG/.test(lines[0])) {
+        var lk = [h("p", { class: "wr-h", text: lines[0].replace(/^✅\s*/, "") })];
+        lines.slice(1).forEach(function (l) {
+          var q = /^"(.*)"$/.exec(l);
+          if (q) { lk.push(h("p", { class: "wr-note", text: "“" + q[1] + "”" })); return; }
+          if (!l.trim()) return;
+          var p = l.split(" · "), eff = /^(Easy|Normal|Hard)$/.test(p[p.length - 1]) ? p.pop() : "";
+          lk.push(h("div", { class: "wr-log" }, [h("span", { text: p.join(" · ") }), eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: eff.toUpperCase() }) : h("span")]));
+        });
+        return h("div", {}, lk);
+      }
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return null;
       var kids = [h("p", { class: "wr-h", text: lines[0].replace(/^📋\s*/, "") })], pains = [], rows = [];
       lines.slice(1).forEach(function (l) {
@@ -280,6 +411,92 @@
       });
       return h("div", {}, kids);
     }
-    return { training: training, report: report };
+    // "Take 2-3 minutes resting", "Rest 90 sec", "1 min rest" → seconds (the lower end), else 0.
+    function restOf(text) {
+      var m = /(?:\brest(?:ing)?|\bbreak)\b[^.;]*?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s\b|minutes?|mins?|m\b)/i.exec(text)
+        || /(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|minutes?|mins?)\s+(?:of\s+)?(?:rest(?:ing)?|break)\b/i.exec(text);
+      if (!m) return 0;
+      var n = parseFloat(m[1]) * (/^m/i.test(m[2]) ? 60 : 1);
+      return n >= 10 && n <= 900 ? Math.round(n) : 0;
+    }
+    function clock(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+    function unit() { try { return localStorage.getItem("hmf-unit") === "kg" ? "kg" : "lb"; } catch (e) { return "lb"; } }
+    var unitWatch = [];
+    function setUnit(u) { try { localStorage.setItem("hmf-unit", u); } catch (e) {} unitWatch.forEach(function (f) { f(); }); }
+    // "95 lb × 7, 8, 5 · RIR 2, 1, 0"; mixed weights "95×7, 100×8 lb"; no weight "7, 8, 5 reps". Unfilled sets are left out.
+    function setsText(rows) {
+      var u = unit(), last = "", list = (rows || []).map(function (r) {
+        var w = String(r.w || "").trim() || last; last = w;
+        return { w: w, r: String(r.r || "").trim(), rir: r.rir || "", done: !!r.done };
+      }).filter(function (r) { return r.r || r.done; });
+      if (!list.length) return "";
+      var reps = list.map(function (r) { return r.r || "✓"; }), ws = list.map(function (r) { return r.w; });
+      var same = ws.every(function (w) { return w === ws[0]; }), out;
+      if (same && !ws[0]) out = reps.join(", ") + " reps";
+      else if (same) out = ws[0] + " " + u + " × " + reps.join(", ");
+      else out = list.map(function (r) { return (r.w || "bw") + "×" + (r.r || "✓"); }).join(", ") + " " + u;
+      if (list.some(function (r) { return r.rir; })) out += " · RIR " + list.map(function (r) { return r.rir || "–"; }).join(", ");
+      return out;
+    }
+    function shortDate(d) { return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); }
+    function log() {
+      if (!opts.send) return null;  // Tom's preview, or a page without a link
+      var key = "hmf-log:", fb = loadFb(key);
+      fb.mins = fb.mins || {}; fb.day = fb.day || "Today";
+      var what = field(fb, key, ["what"], "What was it? e.g. surfing", 30);
+      what.hidden = fb.type !== "Other";
+      var mins = h("input", { class: "fb-in", type: "number", inputmode: "numeric", min: "1", max: "600", placeholder: "e.g. 90", "aria-label": "Minutes", style: "max-width:120px",
+        oninput: function (e) { fb.mins[fb.type || ""] = e.target.value; saveFb(key, fb); } });
+      mins.value = fb.mins[fb.type || ""] || "";
+      var today = new Date(), iso = function (d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); };
+      var pick = h("input", { class: "fb-in", type: "date", max: iso(today), "aria-label": "Which day",
+        oninput: function (e) { fb.date = e.target.value; saveFb(key, fb); } });
+      pick.value = fb.date || ""; pick.hidden = fb.day !== "Earlier";
+      var msg = h("div", { class: "fb-msg", hidden: true });
+      if (fb.last && Date.now() - Date.parse(fb.last.at) < 12 * 3600000) { msg.className = "fb-msg ok"; msg.hidden = false; msg.textContent = fb.last.line; }
+      function day() {
+        if (fb.day === "Yesterday") return new Date(Date.now() - 86400000);
+        if (fb.day === "Earlier" && /^\d{4}-\d{2}-\d{2}$/.test(fb.date || "")) { var p = fb.date.split("-"); return new Date(+p[0], p[1] - 1, +p[2]); }
+        return fb.day === "Earlier" ? null : new Date();
+      }
+      var btn = h("button", { type: "button", class: "btn solid fb-send", text: "Log it and tell Coach Tom", onclick: function () {
+        var d = day(), type = fb.type === "Other" ? clean(fb.what, 30).replace(/·/g, "-") || "Other" : fb.type, m = parseInt(mins.value, 10);
+        var err = !fb.type ? "Pick what you did first." : !d ? "Pick the day." : d > new Date() ? "That day hasn't happened yet." : "";
+        if (err) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = err; return; }
+        var text = ["✅ TRAINING LOG · " + shortDate(d), [type].concat(m > 0 && m <= 600 ? [m + " min"] : [], fb.effort ? [fb.effort] : []).join(" · ")];
+        if (clean(fb.note, 300)) text.push("\"" + clean(fb.note, 300) + "\"");
+        btn.disabled = true; btn.textContent = "Sending…";
+        opts.send(text.join("\n")).then(function (reply) {
+          if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
+          fb.last = { at: new Date().toISOString(), line: "Logged: " + type + ", " + shortDate(d) + ". Coach Tom sees it in your messages below." };
+          fb.note = ""; fb.effort = ""; fb.day = "Today"; fb.date = ""; saveFb(key, fb);
+          if (opts.sent) opts.sent(reply);
+        }).catch(function (e) {
+          btn.disabled = false; btn.textContent = "Log it and tell Coach Tom";
+          msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't send. Check your connection and try again.";
+        });
+      } });
+      return h("div", { class: "fb-box lg-box" }, [h("p", { class: "fb-h" }, ["+ LOG OTHER TRAINING ", h("small", { text: "· judo, a run, anything not in the plan" })]),
+        h("div", { class: "fb-row" }, ["What", seg(fb, key, ["type"], ["Judo", "Run", "Lift", "Other"], "What you did", function (v) {
+          what.hidden = v !== "Other"; mins.value = fb.mins[v || ""] || ""; })]),
+        what, h("div", { style: "height:8px" }),
+        h("div", { class: "fb-row" }, ["Day", seg(fb, key, ["day"], ["Today", "Yesterday", "Earlier"], "Which day", function (v) {
+          if (!v) { fb.day = "Today"; saveFb(key, fb); }
+          pick.hidden = fb.day !== "Earlier"; })]), pick,
+        h("div", { class: "fb-row" }, ["Minutes", mins]),
+        h("div", { class: "fb-row" }, ["Effort", seg(fb, key, ["effort"], ["Easy", "Normal", "Hard"], "How hard was it")]),
+        field(fb, key, ["note"], "Anything Tom should know? e.g. lots of randori, knee felt fine", 300, 2),
+        h("div", { style: "height:8px" }), btn, msg]);
+    }
+    // Exercises with sets but no rest, for Tom's "send without rest times?" check. None if a line of its own sets a rest.
+    function restCheck(text) {
+      var lines = planLines(text).filter(function (l) { return !dayLine(l); });
+      if (lines.some(function (l) { return /^\s*(?:rest|take)\b/i.test(l) && restOf(l); })) return [];
+      return lines.filter(function (l) { return /\d+\s*[x×]\s*\d+|\d+\s+sets?\b/i.test(l) && !restOf(l); }).map(function (l) {
+        var line = l.replace(LEAD, ""), cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line.slice(0, 50);
+        return first.charAt(0).toUpperCase() + first.slice(1);
+      });
+    }
+    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck };
   };
 })();

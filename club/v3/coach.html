@@ -295,7 +295,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261222b"></script>
+<script src="plancards.js?v=20261222d"></script>
 <script>
 (function () {
   "use strict";
@@ -502,8 +502,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function seen(it) { var last = it && it.messages.length ? it.messages[it.messages.length - 1].at : ""; if (last) try { localStorage.setItem("hmf-seen-" + it.token, last); } catch (e) {} }
   function status(it) {
     var n = unread(it);
-    if (n && it.messages.some(function (m) { return m.from === "client" && m.at > lastSeen(it) && /^📋 WORKOUT REPORT/.test(m.text); }))
-      return [n === 1 ? "WORKOUT REPORT" : "WORKOUT REPORT + " + (n - 1) + " MORE", " msg"];
+    var news = it.messages.filter(function (m) { return m.from === "client" && m.at > lastSeen(it); });
+    var tag = news.some(function (m) { return /^📋 WORKOUT REPORT/.test(m.text); }) ? "WORKOUT REPORT"
+      : news.some(function (m) { return /^✅ TRAINING LOG/.test(m.text); }) ? "TRAINING LOG" : "";  // other training (22 Dec 2026)
+    if (n && tag) return [n === 1 ? tag : tag + " + " + (n - 1) + " MORE", " msg"];
     if (n) return [n === 1 ? "NEW MESSAGE" : n + " NEW MESSAGES", " msg"];
     if (it.sent && it.training) return ["PLANS SENT", " sent"];
     if (it.sent || it.training) return ["PLAN SENT", " sent"];
@@ -664,8 +666,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     return h("div", { class: "win" }, [h("h2", { text: "TRAINING PLAN" }),
       h("p", { class: "note", style: "margin:0 0 8px", text: "Your training plan for " + name(it) + ". It shows on their results link with the nutrition plan. Nothing reaches them until you send it." }),
       box,
-      h("p", { class: "note", style: "margin:6px 0 0", text: "Tip: one exercise per line; each line becomes its own card with a Done tick. For a whole week, put each day's name on its own line (Monday:)." }),
-      look,
+      h("p", { class: "note", style: "margin:6px 0 0", text: "Tip: one exercise per line; each line becomes its own card with a Done tick. For a whole week, put each day's name on its own line (Monday:). Rest: write it on the line (\"rest 90 sec\") or on a line of its own (\"Rest 2 min between sets\"); the client's rest timer uses it. Next week similar? Your last plan is already in the box: edit it and send it as a new plan." }),
+      look, restAsk(it),
       h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
         sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.training.sent_at) ? " " + day(it.training.sent_at) : "") + ". For the next day or week, edit it and send it as a new plan: this one stays on " + name(it) + "'s page under Earlier plans. To correct a typo, use Fix: it replaces the current one." }) : null,
         r.err["training" + t] ? h("div", { class: "err", text: r.err["training" + t] }) : null, btn, fix]),
@@ -691,7 +693,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var btn = h("button", { type: "button", class: "btn solid", text: busy ? "Sending…" : "Send message", onclick: function () { sendMessage(it); } });
     btn.disabled = !area.value.trim() || !!busy;
     var list = h("div", { class: "thread" }, it.messages.length ? it.messages.slice(-50).map(function (m) {
-      var card = HMFPlan(h).report(m.text);  // a client's workout report as a card (22 Dec 2026)
+      var card = HMFPlan(h).report(m.text);  // a client's workout report or training log as a card (22 Dec 2026)
       return h("div", { class: "bubble" + (m.from === "coach" ? " me" : "") + (card ? " report" : "") }, [card || m.text, h("small", { text: (m.from === "coach" ? "You" : name(it)) + " · " + when(m.at) })]);
     }) : [h("p", { class: "note", style: "margin:0", text: "No messages yet. " + name(it) + " can write to you from their results page, and you can write first." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
@@ -717,13 +719,31 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 
   // kind "training" sends the training plan; otherwise the nutrition plan. mode "new" keeps the one it replaces
   // on their page under Earlier plans (18 Nov 2026); "fix" replaces it, as before.
-  function send(it, kind, mode) {
+  // Rest check (Luke, 22 Dec 2026): before a training plan goes out, exercises with sets but no rest time are listed,
+  // with Send anyway / Add rest first / Don't ask again (kept on this phone).
+  function noRestAsk() { try { return localStorage.getItem("hmf-no-rest-ask") === "1"; } catch (e) { return false; } }
+  function restAsk(it) {
+    var q = r.restAsk && r.restAsk[it.token];
+    if (!q) return null;
+    var go = function () { delete r.restAsk[it.token]; send(it, "training", q.mode, true); };
+    return h("div", { class: "promise", style: "margin-top:10px" }, [
+      h("p", { style: "margin:0 0 8px", text: "Send without rest times? " + name(it) + "'s page has a rest timer, and these have no rest written: " + q.missing.slice(0, 6).join(", ") + (q.missing.length > 6 ? " and " + (q.missing.length - 6) + " more" : "") + ". Without one, their timer uses 1:30." }),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
+        h("button", { type: "button", class: "btn solid", text: "Send anyway", onclick: go }),
+        h("button", { type: "button", class: "btn", text: "Add rest first", onclick: function () { delete r.restAsk[it.token]; renderReal(); var b = document.getElementById("training-" + it.token); if (b) b.focus(); } }),
+        h("button", { type: "button", class: "btn", text: "Don't ask again", onclick: function () { try { localStorage.setItem("hmf-no-rest-ask", "1"); } catch (e) {} go(); } })])]);
+  }
+  function send(it, kind, mode, restOk) {
 
     var t = it.token, training = kind === "training", errKey = (training ? "training" : "send") + t;
     var text = (training ? (r.tplans[t] != null ? r.tplans[t] : it.training ? it.training.plan : "")
       : (r.plans[t] != null ? r.plans[t] : it.sent ? it.sent.plan : it.card.nutrition_draft || "")).trim();
     if (!text || r.busy[t]) return;
     if (text.length > 10000) { r.err[errKey] = "That plan is too long (10,000 characters at most)."; renderReal(); return; }
+    if (training && mode === "new" && !restOk && !noRestAsk() && window.HMFPlan && HMFPlan(h).restCheck) {
+      var missing = HMFPlan(h).restCheck(text);
+      if (missing.length) { (r.restAsk = r.restAsk || {})[t] = { mode: mode, missing: missing }; renderReal(); return; }
+    }
     var fields = training ? { action: "coach_send", token: t, kind: "training", plan: text } : { action: "coach_send", token: t, plan: text };
     if (mode === "new") fields.mode = "new";
     r.busy[t] = mode === "fix" ? (training ? "tfix" : "fix") : training ? "training" : "send"; delete r.err[errKey]; renderReal();
