@@ -37,17 +37,33 @@ window.HMFApp = (function () {
     }).then(function (sub) {
       return save(JSON.stringify(sub)).then(function (reply) {
         if (!reply || !reply.ok) throw new Error((reply && reply.error) || "not saved");
-        set("hmf-push-on", "1"); set("hmf-push-at", String(Date.now()));
+        set("hmf-push-on", "1"); set("hmf-push-at", String(Date.now())); set("hmf-push-end", sub.endpoint);
       });
     });
   }
-  // Once a day, send the sign-up again (a phone's sign-up can change), quietly.
+  // On every open, check the phone's real sign-up, quietly. A phone can lose its sign-up on its own (Luke's iPhone,
+  // 21 Dec 2026: Tom's plan notice was sent but never shown, and the page asked him to turn notifications on again).
+  // If it's gone but permission is still on, sign up again without a tap; a new or changed sign-up is sent at once,
+  // an unchanged one once a day. "0" means this phone was on before and lost it; only if signing up again fails
+  // does the page show the button.
   function refresh(save) {
-    if (state() !== "on" || Date.now() - Number(get("hmf-push-at") || 0) < DAY) return;
-    ready().then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) {
-      if (!sub) { set("hmf-push-on", "0"); return; }
-      return save(JSON.stringify(sub)).then(function (reply) { if (reply && reply.ok) set("hmf-push-at", String(Date.now())); });
-    }).catch(function () {});
+    var was = get("hmf-push-on");
+    if ((was !== "1" && was !== "0") || !supported() || (ios && !standalone()) || Notification.permission !== "granted") return;
+    ready().then(function (r) {
+      return r.pushManager.getSubscription().then(function (s) { return s || r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key() }); });
+    }).then(function (sub) {
+      if (!sub || !sub.endpoint) throw new Error("no sign-up");
+      return sub;
+    }, function () { return null; }).then(function (sub) {
+      if (!sub) { set("hmf-push-on", "0"); return; }  // couldn't sign up again: show the button
+      var json = JSON.stringify(sub), changed = sub.endpoint !== get("hmf-push-end");
+      if (was === "1" && !changed && Date.now() - Number(get("hmf-push-at") || 0) < DAY) return;
+      return save(json).then(function (reply) {
+        if (!reply || !reply.ok) return;
+        set("hmf-push-on", "1"); set("hmf-push-at", String(Date.now())); set("hmf-push-end", sub.endpoint);
+        if (was !== "1" && onRefresh) onRefresh("signup");  // the box said "off": draw it again as "On"
+      });
+    }).catch(function () {});  // a failed save is tried again next open
   }
   window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); installEvent = e; if (onRefresh) onRefresh("install"); });
   if ("serviceWorker" in navigator) {
