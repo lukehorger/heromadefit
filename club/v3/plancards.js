@@ -93,6 +93,8 @@
     ".fb-pv[hidden], .fb-copy[hidden] { display: none !important; }",
     ".wr-above { border: 1px solid var(--gold); color: var(--gold); padding: 8px 10px; margin: 0 0 8px; font: 600 14px/1.4 var(--body); }",
     ".wr-ex .above { display: block; color: var(--gold); font-size: 13px; }",
+    ".wr-below { border: 1px solid var(--ice); color: var(--ice); padding: 8px 10px; margin: 0 0 8px; font: 600 14px/1.4 var(--body); }",
+    ".wr-ex .below { display: block; color: var(--ice); font-size: 13px; }",
     ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden] { display: none !important; }",
     ".fb-msg { font: 500 13px/1.4 var(--body); margin-top: 8px; color: var(--muted); }",
     ".fb-msg.ok { color: var(--done); } .fb-msg.err { color: var(--warn); }",
@@ -443,15 +445,16 @@
         h("div", { style: "height:8px" }), field(fb, key, ["after"], "Anything else for Tom? What felt good, what didn't", 300, 2),
         h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), prevB, pv, copyB, btn, msg]);
     }
-    // Above Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"): "did 10–12, plan 6–8 reps".
-    function overPlan(ex) {
-      if (!ex.plan) return "";
-      var top = Math.max.apply(null, ex.plan.split(/[-–]/).map(Number).filter(function (n) { return n > 0; }).concat([0]));
+    // Outside Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"; and below it too), for reps
+    // and seconds: {above: "did 10–12, plan 6–8 reps", below: "did 4–5, plan 6–8 reps"}, each only when it happened.
+    function rangeFlags(ex) {
+      var bounds = String(ex.plan || "").split(/[-–]/).map(Number).filter(function (n) { return n > 0; });
       var vals = (ex.sets || []).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
-      if (!top || !vals.length) return "";
-      var hi = Math.max.apply(null, vals), lo = Math.min.apply(null, vals);
-      if (hi <= top) return "";
-      return "did " + (lo === hi ? hi : lo + "–" + hi) + ", plan " + ex.plan.replace(/-/g, "–") + (ex.kind ? " sec" : " reps");
+      if (!bounds.length || !vals.length) return {};
+      var top = Math.max.apply(null, bounds), bottom = Math.min.apply(null, bounds), plan = ex.plan.replace(/-/g, "–") + (ex.kind ? " sec" : " reps");
+      function span(list) { var hi = Math.max.apply(null, list), lo = Math.min.apply(null, list); return "did " + (lo === hi ? hi : lo + "–" + hi) + ", plan " + plan; }
+      var up = vals.filter(function (n) { return n > top; }), down = vals.filter(function (n) { return n < bottom; });
+      return { above: up.length ? span(up) : "", below: down.length ? span(down) : "" };
     }
     // The message Tom gets. Plain text, so it reads fine anywhere; report() draws it as a card.
     function reportText(fb, names, done, day) {
@@ -464,8 +467,9 @@
         var made = [setsText(ex.sets, ex.kind), clean(ex.did, 300)].filter(Boolean).join(" · ");
         parts.push(done[i] ? made.slice(0, 420) || "done" : "not done");
         if (done[i] && ex.effort) parts.push(ex.effort);
-        var over = done[i] ? overPlan(ex) : "";
-        if (over) parts.push("⬆ Above plan: " + over);
+        var fl = done[i] ? rangeFlags(ex) : {};
+        if (fl.above) parts.push("⬆ Above plan: " + fl.above);
+        if (fl.below) parts.push("⬇ Below plan: " + fl.below);
         if (clean(ex.pain, 300)) parts.push("⚠ Pain: " + clean(ex.pain, 300));
         out.push(parts.join(" | "));
       });
@@ -488,16 +492,22 @@
         return h("div", {}, lk);
       }
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return null;
-      var kids = [h("p", { class: "wr-h", text: lines[0].replace(/^📋\s*/, "") })], pains = [], aboves = [], rows = [];
+      var kids = [h("p", { class: "wr-h", text: lines[0].replace(/^📋\s*/, "") })], pains = [], aboves = [], belows = [], rows = [];
       lines.slice(1).forEach(function (l) {
         var m = /^(\d+)\. (.*)$/.exec(l), q = /^(Before|After): "(.*)"$/.exec(l);
         if (m) {
-          var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "", above = "";
-          p.slice(2).forEach(function (x) { if (/^⚠ Pain: /.test(x)) pain = x.replace(/^⚠ Pain: /, ""); else if (/^⬆ Above plan: /.test(x)) above = x.replace(/^⬆ Above plan: /, ""); else eff = x; });
+          var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "", above = "", below = "";
+          p.slice(2).forEach(function (x) {
+            if (/^⚠ Pain: /.test(x)) pain = x.replace(/^⚠ Pain: /, "");
+            else if (/^⬆ Above plan: /.test(x)) above = x.replace(/^⬆ Above plan: /, "");
+            else if (/^⬇ Below plan: /.test(x)) below = x.replace(/^⬇ Below plan: /, "");
+            else eff = x; });
+          if (below) belows.push(name + " (" + below + ")");
           if (pain) pains.push(m[1] + ". " + name + ": " + pain);
           if (above) aboves.push(name + " (" + above + ")");
           rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") }, [h("span", { class: "n", text: m[1] }),
             h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, above ? h("span", { class: "above", text: "⬆ Above plan: " + above }) : null,
+              below ? h("span", { class: "below", text: "⬇ Below plan: " + below }) : null,
               pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null]),
             eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: (eff === "Right" ? "Normal" : eff).toUpperCase() }) : h("span")]) });
         } else if (q) {
@@ -506,6 +516,7 @@
         else if (/^(Sleep|Energy): /.test(l)) kids.push(h("p", { class: "wr-line" }, [h("b", { text: "Coming in · " }), l]));
         else if (l.trim()) kids.push(h("p", { class: "wr-line", text: l }));
       });
+      if (belows.length) kids.splice(1, 0, h("div", { class: "wr-below", text: "⬇ Below plan, worth a look: " + belows.join(" · ") }));
       if (aboves.length) kids.splice(1, 0, h("div", { class: "wr-above", text: "⬆ Above plan, worth a look: " + aboves.join(" · ") }));
       if (pains.length) kids.splice(1, 0, h("div", { class: "wr-pain", text: "⚠ Pain: " + pains.join(" · ") }));
       rows.forEach(function (r) {
