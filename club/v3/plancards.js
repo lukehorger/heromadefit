@@ -60,6 +60,7 @@
     ".st-grid .sn { font: 800 14px var(--body); color: var(--frame); text-align: center; }",
     ".st-grid input, .st-grid select { width: 100%; box-sizing: border-box; min-width: 0; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 600 16px var(--body); padding: 7px 4px; text-align: center; border-radius: 0; -webkit-appearance: none; appearance: none; }",
     ".st-grid input::placeholder { color: var(--muted); opacity: .55; }",
+    ".st-grid select.ph { color: rgba(160,170,190,.6); }",
     ".st-grid .sd { width: 38px; height: 36px; border: 1px solid var(--frame-dim); background: none; color: var(--muted); font: 700 16px var(--body); cursor: pointer; padding: 0; }",
     ".st-grid .st-go { width: 100%; height: 36px; border-radius: 999px; border: 1.5px solid var(--gold); background: rgba(255,202,87,.1); color: var(--gold); font: 800 15px var(--body); cursor: pointer; padding: 0; }",
     ".st-grid .sd.on { background: var(--done); border-color: var(--done); color: #03140d; }",
@@ -95,6 +96,8 @@
     ".wr-ex .above { display: block; color: var(--gold); font-size: 13px; }",
     ".wr-below { border: 1px solid var(--ice); color: var(--ice); padding: 8px 10px; margin: 0 0 8px; font: 600 14px/1.4 var(--body); }",
     ".wr-ex .below { display: block; color: var(--ice); font-size: 13px; }",
+    ".wr-ex .note { display: block; color: var(--text); font-style: italic; font-size: 13px; margin-top: 2px; }",
+    ".wr-sum { margin: 0 0 8px; font: 700 13px var(--mono); color: var(--text); }",
     ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden] { display: none !important; }",
     ".fb-msg { font: 500 13px/1.4 var(--body); margin-top: 8px; color: var(--muted); }",
     ".fb-msg.ok { color: var(--done); } .fb-msg.err { color: var(--warn); }",
@@ -119,6 +122,8 @@
   // It counts from an end time, so a phone that sleeps the page catches up when it wakes. The ping is a short beep
   // (Web Audio, unlocked by the tap that started it) and a buzz where the phone allows; with the screen locked, iPhones
   // won't play it, so the bar says "Rest over" when the page is opened again.
+  // Tom's numbers at the start of a line ("3 sets of 30 second", "2x10", "2 sets of"), left out of exercise names.
+  var PRESCRIPTION = /^(?:\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?|\d+(?:\s*[-–]\s*\d+)?\s+sets?\s+of(?:\s+\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:seconds?|secs?|minutes?|mins?|reps?))?)?)\s*/i;
   var timer = (function () {
     var bar = null, t = null, lbl = null, snd = null, end = 0, tick = 0, ctx = null, hideAt = 0, lock = null;
     // Keep the screen awake while resting (iPhone home-screen apps allow this), so it doesn't lock and miss the ping.
@@ -170,8 +175,8 @@
       phases = list.slice(); done = then || null; hideAt = 0; next(); bar.classList.remove("over");
       bar.hidden = false; document.body.style.paddingBottom = "84px"; awake(); clearInterval(tick); tick = setInterval(draw, 250); draw();
     }
-    function short(name) {  // "3 sets of 30 second one arm planks" → "ONE ARM STRAIGHT"
-      name = String(name || "").replace(/^(?:[A-H]\d\s+)?(?:\d+\s*[x×]\s*\d+|\d+\s+sets?\s+of\s+\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:seconds?|secs?|minutes?|mins?|reps?))?)\s*/i, "");
+    function short(name) {  // "One arm straight arm planks" → "ONE ARM STRAIGHT" (names come without Tom's numbers)
+      name = String(name || "").replace(/^[A-H]\d\s+/, "").replace(PRESCRIPTION, "");
       return name ? " · " + name.split(/\s+/).slice(0, 3).join(" ").slice(0, 18).toUpperCase() : "";
     }
     function start(secs, name) { run([{ label: "REST" + short(name), secs: secs }]); }
@@ -257,7 +262,13 @@
         var cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line, rest = cut > 0 && cut <= 70 ? line.slice(cut + 1).trim() : "";
         rest = rest.charAt(0).toUpperCase() + rest.slice(1);
         var ss = gp.info[i] && gp.info[i].g.size >= 2 ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "";
-        names.push((tag ? tag + " " : "") + (first.length > 60 ? first.slice(0, 57) + "…" : first));
+        var nm = first.replace(PRESCRIPTION, "").replace(/[.\s]+$/, "") || first;  // "2 sets of chair dips…" → "Chair dips…"
+        if (/^warm[\s-]?up$|^cool[\s-]?down$|^finisher$/i.test(nm) && rest) {  // "Warm up, 2x10 scap pull ups, …" → "Warm up: scap pull ups"
+          var what = rest.split(/[,.]\s/)[0].replace(PRESCRIPTION, "").trim();
+          if (what) nm += ": " + what.charAt(0).toLowerCase() + what.slice(1);
+        }
+        nm = nm.charAt(0).toUpperCase() + nm.slice(1);
+        names.push((tag ? tag + " " : "") + (nm.length > 60 ? nm.slice(0, 57) + "…" : nm));
         var restS = ss ? ss.g.rest || allRest : restOf(line) || allRest, isRest = !ss && /^\s*(?:rest|take)\b/i.test(l) && restOf(l);
         // In a superset only the last exercise starts the rest timer: the others go straight to the next one.
         var midSS = ss && ss.pos < ss.g.size;
@@ -355,7 +366,8 @@
         pain.hidden = !pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
         pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (!pain.hidden) pain.focus(); } });
       var did = field(fb, key, ["ex", i, "did"], "Notes (optional)", 300, 1);  // grows as you type (Luke, 22 Dec 2026)
-      var nSets = plan ? Math.max(1, Math.min(10, parseInt(plan[1], 10))) : 1, repsHint = plan && /^\d+$/.test(plan[2].trim()) ? plan[2].trim() : plan ? plan[2].replace(/\s+/g, "") : "";
+      var setsOnly = /(\d+)\s+sets?\b/i.exec(line || "");  // "2 sets of chair dips to failure": 2 rows, no reps hint
+      var nSets = plan ? Math.max(1, Math.min(10, parseInt(plan[1], 10))) : setsOnly ? Math.max(1, Math.min(10, parseInt(setsOnly[1], 10))) : 1, repsHint = plan && /^\d+$/.test(plan[2].trim()) ? plan[2].trim() : plan ? plan[2].replace(/\s+/g, "") : "";
       var secs = plan && plan[3] ? "SEC" : "REPS", timed = secs === "SEC", sides = timed && /\b(?:each|per|every)\s+(?:side|arm|leg)\b|\bboth sides\b/i.test(line || "");
       ex.kind = timed ? (sides ? "each" : "sec") : "";
       ex.plan = plan ? plan[2].replace(/\s+/g, "") : "";  // Tom's reps or seconds ("6-8"), for the "above plan" flag
@@ -363,7 +375,13 @@
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
       function keep() { ex.sets = rows; saveFb(key, fb); }
-      function weightAbove(j) { for (var k = j - 1; k >= 0; k--) if (String(rows[k].w || "").trim()) return String(rows[k].w).trim(); return ""; }
+      function above(j, f) { for (var k = j - 1; k >= 0; k--) if (String(rows[k][f] || "").trim()) return String(rows[k][f]).trim(); return ""; }
+      function weightAbove(j) { return above(j, "w"); }
+      // Like Hevy (Luke, 22 Dec 2026): each set shows the set above (weight, reps, RIR) and ticking takes it as is.
+      function repsShown(j) { return above(j, "r") || repsHint; }
+      var refs = [];
+      function hints() { refs.forEach(function (x, j) { x.w.placeholder = weightAbove(j) || "–"; x.r.placeholder = repsShown(j) || "–";
+        if (x.o) { x.o.textContent = rows[j].rir ? "–" : above(j, "rir") || "–"; x.s.classList.toggle("ph", !rows[j].rir && !!above(j, "rir")); } }); }
       function draw() {
         var u = unit();
         grid.replaceChildren.apply(grid, [h("div", { class: "hd", text: "SET" }),
@@ -373,13 +391,14 @@
             : h("div", { class: "hd" }, ["RIR", h("button", { type: "button", class: "st-q", "aria-label": "What is RIR?", text: "?", onclick: function () { help.hidden = !help.hidden; } })]),
           h("div", { class: "hd", text: "" })].concat([].concat.apply([], rows.map(function (r, j) {
           var w = h("input", { type: "text", inputmode: "decimal", "aria-label": "Set " + (j + 1) + " weight", placeholder: weightAbove(j) || "–", maxlength: "6",
-            oninput: function (e) { r.w = e.target.value; keep(); } });
+            oninput: function (e) { r.w = e.target.value; keep(); hints(); } });
           w.value = r.w || "";
-          var rp = h("input", { type: "text", inputmode: "numeric", "aria-label": "Set " + (j + 1) + " " + secs.toLowerCase(), placeholder: repsHint || "–", maxlength: "5",
-            oninput: function (e) { r.r = e.target.value; keep(); } });
+          var rp = h("input", { type: "text", inputmode: "numeric", "aria-label": "Set " + (j + 1) + " " + secs.toLowerCase(), placeholder: repsShown(j) || "–", maxlength: "5",
+            oninput: function (e) { r.r = e.target.value; keep(); hints(); } });
           rp.value = r.r || "";
-          var rir = h("select", { "aria-label": "Set " + (j + 1) + " reps in reserve", onchange: function (e) { r.rir = e.target.value; keep(); } },
+          var rir = h("select", { "aria-label": "Set " + (j + 1) + " reps in reserve", onchange: function (e) { r.rir = e.target.value; keep(); hints(); } },
             ["", "0", "1", "2", "3", "4+"].map(function (v) { var o = h("option", { value: v, text: v || "–" }); if ((r.rir || "") === v) o.selected = true; return o; }));
+          refs[j] = { w: w, r: rp, s: rir, o: rir.firstChild };
           // A timed set (Luke, 22 Dec 2026: "these arm planks need a countdown"): ▶ counts down this set's seconds (each
           // side in turn when the plan says so), then fills them in and ticks the set, which starts the rest.
           if (timed) rir = h("button", { type: "button", class: "st-go", "aria-label": "Start set " + (j + 1) + " countdown", text: "▶", onclick: function () {
@@ -391,7 +410,8 @@
             r.done = !r.done;
             if (r.done) {  // like Hevy: an empty box takes what it shows (the weight above, the planned reps)
               if (!String(r.w || "").trim() && weightAbove(j)) r.w = weightAbove(j);
-              if (!String(r.r || "").trim() && /^\d+$/.test(repsHint)) r.r = repsHint;
+              if (!String(r.r || "").trim() && /^\d+$/.test(repsShown(j))) r.r = repsShown(j);
+              if (!timed && !r.rir && above(j, "rir")) r.rir = above(j, "rir");
             }
             keep(); draw();
             if (r.done) {
@@ -403,6 +423,7 @@
           if (r.done) cells.slice(1, 4).forEach(function (c) { c.classList.add("st-row-done"); });
           return cells;
         }))));
+        hints();
       }
       draw();
       unitWatch.push(draw);
@@ -464,9 +485,9 @@
       if (clean(fb.note, 300)) out.push("Before: \"" + clean(fb.note, 300) + "\"");
       names.forEach(function (n, i) {
         var ex = (fb.ex || {})[i] || {}, parts = [(i + 1) + ". " + clean(n, 60)];
-        var made = [setsText(ex.sets, ex.kind), clean(ex.did, 300)].filter(Boolean).join(" · ");
-        parts.push(done[i] ? made.slice(0, 420) || "done" : "not done");
+        parts.push(done[i] ? setsText(ex.sets, ex.kind) || "done" : "not done");
         if (done[i] && ex.effort) parts.push(ex.effort);
+        if (clean(ex.did, 300)) parts.push("📝 " + clean(ex.did, 300));  // their note on its own (Luke, 22 Dec 2026)
         var fl = done[i] ? rangeFlags(ex) : {};
         if (fl.above) parts.push("⬆ Above plan: " + fl.above);
         if (fl.below) parts.push("⬇ Below plan: " + fl.below);
@@ -492,23 +513,26 @@
         return h("div", {}, lk);
       }
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return null;
-      var kids = [h("p", { class: "wr-h", text: lines[0].replace(/^📋\s*/, "") })], pains = [], aboves = [], belows = [], rows = [];
+      var kids = [h("p", { class: "wr-h", text: lines[0].replace(/^📋\s*/, "") })], pains = [], aboves = [], belows = [], rows = [], tally = { n: 0, done: 0, hard: 0 };
       lines.slice(1).forEach(function (l) {
         var m = /^(\d+)\. (.*)$/.exec(l), q = /^(Before|After): "(.*)"$/.exec(l);
         if (m) {
-          var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "", above = "", below = "";
+          var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "", above = "", below = "", note = "";
+          tally.n++; if (did !== "not done") tally.done++;
           p.slice(2).forEach(function (x) {
-            if (/^⚠ Pain: /.test(x)) pain = x.replace(/^⚠ Pain: /, "");
+            if (/^📝 /.test(x)) note = x.replace(/^📝 /, "");
+            else if (/^⚠ Pain: /.test(x)) pain = x.replace(/^⚠ Pain: /, "");
             else if (/^⬆ Above plan: /.test(x)) above = x.replace(/^⬆ Above plan: /, "");
             else if (/^⬇ Below plan: /.test(x)) below = x.replace(/^⬇ Below plan: /, "");
             else eff = x; });
+          if (eff === "Hard") tally.hard++;
           if (below) belows.push(name + " (" + below + ")");
           if (pain) pains.push(m[1] + ". " + name + ": " + pain);
           if (above) aboves.push(name + " (" + above + ")");
           rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") }, [h("span", { class: "n", text: m[1] }),
             h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, above ? h("span", { class: "above", text: "⬆ Above plan: " + above }) : null,
               below ? h("span", { class: "below", text: "⬇ Below plan: " + below }) : null,
-              pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null]),
+              pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note", text: "“" + note + "”" }) : null]),
             eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: (eff === "Right" ? "Normal" : eff).toUpperCase() }) : h("span")]) });
         } else if (q) {
           if (q[1] === "After") rows.push({ after: q[2] }); else kids.push(h("p", { class: "wr-note", text: "“" + q[2] + "”" }));
@@ -519,6 +543,9 @@
       if (belows.length) kids.splice(1, 0, h("div", { class: "wr-below", text: "⬇ Below plan, worth a look: " + belows.join(" · ") }));
       if (aboves.length) kids.splice(1, 0, h("div", { class: "wr-above", text: "⬆ Above plan, worth a look: " + aboves.join(" · ") }));
       if (pains.length) kids.splice(1, 0, h("div", { class: "wr-pain", text: "⚠ Pain: " + pains.join(" · ") }));
+      // At a glance for Tom (22 Dec 2026): "5 of 6 done · 2 hard · 1 pain · 1 above plan".
+      if (tally.n) kids.splice(1, 0, h("p", { class: "wr-sum", text: [tally.done + " of " + tally.n + " done"].concat(tally.hard ? [tally.hard + " hard"] : [],
+        pains.length ? [pains.length + " pain"] : [], aboves.length ? [aboves.length + " above plan"] : [], belows.length ? [belows.length + " below plan"] : []).join(" · ") }));
       rows.forEach(function (r) {
         if (r.overall) kids.push(h("p", { class: "wr-line", style: "margin-top:8px" }, [h("b", { text: "Overall · " }), r.overall]));
         else if (r.after) kids.push(h("p", { class: "wr-note", text: "“" + r.after + "”" }));
@@ -573,7 +600,11 @@
       var what = kind === "each" ? " sec each side" : kind === "sec" ? " sec" : " reps";
       if (same && !ws[0]) out = reps.join(", ") + what;
       else if (same) out = ws[0] + " " + u + " × " + reps.join(", ");
-      else out = list.map(function (r) { return (r.w || "bw") + "×" + (r.r || "✓"); }).join(", ") + " " + u;
+      else {
+        var groups = [];
+        list.forEach(function (r) { var g = groups[groups.length - 1]; if (g && g.w === r.w) g.reps.push(r.r || "✓"); else groups.push({ w: r.w, reps: [r.r || "✓"] }); });
+        out = groups.map(function (g) { return (g.w ? g.w + " " + u : "bodyweight") + " × " + g.reps.join(", "); }).join("; ");
+      }
       if (list.some(function (r) { return r.rir; })) out += " · RIR " + list.map(function (r) { return r.rir || "–"; }).join(", ");
       return out;
     }
