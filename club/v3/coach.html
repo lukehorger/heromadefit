@@ -100,6 +100,8 @@ h1 { font: 800 25px/1.15 var(--rune); letter-spacing: .02em; margin: 4px 0 0; co
 .review dt { color: var(--muted); text-transform: uppercase; }
 .review dd { margin: 0; white-space: pre-line; }
 .err { border: 1px solid rgba(255,85,104,.6); color: var(--warn); padding: 10px; font: 500 13px var(--mono); }
+.tp-look { margin-top: 14px; padding: 12px; border: 1px dashed var(--frame-dim); background: rgba(3,5,11,.3); }
+.tp-look-h { font: 700 11px var(--mono); letter-spacing: .14em; color: var(--muted); margin: 0 0 8px; }
 nav.actions { display: flex; gap: 10px; padding: 22px 0 10px; }
 nav.actions:empty { display: none; }
 nav.actions button { flex: 1; padding: 15px 8px; font: 700 17px var(--body); cursor: pointer; border: 1px solid var(--gold-dim); background: var(--void); color: var(--muted); }
@@ -293,6 +295,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="app.js?v=20261118"></script>
+<script src="plancards.js?v=20261221"></script>
 <script>
 (function () {
   "use strict";
@@ -640,17 +643,29 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var box = h("textarea", { class: "plan", id: "training-" + t, maxlength: "10000", "aria-label": "Training plan for " + name(it),
       placeholder: "Write or paste their training plan here.", oninput: function (e) { r.tplans[t] = e.target.value; btn.disabled = !canSend(); } });
     box.value = start;
-    var btn = h("button", { type: "button", class: "btn solid", text: busy === "training" ? "Sending…" : sent ? "Send as this week's plan" : "Send the training plan to " + name(it),
+    var btn = h("button", { type: "button", class: "btn solid", text: busy === "training" ? "Sending…" : sent ? "Send as a new plan" : "Send the training plan to " + name(it),
       onclick: function () { send(it, "training", "new"); } });
     btn.disabled = !canSend();
     var fix = sent ? h("button", { type: "button", class: "btn", text: busy === "tfix" ? "Sending…" : "Fix the current plan instead", onclick: function () { send(it, "training", "fix"); } }) : null;
     if (fix) fix.disabled = !canSend();
     box.addEventListener("input", function () { if (fix) fix.disabled = !canSend(); });
+    // Live preview (Luke, 21 Dec 2026, "idea number 2"): the cards as the client will see them, redrawn as he types.
+    var look = h("div", { class: "tp-look" });
+    function redraw() {
+      var text = box.value.trim();
+      look.replaceChildren.apply(look, text && window.HMFPlan ? [h("div", { class: "tp-look-h", text: "HOW " + name(it).toUpperCase() + " WILL SEE IT" })]
+        .concat(HMFPlan(h).training("", { text: text }, true)) : []);
+      look.style.display = text ? "" : "none";
+    }
+    box.addEventListener("input", redraw);
+    redraw();
     return h("div", { class: "win" }, [h("h2", { text: "TRAINING PLAN" }),
       h("p", { class: "note", style: "margin:0 0 8px", text: "Your training plan for " + name(it) + ". It shows on their results link with the nutrition plan. Nothing reaches them until you send it." }),
       box,
+      h("p", { class: "note", style: "margin:6px 0 0", text: "Tip: one exercise per line; each line becomes its own card with a Done tick. For a whole week, put each day's name on its own line (Monday:)." }),
+      look,
       h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
-        sent ? h("p", { class: "promise", text: "This week's plan sent" + (day(it.training.sent_at) ? " " + day(it.training.sent_at) : "") + ". Edit it into next week's and send it as this week's plan: last week's stays on " + name(it) + "'s page. A fix replaces the current one." }) : null,
+        sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.training.sent_at) ? " " + day(it.training.sent_at) : "") + ". For the next day or week, edit it and send it as a new plan: this one stays on " + name(it) + "'s page under Earlier plans. To correct a typo, use Fix: it replaces the current one." }) : null,
         r.err["training" + t] ? h("div", { class: "err", text: r.err["training" + t] }) : null, btn, fix]),
       earlier(it, "training")]);
   }

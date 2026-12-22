@@ -117,6 +117,7 @@ details.earlier { margin-top: 12px; border-top: 1px solid var(--frame-dim); padd
 details.earlier summary { cursor: pointer; font: 600 13px var(--mono); color: var(--ice); }
 details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1.5 var(--body); color: var(--muted); border-left: 2px solid var(--frame-dim); padding-left: 10px; }
 .promise { font: 500 13px/1.5 var(--body); color: var(--text); border-left: 2px solid var(--gold); padding: 2px 0 2px 10px; }
+/* Tom's training plan as exercise cards (21 Dec 2026): one card per line he writes, numbers in gold, a Done tick. */
 /* Skill tree: a constellation like Tom's poster. */
 .tree { display: block; width: 100%; height: auto; touch-action: manipulation; }
 .tree .ln { stroke: rgba(178,227,255,.22); stroke-width: 2; }
@@ -250,6 +251,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 </div>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261118b"></script>
+<script src="plancards.js?v=20261221"></script>
 <script>
 (function () {
   "use strict";
@@ -1107,9 +1109,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         h("div", { style: "white-space:pre-line;font:400 15px/1.55 var(--body)", text: p.text }),
         p.sent_at ? h("p", { class: "note", style: "margin:10px 0 0", text: "From Coach Tom, " + new Date(p.sent_at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) + "." }) : null] : [];
     }
-    // Earlier plans (18 Nov 2026): when Tommy sends a new week's plan, the one before folds away under it.
+    var training = HMFPlan(h).training; // the cards: plancards.js (21 Dec 2026)
+    // Earlier plans (18 Nov 2026): when Tom sends a new plan, the one before folds away under it. A plan he replaced
+    // within the hour was a correction sent as new (21 Dec 2026), so it isn't listed.
     function older(kind) {
-      var old = (s.earlier || []).filter(function (p) { return p.kind === kind; });
+      var cur = kind === "training" ? r.training : r.plan, all = (s.earlier || []).filter(function (p) { return p.kind === kind; });
+      var times = all.map(function (p) { return Date.parse(p.sent_at) || 0; }).concat(cur && cur.sent_at ? [Date.parse(cur.sent_at) || 0] : []);
+      var old = all.filter(function (p) { var t = Date.parse(p.sent_at) || 0;
+        return !times.some(function (u) { return u > t && u - t < 3600000; }); });
       return old.length ? [h("details", { class: "earlier" }, [h("summary", { text: "Earlier " + (kind === "training" ? "training" : "nutrition") + " plans (" + old.length + ")" })].concat(old.map(function (p) {
         return h("div", { class: "old" }, [h("div", { class: "note", text: "From " + new Date(p.sent_at).toLocaleDateString([], { day: "numeric", month: "long" }) }), p.text]); })))] : [];
     }
@@ -1118,7 +1125,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       out.push(feedbackBox());
       return out;
     }
-    var plans = part("TRAINING PLAN", r.training).concat(older("training"), part("NUTRITION PLAN", r.plan), older("nutrition"));
+    var plans = training("TRAINING PLAN", r.training).concat(older("training"), part("NUTRITION PLAN", r.plan), older("nutrition"));
     out.push(h("div", { class: "win" }, [h("h2", { text: "COACH TOM'S PLAN" })].concat(plans.length ? plans :
       [h("p", { class: "promise", style: "margin:0", text: "Coach Tom is reading your answers. Your plan, with your nutrition, shows here once he sends it." })])));
     // Weekly calls with Tommy (Luke, 18 Nov 2026: weekly until Tommy says otherwise), booked right here since 5 Dec 2026.
