@@ -5,7 +5,7 @@
 // first; a one-day plan's "Tuesday: Easy run" first line is its heading.
 //   HMFPlan(h).training(title, {text, sent_at}, preview) → nodes. preview: Tom's view, nothing is kept.
 // Workout reports (Luke, 22 Dec 2026): on the client page each workout gets an optional check-in (sleep, energy, a
-// note), a log on each ticked exercise (what they did, Easy / Right / Hard, pain) and "How did it go?". Send makes
+// note), a log on each ticked exercise (what they did, Easy / Normal / Hard, pain) and "How did it go?". Send makes
 // one plain-text message ("📋 WORKOUT REPORT …", under the script's 2,000 characters) in their thread with Tom;
 // report(text) draws that message as a card on both pages. Kept on the phone until sent, under the ticks' key + "fb".
 //   HMFPlan(h, {send(text) → Promise<reply>, sent(reply)}).training(...);  HMFPlan(h).report(text) → node or null.
@@ -41,6 +41,9 @@
     ".tp-ex .fb-ex { grid-column: 2 / 4; display: grid; gap: 8px; margin-top: 2px; }",
     ".fb-pain { background: none; border: 1px solid var(--frame-dim); color: var(--muted); font: 600 13px var(--body); padding: 8px 10px; cursor: pointer; justify-self: start; }",
     ".fb-pain.on { border-color: var(--warn); color: var(--warn); }",
+    ".fb-fill { background: none; border: 1px dashed var(--gold); color: var(--gold); font: 600 13px var(--body); padding: 6px 10px; cursor: pointer; justify-self: start; }",
+    ".fb-fill[hidden] { display: none !important; }",
+    "textarea.fb-in { overflow: hidden; resize: none; }",
     ".fb-send { margin-top: 4px; width: 100%; }",
     ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden] { display: none !important; }",
     ".fb-msg { font: 500 13px/1.4 var(--body); margin-top: 8px; color: var(--muted); }",
@@ -58,7 +61,7 @@
     ".wr-ex .pain { display: block; color: var(--warn); font-size: 13px; }",
     ".wr-ex.wr-skip { opacity: .55; }",
     ".wr-tag { font: 700 11px var(--mono); letter-spacing: .08em; padding: 3px 6px; border: 1px solid var(--frame-dim); align-self: start; white-space: nowrap; }",
-    ".wr-tag.easy { color: var(--ice); border-color: var(--ice); } .wr-tag.right { color: var(--done); border-color: var(--done); } .wr-tag.hard { color: var(--gold); border-color: var(--gold); }"
+    ".wr-tag.easy { color: var(--ice); border-color: var(--ice); } .wr-tag.right, .wr-tag.normal { color: var(--done); border-color: var(--done); } .wr-tag.hard { color: var(--gold); border-color: var(--gold); }"
   ].join("\n");
   document.head.appendChild(st);
 
@@ -134,7 +137,7 @@
         var cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line, rest = cut > 0 && cut <= 70 ? line.slice(cut + 1).trim() : "";
         rest = rest.charAt(0).toUpperCase() + rest.slice(1);
         names.push(first.length > 60 ? first.slice(0, 57) + "…" : first);
-        var log = fb ? exerciseLog(fb, key, i) : null;
+        var log = fb ? exerciseLog(fb, key, i, line) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
           "aria-label": "Mark exercise " + (i + 1) + " done", text: "✓", onclick: function () {
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
@@ -153,7 +156,12 @@
     }
 
     // --- Workout reports (22 Dec 2026) ---
-    function loadFb(key) { try { return JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { return {}; } }
+    function loadFb(key) {
+      var fb; try { fb = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { fb = {}; }
+      Object.keys(fb.ex || {}).forEach(function (i) { if (fb.ex[i] && fb.ex[i].effort === "Right") fb.ex[i].effort = "Normal"; });  // renamed 22 Dec 2026
+      return fb;
+    }
+    function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
     function saveFb(key, fb) { try { localStorage.setItem(key + "fb", JSON.stringify(fb)); } catch (e) {} }
     function clean(v, n) { return String(v || "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").replace(/^["“”\s]+|["“”\s]+$/g, "").slice(0, n); }
     // A row of choices; tapping the chosen one again clears it.
@@ -171,8 +179,10 @@
     function field(fb, key, path, place, max, rows) {
       var get = function () { return path.reduce(function (o, k) { return o && o[k]; }, fb) || ""; };
       var el = h(rows ? "textarea" : "input", { class: "fb-in", maxlength: String(max), placeholder: place, "aria-label": place, rows: rows ? String(rows) : null,
-        oninput: function (e) { var o = fb; path.slice(0, -1).forEach(function (k) { o = o[k] = o[k] || {}; }); o[path[path.length - 1]] = e.target.value; saveFb(key, fb); } });
+        oninput: function (e) { var o = fb; path.slice(0, -1).forEach(function (k) { o = o[k] = o[k] || {}; }); o[path[path.length - 1]] = e.target.value; saveFb(key, fb);
+          if (rows) growBox(e.target); if (el.onfill) el.onfill(); } });
       el.value = get();
+      if (rows) setTimeout(function () { if (el.value && el.isConnected) growBox(el); }, 0);  // grows with the text (Luke, 22 Dec 2026)
       return el;
     }
     function checkIn(fb, key) {
@@ -181,15 +191,25 @@
         h("div", { class: "fb-row" }, ["Energy today", seg(fb, key, ["energy"], ["Low", "Normal", "High"], "Energy today")]),
         field(fb, key, ["note"], "Anything Tom should know? e.g. busy weekend, sore legs", 300, 2)]);
     }
-    function exerciseLog(fb, key, i) {
+    // line: the plan's text for this exercise. Its "2×10" becomes a one-tap fill the client can edit ("2×8").
+    function exerciseLog(fb, key, i, line) {
       var ex = (fb.ex = fb.ex || {})[i] = fb.ex[i] || {};
+      var plan = /(\d+)\s*[x×]\s*(\d+(?:\s*[-–]\s*\d+)?)/i.exec(line || "") || /(\d+)\s+sets?\s+of\s+(\d+(?:\s*[-–]\s*\d+)?)(\s*(?:seconds?|secs?|minutes?|mins?)\b)?/i.exec(line || "");
+      var planned = plan ? plan[1] + "×" + plan[2].replace(/\s+/g, "") + (plan[3] ? " " + plan[3].trim().replace(/^(sec|min)[a-z]*$/i, "$1") : "") : "";
       var pain = field(fb, key, ["ex", i, "pain"], "Where, and what kind of pain?", 120);
       pain.hidden = !ex.painOn && !ex.pain;
       var pb = h("button", { type: "button", class: "fb-pain" + (pain.hidden ? "" : " on"), text: "⚠ Pain or discomfort", onclick: function () {
         pain.hidden = !pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
         pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (!pain.hidden) pain.focus(); } });
-      return h("div", { class: "fb-ex" }, [field(fb, key, ["ex", i, "did"], "What you did: 95 lb × 5,5,4", 80),
-        seg(fb, key, ["ex", i, "effort"], ["Easy", "Right", "Hard"], "How hard was it"), pb, pain]);
+      var did = field(fb, key, ["ex", i, "did"], "What you did: sets × reps, weight, anything else", 80), fill = null;
+      if (planned) {
+        fill = h("button", { type: "button", class: "fb-fill", text: "As planned: " + planned, onclick: function () {
+          did.value = ex.did = planned + " "; saveFb(key, fb); fill.hidden = true; did.focus(); try { did.setSelectionRange(did.value.length, did.value.length); } catch (e) {} } });
+        did.onfill = function () { fill.hidden = !!did.value.trim(); };
+        fill.hidden = !!(ex.did || "").trim();
+      }
+      return h("div", { class: "fb-ex" }, [did, fill,
+        seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, pain].filter(Boolean));
     }
     function finish(fb, key, names, done, day) {
       var msg = h("div", { class: "fb-msg", hidden: true });
@@ -245,7 +265,7 @@
           if (pain) pains.push(m[1] + ". " + name + ": " + pain);
           rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") }, [h("span", { class: "n", text: m[1] }),
             h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null]),
-            eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: eff.toUpperCase() }) : h("span")]) });
+            eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: (eff === "Right" ? "Normal" : eff).toUpperCase() }) : h("span")]) });
         } else if (q) {
           if (q[1] === "After") rows.push({ after: q[2] }); else kids.push(h("p", { class: "wr-note", text: "“" + q[2] + "”" }));
         } else if (/^Overall: /.test(l)) rows.push({ overall: l.replace(/^Overall: /, "") });
