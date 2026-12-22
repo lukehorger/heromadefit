@@ -295,7 +295,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261221"></script>
+<script src="plancards.js?v=20261222"></script>
 <script>
 (function () {
   "use strict";
@@ -502,6 +502,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function seen(it) { var last = it && it.messages.length ? it.messages[it.messages.length - 1].at : ""; if (last) try { localStorage.setItem("hmf-seen-" + it.token, last); } catch (e) {} }
   function status(it) {
     var n = unread(it);
+    if (n && it.messages.some(function (m) { return m.from === "client" && m.at > lastSeen(it) && /^📋 WORKOUT REPORT/.test(m.text); }))
+      return [n === 1 ? "WORKOUT REPORT" : "WORKOUT REPORT + " + (n - 1) + " MORE", " msg"];
     if (n) return [n === 1 ? "NEW MESSAGE" : n + " NEW MESSAGES", " msg"];
     if (it.sent && it.training) return ["PLANS SENT", " sent"];
     if (it.sent || it.training) return ["PLAN SENT", " sent"];
@@ -689,7 +691,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var btn = h("button", { type: "button", class: "btn solid", text: busy ? "Sending…" : "Send message", onclick: function () { sendMessage(it); } });
     btn.disabled = !area.value.trim() || !!busy;
     var list = h("div", { class: "thread" }, it.messages.length ? it.messages.slice(-50).map(function (m) {
-      return h("div", { class: "bubble" + (m.from === "coach" ? " me" : "") }, [m.text, h("small", { text: (m.from === "coach" ? "You" : name(it)) + " · " + when(m.at) })]);
+      var card = HMFPlan(h).report(m.text);  // a client's workout report as a card (22 Dec 2026)
+      return h("div", { class: "bubble" + (m.from === "coach" ? " me" : "") + (card ? " report" : "") }, [card || m.text, h("small", { text: (m.from === "coach" ? "You" : name(it)) + " · " + when(m.at) })]);
     }) : [h("p", { class: "note", style: "margin:0", text: "No messages yet. " + name(it) + " can write to you from their results page, and you can write first." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
     return h("div", { class: "win" }, [h("h2", { text: "MESSAGES" }), list, area,

@@ -251,7 +251,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 </div>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261221"></script>
+<script src="plancards.js?v=20261222"></script>
 <script>
 (function () {
   "use strict";
@@ -1109,7 +1109,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         h("div", { style: "white-space:pre-line;font:400 15px/1.55 var(--body)", text: p.text }),
         p.sent_at ? h("p", { class: "note", style: "margin:10px 0 0", text: "From Coach Tom, " + new Date(p.sent_at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) + "." }) : null] : [];
     }
-    var training = HMFPlan(h).training; // the cards: plancards.js (21 Dec 2026)
+    var plan = HMFPlan(h, preview || !token ? {} : {  // workout reports go to Tom as a message (22 Dec 2026)
+      send: function (text) { return post({ action: "message", text: text }); },
+      sent: function (reply) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); setTimeout(render, 0); } });
+    var training = plan.training; // the cards: plancards.js (21 Dec 2026)
     // Earlier plans (18 Nov 2026): when Tom sends a new plan, the one before folds away under it. A plan he replaced
     // within the hour was a correction sent as new (21 Dec 2026), so it isn't listed.
     function older(kind) {
@@ -1299,7 +1302,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     btn.disabled = !area.value.trim() || !!s.msgBusy;
     var list = h("div", { class: "thread" }, msgs.length ? msgs.slice(-50).map(function (m) {
       var d = new Date(m.at);
-      return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [m.text, h("small", { text: (m.from === "client" ? "You" : "Coach Tom") + " · " +
+      var card = HMFPlan(h).report(m.text);
+      return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") + (card ? " report" : "") }, [card || m.text, h("small", { text: (m.from === "client" ? "You" : "Coach Tom") + " · " +
         d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })]);
     }) : [h("p", { class: "note", style: "margin:0", text: "Questions about your plan? Write to Coach Tom here. His replies show up on this page." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
@@ -1320,9 +1324,15 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // A check that lands while they're typing a message waits until they leave the box (a redraw would close the keyboard).
   function softRender() {
     var a = document.activeElement;
-    if (a && a.tagName === "TEXTAREA" && a.classList.contains("msg")) { s.renderLater = true; return; }
+    if (a && ((a.tagName === "TEXTAREA" && a.classList.contains("msg")) || a.classList.contains("fb-in"))) { s.renderLater = true; return; }
     render();
   }
+
+  // A workout-report box that held back a check draws once they leave it (22 Dec 2026).
+  document.addEventListener("focusout", function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains("fb-in") && s.renderLater)
+      setTimeout(function () { var a = document.activeElement; if (s.renderLater && !(a && a.classList && a.classList.contains("fb-in"))) { s.renderLater = false; render(); } }, 0);
+  });
 
   // --- The one hero redraw (Luke, 15 Nov 2026) ---------------------------------------------------------
   // result.redraw from the script: {available, pending, used}. Shown only once the art is on screen.
