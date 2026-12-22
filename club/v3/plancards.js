@@ -70,6 +70,13 @@
     ".tp-ss-h { list-style: none; font: 700 11px var(--mono); letter-spacing: .12em; color: var(--gold); margin: 6px 0 -2px; }",
     ".tp-ex.ss { border-left: 3px solid var(--gold); }",
     ".tp-ex.ss .n { font-size: 13px; color: var(--gold); }",
+    ".tp-rest-wrap { margin-top: 6px; }",
+    ".tp-rest-btn { background: none; border: 1px solid var(--frame-dim); color: var(--ice); font: 600 12px var(--mono); padding: 6px 10px; border-radius: 999px; cursor: pointer; }",
+    ".tp-rest-btn.on { border-color: var(--ice); }",
+    ".tp-rest-ed { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }",
+    ".tp-rest-ed .rd { width: 46px; height: 36px; border-radius: 999px; border: 1.5px solid var(--gold); background: rgba(255,202,87,.1); color: var(--gold); font: 800 13px var(--mono); cursor: pointer; }",
+    ".tp-rest-ed .rt { font: 800 18px var(--mono); color: var(--text); min-width: 52px; text-align: center; }",
+    ".tp-rest-ed .rr { background: none; border: 1px solid var(--frame-dim); color: var(--muted); font: 600 12px var(--body); padding: 7px 10px; border-radius: 999px; cursor: pointer; }",
     ".tp-rest { display: inline-block; margin-top: 4px; font: 600 12px var(--mono); color: var(--ice); }",
     ".rt-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #0b1224; border-top: 2px solid var(--gold); }",
     ".rt-bar[hidden] { display: none !important; }",
@@ -105,7 +112,14 @@
   // (Web Audio, unlocked by the tap that started it) and a buzz where the phone allows; with the screen locked, iPhones
   // won't play it, so the bar says "Rest over" when the page is opened again.
   var timer = (function () {
-    var bar = null, t = null, lbl = null, snd = null, end = 0, tick = 0, ctx = null, hideAt = 0;
+    var bar = null, t = null, lbl = null, snd = null, end = 0, tick = 0, ctx = null, hideAt = 0, lock = null;
+    // Keep the screen awake while resting (iPhone home-screen apps allow this), so it doesn't lock and miss the ping.
+    // Switching to another app still pauses the page: a ping there needs push from a server or a real app.
+    function awake() {
+      try { if (navigator.wakeLock && !lock && !document.hidden) navigator.wakeLock.request("screen").then(function (l) {
+        lock = l; l.addEventListener("release", function () { lock = null; }); }).catch(function () {}); } catch (e) {}
+    }
+    function sleepOk() { try { if (lock) lock.release(); } catch (e) {} lock = null; }
     function soundOn() { try { return localStorage.getItem("hmf-rest-sound") !== "off"; } catch (e) { return true; } }
     function mm(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
     function beep() {
@@ -140,10 +154,10 @@
       if (!bar) build();
       try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch (e) { ctx = null; }
       end = Date.now() + secs * 1000; hideAt = 0; lbl.textContent = "REST" + (name ? " · " + String(name).split(/\s+/).slice(0, 3).join(" ").slice(0, 18).toUpperCase() : "");
-      bar.hidden = false; document.body.style.paddingBottom = "84px"; clearInterval(tick); tick = setInterval(draw, 250); draw();
+      bar.hidden = false; document.body.style.paddingBottom = "84px"; awake(); clearInterval(tick); tick = setInterval(draw, 250); draw();
     }
-    function stop() { clearInterval(tick); hideAt = 0; if (bar) { bar.hidden = true; document.body.style.paddingBottom = ""; } }
-    document.addEventListener("visibilitychange", function () { if (bar && !bar.hidden && !document.hidden) draw(); });
+    function stop() { clearInterval(tick); hideAt = 0; sleepOk(); if (bar) { bar.hidden = true; document.body.style.paddingBottom = ""; } }
+    document.addEventListener("visibilitychange", function () { if (bar && !bar.hidden && !document.hidden) { draw(); if (!bar.hidden && end > Date.now()) awake(); } });
     return { start: start, stop: stop };
   })();
 
@@ -225,7 +239,9 @@
         var restS = ss ? ss.g.rest || allRest : restOf(line) || allRest, isRest = !ss && /^\s*(?:rest|take)\b/i.test(l) && restOf(l);
         // In a superset only the last exercise starts the rest timer: the others go straight to the next one.
         var midSS = ss && ss.pos < ss.g.size;
-        var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS ? -1 : restS, names[i], function () { if (!done[i]) btn.click(); }) : null;
+        // The client can change the rest (Luke, 22 Dec 2026): their own time, kept per exercise, wins over Tom's.
+        var restNow = function () { return (fb && fb.ex && fb.ex[i] && fb.ex[i].rest) || restS || 90; };
+        var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : "") }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
@@ -234,10 +250,11 @@
             if (key) try { if (done[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); } catch (e) {}
             if (log) { log.hidden = !done[i] && !fb.ex[i].open; opener.hidden = !log.hidden; }
             tally(); } });
-        var restTag = restS && !isRest && !midSS ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) + (ss ? " after the superset" : "") }) : null;
+        var restTag = log && !midSS ? restEditor(fb, key, i, restS, ss ? " after the superset" : "")
+          : restS && !isRest && !midSS ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) + (ss ? " after the superset" : "") }) : null;
         if (midSS) restTag = h("span", { class: "tp-rest", text: "→ straight into " + ss.g.id + (ss.pos + 1) });
         if (!ss) plainNo++;
-        [h("div", { class: "n", text: tag || String(plainNo) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? [h("br"), restTag] : [])), btn, opener, log]
+        [h("div", { class: "n", text: tag || String(plainNo) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? (restTag.tagName === "DIV" ? [restTag] : [h("br"), restTag]) : [])), btn, opener, log]
           .forEach(function (c) { if (c) li.appendChild(c); });
         if (log) { log.hidden = !done[i] && !fb.ex[i].open; opener.hidden = !log.hidden; }
         return ss && ss.pos === 1 ? [h("li", { class: "tp-ss-h", text: (ss.g.size === 3 ? "TRI-SET " : ss.g.size > 3 ? "GIANT SET " : "SUPERSET ") + ss.g.id + " · back to back, then rest" }), li] : [li];
@@ -287,6 +304,25 @@
         field(fb, key, ["note"], "Anything Tom should know? e.g. busy weekend, sore legs", 300, 2)]);
     }
     // line: the plan's text for this exercise. Its "2×10" becomes a one-tap fill the client can edit ("2×8").
+    // "⏱ Rest 2:00 · change" → −15 / time / +15 / "Tom's 2:00" (or "Reset" to 1:30 when Tom gave none).
+    function restEditor(fb, key, i, tom, after) {
+      var ex = fb.ex[i], wrap = h("div", { class: "tp-rest-wrap" }), open = false;
+      function cur() { return ex.rest || tom || 90; }
+      function save(v) { v = Math.max(15, Math.min(900, v)); if (v === (tom || 90)) delete ex.rest; else ex.rest = v; saveFb(key, fb); draw(); }
+      function draw() {
+        var mine = !!ex.rest, label = "⏱ Rest " + clock(cur()) + after + (mine ? " · yours" : tom ? "" : " · default");
+        var kids = [h("button", { type: "button", class: "tp-rest-btn" + (open ? " on" : ""), "aria-expanded": open ? "true" : "false",
+          text: label + (open ? "" : " · change"), onclick: function () { open = !open; draw(); } })];
+        if (open) kids.push(h("div", { class: "tp-rest-ed" }, [
+          h("button", { type: "button", class: "rd", "aria-label": "15 seconds less rest", text: "−15", onclick: function () { save(cur() - 15); } }),
+          h("span", { class: "rt", text: clock(cur()) }),
+          h("button", { type: "button", class: "rd", "aria-label": "15 seconds more rest", text: "+15", onclick: function () { save(cur() + 15); } }),
+          mine ? h("button", { type: "button", class: "rr", text: tom ? "Tom's " + clock(tom) : "Reset 1:30", onclick: function () { delete ex.rest; saveFb(key, fb); draw(); } }) : null]));
+        wrap.replaceChildren.apply(wrap, kids);
+      }
+      draw();
+      return wrap;
+    }
     function exerciseLog(fb, key, i, line, restS, name, markDone) {
       var ex = (fb.ex = fb.ex || {})[i] = fb.ex[i] || {};
       var plan = /(\d+)\s*[x×]\s*(\d+(?:\s*[-–]\s*\d+)?)/i.exec(line || "") || /(\d+)\s+sets?\s+of\s+(\d+(?:\s*[-–]\s*\d+)?)(\s*(?:seconds?|secs?|minutes?|mins?)\b)?/i.exec(line || "");
@@ -327,8 +363,8 @@
             }
             keep(); draw();
             if (r.done) {
-              if (rows.every(function (x) { return x.done; })) { markDone(); if (restS === -1 || !restS) timer.stop(); else timer.start(restS, name); }
-              else if (restS !== -1) timer.start(restS || 90, name);
+              if (rows.every(function (x) { return x.done; })) { markDone(); if (restS === -1) timer.stop(); else timer.start(restS(), name); }
+              else if (restS !== -1) timer.start(restS(), name);
             }
           } });
           var cells = [h("div", { class: "sn", text: String(j + 1) }), w, rp, rir, sd];
