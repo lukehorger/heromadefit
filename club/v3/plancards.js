@@ -89,9 +89,6 @@
     ".wr-log { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; margin: 0 0 6px; font: 700 15px/1.4 var(--body); }",
     "textarea.fb-in { overflow: hidden; resize: none; }",
     ".fb-send { margin-top: 4px; width: 100%; }",
-    ".fb-prev, .fb-copy { width: 100%; margin: 0 0 8px; }",
-    ".fb-pv { white-space: pre-wrap; word-break: break-word; font: 400 13px/1.5 var(--mono); color: var(--text); background: rgba(3,5,11,.6); border: 1px solid var(--frame-dim); padding: 10px; margin: 0 0 8px; -webkit-user-select: text; user-select: text; }",
-    ".fb-pv[hidden], .fb-copy[hidden] { display: none !important; }",
     ".wr-above { border: 1px solid var(--gold); color: var(--gold); padding: 8px 10px; margin: 0 0 8px; font: 600 14px/1.4 var(--body); }",
     ".wr-ex .above { display: block; color: var(--gold); font-size: 13px; }",
     ".wr-below { border: 1px solid var(--ice); color: var(--ice); padding: 8px 10px; margin: 0 0 8px; font: 600 14px/1.4 var(--body); }",
@@ -450,21 +447,10 @@
         });
       } });
       sentLine();
-      // Preview (Luke, 22 Dec 2026): the exact text Tom would get, to read over or copy before sending.
-      var pv = h("pre", { class: "fb-pv", hidden: true });
-      var copyB = h("button", { type: "button", class: "btn fb-copy", hidden: true, text: "Copy report", onclick: function () {
-        var done2 = function () { copyB.textContent = "Copied ✓"; setTimeout(function () { copyB.textContent = "Copy report"; }, 2000); };
-        try { navigator.clipboard.writeText(pv.textContent).then(done2, function () { pick(); }); } catch (e) { pick(); }
-        function pick() { var r = document.createRange(); r.selectNodeContents(pv); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); copyB.textContent = "Selected: tap Copy"; }
-      } });
-      var prevB = h("button", { type: "button", class: "btn fb-prev", text: "Preview report", onclick: function () {
-        pv.hidden = !pv.hidden; copyB.hidden = pv.hidden; prevB.textContent = pv.hidden ? "Preview report" : "Hide preview";
-        if (!pv.hidden) pv.textContent = reportText(fb, names, done, day);
-      } });
       return h("div", { class: "fb-box" }, [h("p", { class: "fb-h", text: "HOW DID IT GO?" }),
         seg(fb, key, ["overall"], ["Too easy", "Just right", "Too hard"], "How did the workout go"),
         h("div", { style: "height:8px" }), field(fb, key, ["after"], "Anything else for Tom? What felt good, what didn't", 300, 2),
-        h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), prevB, pv, copyB, btn, msg]);
+        h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), btn, msg]);  // Preview/Copy removed (Luke, 22 Dec 2026: confusing for clients)
     }
     // Outside Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"; and below it too), for reps
     // and seconds: {above: "did 10–12, plan 6–8 reps", below: "did 4–5, plan 6–8 reps"}, each only when it happened.
