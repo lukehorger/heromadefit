@@ -88,6 +88,11 @@
     ".wr-log { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; margin: 0 0 6px; font: 700 15px/1.4 var(--body); }",
     "textarea.fb-in { overflow: hidden; resize: none; }",
     ".fb-send { margin-top: 4px; width: 100%; }",
+    ".fb-prev, .fb-copy { width: 100%; margin: 0 0 8px; }",
+    ".fb-pv { white-space: pre-wrap; word-break: break-word; font: 400 13px/1.5 var(--mono); color: var(--text); background: rgba(3,5,11,.6); border: 1px solid var(--frame-dim); padding: 10px; margin: 0 0 8px; -webkit-user-select: text; user-select: text; }",
+    ".fb-pv[hidden], .fb-copy[hidden] { display: none !important; }",
+    ".wr-above { border: 1px solid var(--gold); color: var(--gold); padding: 8px 10px; margin: 0 0 8px; font: 600 14px/1.4 var(--body); }",
+    ".wr-ex .above { display: block; color: var(--gold); font-size: 13px; }",
     ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden] { display: none !important; }",
     ".fb-msg { font: 500 13px/1.4 var(--body); margin-top: 8px; color: var(--muted); }",
     ".fb-msg.ok { color: var(--done); } .fb-msg.err { color: var(--warn); }",
@@ -351,6 +356,7 @@
       var nSets = plan ? Math.max(1, Math.min(10, parseInt(plan[1], 10))) : 1, repsHint = plan && /^\d+$/.test(plan[2].trim()) ? plan[2].trim() : plan ? plan[2].replace(/\s+/g, "") : "";
       var secs = plan && plan[3] ? "SEC" : "REPS", timed = secs === "SEC", sides = timed && /\b(?:each|per|every)\s+(?:side|arm|leg)\b|\bboth sides\b/i.test(line || "");
       ex.kind = timed ? (sides ? "each" : "sec") : "";
+      ex.plan = plan ? plan[2].replace(/\s+/g, "") : "";  // Tom's reps or seconds ("6-8"), for the "above plan" flag
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
@@ -421,10 +427,31 @@
         });
       } });
       sentLine();
+      // Preview (Luke, 22 Dec 2026): the exact text Tom would get, to read over or copy before sending.
+      var pv = h("pre", { class: "fb-pv", hidden: true });
+      var copyB = h("button", { type: "button", class: "btn fb-copy", hidden: true, text: "Copy report", onclick: function () {
+        var done2 = function () { copyB.textContent = "Copied ✓"; setTimeout(function () { copyB.textContent = "Copy report"; }, 2000); };
+        try { navigator.clipboard.writeText(pv.textContent).then(done2, function () { pick(); }); } catch (e) { pick(); }
+        function pick() { var r = document.createRange(); r.selectNodeContents(pv); var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); copyB.textContent = "Selected: tap Copy"; }
+      } });
+      var prevB = h("button", { type: "button", class: "btn fb-prev", text: "Preview report", onclick: function () {
+        pv.hidden = !pv.hidden; copyB.hidden = pv.hidden; prevB.textContent = pv.hidden ? "Preview report" : "Hide preview";
+        if (!pv.hidden) pv.textContent = reportText(fb, names, done, day);
+      } });
       return h("div", { class: "fb-box" }, [h("p", { class: "fb-h", text: "HOW DID IT GO?" }),
         seg(fb, key, ["overall"], ["Too easy", "Just right", "Too hard"], "How did the workout go"),
         h("div", { style: "height:8px" }), field(fb, key, ["after"], "Anything else for Tom? What felt good, what didn't", 300, 2),
-        h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), btn, msg]);
+        h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), prevB, pv, copyB, btn, msg]);
+    }
+    // Above Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"): "did 10–12, plan 6–8 reps".
+    function overPlan(ex) {
+      if (!ex.plan) return "";
+      var top = Math.max.apply(null, ex.plan.split(/[-–]/).map(Number).filter(function (n) { return n > 0; }).concat([0]));
+      var vals = (ex.sets || []).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
+      if (!top || !vals.length) return "";
+      var hi = Math.max.apply(null, vals), lo = Math.min.apply(null, vals);
+      if (hi <= top) return "";
+      return "did " + (lo === hi ? hi : lo + "–" + hi) + ", plan " + ex.plan.replace(/-/g, "–") + (ex.kind ? " sec" : " reps");
     }
     // The message Tom gets. Plain text, so it reads fine anywhere; report() draws it as a card.
     function reportText(fb, names, done, day) {
@@ -437,6 +464,8 @@
         var made = [setsText(ex.sets, ex.kind), clean(ex.did, 300)].filter(Boolean).join(" · ");
         parts.push(done[i] ? made.slice(0, 420) || "done" : "not done");
         if (done[i] && ex.effort) parts.push(ex.effort);
+        var over = done[i] ? overPlan(ex) : "";
+        if (over) parts.push("⬆ Above plan: " + over);
         if (clean(ex.pain, 300)) parts.push("⚠ Pain: " + clean(ex.pain, 300));
         out.push(parts.join(" | "));
       });
@@ -459,15 +488,17 @@
         return h("div", {}, lk);
       }
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return null;
-      var kids = [h("p", { class: "wr-h", text: lines[0].replace(/^📋\s*/, "") })], pains = [], rows = [];
+      var kids = [h("p", { class: "wr-h", text: lines[0].replace(/^📋\s*/, "") })], pains = [], aboves = [], rows = [];
       lines.slice(1).forEach(function (l) {
         var m = /^(\d+)\. (.*)$/.exec(l), q = /^(Before|After): "(.*)"$/.exec(l);
         if (m) {
-          var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "";
-          p.slice(2).forEach(function (x) { if (/^⚠ Pain: /.test(x)) pain = x.replace(/^⚠ Pain: /, ""); else eff = x; });
+          var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "", above = "";
+          p.slice(2).forEach(function (x) { if (/^⚠ Pain: /.test(x)) pain = x.replace(/^⚠ Pain: /, ""); else if (/^⬆ Above plan: /.test(x)) above = x.replace(/^⬆ Above plan: /, ""); else eff = x; });
           if (pain) pains.push(m[1] + ". " + name + ": " + pain);
+          if (above) aboves.push(name + " (" + above + ")");
           rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") }, [h("span", { class: "n", text: m[1] }),
-            h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null]),
+            h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, above ? h("span", { class: "above", text: "⬆ Above plan: " + above }) : null,
+              pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null]),
             eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: (eff === "Right" ? "Normal" : eff).toUpperCase() }) : h("span")]) });
         } else if (q) {
           if (q[1] === "After") rows.push({ after: q[2] }); else kids.push(h("p", { class: "wr-note", text: "“" + q[2] + "”" }));
@@ -475,6 +506,7 @@
         else if (/^(Sleep|Energy): /.test(l)) kids.push(h("p", { class: "wr-line" }, [h("b", { text: "Coming in · " }), l]));
         else if (l.trim()) kids.push(h("p", { class: "wr-line", text: l }));
       });
+      if (aboves.length) kids.splice(1, 0, h("div", { class: "wr-above", text: "⬆ Above plan, worth a look: " + aboves.join(" · ") }));
       if (pains.length) kids.splice(1, 0, h("div", { class: "wr-pain", text: "⚠ Pain: " + pains.join(" · ") }));
       rows.forEach(function (r) {
         if (r.overall) kids.push(h("p", { class: "wr-line", style: "margin-top:8px" }, [h("b", { text: "Overall · " }), r.overall]));
