@@ -327,12 +327,12 @@
       var ex = (fb.ex = fb.ex || {})[i] = fb.ex[i] || {};
       var plan = /(\d+)\s*[x×]\s*(\d+(?:\s*[-–]\s*\d+)?)/i.exec(line || "") || /(\d+)\s+sets?\s+of\s+(\d+(?:\s*[-–]\s*\d+)?)(\s*(?:seconds?|secs?|minutes?|mins?)\b)?/i.exec(line || "");
       var planned = plan ? plan[1] + "×" + plan[2].replace(/\s+/g, "") + (plan[3] ? " " + plan[3].trim().replace(/^(sec|min)[a-z]*$/i, "$1") : "") : "";
-      var pain = field(fb, key, ["ex", i, "pain"], "Where, and what kind of pain?", 120);
+      var pain = field(fb, key, ["ex", i, "pain"], "Where, and what kind of pain?", 300, 1);
       pain.hidden = !ex.painOn && !ex.pain;
       var pb = h("button", { type: "button", class: "fb-pain" + (pain.hidden ? "" : " on"), text: "⚠ Pain or discomfort", onclick: function () {
         pain.hidden = !pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
         pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (!pain.hidden) pain.focus(); } });
-      var did = field(fb, key, ["ex", i, "did"], "Notes (optional)", 80);
+      var did = field(fb, key, ["ex", i, "did"], "Notes (optional)", 300, 1);  // grows as you type (Luke, 22 Dec 2026)
       var nSets = plan ? Math.max(1, Math.min(10, parseInt(plan[1], 10))) : 1, repsHint = plan && /^\d+$/.test(plan[2].trim()) ? plan[2].trim() : plan ? plan[2].replace(/\s+/g, "") : "";
       var secs = plan && plan[3] ? "SEC" : "REPS";
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
@@ -410,10 +410,10 @@
       if (clean(fb.note, 300)) out.push("Before: \"" + clean(fb.note, 300) + "\"");
       names.forEach(function (n, i) {
         var ex = (fb.ex || {})[i] || {}, parts = [(i + 1) + ". " + clean(n, 60)];
-        var made = [setsText(ex.sets), clean(ex.did, 80)].filter(Boolean).join(" · ");
-        parts.push(done[i] ? made.slice(0, 200) || "done" : "not done");
+        var made = [setsText(ex.sets), clean(ex.did, 300)].filter(Boolean).join(" · ");
+        parts.push(done[i] ? made.slice(0, 420) || "done" : "not done");
         if (done[i] && ex.effort) parts.push(ex.effort);
-        if (clean(ex.pain, 120)) parts.push("⚠ Pain: " + clean(ex.pain, 120));
+        if (clean(ex.pain, 300)) parts.push("⚠ Pain: " + clean(ex.pain, 300));
         out.push(parts.join(" | "));
       });
       if (fb.overall) out.push("Overall: " + fb.overall);
