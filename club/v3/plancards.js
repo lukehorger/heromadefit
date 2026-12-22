@@ -65,6 +65,9 @@
     ".st-add { background: none; border: 1px dashed var(--frame-dim); color: var(--muted); font: 600 13px var(--body); padding: 7px 10px; cursor: pointer; justify-self: start; }",
     ".st-open { grid-column: 2 / 4; background: none; border: 1px solid var(--frame-dim); color: var(--ice); font: 600 13px var(--body); padding: 7px 10px; cursor: pointer; justify-self: start; }",
     ".st-open[hidden], .st-help[hidden] { display: none !important; }",
+    ".tp-ss-h { list-style: none; font: 700 11px var(--mono); letter-spacing: .12em; color: var(--gold); margin: 6px 0 -2px; }",
+    ".tp-ex.ss { border-left: 3px solid var(--gold); }",
+    ".tp-ex.ss .n { font-size: 13px; color: var(--gold); }",
     ".tp-rest { display: inline-block; margin-top: 4px; font: 600 12px var(--mono); color: var(--ice); }",
     ".rt-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #0b1224; border-top: 2px solid var(--gold); }",
     ".rt-bar[hidden] { display: none !important; }",
@@ -202,35 +205,42 @@
       return parts;
     }
     // key: where this phone keeps the ticks (null in Tom's preview: nothing is kept). day: "Tuesday" or "".
-    function exerciseList(lines, key, day) {
+    function exerciseList(raw, key, day) {
+      var gp = groups(raw), lines = gp.lines;
       var done = lines.map(function (_, i) { try { return !!key && localStorage.getItem(key + i) === "1"; } catch (e) { return false; } });
       var fb = key && opts.send ? loadFb(key) : null;
       var count = h("p", { class: "tp-count" });
       function tally() { var n = done.filter(Boolean).length; count.textContent = n ? n + " of " + lines.length + " done" : ""; count.style.display = n ? "" : "none"; }
-      var names = [], allRest = 0;
+      var names = [], allRest = 0, plainNo = 0;
       lines.forEach(function (l) { if (/^\s*(?:rest|take)\b/i.test(l) && restOf(l)) allRest = restOf(l); });  // a "Rest 90 sec between sets" line
       var items = lines.map(function (l, i) {
         var line = l.replace(LEAD, "");
         line = line.charAt(0).toUpperCase() + line.slice(1);
         var cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line, rest = cut > 0 && cut <= 70 ? line.slice(cut + 1).trim() : "";
         rest = rest.charAt(0).toUpperCase() + rest.slice(1);
-        names.push(first.length > 60 ? first.slice(0, 57) + "…" : first);
-        var restS = restOf(line) || allRest, isRest = /^\s*(?:rest|take)\b/i.test(l) && restOf(l);
-        var log = fb && !isRest ? exerciseLog(fb, key, i, line, restS, names[i], function () { if (!done[i]) btn.click(); }) : null;
+        var ss = gp.info[i] && gp.info[i].g.size >= 2 ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "";
+        names.push((tag ? tag + " " : "") + (first.length > 60 ? first.slice(0, 57) + "…" : first));
+        var restS = ss ? ss.g.rest || allRest : restOf(line) || allRest, isRest = !ss && /^\s*(?:rest|take)\b/i.test(l) && restOf(l);
+        // In a superset only the last exercise starts the rest timer: the others go straight to the next one.
+        var midSS = ss && ss.pos < ss.g.size;
+        var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS ? -1 : restS, names[i], function () { if (!done[i]) btn.click(); }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
-        var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
+        var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : "") }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
           "aria-label": "Mark exercise " + (i + 1) + " done", text: "✓", onclick: function () {
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
             if (key) try { if (done[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); } catch (e) {}
             if (log) { log.hidden = !done[i] && !fb.ex[i].open; opener.hidden = !log.hidden; }
             tally(); } });
-        var restTag = restS && !isRest ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) }) : null;
-        [h("div", { class: "n", text: String(i + 1) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? [h("br"), restTag] : [])), btn, opener, log]
+        var restTag = restS && !isRest && !midSS ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) + (ss ? " after the superset" : "") }) : null;
+        if (midSS) restTag = h("span", { class: "tp-rest", text: "→ straight into " + ss.g.id + (ss.pos + 1) });
+        if (!ss) plainNo++;
+        [h("div", { class: "n", text: tag || String(plainNo) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? [h("br"), restTag] : [])), btn, opener, log]
           .forEach(function (c) { if (c) li.appendChild(c); });
         if (log) { log.hidden = !done[i] && !fb.ex[i].open; opener.hidden = !log.hidden; }
-        return li;
+        return ss && ss.pos === 1 ? [h("li", { class: "tp-ss-h", text: (ss.g.size === 3 ? "TRI-SET " : ss.g.size > 3 ? "GIANT SET " : "SUPERSET ") + ss.g.id + " · back to back, then rest" }), li] : [li];
       });
+      items = [].concat.apply([], items);
       tally();
       var list = h("ol", { class: "tp-list" }, items);
       if (!fb) return [count, list];
@@ -315,8 +325,8 @@
             }
             keep(); draw();
             if (r.done) {
-              if (rows.every(function (x) { return x.done; })) { markDone(); timer.stop(); }
-              else timer.start(restS || 90, name);
+              if (rows.every(function (x) { return x.done; })) { markDone(); if (restS === -1 || !restS) timer.stop(); else timer.start(restS, name); }
+              else if (restS !== -1) timer.start(restS || 90, name);
             }
           } });
           var cells = [h("div", { class: "sn", text: String(j + 1) }), w, rp, rir, sd];
@@ -411,6 +421,29 @@
       });
       return h("div", {}, kids);
     }
+    // Supersets (Luke, 22 Dec 2026). Tom can write either way: lines starting A1 / A2 (B1, B2 …), or a line "Superset:"
+    // (2 lines follow), "Tri-set:" (3) or "Giant set:" (4) before them. Returns the lines without those labels and, per
+    // line, its group {id, size, rest} and position. A group's rest is the longest one written on it or its label line.
+    function groups(raw) {
+      var out = [], info = [], cur = null, left = 0, next = 0;
+      raw.forEach(function (l) {
+        var hd = /^\s*(super\s*-?\s*set|tri\s*-?\s*set|giant\s*set)s?\b\s*[:\-–]?\s*(.*)$/i.exec(l);
+        if (hd && !/\d+\s*[x×]\s*\d+|\d+\s+sets?\b/i.test(hd[2]) && hd[2].length <= 60) {
+          left = /^tri/i.test(hd[1]) ? 3 : /^giant/i.test(hd[1]) ? 4 : 2;
+          cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: restOf(l) };
+          return;
+        }
+        var a = /^\s*([A-H])([1-9])\s*[.):\-–]?\s+(.+)$/.exec(l);
+        if (a) {
+          if (!cur || !cur.letter || cur.id !== a[1]) { cur = { id: a[1], size: 0, rest: 0, letter: true }; next = Math.max(next, "ABCDEFGH".indexOf(a[1]) + 1); }
+          left = 0; out.push(a[3]); cur.size++; cur.rest = Math.max(cur.rest, restOf(a[3])); info.push({ g: cur, pos: cur.size }); return;
+        }
+        if (left > 0 && cur) { out.push(l); cur.size++; cur.rest = Math.max(cur.rest, restOf(l)); info.push({ g: cur, pos: cur.size }); if (!--left) cur = null; return; }
+        if (cur && cur.letter) cur = null;
+        out.push(l); info.push(null);
+      });
+      return { lines: out, info: info };
+    }
     // "Take 2-3 minutes resting", "Rest 90 sec", "1 min rest" → seconds (the lower end), else 0.
     function restOf(text) {
       var m = /(?:\brest(?:ing)?|\bbreak)\b[^.;]*?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s\b|minutes?|mins?|m\b)/i.exec(text)
@@ -490,9 +523,16 @@
     }
     // Exercises with sets but no rest, for Tom's "send without rest times?" check. None if a line of its own sets a rest.
     function restCheck(text) {
-      var lines = planLines(text).filter(function (l) { return !dayLine(l); });
-      if (lines.some(function (l) { return /^\s*(?:rest|take)\b/i.test(l) && restOf(l); })) return [];
-      return lines.filter(function (l) { return /\d+\s*[x×]\s*\d+|\d+\s+sets?\b/i.test(l) && !restOf(l); }).map(function (l) {
+      var gp = groups(planLines(text).filter(function (l) { return !dayLine(l); })), lines = gp.lines;
+      if (lines.some(function (l, i) { return !gp.info[i] && /^\s*(?:rest|take)\b/i.test(l) && restOf(l); })) return [];
+      var out = [];
+      lines.forEach(function (l, i) {
+        var g = gp.info[i] && gp.info[i].g.size >= 2 ? gp.info[i] : null;
+        if (g) { if (g.pos === g.g.size && !g.g.rest) out.push("Superset " + g.g.id); return; }  // one rest, after its last exercise
+        if (/\d+\s*[x×]\s*\d+|\d+\s+sets?\b/i.test(l) && !restOf(l)) out.push(l);
+      });
+      return out.map(function (l) {
+        if (/^Superset [A-H]$/.test(l)) return l;
         var line = l.replace(LEAD, ""), cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line.slice(0, 50);
         return first.charAt(0).toUpperCase() + first.slice(1);
       });
