@@ -96,6 +96,25 @@
     ".wr-ex .note { display: block; color: var(--text); font-style: italic; font-size: 13px; margin-top: 2px; }",
     ".wr-ex .last { display: block; color: var(--muted); font: 500 12px/1.4 var(--mono); margin-top: 2px; }",
     ".st-last { border-left: 3px solid var(--ice); background: rgba(77,186,255,.06); padding: 6px 10px; margin: 0 0 10px; font: 400 14px/1.4 var(--body); }",
+    ".cal { margin-top: 12px; }",
+    ".cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }",
+    ".cal-head b { font: 700 14px var(--body); color: var(--text); white-space: nowrap; }",
+    ".cal-nav { display: flex; gap: 4px; }",
+    ".cal-btn { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 13px var(--body); padding: 6px 10px; cursor: pointer; }",
+    ".cal-btn.on { background: var(--gold); color: #03050b; border-color: var(--gold); }",
+    ".cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }",
+    ".cal-dow { font: 700 11px var(--mono); color: var(--muted); text-align: center; padding: 2px 0; }",
+    ".cal-day { position: relative; min-height: 40px; background: rgba(77,186,255,.04); border: 1px solid transparent; color: var(--text); font: 600 13px var(--body); padding: 4px 2px; cursor: pointer; text-align: center; }",
+    ".cal-day.out { opacity: .35; }",
+    ".cal-day.today { border-color: var(--ice); }",
+    ".cal-day.sel { border-color: var(--gold); background: rgba(255,202,87,.1); }",
+    ".cal-day i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); margin: 4px auto 0; }",
+    ".cal-day small { display: block; font: 600 10px var(--mono); color: var(--gold); margin-top: 2px; }",
+    ".cal-list { margin-top: 10px; display: grid; gap: 6px; }",
+    ".cal-ev { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--gold-dim); }",
+    ".cal-ev b { display: block; font: 700 14px var(--body); color: var(--text); }",
+    ".cal-ev span { font: 500 12px var(--mono); color: var(--muted); }",
+    ".cal-join { font: 700 13px var(--body); color: #03050b; background: var(--gold); padding: 7px 12px; text-decoration: none; border: none; cursor: pointer; white-space: nowrap; }",
     ".pg-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }",
     ".pg-tile { border: 1px solid var(--frame-dim); padding: 8px 10px; }",
     ".pg-tile b { display: block; font: 800 20px/1.2 var(--body); color: var(--text); }",
@@ -656,6 +675,57 @@
       kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "From " + (title === "YOUR PROGRESS" ? "your" : "their") + " workout reports. Tap a point or bar for its value." }));
       return h("div", { class: "win" }, kids);
     }
+    // Calendar (Luke, 23 Dec 2026): calls on a week or month view, for Tom (every client's next call) and for a client
+    // (their own). Tap a day for its calls and the Join button. events: [{start, title, link, open}] (open: a function
+    // for Tom, to open that client). key: where this phone keeps the view choice. The view keeps its state across redraws.
+    var CAL = {};
+    function calendar(events, key) {
+      var st = CAL[key] = CAL[key] || {}, root = h("div", { class: "cal" });
+      try { st.view = st.view || localStorage.getItem("hmf-cal:" + key) || "week"; } catch (e) { st.view = st.view || "week"; }
+      var evs = (events || []).filter(function (e) { return e && e.start && !isNaN(Date.parse(e.start)); }).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
+      function dk(d) { return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+      function mon(d) { d = new Date(d); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
+      var byDay = {}; evs.forEach(function (e) { var k = dk(new Date(e.start)); (byDay[k] = byDay[k] || []).push(e); });
+      if (!st.anchor) st.anchor = evs.length ? new Date(evs[0].start) : new Date();
+      if (!st.sel) st.sel = dk(st.anchor);
+      function draw() {
+        var a = new Date(st.anchor), today = dk(new Date()), start, days;
+        if (st.view === "month") { var first = new Date(a.getFullYear(), a.getMonth(), 1); start = mon(first); days = 42; }
+        else { start = mon(a); days = 7; }
+        var label = st.view === "month" ? a.toLocaleDateString([], { month: "long", year: "numeric" })
+          : (function () { var e = new Date(start.getTime() + 6 * 86400000), m = function (d) { return d.toLocaleDateString([], { month: "short" }); };
+              return start.getDate() + (m(start) === m(e) ? "" : " " + m(start)) + "–" + e.getDate() + " " + m(e); })();
+        function shift(n) { var d = new Date(st.anchor); if (st.view === "month") d.setMonth(d.getMonth() + n, 1); else d.setDate(d.getDate() + 7 * n); st.anchor = d; draw(); }
+        function setView(v) { st.view = v; try { localStorage.setItem("hmf-cal:" + key, v); } catch (e) {} draw(); }
+        var head = h("div", { class: "cal-head" }, [
+          h("div", { class: "cal-nav" }, [h("button", { type: "button", class: "cal-btn", "aria-label": "Earlier", text: "‹", onclick: function () { shift(-1); } }),
+            h("button", { type: "button", class: "cal-btn", "aria-label": "Later", text: "›", onclick: function () { shift(1); } })]),
+          h("b", { text: label }),
+          h("div", { class: "cal-nav" }, [["week", "Week"], ["month", "Month"]].map(function (v) {
+            return h("button", { type: "button", class: "cal-btn" + (st.view === v[0] ? " on" : ""), "aria-pressed": st.view === v[0] ? "true" : "false", text: v[1], onclick: function () { setView(v[0]); } }); }))]);
+        var grid = h("div", { class: "cal-grid" }, ["M", "T", "W", "T", "F", "S", "S"].map(function (x) { return h("div", { class: "cal-dow", text: x }); }));
+        for (var i = 0; i < days; i++) {
+          (function (d) {
+            var k = dk(d), list = byDay[k] || [];
+            var cell = h("button", { type: "button", class: "cal-day" + (st.view === "month" && d.getMonth() !== a.getMonth() ? " out" : "") + (k === today ? " today" : "") + (k === st.sel ? " sel" : ""),
+              "aria-label": d.toDateString() + (list.length ? ", " + list.length + " call" + (list.length > 1 ? "s" : "") : ""), onclick: function () { st.sel = k; draw(); } },
+              [String(d.getDate()), list.length ? (st.view === "week" ? h("small", { text: new Date(list[0].start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }) : h("i")) : null]);
+            grid.appendChild(cell);
+          })(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+        }
+        var picked = byDay[st.sel] || [], soon = evs.filter(function (e) { return Date.parse(e.start) > Date.now() - 3600000; });
+        var listEl = h("div", { class: "cal-list" }, (picked.length ? picked : []).map(function (e) {
+          var t = new Date(e.start), live = Date.parse(e.start) - Date.now() < 15 * 60000 && Date.parse(e.start) - Date.now() > -45 * 60000;
+          var join = e.link && /^https:\/\//.test(e.link) ? h("a", { class: "cal-join", href: e.link, target: "_blank", rel: "noopener", text: live ? "Join now" : "Call link" }) : null;
+          return h("div", { class: "cal-ev" }, [h("div", {}, [e.open ? h("button", { type: "button", style: "display:block;background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left", onclick: e.open }, [h("b", { text: e.title })]) : h("b", { text: e.title }),
+            h("span", { text: t.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " · " + t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })]), join]);
+        }));
+        if (!picked.length) listEl.appendChild(h("p", { class: "note", style: "margin:0", text: soon.length ? "No call that day. Next: " + new Date(soon[0].start).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + "." : "No calls booked yet." }));
+        root.replaceChildren(head, grid, listEl);
+      }
+      draw();
+      return root;
+    }
     // ctx (optional): {at, history}: this report's time and the client's messages, for "last time" on each exercise.
     function report(text, ctx) {
       ctx = ctx || {};
@@ -852,6 +922,6 @@
         return first.charAt(0).toUpperCase() + first.slice(1);
       });
     }
-    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight };
+    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar };
   };
 })();

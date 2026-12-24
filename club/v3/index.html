@@ -273,7 +273,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 </div>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223g"></script>
+<script src="plancards.js?v=20261223h"></script>
 <script>
 (function () {
   "use strict";
@@ -1364,8 +1364,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       text: "Coach Tom can't make " + whenText(b.declined) + ". Please pick another time." }));
     if (b.booking) {
       kids.push(h("p", { class: "promise", style: "margin:0", text: "Your call: " + whenText(b.booking.start) + " (" + zoneName() + "). 30 minutes with Coach Tom." }));
-      if (b.booking.link && /^https:\/\//.test(b.booking.link))
+      if (!HMFPlan(h).calendar && b.booking.link && /^https:\/\//.test(b.booking.link))  // the calendar below has the Join button
         kids.push(h("p", { style: "margin:10px 0 0" }, [h("a", { href: b.booking.link, target: "_blank", rel: "noopener", style: "color:var(--gold)", text: "Join the call" })]));
+      if (HMFPlan(h).calendar) kids.push(HMFPlan(h).calendar([{ start: b.booking.start, title: "Call with Coach Tom", link: b.booking.link }], "client-calls"));  // 23 Dec 2026
       kids.push(addLinks(b.booking));
       kids.push(b.sure
         ? h("div", { class: "choices", style: "margin-top:10px" }, [

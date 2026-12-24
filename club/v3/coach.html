@@ -331,7 +331,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223g"></script>
+<script src="plancards.js?v=20261223h"></script>
 <script>
 (function () {
   "use strict";
@@ -623,7 +623,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           h("button", { type: "button", class: "call-who", text: name(it), onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }),
           b.link && /^https:\/\//.test(b.link) ? h("a", { class: "call-join", href: b.link, target: "_blank", rel: "noopener", text: live ? "Join now" : "Call link" }) : h("span", { class: "note", text: "Link in your calendar" })]);
       })),
-      h("p", { class: "note", style: "margin:8px 0 0", text: "Times are in your time zone. Tap a name to open that client before the call." })]);
+      h("p", { class: "note", style: "margin:8px 0 0", text: "Times are in your time zone. Tap a name to open that client before the call." }),
+      window.HMFPlan && HMFPlan(h).calendar ? HMFPlan(h).calendar(calls.map(function (it) {
+        return { start: it.booking.start, title: name(it), link: it.booking.link, open: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } };
+      }), "coach-calls") : null]);
   }
   function realList() {
     var out = [h("div", {}, [h("div", { class: "area", text: "Coach Tom" }), h("h1", { text: "Your clients" }),
