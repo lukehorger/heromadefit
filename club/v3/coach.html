@@ -277,6 +277,10 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .btn.danger { border-color: rgba(255,85,104,.6); color: var(--warn); }
 .btn.solid { background: var(--gold); color: #1a1405; }
 .thread { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; margin: 0 0 10px; padding-right: 2px; }
+.thread.reports { max-height: 560px; }
+.thread.reports .bubble { max-width: 100%; }
+.bubble.fresh { border-color: var(--gold); }
+.newtag { display: inline-block; font: 700 11px var(--mono); letter-spacing: .1em; color: #03050b; background: var(--gold); padding: 1px 6px; margin-bottom: 6px; }
 .bubble { max-width: 88%; padding: 8px 11px; border: 1px solid var(--frame-dim); white-space: pre-line; font: 400 15px/1.45 var(--body); }
 .bubble.me { justify-self: end; border-color: var(--gold-dim); background: rgba(255,202,87,.06); }
 .bubble small { display: block; margin-top: 4px; font: 500 11px var(--mono); color: var(--muted); }
@@ -295,7 +299,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223a"></script>
+<script src="plancards.js?v=20261223b"></script>
 <script>
 (function () {
   "use strict";
@@ -552,7 +556,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (!r.items.length) return out.concat(r.error ? [] : [h("div", { class: "sheet empty", text: "No clients yet. Your clients show up here after they send the assessment and the Mac has scored it." })]);
     out.push(h("div", { class: "clients" }, r.items.map(function (it) {
       var st = status(it);
-      return h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; seen(it); renderReal(); window.scrollTo(0, 0); } }, [
+      return h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }, [
         face(it),
         h("div", { class: "who" }, [h("b", { text: name(it) }), h("span", { text: line(it) })]),
         h("span", { class: "status" + st[1], text: st[0] }),
@@ -620,6 +624,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             stats(c).length ? null : h("p", { class: "note", style: "margin:0", text: "No ranked stats." })]),  // no belts (Tommy, 18 Nov 2026)
           h("div", { class: "sheet" }, [h("h2", { text: "THEIR HERO" }), hero])]),
         h("div", { style: "display:grid;gap:18px" }, [
+          reportsBox(it),
           messageBox(it),
           h("div", { class: "win" }, [h("h2", { text: "NUTRITION DRAFT" }),
             h("p", { class: "note", style: "margin:0 0 8px", text: "Drafted by AI with your rules, and checked against their allergies. Edit anything, then send. Nothing reaches " + name(it) + " until you do." }),
@@ -684,6 +689,17 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   // The message box grows with the text (Luke, 7 Dec 2026: pasting a long message left a tiny box to edit in).
   function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
+  // Workout reports and training logs (Tom, 23 Dec 2026: apart from messages), newest first, as cards.
+  function isReport(m) { return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); }
+  function reportsBox(it) {
+    var reps = it.messages.filter(isReport).slice(-30).reverse(), s0 = (r.prevSeen || {})[it.token] != null ? r.prevSeen[it.token] : lastSeen(it);  // NEW = unread when he opened this client
+    return h("div", { class: "win" }, [h("h2", { text: "WORKOUT REPORTS" }),
+      reps.length ? h("div", { class: "thread reports" }, reps.map(function (m) {
+        var fresh = m.at > s0;
+        return h("div", { class: "bubble report" + (fresh ? " fresh" : "") }, [fresh ? h("span", { class: "newtag", text: "NEW" }) : null,
+          HMFPlan(h).report(m.text) || m.text, h("small", { text: name(it) + " · " + when(m.at) })]);
+      })) : h("p", { class: "note", style: "margin:0", text: "No workout reports yet. When " + name(it) + " finishes a workout from your plan and taps Send, the report shows here." })]);
+  }
   // Messages with one client (18 Nov 2026): the thread, oldest first, and a box to reply.
   function messageBox(it) {
     var t = it.token, busy = r.busy["m" + t];
@@ -692,9 +708,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     area.value = r.drafts[t] || "";
     var btn = h("button", { type: "button", class: "btn solid", text: busy ? "Sending…" : "Send message", onclick: function () { sendMessage(it); } });
     btn.disabled = !area.value.trim() || !!busy;
-    var list = h("div", { class: "thread" }, it.messages.length ? it.messages.slice(-50).map(function (m) {
-      var card = HMFPlan(h).report(m.text);  // a client's workout report or training log as a card (22 Dec 2026)
-      return h("div", { class: "bubble" + (m.from === "coach" ? " me" : "") + (card ? " report" : "") }, [card || m.text, h("small", { text: (m.from === "coach" ? "You" : name(it)) + " · " + when(m.at) })]);
+    var msgs = it.messages.filter(function (m) { return !isReport(m); });  // reports have their own window (Tom, 23 Dec 2026)
+    var list = h("div", { class: "thread" }, msgs.length ? msgs.slice(-50).map(function (m) {
+      return h("div", { class: "bubble" + (m.from === "coach" ? " me" : "") }, [m.text, h("small", { text: (m.from === "coach" ? "You" : name(it)) + " · " + when(m.at) })]);
     }) : [h("p", { class: "note", style: "margin:0", text: "No messages yet. " + name(it) + " can write to you from their results page, and you can write first." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
     return h("div", { class: "win" }, [h("h2", { text: "MESSAGES" }), list, area,

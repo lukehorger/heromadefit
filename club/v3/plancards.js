@@ -443,7 +443,7 @@
     function finish(fb, key, names, done, day) {
       var msg = h("div", { class: "fb-msg", hidden: true });
       var sentLine = function () { if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
-        msg.textContent = "Sent to Coach Tom · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your messages below; change anything and send an update."; };
+        msg.textContent = "Sent to Coach Tom · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports below; change anything and send an update."; };
       var btn = h("button", { type: "button", class: "btn solid fb-send", text: fb.sent_at ? "Send an update to Coach Tom" : "Send workout report to Coach Tom", onclick: function () {
         var text = reportText(fb, names, done, day);
         if (text.length > 2000) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
