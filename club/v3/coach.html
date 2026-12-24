@@ -287,7 +287,8 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .need-row.below .need-i { color: var(--ice); }
 .need-row.above .need-i { color: var(--gold); }
 .need-row.quiet .need-i { color: var(--muted); }
-.need-when { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.need-when { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.need-ok { font: 700 12px var(--body); color: var(--done); border: 1px solid var(--done); padding: 6px 9px; cursor: pointer; }
 .win.needs { border-color: var(--gold); }
 .pk { border: 1px dashed #3ddc84; padding: 10px 12px; margin: 10px 0 0; }
 .pk-h { font: 700 12px var(--mono); letter-spacing: .1em; color: #3ddc84; margin-bottom: 6px; }
@@ -331,7 +332,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223h"></script>
+<script src="plancards.js?v=20261223i"></script>
 <script>
 (function () {
   "use strict";
@@ -479,7 +480,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           training: s.training ? { plan: s.training, sent_at: s.training_sent_at } : null, has_avatar: !!it.has_avatar,
           earlier: Array.isArray(it.earlier) ? it.earlier : [], messages: Array.isArray(it.messages) ? it.messages : [],
           booking: it.booking && it.booking.start ? it.booking : null,  // their next booked call (23 Dec 2026)
-          code: /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(it.code || "")) ? String(it.code) : "" } : null;  // their personal code (23 Dec 2026)
+          code: /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(it.code || "")) ? String(it.code) : "",  // their personal code (23 Dec 2026)
+          handled_at: String(it.handled_at || "") } : null;  // Needs a look → Handled (23 Dec 2026)
       }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       if (r.open && !find(r.open)) r.open = null;
       if (r.open) seen(find(r.open));
@@ -583,18 +585,22 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (!window.HMFPlan || !HMFPlan(h).signals) return null;
     var order = { pain: 0, below: 1, quiet: 2, above: 3 }, icon = { pain: "⚠", below: "⬇", quiet: "❚❚", above: "⬆" }, rows = [];
     r.items.forEach(function (it) {
-      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at).sort(function (a, b) { return order[a.kind] - order[b.kind]; })[0];
+      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).sort(function (a, b) { return order[a.kind] - order[b.kind]; })[0];
       if (sg) rows.push({ it: it, sg: sg });
     });
     if (!rows.length) return null;
     rows.sort(function (a, b) { return order[a.sg.kind] - order[b.sg.kind] || (a.sg.at < b.sg.at ? 1 : -1); });
     var ago = function (iso) { var d = Math.floor((Date.now() - Date.parse(iso)) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; };
     return h("div", { class: "win needs" }, [h("h2", { text: "NEEDS A LOOK · " + rows.length }),
-      h("p", { class: "note", style: "margin:0 0 6px", text: "Who to message first, from their workout reports." }),
+      h("p", { class: "note", style: "margin:0 0 6px", text: "Who to message first, from their workout reports. Tap ✓ Handled once you've dealt with it; a new plan clears it too." }),
       h("div", {}, rows.slice(0, 8).map(function (x) {
         return h("button", { type: "button", class: "need-row " + x.sg.kind, onclick: function () { r.open = x.it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[x.it.token] = lastSeen(x.it); seen(x.it); renderReal(); window.scrollTo(0, 0); } }, [
           h("span", { class: "need-i", text: icon[x.sg.kind] }), h("span", { class: "need-t" }, [h("b", { text: name(x.it) }), " · " + x.sg.text]),
-          h("span", { class: "need-when", text: x.sg.kind === "quiet" ? "" : ago(x.sg.at) })]);
+          h("span", { class: "need-when" }, [x.sg.kind === "quiet" ? "" : ago(x.sg.at), h("span", { class: "need-ok", role: "button", tabindex: "0", text: "✓ Handled", onclick: function (e) {
+            e.stopPropagation(); var el = e.target; el.textContent = "…";
+            call({ action: "coach_handled", token: x.it.token }).then(function (reply) {
+              if (reply && reply.ok) { x.it.handled_at = reply.handled_at || new Date().toISOString(); renderReal(); } else el.textContent = "✓ Handled";
+            }).catch(function () { el.textContent = "✓ Handled"; }); } })])]);
       }))]);
   }
   // Personal code (Luke, 23 Dec 2026): instead of a link, Tom tells the client "download Hero Made Fit and enter your

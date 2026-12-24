@@ -125,7 +125,8 @@
     ".pg-hl { font: 500 12px/1.4 var(--mono); color: var(--ice); margin-top: 4px; }",
     ".st-last b { display: block; font: 700 11px/1.4 var(--mono); letter-spacing: .1em; color: var(--ice); }",
     ".wr-sum { margin: 0 0 8px; font: 700 13px var(--mono); color: var(--text); }",
-    ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden] { display: none !important; }",
+    ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden], .fb-safe[hidden] { display: none !important; }",
+    ".fb-safe { margin: 8px 0 6px; padding: 8px 10px; border-left: 3px solid var(--warn); background: rgba(255,85,104,.08); font: 500 13px/1.45 var(--body); color: var(--text); }",
     ".fb-msg { font: 500 13px/1.4 var(--body); margin-top: 8px; color: var(--muted); }",
     ".fb-msg.ok { color: var(--done); } .fb-msg.err { color: var(--warn); }",
     ".thread:has(.bubble.report) { max-height: 78vh; }",
@@ -234,7 +235,7 @@
     opts = opts || {};
     function training(title, p, preview) {
       if (!p || !p.text) return [];
-      var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : "hmf-tp:" + (p.sent_at || "") + ":";
+      var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : weekLogKey(p.sent_at || "");
       var when = preview ? h("p", { class: "tp-when", text: "Preview · how it looks on their page" })
         : p.sent_at ? h("p", { class: "tp-when", text: "From Coach Tom · " + sent.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) }) : null;
       var head = title ? h("h3", { style: "margin:14px 0 4px;font:700 13px/1.3 var(--body);letter-spacing:.12em;color:var(--gold)", text: title }) : null;
@@ -251,6 +252,24 @@
         if (d.dow === today || (preview && i === 0)) box.open = true;
         return box;
       }));
+    }
+    // A fresh log each week (23 Dec 2026, from the app review): a plan Tom repeats or fixes keeps its sent_at, so ticks
+    // and sets were keyed to the plan alone and last week's carried over. Now they're keyed to the plan and this week's
+    // Monday. Hand-over: the first time this runs, a log kept the old way moves into the current week (so nothing typed
+    // this week is lost); from next Monday each week opens fresh. "Last time" still shows earlier weeks from the reports.
+    function weekLogKey(sentAt) {
+      var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      var mon = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+      var old = "hmf-tp:" + sentAt + ":", key = old + "w" + mon + ":", flag = "hmf-tp-moved:" + sentAt;
+      try {
+        if (!localStorage.getItem(flag)) {
+          var moves = [];
+          for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(old) === 0 && k.slice(old.length, old.length + 1) !== "w") moves.push(k); }
+          moves.forEach(function (k) { var nk = key + k.slice(old.length); if (localStorage.getItem(nk) == null) localStorage.setItem(nk, localStorage.getItem(k)); localStorage.removeItem(k); });
+          localStorage.setItem(flag, mon);
+        }
+      } catch (e) {}
+      return key;
     }
     function planLines(text) {
       return String(text).split(/\n+/).map(function (l) { return l.replace(/^\s*(?:[•\-*·–]|\d+[.)])\s*/, "").trim(); }).filter(Boolean);
@@ -416,8 +435,10 @@
       var planned = plan ? plan[1] + "×" + plan[2].replace(/\s+/g, "") + (plan[3] ? " " + plan[3].trim().replace(/^(sec|min)[a-z]*$/i, "$1") : "") : "";
       var pain = field(fb, key, ["ex", i, "pain"], "Where, and what kind of pain?", 300, 1);
       pain.hidden = !ex.painOn && !ex.pain;
+      // A plain safety line whenever the pain box is open (23 Dec 2026, from the app review). Neutral, not medical advice.
+      var safe = h("p", { class: "fb-safe", hidden: pain.hidden, text: "Stop this exercise and tell Coach Tom here (only he sees it). If you have chest pain, feel dizzy or faint, or can't catch your breath, stop now and get medical help." });
       var pb = h("button", { type: "button", class: "fb-pain" + (pain.hidden ? "" : " on"), text: "⚠ Pain or discomfort", onclick: function () {
-        pain.hidden = !pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
+        pain.hidden = !pain.hidden; safe.hidden = pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
         pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (!pain.hidden) pain.focus(); } });
       var did = field(fb, key, ["ex", i, "did"], "Notes (optional)", 300, 1);  // grows as you type (Luke, 22 Dec 2026)
       var setsOnly = /(\d+)\s+sets?\b/i.exec(line || "");  // "2 sets of chair dips to failure": 2 rows, no reps hint
@@ -484,7 +505,7 @@
       var add = h("button", { type: "button", class: "st-add", text: "+ Add set", onclick: function () { rows.push({}); keep(); draw(); } });
       var lt = opts.history ? lastTime(opts.history(), name) : null;
       return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), lt.did]) : null, grid, help, add, did,
-        seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, pain]);
+        seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, safe, pain]);
     }
     function finish(fb, key, names, done, day) {
       var msg = h("div", { class: "fb-msg", hidden: true });
@@ -570,11 +591,14 @@
     }
     // Needs a look (Tom, 23 Dec 2026): what's worth his attention in a client's messages. Pain, below or above his range in
     // their newest report (last 7 days), or no workout logged for 5+ days since he sent a training plan.
-    function signals(msgs, planAt) {
+    // handledAt (23 Dec 2026): Tom's "Handled" tap. A report he has handled, or answered with a new plan, stops showing;
+    // pain never clears on its own (only Handled or a new plan, never just any message).
+    function signals(msgs, planAt, handledAt) {
       var now = Date.now(), reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
       var last = reps[reps.length - 1], out = [];
       var lastRep = reps.filter(function (m) { return /^📋/.test(m.text); }).pop();
-      if (lastRep && now - Date.parse(lastRep.at) < 7 * 86400000) {
+      var dealt = function (at) { return (handledAt && handledAt >= at) || (planAt && planAt > at); };
+      if (lastRep && now - Date.parse(lastRep.at) < 7 * 86400000 && !dealt(lastRep.at)) {
         var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
         reportItems(lastRep.text).forEach(function (x) {
           var ex = short(x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, "").toLowerCase(), 32);
@@ -584,6 +608,7 @@
         });
       }
       var since = Math.max(last ? Date.parse(last.at) : 0, planAt ? Date.parse(planAt) : 0);
+      if (handledAt) since = Math.max(since, Date.parse(handledAt) || 0);
       if (planAt && since && now - since >= 5 * 86400000) out.push({ kind: "quiet", at: new Date(since).toISOString(), text: "no workout logged in " + Math.floor((now - since) / 86400000) + " days" });
       return out;
     }
