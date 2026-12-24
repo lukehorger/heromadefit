@@ -74,6 +74,12 @@ h1 { font: 800 25px/1.15 var(--rune); letter-spacing: .02em; margin: 4px 0 0; co
 .ld-bar { width: min(280px, 72vw); height: 8px; border: 1px solid var(--gold-dim); background: rgba(255,202,87,.06); overflow: hidden; }
 .ld-fill { height: 100%; width: 4%; background: linear-gradient(90deg, rgba(255,202,87,.5), var(--gold)); box-shadow: 0 0 10px rgba(255,202,87,.6); transition: width .25s ease; }
 @media (prefers-reduced-motion: reduce) { .ld-logo { animation: none; } }
+.upd { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--gold); background: rgba(255,202,87,.08); }
+.upd b { display: block; font: 700 12px var(--mono); letter-spacing: .12em; color: var(--gold); }
+.upd span { font: 400 14px/1.4 var(--body); color: var(--text); }
+.upd-b { display: flex; gap: 8px; }
+.upd .btn { padding: 8px 14px; font-size: 14px; }
+.upd .upd-later { border-color: var(--frame-dim); color: var(--muted); }
 .tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 14px; padding: 6px; background: rgba(3,5,11,.92); border: 1px solid rgba(77,186,255,.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .tab { position: relative; background: none; border: 1px solid transparent; color: var(--muted); font: 700 14px var(--body); letter-spacing: .04em; padding: 10px 4px; cursor: pointer; }
 .tab.on { color: #03050b; background: var(--gold); border-color: var(--gold); }
@@ -709,6 +715,31 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "ipad";
     return "computer";
   }
+  // Update notice (Luke, 23 Dec 2026): in the app, "Update available" when a newer build is out (app-latest.json);
+  // gone once the app is up to date. "Later" hides it for a day. Builds 1-2 can't report their number, so they count
+  // as 2 and are asked to update.
+  function checkUpdate() {
+    if (!inApp() || s.updateChecked) return;
+    s.updateChecked = true;
+    var C = window.Capacitor, plat = C.getPlatform ? C.getPlatform() : "ios", App = C.Plugins && C.Plugins.App;
+    var mine = App && App.getInfo ? App.getInfo().then(function (i) { return parseInt(i.build, 10) || 0; }, function () { return 2; }) : Promise.resolve(2);
+    Promise.all([mine, fetch("app-latest.json?nc=" + Date.now()).then(function (r) { return r.json(); })]).then(function (v) {
+      var latest = v[1] && v[1][plat === "android" ? "android" : "ios"];
+      if (!latest || !(latest.build > v[0])) return;
+      var later = 0; try { later = Number(localStorage.getItem("hmf-update-later:" + latest.build) || 0); } catch (e) {}
+      if (Date.now() < later) return;
+      s.update = { build: latest.build, url: latest.url, notes: latest.notes || "" };
+      softRender();
+    }).catch(function () {});
+  }
+  function updateBanner() {
+    var u = s.update; if (!u) return null;
+    return h("div", { class: "upd" }, [h("div", {}, [h("b", { text: "UPDATE AVAILABLE" }), h("span", { text: u.notes })]),
+      h("div", { class: "upd-b" }, [h("button", { type: "button", class: "btn", text: "Update", onclick: function () { window.location.href = u.url; } }),
+        h("button", { type: "button", class: "btn upd-later", text: "Later", onclick: function () {
+          try { localStorage.setItem("hmf-update-later:" + u.build, String(Date.now() + 86400000)); } catch (e) {}
+          s.update = null; render(); } })])]);
+  }
   var DEVICE_ON = true;  // Luke approved the privacy line, 23 Dec 2026
   function tellDevice() {
     if (!DEVICE_ON) return;
@@ -1216,8 +1247,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       h("p", { class: "note", style: "margin:0", text: "Finish a workout from Coach Tom's plan and tap Send: your reports and charts show up here." })])];
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
-    tellDevice();
-    return [tabBar(tab)].concat(groups[tab]);
+    tellDevice(); checkUpdate();
+    return [updateBanner(), tabBar(tab)].filter(Boolean).concat(groups[tab]);
   }
   var TABS = [["plan", "Plan"], ["progress", "Progress"], ["coach", "Coach"], ["me", "Me"]];
   function currentTab(r) {
