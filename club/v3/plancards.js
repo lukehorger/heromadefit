@@ -576,10 +576,12 @@
       if (clean(fb.note, 300)) out.push("Before: \"" + clean(fb.note, 300) + "\"");
       names.forEach(function (n, i) {
         var ex = (fb.ex || {})[i] || {}, parts = [(i + 1) + ". " + clean(n, 60)];
-        parts.push(done[i] ? setsText(ex.sets, ex.kind) || "done" : "not done");
-        if (done[i] && ex.effort) parts.push(ex.effort);
+        // Ticking sets counts as doing the exercise, even if its own box wasn't ticked (seen in the 23 Dec recordings).
+        var did = done[i] || (ex.sets || []).some(function (r) { return r && (r.done || String(r.r || "").trim()); });
+        parts.push(did ? setsText(ex.sets, ex.kind) || "done" : "not done");
+        if (did && ex.effort) parts.push(ex.effort);
         if (clean(ex.did, 300)) parts.push("📝 " + clean(ex.did, 300));  // their note on its own (Luke, 22 Dec 2026)
-        var fl = done[i] ? rangeFlags(ex) : {};
+        var fl = did ? rangeFlags(ex) : {};
         if (fl.above) parts.push("⬆ Above plan: " + fl.above);
         if (fl.below) parts.push("⬇ Below plan: " + fl.below);
         if (clean(ex.pain, 300)) parts.push("⚠ Pain: " + clean(ex.pain, 300));
