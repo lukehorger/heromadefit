@@ -53,12 +53,14 @@
     ".fb-fill { background: none; border: 1px dashed var(--gold); color: var(--gold); font: 600 13px var(--body); padding: 6px 10px; cursor: pointer; justify-self: start; }",
     ".fb-fill[hidden] { display: none !important; }",
     ".lg-box .fb-row { grid-template-columns: 70px 1fr; }",
-    ".st-grid { display: grid; grid-template-columns: 30px 1fr 1fr 58px 46px; gap: 6px; align-items: center; }",
+    // Weight and reps share the room evenly (minmax 0, so the LB ⇄ button can't widen weight and squeeze "8-12" to
+    // "8-1": Luke, 24 Dec 2026). RIR (a picker) and the tick keep fixed widths.
+    ".st-grid { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr) 52px 44px; gap: 5px; align-items: center; }",
     ".st-grid .st-rir { width: 100%; min-height: 44px; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 600 16px var(--body); cursor: pointer; padding: 0; -webkit-appearance: none; appearance: none; border-radius: 0; text-align: center; text-align-last: center; }",
     ".st-grid .st-rir.ph { color: rgba(160,170,190,.6); }",
     ".st-grid .hd { font: 700 10px var(--mono); letter-spacing: .1em; color: var(--muted); text-align: center; }",
     ".st-grid .hd { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; }",
-    ".st-grid .hd button { background: rgba(255,202,87,.1); border: 1.5px solid var(--gold); color: var(--gold); font: 800 12px var(--mono); letter-spacing: .06em; padding: 0 10px; height: 30px; border-radius: 999px; cursor: pointer; white-space: nowrap; }",
+    ".st-grid .hd button { background: rgba(255,202,87,.1); border: 1.5px solid var(--gold); color: var(--gold); font: 800 12px var(--mono); letter-spacing: .04em; padding: 0 7px; height: 30px; border-radius: 999px; cursor: pointer; white-space: nowrap; max-width: 100%; }",
     ".st-grid .hd button.st-q { width: 26px; height: 26px; padding: 0; font: 800 14px var(--body); letter-spacing: 0; }",
     ".st-grid .sn { font: 800 14px var(--body); color: var(--frame); text-align: center; }",
     ".st-grid input, .st-grid select { width: 100%; box-sizing: border-box; min-width: 0; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 600 16px var(--body); padding: 7px 4px; min-height: 44px; text-align: center; border-radius: 0; -webkit-appearance: none; appearance: none; }",
