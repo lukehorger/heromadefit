@@ -278,6 +278,19 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .btn.solid { background: var(--gold); color: #1a1405; }
 .thread { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; margin: 0 0 10px; padding-right: 2px; }
 .thread.reports { max-height: 560px; }
+.need-row { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; width: 100%; text-align: left; background: none; border: none; border-top: 1px solid var(--frame-dim); padding: 9px 0; color: var(--text); font: 400 14px/1.4 var(--body); cursor: pointer; }
+.need-row:first-child { border-top: none; }
+.need-row b { font-weight: 700; }
+.need-row.pain .need-i, .need-row.pain .need-t { color: var(--warn, #ff6b6b); }
+.need-row.pain .need-t b { color: var(--text); }
+.need-row.below .need-i { color: var(--ice); }
+.need-row.above .need-i { color: var(--gold); }
+.need-row.quiet .need-i { color: var(--muted); }
+.need-when { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.win.needs { border-color: var(--gold); }
+.quick { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.quick-b { border: 1px solid var(--frame-dim); background: none; color: var(--text); font: 700 14px var(--body); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.quick-b:first-child { background: #3ddc84; color: #03050b; border-color: #3ddc84; }
 .call-list { display: grid; gap: 6px; }
 .call-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--frame-dim); }
 .call-row:first-child { border-top: none; }
@@ -307,7 +320,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223c"></script>
+<script src="plancards.js?v=20261223d"></script>
 <script>
 (function () {
   "use strict";
@@ -553,6 +566,25 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     document.body.appendChild(a); a.click(); a.remove();
   }
 
+  // Needs a look (Tom, 23 Dec 2026): who to message first, from their reports. Pain first, then below plan, quiet, above.
+  function needsBox() {
+    if (!window.HMFPlan || !HMFPlan(h).signals) return null;
+    var order = { pain: 0, below: 1, quiet: 2, above: 3 }, icon = { pain: "⚠", below: "⬇", quiet: "❚❚", above: "⬆" }, rows = [];
+    r.items.forEach(function (it) {
+      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at).sort(function (a, b) { return order[a.kind] - order[b.kind]; })[0];
+      if (sg) rows.push({ it: it, sg: sg });
+    });
+    if (!rows.length) return null;
+    rows.sort(function (a, b) { return order[a.sg.kind] - order[b.sg.kind] || (a.sg.at < b.sg.at ? 1 : -1); });
+    var ago = function (iso) { var d = Math.floor((Date.now() - Date.parse(iso)) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; };
+    return h("div", { class: "win needs" }, [h("h2", { text: "NEEDS A LOOK · " + rows.length }),
+      h("p", { class: "note", style: "margin:0 0 6px", text: "Who to message first, from their workout reports." }),
+      h("div", {}, rows.slice(0, 8).map(function (x) {
+        return h("button", { type: "button", class: "need-row " + x.sg.kind, onclick: function () { r.open = x.it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[x.it.token] = lastSeen(x.it); seen(x.it); renderReal(); window.scrollTo(0, 0); } }, [
+          h("span", { class: "need-i", text: icon[x.sg.kind] }), h("span", { class: "need-t" }, [h("b", { text: name(x.it) }), " · " + x.sg.text]),
+          h("span", { class: "need-when", text: x.sg.kind === "quiet" ? "" : ago(x.sg.at) })]);
+      }))]);
+  }
   // Upcoming calls (Tom, 23 Dec 2026): every client's next booked call, soonest first, with the call link.
   function callsBox() {
     var now = Date.now(), calls = r.items.filter(function (it) { return it.booking && Date.parse(it.booking.end || it.booking.start) > now; })
@@ -580,6 +612,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("button", { type: "button", class: "btn", text: "Download sheet (CSV)", disabled: !r.items.length, onclick: download }),
       h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: r.loading ? "Refreshing…" : "Refresh", disabled: r.loading, onclick: load })]));
     if (!r.items.length) return out.concat(r.error ? [] : [h("div", { class: "sheet empty", text: "No clients yet. Your clients show up here after they send the assessment and the Mac has scored it." })]);
+    var nb = needsBox(); if (nb) out.push(nb);
     var cb = callsBox(); if (cb) out.push(cb);
     out.push(h("div", { class: "clients" }, r.items.map(function (it) {
       var st = status(it);
@@ -740,7 +773,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       return h("div", { class: "bubble" + (m.from === "coach" ? " me" : "") }, [m.text, h("small", { text: (m.from === "coach" ? "You" : name(it)) + " · " + when(m.at) })]);
     }) : [h("p", { class: "note", style: "margin:0", text: "No messages yet. " + name(it) + " can write to you from their results page, and you can write first." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
-    return h("div", { class: "win" }, [h("h2", { text: "MESSAGES" }), list, area,
+    var quick = h("div", { class: "quick" }, [["💪 Great work", "💪 Great work, " + name(it) + "! Keep it up."],
+      ["Let's adjust", "Thanks for the report, " + name(it) + ". Let's adjust a few things for next time: "],
+      ["Call me", "Thanks, " + name(it) + ". Let's talk this through on a call. Book a time on your page when it suits you."]].map(function (q) {
+        return h("button", { type: "button", class: "quick-b", text: q[0], onclick: function () { r.drafts[t] = q[1]; area.value = q[1]; growBox(area); btn.disabled = !!busy; area.focus(); area.setSelectionRange(q[1].length, q[1].length); } });
+      }));
+    return h("div", { class: "win" }, [h("h2", { text: "MESSAGES" }), list, h("p", { class: "note", style: "margin:4px 0 6px", text: "One-tap reply: tap one to start your message, then edit and send." }), quick, area,
       r.err["m" + t] ? h("div", { class: "err", style: "margin-top:8px", text: r.err["m" + t] }) : null,
       h("div", { style: "margin-top:8px" }, [btn])]);
   }

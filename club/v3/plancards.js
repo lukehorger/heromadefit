@@ -512,7 +512,11 @@
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return [];
       var date = (lines[0].split(" · ")[1] || "").trim();
       return lines.slice(1).map(function (l) { return /^(\d+)\. (.*)$/.exec(l); }).filter(Boolean).map(function (m) {
-        var p = m[2].split(" | "); return { name: p[0], did: p[1] || "", date: date }; });
+        var p = m[2].split(" | "), it = { name: p[0], did: p[1] || "", date: date, pain: "", above: "", below: "", eff: "" };
+        p.slice(2).forEach(function (x) {
+          if (/^⚠ Pain: /.test(x)) it.pain = x.replace(/^⚠ Pain: /, ""); else if (/^⬆ Above plan: /.test(x)) it.above = x.replace(/^⬆ Above plan: /, "");
+          else if (/^⬇ Below plan: /.test(x)) it.below = x.replace(/^⬇ Below plan: /, ""); else if (/^(Easy|Normal|Hard)$/.test(x)) it.eff = x; });
+        return it; });
     }
     function lastTime(history, name, before) {
       var msgs = (history || []).filter(function (m) { return m && m.from === "client" && (!before || m.at < before); });
@@ -521,6 +525,25 @@
         if (hit) return hit;
       }
       return null;
+    }
+    // Needs a look (Tom, 23 Dec 2026): what's worth his attention in a client's messages. Pain, below or above his range in
+    // their newest report (last 7 days), or no workout logged for 5+ days since he sent a training plan.
+    function signals(msgs, planAt) {
+      var now = Date.now(), reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
+      var last = reps[reps.length - 1], out = [];
+      var lastRep = reps.filter(function (m) { return /^📋/.test(m.text); }).pop();
+      if (lastRep && now - Date.parse(lastRep.at) < 7 * 86400000) {
+        var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
+        reportItems(lastRep.text).forEach(function (x) {
+          var ex = short(x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, "").toLowerCase(), 32);
+          if (x.pain) out.push({ kind: "pain", at: lastRep.at, text: "pain: " + short(x.pain, 48) + " (" + ex + ")" });
+          else if (x.below) out.push({ kind: "below", at: lastRep.at, text: "below plan on " + ex });
+          else if (x.above) out.push({ kind: "above", at: lastRep.at, text: "above plan on " + ex });
+        });
+      }
+      var since = Math.max(last ? Date.parse(last.at) : 0, planAt ? Date.parse(planAt) : 0);
+      if (planAt && since && now - since >= 5 * 86400000) out.push({ kind: "quiet", at: new Date(since).toISOString(), text: "no workout logged in " + Math.floor((now - since) / 86400000) + " days" });
+      return out;
     }
     // ctx (optional): {at, history}: this report's time and the client's messages, for "last time" on each exercise.
     function report(text, ctx) {
@@ -718,6 +741,6 @@
         return first.charAt(0).toUpperCase() + first.slice(1);
       });
     }
-    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck };
+    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals };
   };
 })();
