@@ -141,6 +141,20 @@
         lock = l; l.addEventListener("release", function () { lock = null; }); }).catch(function () {}); } catch (e) {}
     }
     function sleepOk() { try { if (lock) lock.release(); } catch (e) {} lock = null; }
+    // In the Hero Made Fit app (iPhone and Android, 23 Dec 2026) the phone itself pings when the rest or hold ends, even
+    // in another app or locked. On the web this does nothing.
+    function nativeN() { var C = window.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.LocalNotifications; }
+    var asked = false;
+    function notifyAt(when, title, body) {
+      var N = nativeN(); if (!N) return;
+      var go = function () { N.cancel({ notifications: [{ id: 4201 }] }).catch(function () {}).then(function () {
+        return N.schedule({ notifications: [{ id: 4201, title: title, body: body, schedule: { at: new Date(when), allowWhileIdle: true }, sound: null }] }); }).catch(function () {}); };
+      if (asked) return go();
+      asked = true; N.requestPermissions().then(go, go);
+    }
+    function unnotify() { var N = nativeN(); if (N) N.cancel({ notifications: [{ id: 4201 }] }).catch(function () {}); }
+    var noteTitle = "Rest over", noteBody = "Time for your next set.";
+    function renotify() { var total = phases.reduce(function (n, p) { return n + p.secs * 1000; }, end); notifyAt(total, noteTitle, noteBody); }
     function soundOn() { try { return localStorage.getItem("hmf-rest-sound") !== "off"; } catch (e) { return true; } }
     function mm(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
     function beep(n) {
@@ -161,7 +175,7 @@
       box.appendChild(lbl); box.appendChild(t);
       snd = btn(soundOn() ? "🔔" : "🔕", "Sound on or off", function () {
         try { localStorage.setItem("hmf-rest-sound", soundOn() ? "off" : "on"); } catch (e) {} snd.textContent = soundOn() ? "🔔" : "🔕"; });
-      [box, btn("−15", "15 seconds less", function () { end -= 15000; draw(); }), btn("+15", "15 seconds more", function () { end += 15000; draw(); }), snd,
+      [box, btn("−15", "15 seconds less", function () { end -= 15000; renotify(); draw(); }), btn("+15", "15 seconds more", function () { end += 15000; renotify(); draw(); }), snd,
         btn("Skip", "Stop the rest timer", stop)].forEach(function (c) { bar.appendChild(c); });
       document.body.appendChild(bar);
     }
@@ -181,6 +195,7 @@
       if (!bar) build();
       try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch (e) { ctx = null; }
       phases = list.slice(); done = then || null; hideAt = 0; next(); bar.classList.remove("over");
+      noteTitle = then ? "Time's up" : "Rest over"; noteBody = then ? "Hold done. Log it and keep going." : "Time for your next set."; renotify();
       bar.hidden = false; document.body.style.paddingBottom = "84px"; awake(); clearInterval(tick); tick = setInterval(draw, 250); draw();
     }
     function short(name) {  // "One arm straight arm planks" → "ONE ARM STRAIGHT" (names come without Tom's numbers)
@@ -191,7 +206,7 @@
     function work(secs, name, sides, then) {
       run(sides ? [{ label: "SIDE 1" + short(name), secs: secs }, { label: "SWITCH SIDES · SIDE 2", secs: secs }] : [{ label: "GO" + short(name), secs: secs }], then);
     }
-    function stop() { clearInterval(tick); hideAt = 0; phases = []; done = null; sleepOk(); if (bar) { bar.hidden = true; document.body.style.paddingBottom = ""; } }
+    function stop() { if (end > Date.now() + 500 || phases.length) unnotify(); clearInterval(tick); hideAt = 0; phases = []; done = null; sleepOk(); if (bar) { bar.hidden = true; document.body.style.paddingBottom = ""; } }
     document.addEventListener("visibilitychange", function () { if (bar && !bar.hidden && !document.hidden) { draw(); if (!bar.hidden && end > Date.now()) awake(); } });
     return { start: start, work: work, stop: stop };
   })();
