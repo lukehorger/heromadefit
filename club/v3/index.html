@@ -64,6 +64,16 @@ h1 { font: 800 25px/1.15 var(--rune); letter-spacing: .02em; margin: 4px 0 0; co
 .sheet h2 { font: 800 13px var(--rune); letter-spacing: .2em; color: var(--gold); margin: 0 0 10px; padding-bottom: 8px;
   border-bottom: 1px solid; border-image: linear-gradient(90deg, transparent, var(--gold-dim), transparent) 1; text-align: center; }
 /* The System window, for the result. */
+.ld { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  background: radial-gradient(ellipse at 50% 38%, #16294a 0%, #070d1a 55%, #03050b 100%); padding: 24px; transition: opacity .35s ease; }
+.ld.out { opacity: 0; pointer-events: none; }
+.ld-logo { width: 132px; height: 132px; filter: drop-shadow(0 0 22px rgba(255,202,87,.35)); animation: ldPulse 2.4s ease-in-out infinite; }
+@keyframes ldPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+.ld-name { font: 800 22px/1 var(--rune, var(--body)); letter-spacing: .22em; color: var(--gold); text-align: center; }
+.ld-sub { font: 500 13px var(--mono); letter-spacing: .12em; color: var(--muted); text-transform: uppercase; min-height: 1.2em; }
+.ld-bar { width: min(280px, 72vw); height: 8px; border: 1px solid var(--gold-dim); background: rgba(255,202,87,.06); overflow: hidden; }
+.ld-fill { height: 100%; width: 4%; background: linear-gradient(90deg, rgba(255,202,87,.5), var(--gold)); box-shadow: 0 0 10px rgba(255,202,87,.6); transition: width .25s ease; }
+@media (prefers-reduced-motion: reduce) { .ld-logo { animation: none; } }
 .tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 14px; padding: 6px; background: rgba(3,5,11,.92); border: 1px solid rgba(77,186,255,.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .tab { position: relative; background: none; border: 1px solid transparent; color: var(--muted); font: 700 14px var(--body); letter-spacing: .04em; padding: 10px 4px; cursor: pointer; }
 .tab.on { color: #03050b; background: var(--gold); border-color: var(--gold); }
@@ -690,6 +700,24 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // The Hero Made Fit app (iPhone and Android, 23 Dec 2026) opens this page with no link in the address. A client who
   // has one pastes it once; after that the app opens straight to their page (the saved link, below).
   function inApp() { var C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform()); }
+  // Device kind (Luke, 23 Dec 2026), told once per kind and way in, for Luke only (never on Tom's dashboard): so he
+  // knows who to send the iPhone or Android app. Just the kind: no model, version or anything else from the phone.
+  function deviceKind() {
+    var ua = navigator.userAgent || "";
+    if (/Android/i.test(ua)) return "android";
+    if (/iPhone|iPod/.test(ua)) return "iphone";
+    if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "ipad";
+    return "computer";
+  }
+  var DEVICE_ON = false;  // on only after Luke approves the privacy line and the script is redeployed (23 Dec 2026)
+  function tellDevice() {
+    if (!DEVICE_ON) return;
+    var kind = deviceKind(), via = inApp() ? "app" : "web", key = "hmf-device:" + kind + ":" + via;
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "sending"); } catch (e) { return; }
+    post({ action: "device", kind: kind, via: via }).then(function (reply) {
+      try { if (reply && reply.ok) localStorage.setItem(key, new Date().toISOString()); else localStorage.removeItem(key); } catch (e) {}
+    }).catch(function () { try { localStorage.removeItem(key); } catch (e) {} });
+  }
   function linkPaste() {
     var inp = h("input", { type: "url", placeholder: "Paste your link here", "aria-label": "Your Hero Made Fit link", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
       style: "width:100%;box-sizing:border-box;font:400 17px var(--body);padding:12px;background:rgba(3,5,11,.6);color:var(--text);border:1px solid var(--frame-dim)" });
@@ -1175,6 +1203,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       h("p", { class: "note", style: "margin:0", text: "Finish a workout from Coach Tom's plan and tap Send: your reports and charts show up here." })])];
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
+    tellDevice();
     return [tabBar(tab)].concat(groups[tab]);
   }
   var TABS = [["plan", "Plan"], ["progress", "Progress"], ["coach", "Coach"], ["me", "Me"]];
@@ -1477,7 +1506,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function poll(ms) { clearTimeout(pollTimer); pollTimer = setTimeout(checkResult, ms); }
   function checkResult() {
     if (preview || !token) return;
-    post({ action: "result" }).then(function (reply) {
+    post({ action: "result" }).then(function (reply) { loaderDone(function () {
       var was = s.checking; s.checking = false;
       if (reply && reply.error && !reply.ok) { s.closed = reply.error; render(); return; }
       if (!reply || !reply.ok) { if (was) render(); return; }
@@ -1498,7 +1527,39 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         else if (reply.result.v3 === true) poll(60000);
       } else if (reply.submitted || reply.result) { var again = !s.done; s.done = true; if (again || was) render(); if (again) rerenderAtReady(); poll(30000); }
       else if (was) render();
-    }).catch(function () { if (s.checking) { s.checking = false; render(); } else if (s.done) poll(60000); });
+    }); }).catch(function () { loaderDone(function () { if (s.checking) { s.checking = false; render(); } else if (s.done) poll(60000); }); });
+  }
+
+  // Loading screen (Luke, 23 Dec 2026: "this loading page is kind of lame, especially if we're going to make it an app"):
+  // the Hero Made Fit mark on the night sky and a bar that follows the real load. The page itself has loaded (10%);
+  // the bar then creeps toward 90% while the script answers, its label naming the step, and fills when the answer is in.
+  var LD = { pct: 0, t0: 0, tick: 0 };
+  var LD_LOGO = '<svg viewBox="214 168 596 688" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><linearGradient id="ldg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdc7e"/><stop offset=".5" stop-color="#f2b843"/><stop offset="1" stop-color="#cf8f24"/></linearGradient></defs>' +
+    '<polygon points="512,168 810,340 810,684 512,856 214,684 214,340" fill="none" stroke="#f4c04e" stroke-width="18"/><polygon points="512,214 770,363 770,661 512,810 254,661 254,363" fill="none" stroke="#f4c04e" stroke-opacity=".35" stroke-width="6"/>' +
+    '<g transform="translate(512 512) scale(.8) translate(-512 -512)"><rect x="368" y="488" width="288" height="48" rx="12" fill="url(#ldg)"/><rect x="300" y="372" width="76" height="280" rx="18" fill="url(#ldg)"/><rect x="648" y="372" width="76" height="280" rx="18" fill="url(#ldg)"/><rect x="248" y="422" width="56" height="180" rx="16" fill="url(#ldg)"/><rect x="720" y="422" width="56" height="180" rx="16" fill="url(#ldg)"/></g></svg>';
+  function loaderScreen() {
+    var logo = h("div", { class: "ld-logo" }); logo.innerHTML = LD_LOGO;
+    var fill = h("div", { class: "ld-fill", id: "ld-fill" }), sub = h("div", { class: "ld-sub", id: "ld-sub", text: "Opening your page" });
+    var el = h("div", { class: "ld", id: "ld", role: "progressbar", "aria-label": "Opening your page" }, [logo, h("div", { class: "ld-name", text: "HERO MADE FIT" }), h("div", { class: "ld-bar" }, [fill]), sub]);
+    if (!LD.t0) { LD.t0 = Date.now(); LD.pct = 10; }
+    clearInterval(LD.tick);
+    LD.tick = setInterval(function () {
+      var f = document.getElementById("ld-fill"), sb = document.getElementById("ld-sub"); if (!f) { clearInterval(LD.tick); return; }
+      LD.pct += (90 - LD.pct) * 0.05;  // eases toward 90% while the answer is on its way
+      f.style.width = LD.pct.toFixed(1) + "%";
+      var t = Date.now() - LD.t0;
+      if (sb) sb.textContent = t < 1200 ? "Opening your page" : t < 3000 ? "Loading your plan" : t < 6000 ? "Loading your stats" : "Almost there";
+    }, 120);
+    setTimeout(function () { var f = document.getElementById("ld-fill"); if (f) f.style.width = LD.pct + "%"; }, 0);
+    return el;
+  }
+  // The answer is in: fill the bar, then show the page (about a third of a second).
+  function loaderDone(cb) {
+    var f = document.getElementById("ld-fill"), el = document.getElementById("ld");
+    if (!f || !el) return cb();
+    clearInterval(LD.tick); f.style.width = "100%";
+    var sb = document.getElementById("ld-sub"); if (sb) sb.textContent = "Ready";
+    setTimeout(function () { cb(); }, 260);
   }
 
   // --- Render ---------------------------------------------------------------------------------------
@@ -1529,7 +1590,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var m = document.getElementById("main"), all = steps();
     if (s.step >= all.length) s.step = all.length - 1;
     var kids = s.closed ? [head(null, "This link is closed", s.closed), h("p", { class: "closed-note", text: "Ask Coach Tom if you'd like a new one." })] :
-      s.checking ? [head(null, "Opening your link…", "One moment.")] : s.done ? doneScreen() : screen();
+      s.checking ? [loaderScreen()] : s.done ? doneScreen() : screen();
     m.replaceChildren.apply(m, kids.filter(Boolean));
     nav(); bar(); footer();
   }
