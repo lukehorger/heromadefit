@@ -751,6 +751,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       var b = s.book, f = s.fb, r = s.result || {};
       if (b && b.open && !b.booking) { b.open = false; b.pick = null; b.sure = false; render(); return; }
       if (f && f.open && !f.sent) { f.open = false; render(); return; }
+      if (s.data && s.data.open && !s.deleting) { s.data.open = false; s.data.text = ""; render(); return; }
       if (!s.done && !s.checking && !s.closed && s.step > 0) { go(-1); return; }
       var home = r.training && r.training.text ? "plan" : "me";
       if (s.done && s.tab && s.tab !== home) { s.tab = home; try { localStorage.setItem("hmf-tab", home); } catch (e) {} render(); window.scrollTo(0, 0); return; }
@@ -1165,6 +1166,63 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       h("button", { type: "button", class: "btn", style: "margin-top:10px", text: s.copied ? "Copied ✓" : "Copy link", onclick: function () {
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(copied, fallback); else fallback(); } })]);
   }
+  // Your data (Release C, 24 Dec 2026; Apple asks every app with accounts for both): download everything this link holds,
+  // and delete the account by typing DELETE. A deletion goes into the same queue as Coach Tom's Delete: the Mac removes the
+  // hero, photo, art and everything in Google within a few minutes, then this link closes for good.
+  function dataBox() {
+    var d = s.data || (s.data = { open: false, text: "", busy: false, err: "", exported: null });
+    if (s.deleting) return h("div", { class: "win" }, [h("h2", { text: "YOUR DATA" }),
+      h("p", { class: "promise", style: "margin:0", text: "Your account is being deleted. In a few minutes your answers, hero, plans, messages and calls are gone, and this link stops working." })]);
+    function download() {
+      d.busy = true; d.err = ""; render();
+      post({ action: "export_me" }).then(function (reply) {
+        d.busy = false;
+        if (!reply || !reply.ok || !reply.export) { d.err = (reply && reply.error) || "Couldn't get your data. Try again in a moment."; render(); return; }
+        var json = JSON.stringify(reply.export, null, 2), name = "hero-made-fit-my-data.json";
+        if (!inApp()) {
+          try { var a = h("a", { href: URL.createObjectURL(new Blob([json], { type: "application/json" })), download: name }); document.body.appendChild(a); a.click(); a.remove(); render(); return; } catch (e) {}
+        }
+        d.exported = json; render();  // in the app (or if the download failed): show it with a Copy button
+      }, function () { d.busy = false; d.err = "Couldn't reach the server. Check your connection and try again."; render(); });
+    }
+    function del() {
+      d.busy = true; d.err = ""; render();
+      post({ action: "delete_me", confirm: d.text }).then(function (reply) {
+        d.busy = false;
+        if (!reply || !reply.ok) { d.err = (reply && reply.error) || "That didn't go through. Try again."; render(); return; }
+        s.deleting = true; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+        render();
+      }, function () { d.busy = false; d.err = "Couldn't reach the server. Check your connection and try again."; render(); });
+    }
+    var kids = [h("h2", { text: "YOUR DATA" }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: "Download a copy of everything this link holds: your answers and result, Coach Tom's plans, your messages and your calls." }),
+      h("button", { type: "button", class: "btn", disabled: d.busy, text: d.busy && !d.open ? "Getting your data…" : "Download my data", onclick: download })];
+    if (d.exported) {
+      var ta = h("textarea", { class: "msg", readonly: true, rows: "6", "aria-label": "Your data", style: "margin-top:10px;font:12px/1.4 ui-monospace,monospace" });
+      ta.value = d.exported;
+      kids.push(ta, h("button", { type: "button", class: "btn", style: "margin-top:8px", text: d.copied ? "Copied ✓" : "Copy all", onclick: function () {
+        function ok() { d.copied = true; render(); }
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(d.exported).then(ok, function () { ta.select(); try { document.execCommand("copy"); ok(); } catch (e) {} });
+        else { ta.select(); try { document.execCommand("copy"); ok(); } catch (e) {} } } }));
+    }
+    if (!d.open) kids.push(h("button", { type: "button", class: "linkish", style: "display:block;margin-top:16px;background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font:14px var(--body);cursor:pointer",
+      text: "Delete my account", onclick: function () { d.open = true; render(); } }));
+    else {
+      var inp = h("input", { type: "text", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-label": "Type DELETE to confirm", placeholder: "Type DELETE",
+        oninput: function (e) { d.text = e.target.value; go.disabled = d.busy || d.text.trim().toUpperCase() !== "DELETE"; } });
+      inp.value = d.text;
+      var go = h("button", { type: "button", class: "btn", style: "margin-top:10px;background:#b3261e;border-color:#b3261e;color:#fff", disabled: d.busy || d.text.trim().toUpperCase() !== "DELETE",
+        text: d.busy ? "Deleting…" : "Delete my account for good", onclick: del });
+      kids.push(h("div", { style: "margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12)" }, [
+        h("b", { text: "Delete my account" }),
+        h("p", { class: "note", style: "margin:6px 0 10px", text: "This deletes your answers, hero art and photo, Coach Tom's plans, your messages and any booked calls, for good. It can't be undone. If you're Coach Tom's client, tell him first." }),
+        h("div", { class: "field" }, [inp]), go,
+        h("button", { type: "button", style: "display:block;margin-top:10px;background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font:14px var(--body);cursor:pointer",
+          text: "Cancel", onclick: function () { d.open = false; d.text = ""; render(); } })]));
+    }
+    if (d.err) kids.push(h("p", { class: "note", role: "alert", style: "margin:10px 0 0;color:#ff8a80", text: d.err }));
+    return h("div", { class: "win" }, kids);
+  }
   function doneScreen() {
     if (preview) return previewDone();
     if (s.result) return resultScreen(s.result);
@@ -1286,7 +1344,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       plan: [planWin],
       progress: [pg, rb].filter(Boolean),
       coach: [callBox(), messageBox()].concat(window.HMFApp && !inApp() ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
-      me: withShare(heroFirst(out), r).concat([linkBox(), feedbackBox()])
+      me: withShare(heroFirst(out), r).concat([linkBox(), dataBox(), feedbackBox()])
     };
     if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
       h("p", { class: "note", style: "margin:0", text: "Finish a workout from Coach Tom's plan and tap Send: your reports and charts show up here." })])];
@@ -1621,7 +1679,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       if (reply.result && !reply.result.held) {
         var first = !s.result, changed = JSON.stringify(reply.result) !== JSON.stringify(s.result) ||
           JSON.stringify([reply.messages, reply.earlier]) !== JSON.stringify([s.messages, s.earlier]);
-        s.result = reply.result; s.done = true;
+        s.result = reply.result; s.done = true; s.deleting = !!reply.deleting;
         if (Array.isArray(reply.messages)) s.messages = reply.messages;
         if (Array.isArray(reply.earlier)) s.earlier = reply.earlier;
         var waiting = redrawWaiting(reply.result);
