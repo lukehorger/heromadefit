@@ -188,15 +188,28 @@
       say("Saved. Look in your downloads or photos."); res();
     });
   }
+  // App build 6+ (24 Dec 2026): the phone's own share sheet (Save Image, Instagram, Messages…) through the Share and
+  // Filesystem plugins: the card is written to the app's cache, then shared as a file. Older builds don't have the
+  // plugins, so this answers false and the card opens large to press and hold, as before.
+  function nativeShare(hit) {
+    var P = window.Capacitor && Capacitor.Plugins, Sh = P && P.Share, Fs = P && P.Filesystem;
+    if (!inApp() || !Sh || !Sh.share || !Fs || !Fs.writeFile) return Promise.resolve(false);
+    return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(String(r.result).split(",")[1]); }; r.onerror = rej; r.readAsDataURL(hit.blob); })
+      .then(function (b64) { return Fs.writeFile({ path: fileName(), data: b64, directory: "CACHE" }); })
+      .then(function (w) { return Sh.share({ title: "My hero rank", text: SHARE_TEXT, files: [w.uri] }); })
+      .then(function () { return true; }, function (e) { return /cancel/i.test(String(e && (e.message || e))) ? true : false; });
+  }
   function save(d) {
     return current(d).then(function (hit) {
-      if (inApp() || !("download" in HTMLAnchorElement.prototype)) return overlay(hit);
+      if (inApp()) return nativeShare(hit).then(function (ok) { if (!ok) overlay(hit); });
+      if (!("download" in HTMLAnchorElement.prototype)) return overlay(hit);
       return download(hit).catch(function () { overlay(hit); });
     }).catch(function () { say("Couldn't make your card. Please try again."); });
   }
   function share(d) {
     return current(d).then(function (hit) {
-      return Promise.resolve(hit.blob).then(function (b) {
+      return nativeShare(hit).then(function (done) { if (done) return true; return hit.blob; }).then(function (b) {
+        if (b === true) return;
         var file = typeof File === "function" ? new File([b], fileName(), { type: "image/png" }) : null;
         if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
           return navigator.share({ files: [file], text: SHARE_TEXT }).catch(function (e) {
