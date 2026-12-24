@@ -82,11 +82,15 @@ h1 { font: 800 25px/1.15 var(--rune); letter-spacing: .02em; margin: 4px 0 0; co
 .upd .upd-later { border-color: var(--frame-dim); color: var(--muted); }
 /* 24 Dec 2026 (Luke): the tabs sit at the bottom, where a thumb reaches them (as in Hero Made Real); at the top they
    slid under the phone's clock when scrolled. --tabs-h also lifts the rest-timer bar above them (plancards.js). */
-:root { --tabs-h: calc(53px + env(safe-area-inset-bottom, 0px)); }
+:root { --tabs-h: calc(57px + env(safe-area-inset-bottom, 0px)); }  /* 44 pt tabs + 12 px padding + 1 px line */
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; box-sizing: border-box; height: var(--tabs-h); display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0;
   padding: 6px max(8px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
   background: rgba(3,5,11,.96); border-top: 1px solid rgba(77,186,255,.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.tabs > .tab { max-width: 7.5rem; width: 100%; justify-self: center; }
+.tabs > .tab { max-width: 7.5rem; width: 100%; min-height: 44px; justify-self: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* While typing, the tabs step aside so the keyboard doesn't push them over the box being typed in (Android lifts fixed
+   bars above the keyboard); the rest timer, if running, drops to the bottom edge. (Real Director's checklist, 24 Dec 2026) */
+body.typing nav.tabs { display: none; }
+body.typing:has(nav.tabs) .app { padding-bottom: 8px; }
 body:has(nav.tabs) .app { padding-bottom: calc(var(--tabs-h) + 8px); }
 /* In the app the page runs under the status bar: a solid strip keeps the clock readable over scrolled content. */
 body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #03050b; z-index: 60; pointer-events: none; }
@@ -309,7 +313,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="coach.js?v=20261223a"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261223a"></script>
-<script src="plancards.js?v=20261224a"></script>
+<script src="plancards.js?v=20261224b"></script>
 <script src="sharecard.js?v=20261224c"></script>
 <script>
 (function () {
@@ -1418,6 +1422,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var last = (s.messages || []).filter(function (m) { return m.from === "coach"; }).map(function (m) { return m.at; }).sort().pop();
     if (last) try { localStorage.setItem("hmf-coach-seen", last); } catch (e) {}
   }
+  // Typing (24 Dec 2026): body.typing while a text box has focus hides the bottom tabs (CSS above).
+  document.addEventListener("focusin", function (e) { var t = e.target;
+    if (t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !/^(button|checkbox|radio|submit|range|file)$/.test(t.type)) || t.isContentEditable)) document.body.classList.add("typing"); });
+  document.addEventListener("focusout", function () { setTimeout(function () {
+    var a = document.activeElement; if (!a || !(a.tagName === "TEXTAREA" || a.tagName === "INPUT")) document.body.classList.remove("typing"); }, 0); });
   function tabBar(tab) {
     var n = tab === "coach" ? 0 : coachUnread();
     return h("nav", { class: "tabs", "aria-label": "Sections" }, TABS.map(function (t) {
