@@ -1,5 +1,13 @@
 {
   "note": "Newest Hero Made Fit app builds. The app shows an Update notice when its own build is lower. Raise a build number only after that build is out to testers (TestFlight processed / Play rolled out).",
-  "ios": { "build": 3, "url": "itms-beta://beta.itunes.apple.com/v1/app/6851444153", "notes": "A launch screen that matches the app, and notices like this one when there's something new." },
-  "android": { "build": 2, "url": "https://play.google.com/store/apps/details?id=com.heromadelabs.fit", "notes": "A launch screen that matches the app, and notices like this one when there's something new." }
+  "ios": {
+    "build": 4,
+    "url": "itms-beta://beta.itunes.apple.com/v1/app/6851444153",
+    "notes": "Taking a photo for your hero art works in the app now, plus a launch screen that matches."
+  },
+  "android": {
+    "build": 2,
+    "url": "https://play.google.com/store/apps/details?id=com.heromadelabs.fit",
+    "notes": "A launch screen that matches the app, and notices like this one when there's something new."
+  }
 }
