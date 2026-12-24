@@ -17,6 +17,10 @@
 // a ✓ per set. Ticking a set starts a rest timer (bar at the bottom, optional ping) using Tom's rest from that line,
 // or a "Rest …" line of its own, else 1:30. Ticking the last set ticks the exercise. The report's "what you did" is
 // made from the sets: "95 lb × 7, 8, 5 · RIR 2, 1, 0" (+ " · " notes).
+// Watch Coach Tom (24 Dec 2026, LOCAL PREVIEW ONLY until Tom agrees): off unless the page defines window.HMF_CLIPS,
+// [{name, aliases, url}], which only the Mac's preview server (tools/preview/server.py) does. An exercise whose name
+// matches a clip exactly (exKey, so "push ups" never attaches to "decline push ups") gets "▶ Watch Coach Tom", which
+// opens a player under the card (plays on the tap, with sound; Close stops it). With no HMF_CLIPS nothing changes.
 (function () {
   var CO = window.HMF_COACH;  // coach.js: the coach's name in the cards' wording (Release C part 2)
   var st = document.createElement("style");
@@ -162,7 +166,15 @@
     ".wr-ex.wr-skip { opacity: .55; }",
     ".wr-tag { font: 700 11px var(--mono); letter-spacing: .08em; padding: 3px 6px; border: 1px solid var(--frame-dim); align-self: start; white-space: nowrap; }",
     ".wr-tag.easy { color: var(--ice); border-color: var(--ice); } .wr-tag.right, .wr-tag.normal { color: var(--done); border-color: var(--done); } .wr-tag.hard { color: var(--gold); border-color: var(--gold); }"
-  ].join("\n");
+  ].concat(window.HMF_CLIPS ? [  // Watch Coach Tom: styles only where the preview defines clips
+    ".tc-btn { display: inline-block; margin-top: 6px; background: rgba(77,186,255,.08); border: 1px solid var(--ice); color: var(--ice); font: 700 12px var(--body); letter-spacing: .02em; padding: 6px 11px; border-radius: 999px; cursor: pointer; }",
+    ".tc-btn.on { background: var(--ice); color: #03050b; }",
+    ".tc-player { grid-column: 2 / 4; display: grid; gap: 6px; margin-top: 2px; }",
+    ".tc-player[hidden] { display: none !important; }",
+    ".tc-player video { width: 100%; max-height: 60vh; background: #000; border: 1px solid var(--frame-dim); }",
+    ".tc-player .tc-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 500 12px var(--mono); color: var(--muted); }",
+    ".tc-player .tc-close { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 12px var(--body); padding: 6px 10px; cursor: pointer; }"
+  ] : []).join("\n");
   document.head.appendChild(st);
 
   // One rest timer per page (22 Dec 2026): a bar at the bottom with the time left, −15 / +15, sound on/off and Skip.
@@ -170,6 +182,7 @@
   // (Web Audio, unlocked by the tap that started it) and a buzz where the phone allows; with the screen locked, iPhones
   // won't play it, so the bar says "Rest over" when the page is opened again.
   // Tom's numbers at the start of a line ("3 sets of 30 second", "2x10", "2 sets of"), left out of exercise names.
+  var tcOpen = null;  // Watch Coach Tom: closes the one open player (preview only)
   var PRESCRIPTION = /^(?:\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?|\d+(?:\s*[-–]\s*\d+)?\s+sets?\s+of(?:\s+\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:seconds?|secs?|minutes?|mins?|reps?))?)?)\s*/i;
   var timer = (function () {
     var bar = null, t = null, lbl = null, snd = null, end = 0, tick = 0, ctx = null, hideAt = 0, lock = null;
@@ -374,6 +387,7 @@
         var midSS = ss && ss.pos < ss.g.size;
         // The client can change the rest (Luke, 22 Dec 2026): their own time, kept per exercise, wins over Tom's.
         var restNow = function () { return (fb && fb.ex && fb.ex[i] && fb.ex[i].rest) || restS || 90; };
+        var clip = isRest ? null : clipFor(nm), clipBox = clip ? clipPlayer(clip) : null;
         var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
@@ -387,7 +401,8 @@
           : restS && !isRest && !midSS ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) + (ss ? " after the superset" : "") }) : null;
         if (midSS) restTag = h("span", { class: "tp-rest", text: "→ straight into " + ss.g.id + (ss.pos + 1) });
         if (!ss) plainNo++;
-        [h("div", { class: "n", text: tag || String(plainNo) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? (restTag.tagName === "DIV" ? [restTag] : [h("br"), restTag]) : [])), btn, opener, log]
+        [h("div", { class: "n", text: tag || String(plainNo) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? (restTag.tagName === "DIV" ? [restTag] : [h("br"), restTag]) : [],
+          clipBox ? [restTag && restTag.tagName === "DIV" ? null : h("br"), clipBox.btn] : [])), btn, clipBox, opener, log]
           .forEach(function (c) { if (c) li.appendChild(c); });
         if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
         return ss && ss.pos === 1 ? [h("li", { class: "tp-ss-h", text: (ss.g.size === 3 ? "TRI-SET " : ss.g.size > 3 ? "GIANT SET " : "SUPERSET ") + ss.g.id + " · back to back, then rest" }), li] : [li];
@@ -652,6 +667,40 @@
         .replace(/\b(\w+?)s\b/g, "$1").replace(/\s+/g, " ").trim();
     }
     function sameEx(a, b) { a = exKey(a); b = exKey(b); return !!a && !!b && (a === b || (a.length >= 6 && b.length >= 6 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0))); }
+    // Watch Coach Tom (preview only, see the top). Exact exKey match, not sameEx: sameEx's "one name inside the other"
+    // would put the plain push-ups clip on "decline push ups". "Finish with hanging knee raises" and "Warm up with 2x10
+    // scap pull ups" count as the lift.
+    function clipFor(name) {
+      var list = window.HMF_CLIPS, k = exKey(String(name || "").replace(/^(?:(?:warm[\s-]?up|cool[\s-]?down)\s*(?:with\s+)?[:,\-]?\s*|(?:finish|start|begin|end)\s+with\s+)/i, "").replace(PRESCRIPTION, ""));
+      if (!k || !Array.isArray(list)) return null;
+      for (var i = 0; i < list.length; i++) {
+        var c = list[i];
+        if (c && c.url && [c.name].concat(c.aliases || []).some(function (a) { return exKey(a) === k; })) return c;
+      }
+      return null;
+    }
+    // The button (clipBox.btn, under the exercise name) and the player under the card. Nothing loads until the tap; one
+    // player open at a time; Close (or opening another) stops it and drops the video.
+    function clipPlayer(clip) {
+      var v = h("video", { controls: true, playsinline: true, "webkit-playsinline": true, preload: "none", "aria-label": CO.title + " showing " + clip.name });
+      var box = h("div", { class: "tc-player", hidden: true }), btn;
+      function close() {
+        try { v.pause(); } catch (e) {}
+        v.removeAttribute("src"); try { v.load(); } catch (e) {}
+        box.hidden = true; btn.classList.remove("on"); btn.setAttribute("aria-expanded", "false");
+        if (tcOpen === close) tcOpen = null;
+      }
+      btn = h("button", { type: "button", class: "tc-btn", "aria-expanded": "false", text: "▶ Watch " + CO.title, onclick: function () {
+        if (!box.hidden) return close();
+        if (tcOpen) tcOpen();
+        tcOpen = close; box.hidden = false; btn.classList.add("on"); btn.setAttribute("aria-expanded", "true");
+        v.src = clip.url; var p = v.play(); if (p && p.catch) p.catch(function () {});  // the tap allows sound; if not, the controls are there
+      } });
+      box.appendChild(v);
+      box.appendChild(h("div", { class: "tc-bar" }, [h("span", { text: CO.title + " · " + clip.name }), h("button", { type: "button", class: "tc-close", text: "✕ Close", onclick: close })]));
+      box.btn = btn;
+      return box;
+    }
     function reportItems(text) {
       var lines = String(text || "").split("\n");
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return [];
