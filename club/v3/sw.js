@@ -6,6 +6,9 @@
 // no connection. Its scripts, pictures and fonts are served from here first and refreshed in the background; a new
 // deploy reaches people because the page is always fetched fresh when online and its scripts carry ?v= versions.
 // Never touched: POSTs (the Apps Script), app-latest.json, coach.html and anything on other hosts but Google Fonts.
+// The coach's name for a notification that comes without a title (coach.js, Release C part 2). If it can't load, the
+// worker still starts and such a notification says "Hero Made Fit".
+try { importScripts("coach.js"); } catch (e) {}
 var CACHE = "hmf-client-v1";  // raise when this file's caching changes; activate removes the older caches
 var FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 var PAGE_WAIT_MS = 6000;      // a slow network (not none) falls back to the saved page after this, and still refreshes it
@@ -126,7 +129,7 @@ self.addEventListener("message", function (e) {
 self.addEventListener("push", function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : "" }; }
-  e.waitUntil(self.registration.showNotification(d.title || "Coach Tom", {
+  e.waitUntil(self.registration.showNotification(d.title || (self.HMF_COACH ? self.HMF_COACH.title : "Hero Made Fit"), {
     body: d.body || "Something new is waiting for you.", tag: d.tag || undefined, renotify: !!d.tag,
     icon: "icon-192.png", badge: "icon-192.png", data: { url: d.url || "./" } }));
 });

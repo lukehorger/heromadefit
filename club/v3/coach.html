@@ -337,8 +337,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <main id="main" aria-live="polite"></main>
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
-<script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223o"></script>
+<script src="coach.js?v=20261223a"></script>
+<script src="app.js?v=20261223a"></script>
+<script src="plancards.js?v=20261223p"></script>
 <script>
 (function () {
   "use strict";
@@ -346,6 +347,11 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // person; their answers match docs/club/v3-example-clients.md. Stats, ranks and belts are sample values; the real
   // ones come from the Mac's scoring. The summaries and nutrition drafts were written as examples of what the AI
   // would draft for Tom to edit. Nothing is sent or saved.
+  // The coach (Release C part 2, 23 Dec 2026): name, club, packs and file names come from coach.js (window.HMF_COACH).
+  var CO = window.HMF_COACH;
+  document.title = CO.poss(CO.title) + " Dashboard";
+  document.querySelector(".top .brand").textContent = CO.club.toUpperCase();
+  document.getElementById("foot").textContent = "Demo of " + CO.poss(CO.title) + " dashboard · made with Hero Made Fit";
   var CLIENTS = [
     { id: "marcus", name: "Marcus", age: 32, sex: "Male", sent: "Mon 9 Nov", rank: "B", stats: [["STR", 56], ["AGI", 54], ["END", 41]],
       tags: [], belts: "Pulling Yellow · Pushing Yellow · Legs White · Weighted Yellow · Kettlebell White",
@@ -357,7 +363,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         ["Cardio", "Does cardio"], ["Agility", "Broad jump 8 ft 0 in · 40 yd 5.2 s"],
         ["Endurance", "5K 23:40 · Longest run 13.1 mi"], ["Food", "No restrictions · Budget $125–200 a week\nLikes: steak, eggs, rice, berries\nDislikes: tofu"]],
       summary: "Experienced lifter and runner, B-rank, no injuries. Strong upper body; lower-body strength is the gap.\n\nGoal: get stronger while training for a half marathon in March. He trains 5–6 days at a full gym, so time isn't the issue; staying consistent is. He likes numbers and data and wants check-ins a few times a week.\n\nWhere to start: 3 strength days (legs first in the week) plus 2–3 runs, building weekly mileage toward March. Track his lifts and run paces so he can see the numbers move.",
-      plan: "Daily targets\n• Protein: about 150–185 g a day (a palm or two at each meal).\n• Carbs around runs and leg days: rice, potatoes, fruit.\n• Water: about 3 litres, more on long-run days.\n\nTom's staples\n• Grass-fed red meat 3–4 times a week (steak, ground beef).\n• Eggs most mornings.\n• Season with salt, black pepper, garlic, smoked paprika and fresh herbs.\n\nSample recipe: steak and rice bowl\n• 8 oz grass-fed sirloin, seasoned with salt, pepper, garlic powder and smoked paprika.\n• Sear 3–4 min a side in a hot cast-iron pan; rest 5 min, slice.\n• Serve over 1 cup jasmine rice with sautéed peppers and a handful of berries on the side.\n\nNo tofu, as he asked.\n\nNot medical or dietitian advice." },
+      plan: "Daily targets\n• Protein: about 150–185 g a day (a palm or two at each meal).\n• Carbs around runs and leg days: rice, potatoes, fruit.\n• Water: about 3 litres, more on long-run days.\n\n" + CO.poss(CO.name) + " staples\n• Grass-fed red meat 3–4 times a week (steak, ground beef).\n• Eggs most mornings.\n• Season with salt, black pepper, garlic, smoked paprika and fresh herbs.\n\nSample recipe: steak and rice bowl\n• 8 oz grass-fed sirloin, seasoned with salt, pepper, garlic powder and smoked paprika.\n• Sear 3–4 min a side in a hot cast-iron pan; rest 5 min, slice.\n• Serve over 1 cup jasmine rice with sautéed peppers and a handful of berries on the side.\n\nNo tofu, as he asked.\n\nNot medical or dietitian advice." },
     { id: "priya", name: "Priya", age: 41, sex: "Female", sent: "Tue 10 Nov", rank: "E", stats: [["STR", 5]],
       tags: [["Injury: knee", "warn"], ["High stress", ""], ["No cardio", ""], ["Bodyweight only", ""], ["Short on time", ""]],
       belts: "Pushing White · Legs White", outfit: "Wanderer", way: "Description only",
@@ -379,7 +385,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         ["Cardio", "Doesn't yet, wants to start\nWould enjoy: Cycling, Swimming\n20 min without stopping: Not yet"], ["Agility", "Broad jump 7 ft 0 in"],
         ["Endurance", "N/A (not doing cardio yet)"], ["Food", "Nut allergy, Shellfish allergy · Also: sesame · Budget $75–125 a week\nLikes: chicken, rice, bananas\nDislikes: fish"]],
       summary: "BJJ twice a week, under a year of training, 26. D-rank, ranked on Strength and Agility. Left shoulder gets sore after BJJ, so build pulling volume slowly and add shoulder prep. Under 6 hours of sleep.\n\nGoals: build muscle and perform better on the mats. Pull-up bar and kettlebells, 3–4 days, 20–40 minutes. His nemesis is motivation and boredom; he wants tough love and a daily check-in. Wants to start cardio (cycling or swimming) but can't go 20 minutes yet.\n\nWhere to start: 3 kettlebell and pull-up sessions that change every few weeks to beat boredom, plus 2 easy 15-minute rides on non-BJJ days. Allergies: nuts, shellfish and sesame.",
-      plan: "ALLERGIES: no nuts, no shellfish, no sesame (no tahini, sesame oil or sesame seeds; check sauces and bread).\n\nDaily targets\n• Protein: about 130–160 g a day to build muscle.\n• Carbs before BJJ and lifting: rice, bananas, oats.\n• Sleep is the big one: aim for 7+ hours.\n\nTom's staples\n• Grass-fed red meat 2–3 times a week, chicken on the other days.\n• Season with salt, pepper, garlic, cumin, chilli flakes and lime.\n\nSample recipe: grass-fed beef and rice skillet\n• Brown 1 lb grass-fed ground beef with 1 diced onion.\n• Season with salt, pepper, 2 tsp cumin, 1 tsp chilli flakes and 2 garlic cloves.\n• Stir in 2 cups cooked rice and a can of black beans; finish with lime and coriander. Serves 3.\n\nNo fish, as he asked.\n\nNot medical or dietitian advice." }
+      plan: "ALLERGIES: no nuts, no shellfish, no sesame (no tahini, sesame oil or sesame seeds; check sauces and bread).\n\nDaily targets\n• Protein: about 130–160 g a day to build muscle.\n• Carbs before BJJ and lifting: rice, bananas, oats.\n• Sleep is the big one: aim for 7+ hours.\n\n" + CO.poss(CO.name) + " staples\n• Grass-fed red meat 2–3 times a week, chicken on the other days.\n• Season with salt, pepper, garlic, cumin, chilli flakes and lime.\n\nSample recipe: grass-fed beef and rice skillet\n• Brown 1 lb grass-fed ground beef with 1 diced onion.\n• Season with salt, pepper, 2 tsp cumin, 1 tsp chilli flakes and 2 garlic cloves.\n• Stir in 2 cups cooked rice and a can of black beans; finish with lime and coriander. Serves 3.\n\nNo fish, as he asked.\n\nNot medical or dietitian advice." }
   ];
   var s = { open: null, cleared: false, sent: {}, plans: {} };
   var BANNER = "Demo: Marcus, Priya and Jordan are made-up example clients, not real people. Nothing here is sent or saved.";
@@ -401,13 +407,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   function list() {
     var out = [h("div", { class: "demo-banner", text: BANNER }),
-      h("div", {}, [h("div", { class: "area", text: "Coach Tom" }), h("h1", { text: "Your clients" }),
+      h("div", {}, [h("div", { class: "area", text: CO.title }), h("h1", { text: "Your clients" }),
         h("p", { class: "sub", text: "Everyone who sent the assessment, newest first. Tap a client for their answers, an AI summary and a nutrition draft you can edit and send." })])];
     if (s.cleared) return out.concat([h("div", { class: "sheet empty" }, ["No clients yet. Your clients show up here after they send the assessment.",
       h("br"), h("br"), h("button", { type: "button", class: "btn", text: "Bring back the examples", onclick: function () { s.cleared = false; render(); } })])]);
     out.push(h("div", { class: "toolbar" }, [
       h("button", { type: "button", class: "btn", text: "Download sheet (CSV)", onclick: function () {
-        var a = h("a", { href: URL.createObjectURL(new Blob([csv()], { type: "text/csv" })), download: "coach-tom-clients-EXAMPLE.csv" }); document.body.appendChild(a); a.click(); a.remove(); } }),
+        var a = h("a", { href: URL.createObjectURL(new Blob([csv()], { type: "text/csv" })), download: CO.fileSlug + "-clients-EXAMPLE.csv" }); document.body.appendChild(a); a.click(); a.remove(); } }),
       h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Clear examples", onclick: function () { s.cleared = true; render(); } })]));
     out.push(h("div", { class: "clients" }, CLIENTS.slice().reverse().map(function (c) {
       return h("button", { type: "button", class: "client", onclick: function () { s.open = c.id; render(); window.scrollTo(0, 0); } }, [
@@ -582,7 +588,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function download() {
     var d = new Date(), stamp = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); // Tom's own date
     // The BOM makes Excel read it as UTF-8, so "$75–125" doesn't come out garbled.
-    var a = h("a", { href: URL.createObjectURL(new Blob(["﻿" + realCsv()], { type: "text/csv;charset=utf-8" })), download: "coach-tom-clients-" + stamp + ".csv" });
+    var a = h("a", { href: URL.createObjectURL(new Blob(["﻿" + realCsv()], { type: "text/csv;charset=utf-8" })), download: CO.fileSlug + "-clients-" + stamp + ".csv" });
     document.body.appendChild(a); a.click(); a.remove();
   }
 
@@ -613,7 +619,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // code". The code opens only this client's page.
   function codeBox(it) {
     if (!it.code) return null;
-    var msg = "Your Hero Made Fit code is " + it.code + ". Open the Hero Made Fit app (or heromadefit.com/club/v3) and enter it under \"Already a client?\". You only do this once.";
+    var msg = "Your Hero Made Fit code is " + it.code + ". Open the Hero Made Fit app (or " + CO.site + ") and enter it under \"Already a client?\". You only do this once.";
     var b = h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px", text: "Copy a message with it", onclick: function () {
       (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy a message with it"; }, 1500); },
         function () { b.textContent = "Couldn't copy"; }); } });
@@ -641,7 +647,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       }), "coach-calls") : null]);
   }
   function realList() {
-    var out = [h("div", {}, [h("div", { class: "area", text: "Coach Tom" }), h("h1", { text: "Your clients" }),
+    var out = [h("div", {}, [h("div", { class: "area", text: CO.title }), h("h1", { text: "Your clients" }),
       h("p", { class: "sub", text: "Who needs you first, then everyone else. Tap a client to open them." })])];
     r.gone.forEach(function (n) { out.push(h("div", { class: "ok", text: "Delete requested for " + n + ". Their answers, photo, hero and plan are removed when the Mac next checks in, usually within a few minutes." })); });
     if (r.loading && !r.items.length) return out.concat([h("div", { class: "sheet empty", text: "Loading your clients…" })]);
@@ -760,37 +766,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 
   // His training plan (Luke, 17 Nov 2026: "Yes, build it"): its own box and Send button, beside the nutrition plan.
   // No AI draft: Tom writes it or pastes it in. It shows on the client's results link above the nutrition plan.
-  // Stretching packs (Tom, 23 Dec 2026): from his own full body stretching routine on Skool. DRAFT until he marks the
-  // Google Doc "Coach Tom - cooldown stretching packs"; then these lines and names follow his yay / nay / edits.
-  // Warm-up packs go in WARMUPS once he sends his routines. Holds are written "1 set of 30 seconds" so the client's
-  // countdown timer runs ("each side" runs both sides in turn).
-  var COOLDOWNS = [
-    ["Shoulders + chest", ["Cooldown: wall chest stretch at 3 heights, 1 set of 30 seconds each side at each height",
-      "Cross-body arm wrap, shoulder toward the spine, 1 set of 30 seconds each side",
-      "Push one arm forward and round the upper back, 5 slow raises each side",
-      "Hand on waist, pull the elbow forward and across, 1 set of 30 seconds each side",
-      "Stick pass-overs (towel if no stick), pause at the tightest point, 1 set of 30 seconds",
-      "Seated reach back, slide away from the hands, 1 set of 30 seconds"]],
-    ["Hips", ["Cooldown: long kneeling lunge, squeeze the back glute, 1 set of 30 seconds each side",
-      "Lunge holding the back foot (quad), 1 set of 30 seconds each side",
-      "Reverse lunge hamstring reach, 1 set of 20 seconds each side",
-      "Seated figure-4, then 90/90, 1 set of 20 seconds each side",
-      "Standing straddle toward middle splits, 1 set of 60 seconds",
-      "Butterfly, knees held open, then fold forward, 1 set of 20 seconds"]],
-    ["Legs", ["Cooldown: standing breath-led forward fold, 1 set of 45 seconds",
-      "Crossed-leg fold toward the IT band, 1 set of 45 seconds each side",
-      "Seated straddle, reach down each leg, 1 set of 30 seconds each side",
-      "Lying spinal twist, look at the opposite hand, 1 set of 30 seconds each side",
-      "Downward dog calf walks, 5 steps each side at 3 angles",
-      "Standing quad stretch plus glute squeeze, 1 set of 40 seconds each side"]],
-    ["Core + back", ["Cooldown: knee hug and rock, 10 times",
-      "Bridge at your level, 1 set of 60 seconds",
-      "Standing side bend with elbow pull, 1 set of 20 seconds each side",
-      "Seated twist, elbow outside the crossed knee, 1 set of 30 seconds each side"]],
-    ["Neck", ["Cooldown: ear to shoulder at 3 head angles, 1 set of 30 seconds each side",
-      "Chin to chest, then toward each shoulder, 1 set of 30 seconds each",
-      "Slow neck circles, 5 each way"]]];
-  var WARMUPS = [];  // Tom's warm-up routines, once he sends them (asked by email, 23 Dec 2026)
+  // Stretching and warm-up packs (Tom, 23 Dec 2026) are the coach's own, so they live in coach.js (HMF_COACH.packs).
+  var COOLDOWNS = CO.packs.cooldowns, WARMUPS = CO.packs.warmups;
   function packsBox(box, after) {
     function add(lines) {
       var v = box.value.replace(/\s+$/, ""), at = box.selectionStart != null && document.activeElement === box ? box.selectionStart : v.length;
@@ -985,7 +962,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     d.style.left = (Math.random() * 100) + "%"; d.style.top = (Math.random() * 100) + "%"; d.style.opacity = .15 + Math.random() * .5;
     d.style.animationDuration = (3 + Math.random() * 6) + "s"; d.style.animationDelay = (-Math.random() * 6) + "s"; m.appendChild(d); } })();
   if (KEY) {
-    document.getElementById("foot").textContent = "Coach Tom's dashboard · your private link, please don't share it · made with Hero Made Fit";
+    document.getElementById("foot").textContent = CO.poss(CO.title) + " dashboard · your private link, please don't share it · made with Hero Made Fit";
     load();
     // New messages: check every minute while the page is on screen, and right away when it comes back or a
     // notification is tapped (18 Nov 2026).

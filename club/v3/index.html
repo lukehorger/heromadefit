@@ -297,10 +297,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   <nav class="actions" id="nav"></nav>
   <footer id="foot">Made with Hero Made Fit</footer>
 </div>
+<script src="coach.js?v=20261223a"></script>
 <script src="catalog.js?v=20261116-0100"></script>
-<script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223o"></script>
-<script src="sharecard.js?v=20261224b"></script>
+<script src="app.js?v=20261223a"></script>
+<script src="plancards.js?v=20261223p"></script>
+<script src="sharecard.js?v=20261224c"></script>
 <script>
 (function () {
   "use strict";
@@ -311,6 +312,12 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // ?preview=1 = the prototype, where nothing is sent or saved.
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbxQ6Q1wlhdCfulUkrFy5s0O0AaOgTHzVqmrI041qGEObuh-0-LXdc3r3a2hA9jnSKrsCg/exec";
   var C = window.HERO_CATALOG, K = C && C.club;
+  // The coach (Release C part 2, 23 Dec 2026): his name, club and links come from coach.js (window.HMF_COACH), never typed
+  // here, so another coach is new settings, not a new page. The title, home-screen name and gold club line follow it too.
+  var CO = window.HMF_COACH;
+  document.title = CO.poss(CO.name) + " Assessment v3";
+  (function () { var m = document.querySelector('meta[name="apple-mobile-web-app-title"]'), b = document.querySelector(".top .brand");
+    if (m) m.content = CO.title; if (b) b.textContent = CO.club.toUpperCase(); })();
   var preview = (new URLSearchParams(location.search)).get("preview") === "1";
   function hashToken() { return (new URLSearchParams(location.hash.slice(1))).get("t") || ""; }
   // In the app (23 Dec 2026) the page opens with no link in the address: use the saved one straight away, before the
@@ -331,13 +338,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (token) history.replaceState(null, "", "#t=" + token);
   }
   if (!preview && token) { try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {} }
-  var FULL = "Coach Tom's assessment is full for today. Please try again tomorrow.";
+  var FULL = CO.poss(CO.title) + " assessment is full for today. Please try again tomorrow.";
   // Where the redraw message sends people (Luke, 16 Nov 2026). Privacy and deleting data stay on privacy@.
   var SUPPORT_EMAIL = "support@heromadefit.com";
   var HEALTH_HINT = "Please keep health details in the health section.";  // under the boxes that reach Tommy's CSV
   // Preview only, when the catalog has no v3 consent yet: stand-in boxes. The real page never uses these.
   var PREVIEW_CONSENT = { version: "preview", intro: ["Preview: the consent text from the catalog shows here."],
-    boxes: ["I'm 18 or older.", "I agree to my answers being collected.", "I agree to my answers going to Coach Tom."],
+    boxes: ["I'm 18 or older.", "I agree to my answers being collected.", "I agree to my answers going to " + CO.title + "."],
     photo_release: ["Preview: the photo release from the catalog shows here."], photo_agree: "I agree" };
   function consent() { return (C && C.v3_consent) || (preview ? PREVIEW_CONSENT : null); }
   var TEST = {}; (K ? K.tests : []).forEach(function (t) { TEST[t.key] = t; });
@@ -368,7 +375,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function has(k) { return !!s.gear[k] || (!!s.gear.gym && !!IN_GYM[k]); }
   var CARDIO = [
     { key: "yes", name: "Yes, I do cardio", note: "Running, riding, swimming, rowing or similar.", ico: "🏃" },
-    { key: "want", name: "Not now, but I'd like to", note: "Tom can help you start.", ico: "🌱" },
+    { key: "want", name: "Not now, but I'd like to", note: CO.name + " can help you start.", ico: "🌱" },
     { key: "no", name: "No, it's not for me", note: "No cardio questions. Endurance shows N/A.", ico: "🙅" }];
   var ENJOY = ["Walking or hiking", "Running", "Cycling", "Swimming", "Rowing", "Jump rope", "A sport", "Not sure yet"];
 
@@ -645,7 +652,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     return e;
   }
   // "NEW FOR TOM" tags are for Luke and Tom's preview, not for clients.
-  function head(area, title, sub, isNew) { return h("div", {}, [area ? h("div", { class: "area" }, [area, isNew && preview ? h("span", { class: "newtag", text: "NEW FOR TOM" }) : null]) : null,
+  function head(area, title, sub, isNew) { return h("div", {}, [area ? h("div", { class: "area" }, [area, isNew && preview ? h("span", { class: "newtag", text: "NEW FOR " + CO.name.toUpperCase() }) : null]) : null,
     h("h1", { text: title }), sub ? h("p", { class: "sub", text: sub }) : null]); }
   function label(t) { return h("div", { class: "label", text: t }); }
   function field(lbl, input, unit) { return h("div", {}, [label(lbl), h("div", { class: "field" }, [input, unit ? (typeof unit === "string" ? h("span", { class: "unit", text: unit }) : unit) : null])]); }
@@ -817,16 +824,16 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       err.hidden = true;
       if (m) { location.hash = "t=" + m[1]; return; }
       var code = v.toUpperCase().replace(/[^A-Z0-9]/g, "");
-      if (code.length !== 6) return fail("Codes have 6 letters and numbers, like K7Q-4MD. Or paste the link from Coach Tom's email.");
+      if (code.length !== 6) return fail("Codes have 6 letters and numbers, like K7Q-4MD. Or paste the link from " + CO.poss(CO.title) + " email.");
       btn.disabled = true; btn.textContent = "Checking…";
       fetch(ENDPOINT, { method: "POST", body: new URLSearchParams({ action: "code_login", code: code }) }).then(function (r) { return r.json(); }).then(function (reply) {
         if (reply && reply.ok && reply.token) { location.hash = "t=" + reply.token; return; }
-        fail((reply && reply.error) || "That code doesn't match. Check it with Coach Tom and try again.");
+        fail((reply && reply.error) || "That code doesn't match. Check it with " + CO.title + " and try again.");
       }).catch(function () { fail("That didn't go through. Check your connection and try again."); });
     }
     // Folded to one line until tapped (Release B, 23 Dec 2026), except in the app, where it's the main way in.
-    var box = h("details", { class: "win", style: "margin-top:16px" }, [h("summary", { style: "cursor:pointer;font:700 15px var(--body);color:var(--ice);list-style:none" }, ["Training 1:1 with Coach Tom? ", h("span", { style: "color:var(--gold)", text: "Enter your code ▸" })]),
-      h("p", { class: "note", style: "margin:10px 0 8px", text: "For Coach Tom's 1:1 clients: enter the code he gave you, or paste the link from his email. You only do this once. Everyone else, start the free assessment above." }), inp, err,
+    var box = h("details", { class: "win", style: "margin-top:16px" }, [h("summary", { style: "cursor:pointer;font:700 15px var(--body);color:var(--ice);list-style:none" }, ["Training 1:1 with " + CO.title + "? ", h("span", { style: "color:var(--gold)", text: "Enter your code ▸" })]),
+      h("p", { class: "note", style: "margin:10px 0 8px", text: "For " + CO.poss(CO.title) + " 1:1 clients: enter the code " + CO.he + " gave you, or paste the link from " + CO.his + " email. You only do this once. Everyone else, start the free assessment above." }), inp, err,
       h("div", { style: "margin-top:8px" }, [btn])]);
     if (inApp()) box.open = true;
     return box;
@@ -837,8 +844,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       case "start":
         var nm = textIn("name", "First name or nickname", 40); nm.style.font = "700 22px var(--body)";
         var saved = !preview && !token && savedToken();
-        return [preview ? h("div", { class: "preview", text: "Preview of version 3 for Luke and Tom. Nothing you type is sent or saved." }) : null,
-          head("Coach Tom", "Your fitness assessment", FRIEND ? "A few minutes. See your stats and rank, and get your own anime hero." : "A few minutes. See your stats and rank, get your own anime hero, and get a plan from Coach Tom."),
+        return [preview ? h("div", { class: "preview", text: "Preview of version 3 for Luke and " + CO.name + ". Nothing you type is sent or saved." }) : null,
+          head(CO.title, "Your fitness assessment", FRIEND ? "A few minutes. See your stats and rank, and get your own anime hero." : "A few minutes. See your stats and rank, get your own anime hero, and get a plan from " + CO.title + "."),
           field("First name or nickname", nm),
           h("p", { class: "promise", text: "Don't know a number? Skip it. Every stats question has a skip button, and a skipped stat just doesn't count." }),
           saved ? h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--ice)", text: "Already sent yours? See your results",
@@ -846,10 +853,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
           !preview && !token && !saved && !FRIEND ? linkPaste() : null];
       case "consent":
         // The catalog's v3 consent (docs/club/v3-consent-draft-2026-11-15.md): the bullets, then three unticked boxes.
-        if (!c) return [head("Coach Tom", "Before you start"), h("div", { class: "err", text: "This page didn't load properly. Please reload it." })];
+        if (!c) return [head(CO.title, "Before you start"), h("div", { class: "err", text: "This page didn't load properly. Please reload it." })];
         function box(i, key) { return h("label", { class: "toggle", style: "font:600 15px/1.4 var(--body)" }, [c.boxes[i],
           h("input", { type: "checkbox", checked: s[key], onchange: function (e) { s[key] = e.target.checked; bar(); } })]); }
-        return [head("Coach Tom", "Before you start", "Please read this first."),
+        return [head(CO.title, "Before you start", "Please read this first."),
           h("div", { class: "sheet" }, [h("h2", { text: "WHAT HAPPENS TO YOUR ANSWERS" }),
             h("ul", { class: "howto", style: "color:var(--text)" }, lines(c.intro).map(function (l) { return h("li", { text: l }); }))]),
           box(0, "adult"), box(1, "collect"), box(2, "share")];
@@ -868,25 +875,25 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
           which ? field(s.does["A sport"] && !s.does["Other"] ? "Which sport? (optional)" : s.does["Other"] && !s.does["A sport"] ? "What else? (optional)" : "Which sport, and what else? (optional)",
             textIn("doesNote", "e.g. soccer, yoga, climbing", 80)) : null, which ? hint() : null];
       case "time":
-        return [head("Training time", "How much time do you have?", "So Tom can build a plan that fits your week.", true),
+        return [head("Training time", "How much time do you have?", "So " + CO.name + " can build a plan that fits your week.", true),
           one("Days a week you can train", DAYS, "days"), one("Time per workout", MINS, "mins")];
       case "gear":
-        return [head("Equipment", "What can you train with?", "Tap everything you have at home or at your gym. Your tests and Tom's plan only use what you have.", true),
+        return [head("Equipment", "What can you train with?", "Tap everything you have at home or at your gym. Your tests and " + CO.poss(CO.name) + " plan only use what you have.", true),
           opts(GEAR, "gear", true)];
       case "goals":
-        var own = textIn("ownGoal", "Or write your own", 80), nt = h("textarea", { placeholder: "Optional. Anything that helps him coach you.", maxlength: 1000, autocomplete: "off",
+        var own = textIn("ownGoal", "Or write your own", 80), nt = h("textarea", { placeholder: "Optional. Anything that helps " + CO.him + " coach you.", maxlength: 1000, autocomplete: "off",
           oninput: function () { s.note = nt.value; bar(); } });  // a bigger box, up to 1,000 characters (Luke, 18 Nov 2026)
         nt.value = s.note; nt.rows = 5;
-        return [head("Goals", "What do you want?", "Tap as many as you like."), many(null, GOALS, "goals"), own, withHint(field("Anything else Tom should know?", nt))];
+        return [head("Goals", "What do you want?", "Tap as many as you like."), many(null, GOALS, "goals"), own, withHint(field("Anything else " + CO.name + " should know?", nt))];
       case "health":
         var hn = textIn("healthNote", "e.g. old knee injury, sore on stairs", 160), doc = Object.keys(s.health).some(function (k) { return DOCTOR[k]; });
-        return [head("Health", "Injuries and health", "So Tom can keep you safe. Tap any that apply.", true), many(null, HEALTH, "health", "None"),
-          s.health.None ? null : field("Anything Tom should know about it? (optional)", hn),
+        return [head("Health", "Injuries and health", "So " + CO.name + " can keep you safe. Tap any that apply.", true), many(null, HEALTH, "health", "None"),
+          s.health.None ? null : field("Anything " + CO.name + " should know about it? (optional)", hn),
           one("Any past surgeries?", SURGERY, "surgery"),
           s.surgery === "Yes" ? field("Which, and when? (optional)", textIn("surgeryNote", "e.g. knee meniscus, 2015", 160)) : null,
-          doc ? h("div", { class: "promise", text: FRIEND ? "Please check with your doctor before starting a new training plan." : "Please check with your doctor before starting a new training plan. Tom will see this and adjust." }) : null];
+          doc ? h("div", { class: "promise", text: FRIEND ? "Please check with your doctor before starting a new training plan." : "Please check with your doctor before starting a new training plan. " + CO.name + " will see this and adjust." }) : null];
       case "recovery":
-        return [head("Recovery", "Sleep and stress", "Both change how hard Tom should push you.", true), one("Usual sleep a night", SLEEP, "sleep"), one("Stress lately", STRESS, "stress")];
+        return [head("Recovery", "Sleep and stress", "Both change how hard " + CO.name + " should push you.", true), one("Usual sleep a night", SLEEP, "sleep"), one("Stress lately", STRESS, "stress")];
       case "nemesis":
         // "Other" opens a short box (Luke, 15 Nov 2026); the "Why now?" box is gone.
         return [head("Your nemesis", "Every hero has a nemesis", "What's gotten in the way before? Tap any.", true), many(null, NEMESIS, "nemesis", "Nothing yet: I'm new"),
@@ -895,7 +902,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
           field("What do you believe is holding you back? (optional)", textIn("beliefNote", "In your own words", 160))];
       case "coaching":
         // Several styles at once, and "Other" opens a short box (Luke, 15 Nov 2026).
-        return [head("Coaching", "How should Tom coach you?", null, true),
+        return [head("Coaching", "How should " + CO.name + " coach you?", null, true),
           h("div", {}, [label("Coaching style"), h("p", { class: "how", text: "Tap all that apply." }), many(null, STYLE, "style")]),
           s.style.Other ? withHint(field("How else do you like to be coached? (optional)", textIn("styleOther", "One line", 160))) : null,
           one("How often would you like to check in?", CHECKINS, "checkins")];
@@ -912,7 +919,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         return kids;
       case "belts":
         var groups = BELT_GROUPS.filter(function (g) { return beltTests(g).length || gateShown(g); });
-        var out = [head("Tom's belts", "Quick belt tests", "Only tests at your level and for your equipment. Your best in the last 3 months; a good guess is fine. Leave blank anything you haven't tried.")];
+        var out = [head(CO.poss(CO.name) + " belts", "Quick belt tests", "Only tests at your level and for your equipment. Your best in the last 3 months; a good guess is fine. Leave blank anything you haven't tried.")];
         if (!tier2("pullups") && !tier2("pushups")) out.push(h("p", { class: "note", text: "Harder tests appear at " + K.tier2_from.pullups + " pull-ups or " + K.tier2_from.pushups + " push-ups." }));
         groups.forEach(function (g) {
           var gate = g.gate ? [h("div", { style: "margin-bottom:10px" }, [label(g.gate), h("div", { class: "chips" }, [["yes", "Yes"], ["no", "No"]].map(function (o) {
@@ -946,12 +953,12 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
           h("div", {}, [label("Your longest in the past year"), kind]),
           num("far", "Distance", unitSwitch(["mi", "km"], farUnit(), function (u) { s.farUnit = u; }, "Distance in"), { decimal: true, max: 5 })];
       case "start_cardio":
-        return [head("Cardio", "Getting started", "No times or stats. This just tells Tom where to begin.", true),
+        return [head("Cardio", "Getting started", "No times or stats. This just tells " + CO.name + " where to begin.", true),
           many("What would you enjoy? Tap any.", ENJOY, "enjoy"),
           one("Can you walk briskly or jog for 20 minutes without stopping?", ["Yes", "Not yet", "Not sure"], "canJog")];
       case "food":
         var al = textIn("allergy", "e.g. sesame, eggs", 120);
-        return [head("Food", "Restrictions and allergies", "Tom's nutrition plan never includes these."), many(null, FOOD, "food", "None"),
+        return [head("Food", "Restrictions and allergies", CO.poss(CO.name) + " nutrition plan never includes these."), many(null, FOOD, "food", "None"),
           s.food.Other ? field("Which allergies or foods?", al) : null];
       case "budget":
         return [head("Food", "Weekly grocery budget"), one(null, BUDGET, "budget")];
@@ -1109,7 +1116,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (s.cardio === "no") items.push("No cardio");
     var goals = [list(s.goals), s.ownGoal.trim()].filter(Boolean).join(", ");
     if (goals) items.push("Goals: " + goals.toLowerCase());
-    return h("div", { class: "sheet" }, [h("h2", { text: "BUILT AROUND YOU" }), h("div", { class: "note", style: "margin-bottom:8px", text: "Coach Tom builds your plan around:" }),
+    return h("div", { class: "sheet" }, [h("h2", { text: "BUILT AROUND YOU" }), h("div", { class: "note", style: "margin-bottom:8px", text: CO.title + " builds your plan around:" }),
       h("ul", { class: "howto", style: "color:var(--text)" }, items.map(function (x) { return h("li", { text: x }); }))]);
   }
 
@@ -1141,11 +1148,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (s.sleep === "Under 6 h") flags.push("Short on sleep");
     if (s.stress === "High") flags.push("High stress");
     return [h("div", { class: "preview", text: "Sample result: the layout is real, the numbers are stand-ins. The real scores and ranks come from the Mac." })]
-      .concat(resultScreen(sample), [head("Preview", "What Coach Tom sees", "Sent to his dashboard (not really: nothing leaves this page)."),
+      .concat(resultScreen(sample), [head("Preview", "What " + CO.title + " sees", "Sent to " + CO.his + " dashboard (not really: nothing leaves this page)."),
       h("div", { class: "win" }, [h("h2", { text: "CLIENT ROW" }),
         flags.length ? h("div", { style: "margin-bottom:10px" }, flags.map(function (f) { return h("span", { class: "flag", text: f.toUpperCase() }); })) : null,
         tomSheet(true),
-        h("p", { class: "note", style: "margin:10px 0 0", text: "Gold = the questions new in version 3. On his dashboard this is one row per person, with a CSV download, an AI summary and a nutrition draft." })]),
+        h("p", { class: "note", style: "margin:10px 0 0", text: "Gold = the questions new in version 3. On " + CO.his + " dashboard this is one row per person, with a CSV download, an AI summary and a nutrition draft." })]),
       h("button", { type: "button", class: "btn", text: "Start again", onclick: function () { location.reload(); } })]);
   }
 
@@ -1171,7 +1178,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     function copied() { s.copied = true; render(); }
     function fallback() { inp.focus(); inp.select(); try { document.execCommand("copy"); copied(); } catch (e) { s.error = "Couldn't copy. Press and hold the link to copy it."; render(); } }
     return h("div", { class: "sheet" }, [h("h2", { text: "SAVE THIS LINK" }),
-      h("p", { style: "margin:0 0 10px;font:400 15px/1.5 var(--body)", text: "Save this link to see your results. Bookmark it or keep it somewhere safe: it's how you get back to them" + (FRIEND || (s.result && s.result.friend === true) ? "." : ", and to Coach Tom's plan. It opens your plan and messages, so keep it to yourself.") }),
+      h("p", { style: "margin:0 0 10px;font:400 15px/1.5 var(--body)", text: "Save this link to see your results. Bookmark it or keep it somewhere safe: it's how you get back to them" + (FRIEND || (s.result && s.result.friend === true) ? "." : ", and to " + CO.poss(CO.title) + " plan. It opens your plan and messages, so keep it to yourself.") }),
       h("div", { class: "field linkfield" }, [inp]),
       h("button", { type: "button", class: "btn", style: "margin-top:10px", text: s.copied ? "Copied ✓" : "Copy link", onclick: function () {
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(copied, fallback); else fallback(); } })]);
@@ -1205,7 +1212,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       }, function () { d.busy = false; d.err = "Couldn't reach the server. Check your connection and try again."; render(); });
     }
     var kids = [h("h2", { text: "YOUR DATA" }),
-      h("p", { class: "note", style: "margin:0 0 10px", text: "Download a copy of everything this link holds: your answers and result, Coach Tom's plans, your messages and your calls." }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: "Download a copy of everything this link holds: your answers and result, " + CO.poss(CO.title) + " plans, your messages and your calls." }),
       h("button", { type: "button", class: "btn", disabled: d.busy || s.offline, text: d.busy && !d.open ? "Getting your data…" : "Download my data", onclick: download }), netNote()];
     if (d.exported) {
       var ta = h("textarea", { class: "msg", readonly: true, rows: "6", "aria-label": "Your data", style: "margin-top:10px;font:12px/1.4 ui-monospace,monospace" });
@@ -1225,7 +1232,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         text: d.busy ? "Deleting…" : "Delete my account for good", onclick: del });
       kids.push(h("div", { style: "margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12)" }, [
         h("b", { text: "Delete my account" }),
-        h("p", { class: "note", style: "margin:6px 0 10px", text: "This deletes your answers, hero art and photo, Coach Tom's plans, your messages and any booked calls, for good. It can't be undone. If you're Coach Tom's client, tell him first." }),
+        h("p", { class: "note", style: "margin:6px 0 10px", text: "This deletes your answers, hero art and photo, " + CO.poss(CO.title) + " plans, your messages and any booked calls, for good. It can't be undone. If you're " + CO.poss(CO.title) + " client, tell " + CO.him + " first." }),
         h("div", { class: "field" }, [inp]), go, netNote(),
         h("button", { type: "button", style: "display:block;margin-top:10px;background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font:14px var(--body);cursor:pointer",
           text: "Cancel", onclick: function () { d.open = false; d.text = ""; render(); } })]));
@@ -1243,7 +1250,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         "Your stats, rank and hero art usually take a few minutes, and always under 24 hours. They show up right here on this link."),
       linkBox(),
       h("div", { class: "hex wait", text: "?" }),
-      h("div", { class: "win" }, [h("h2", { text: "SYSTEM" }), h("div", { text: "Your strength, agility and endurance set your hero rank. Then Coach Tom reads your answers and sends your plan here." })]),
+      h("div", { class: "win" }, [h("h2", { text: "SYSTEM" }), h("div", { text: "Your strength, agility and endurance set your hero rank. Then " + CO.title + " reads your answers and sends your plan here." })]),
       h("p", { class: "note", text: "Want to see or delete your data? Email privacy@heromadefit.com." })];
   }
 
@@ -1261,16 +1268,16 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var kids = [h("div", { class: "t" }, [h("b", { text: b.name.toUpperCase() }), h("span", { text: who })]),
       h("div", { class: "beltline" }, [beltBar(b), h("div", { class: "beltname" }, [b.emoji + " " + b.belt + " Belt",
         h("small", { text: (b.animal ? b.animal + " · " : "") + "Level " + b.level + stripes(b.stripes) + (b.top ? " · top of the draft" : "") })])])];
-    kids.push(h("div", { class: "draft", text: !b.source ? "Everyone starts here, at Level 1" : b.source === "draft" ? "Placed on a draft level, for Tom to confirm" : "Placed on Tom's own tests" }));
-    if (b.maybe) kids.push(h("div", { class: "maybe", text: "You may already be Level " + b.maybe + ". Tell Coach Tom your numbers for the tests marked ○ below." }));
+    kids.push(h("div", { class: "draft", text: !b.source ? "Everyone starts here, at Level 1" : b.source === "draft" ? "Placed on a draft level, for " + CO.name + " to confirm" : "Placed on " + CO.poss(CO.name) + " own tests" }));
+    if (b.maybe) kids.push(h("div", { class: "maybe", text: "You may already be Level " + b.maybe + ". Tell " + CO.title + " your numbers for the tests marked ○ below." }));
     if (b.next) {
       var nx = b.next, to = nx.belt_test ? nx.belt_test.toUpperCase() + " → " + nx.belt.toUpperCase() + " BELT" :
         "LEVEL " + nx.level + (nx.stripes ? " · " + nx.stripes + " STRIPE" + (nx.stripes === 1 ? "" : "S") : "");
       kids.push(h("div", { class: "levelup" }, [h("div", { class: "h", text: "▲ NEXT LEVEL-UP: " + to }),
         h("ul", {}, nx.tests.map(function (t) { return h("li", { class: t.status }, [h("span", { text: t.status === "met" ? "✓" : t.status === "not_yet" ? "▸" : "○" }), h("span", { text: t.test }),
           h("span", { class: "y", text: t.status === "not_answered" ? "not answered yet" : "yours: " + t.yours })]); })),
-        nx.belt_test ? h("div", { class: "draft", style: "margin-top:4px;color:var(--ice)", text: "Belt tests are approved by Tom: post your video in his club." }) : null,
-        nx.source === "draft" ? h("div", { class: "draft", style: "margin-top:4px", text: "Draft level, for Tom to confirm" }) : null,
+        nx.belt_test ? h("div", { class: "draft", style: "margin-top:4px;color:var(--ice)", text: "Belt tests are approved by " + CO.name + ": post your video in " + CO.his + " club." }) : null,
+        nx.source === "draft" ? h("div", { class: "draft", style: "margin-top:4px", text: "Draft level, for " + CO.name + " to confirm" }) : null,
         nx.unclear ? h("div", { class: "draft", style: "margin-top:4px", text: "Note: " + nx.unclear + "." }) : null]));
     }
     return h("div", { class: "disc" }, kids);
@@ -1302,9 +1309,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var out = [head("Your result", r.first_name + (st.length ? ", " + (top ? "world class hero" : r.rank + "-rank hero") : ""), "Where you stand now, and your next step up."), h("div", { class: "win" }, sys)];
     if (s.sentHere || preview) out.push(builtAround());
     if (SHOW_BELTS && club.belts && club.belts.length) {
-      out.push(h("div", { class: "win" }, [h("h2", { text: "COACH TOM'S BELTS" })].concat(club.belts.map(discipline), [
-        h("p", { class: "note", style: "margin-top:10px", text: "Belts are Tom's, from his Body Improvement Club courses. Levels marked draft are our best guess until Tom confirms them." })])));
-      if (club.skool_url) out.push(h("a", { class: "cta", href: club.skool_url, target: "_blank", rel: "noopener", text: "Train for your next belt in Tom's club →" }));
+      out.push(h("div", { class: "win" }, [h("h2", { text: CO.poss(CO.title).toUpperCase() + " BELTS" })].concat(club.belts.map(discipline), [
+        h("p", { class: "note", style: "margin-top:10px", text: CO.poss(CO.name) + ", from " + CO.his + " " + CO.club + " courses. Levels marked draft are our best guess until " + CO.name + " confirms them." })])));
+      if (club.skool_url) out.push(h("a", { class: "cta", href: club.skool_url, target: "_blank", rel: "noopener", text: "Train for your next belt in " + CO.poss(CO.name) + " club →" }));
     }
     out.push(s.avatar ? h("div", { class: "win" }, [h("h2", { text: "YOUR HERO" }), h("img", { class: "hero-img", src: "data:image/jpeg;base64," + s.avatar, alt: "Your anime hero" }),
         h("p", { class: "note", text: "Press and hold the picture to save it." }), redrawBox(r)]) :
@@ -1315,7 +1322,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     function part(title, p) {
       return p && p.text ? [h("h3", { style: "margin:14px 0 6px;font:700 13px/1.3 var(--body);letter-spacing:.12em;color:var(--gold)", text: title }),
         h("div", { style: "white-space:pre-line;font:400 15px/1.55 var(--body)", text: p.text }),
-        p.sent_at ? h("p", { class: "note", style: "margin:10px 0 0", text: "From Coach Tom, " + new Date(p.sent_at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) + "." }) : null] : [];
+        p.sent_at ? h("p", { class: "note", style: "margin:10px 0 0", text: "From " + CO.title + ", " + new Date(p.sent_at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) + "." }) : null] : [];
     }
     var plan = HMFPlan(h, preview || !token ? {} : {  // workout reports go to Tom as a message (22 Dec 2026)
       send: function (text) { return sendOrQueue(text, "report"); },  // offline: kept and sent later (23 Dec 2026)
@@ -1339,8 +1346,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       return out;
     }
     var plans = training("TRAINING PLAN", r.training).concat(older("training"), part("NUTRITION PLAN", r.plan), older("nutrition"));
-    var planWin = h("div", { class: "win" }, [h("h2", { text: "COACH TOM'S PLAN" })].concat(plans.length ? plans :
-      [h("p", { class: "promise", style: "margin:0", text: "Coach Tom is reading your answers. Your plan, with your nutrition, shows here once he sends it." })],
+    var planWin = h("div", { class: "win" }, [h("h2", { text: CO.poss(CO.title).toUpperCase() + " PLAN" })].concat(plans.length ? plans :
+      [h("p", { class: "promise", style: "margin:0", text: CO.title + " is reading your answers. Your plan, with your nutrition, shows here once " + CO.he + " sends it." })],
       [plan.log && plan.log()].filter(Boolean)));  // judo, runs, anything outside the plan (22 Dec 2026)
     if (!(!preview && token && r.v3 === true)) {  // the prototype and older links: one long page, as before
       out.push(planWin, callBox());
@@ -1358,7 +1365,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       me: withShare(heroFirst(out), r).concat([linkBox(), dataBox(), feedbackBox()])
     };
     if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
-      h("p", { class: "note", style: "margin:0", text: "Finish a workout from Coach Tom's plan and tap Send: your reports and charts show up here." })])];
+      h("p", { class: "note", style: "margin:0", text: "Finish a workout from " + CO.poss(CO.title) + " plan and tap Send: your reports and charts show up here." })])];
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
     tellDevice(); checkUpdate();
@@ -1442,7 +1449,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (reply.declined) { b.declined = reply.declined; b.open = true; } saveCopy(); }
       else if (!quiet) b.off = true;  // not set up yet (or the older script): message him instead
       render();
-    }).catch(function () { b.loading = false; if (!quiet) { b.error = "Couldn't load his times. Check your connection and try again."; render(); } });
+    }).catch(function () { b.loading = false; if (!quiet) { b.error = "Couldn't load " + CO.his + " times. Check your connection and try again."; render(); } });
   }
   function confirmBook() {
     var b = bk(); if (b.busy || !b.pick) return;
@@ -1469,27 +1476,27 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function callMins(x) { var m = Math.round((Date.parse(x.end) - Date.parse(x.start)) / 60000); return m > 0 ? m : 30; }  // 23 Dec 2026: some clients book an hour
   function calStamp(iso) { return new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
   function addLinks(bkg) {
-    var title = "Coaching call with Coach Tom", details = bkg.link ? "Call link: " + bkg.link : "Coach Tom will be in touch with the call link.";
+    var title = "Coaching call with " + CO.title, details = bkg.link ? "Call link: " + bkg.link : CO.title + " will be in touch with the call link.";
     var g = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(title) + "&dates=" + calStamp(bkg.start) + "/" + calStamp(bkg.end) +
       "&details=" + encodeURIComponent(details);
-    var ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hero Made Fit//EN", "BEGIN:VEVENT", "UID:" + calStamp(bkg.start) + "-tommy@heromadefit.com",
+    var ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hero Made Fit//EN", "BEGIN:VEVENT", "UID:" + calStamp(bkg.start) + "-" + CO.calendarUid + "@heromadefit.com",
       "DTSTAMP:" + calStamp(new Date().toISOString()), "DTSTART:" + calStamp(bkg.start), "DTEND:" + calStamp(bkg.end), "SUMMARY:" + title,
       "DESCRIPTION:" + details.replace(/[,;]/g, " "), "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     return h("div", { class: "choices", style: "margin-top:10px" }, [
       h("a", { class: "btn", href: g, target: "_blank", rel: "noopener", style: "text-decoration:none;font-size:14px", text: "Add to Google Calendar" }),
-      h("a", { class: "btn", href: URL.createObjectURL(new Blob([ics], { type: "text/calendar" })), download: "call-with-coach-tom.ics",
+      h("a", { class: "btn", href: URL.createObjectURL(new Blob([ics], { type: "text/calendar" })), download: "call-with-" + CO.fileSlug + ".ics",
         style: "text-decoration:none;font-size:14px", text: "Add to Apple or Outlook" })]);
   }
   function callBox() {
-    var b = bk(), kids = [h("h2", { text: "WEEKLY CALL WITH COACH TOM" })];
+    var b = bk(), kids = [h("h2", { text: "WEEKLY CALL WITH " + CO.title.toUpperCase() })];
     if (!b.checked && token && !preview) { b.checked = true; setTimeout(function () { loadSlots(true); }, 0); }
     if (b.declined && !b.booking) kids.push(h("p", { class: "promise", style: "margin:0 0 10px;border-color:var(--warn)",
-      text: "Coach Tom can't make " + whenText(b.declined) + ". Please pick another time." }));
+      text: CO.title + " can't make " + whenText(b.declined) + ". Please pick another time." }));
     if (b.booking) {
-      kids.push(h("p", { class: "promise", style: "margin:0", text: "Your call: " + whenText(b.booking.start) + " (" + zoneName() + "). " + callMins(b.booking) + " minutes with Coach Tom." }));
+      kids.push(h("p", { class: "promise", style: "margin:0", text: "Your call: " + whenText(b.booking.start) + " (" + zoneName() + "). " + callMins(b.booking) + " minutes with " + CO.title + "." }));
       if (!HMFPlan(h).calendar && b.booking.link && /^https:\/\//.test(b.booking.link))  // the calendar below has the Join button
         kids.push(h("p", { style: "margin:10px 0 0" }, [h("a", { href: b.booking.link, target: "_blank", rel: "noopener", style: "color:var(--gold)", text: "Join the call" })]));
-      if (HMFPlan(h).calendar) kids.push(HMFPlan(h).calendar([{ start: b.booking.start, title: "Call with Coach Tom", link: b.booking.link }], "client-calls"));  // 23 Dec 2026
+      if (HMFPlan(h).calendar) kids.push(HMFPlan(h).calendar([{ start: b.booking.start, title: "Call with " + CO.title, link: b.booking.link }], "client-calls"));  // 23 Dec 2026
       kids.push(addLinks(b.booking));
       kids.push(b.sure
         ? h("div", { class: "choices", style: "margin-top:10px" }, [
@@ -1499,16 +1506,16 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
             onclick: function () { b.sure = true; render(); } }));
       kids.push(netNote());
     } else if (!b.open) {
-      kids.push(h("p", { style: "margin:0 0 10px", text: "Pick a time that suits you, shown in your own time zone. Coach Tom gets it straight away." }));
+      kids.push(h("p", { style: "margin:0 0 10px", text: "Pick a time that suits you, shown in your own time zone. " + CO.title + " gets it straight away." }));
       kids.push(h("button", { type: "button", class: "btn", text: "Book a call", disabled: s.offline, onclick: function () { loadSlots(false); } }), netNote());
     } else if (b.loading) {
-      kids.push(h("p", { class: "note", style: "margin:0", text: "Loading Coach Tom's open times…" }));
+      kids.push(h("p", { class: "note", style: "margin:0", text: "Loading " + CO.poss(CO.title) + " open times…" }));
     } else if (b.off) {
-      kids.push(h("p", { class: "promise", style: "margin:0", text: "Booking in the app opens soon. For now, send Coach Tom a message below and he'll set up a time with you." }));
+      kids.push(h("p", { class: "promise", style: "margin:0", text: "Booking in the app opens soon. For now, send " + CO.title + " a message below and " + CO.he + "'ll set up a time with you." }));
     } else if (b.slots) {
       var days = [], byDay = {};
       b.slots.forEach(function (x) { var k = dayKey(x); if (!byDay[k]) { byDay[k] = []; days.push(k); } byDay[k].push(x); });
-      if (!days.length) kids.push(h("p", { class: "promise", style: "margin:0", text: "No open times in the next two weeks. Send Coach Tom a message below and he'll fit you in." }));
+      if (!days.length) kids.push(h("p", { class: "promise", style: "margin:0", text: "No open times in the next two weeks. Send " + CO.title + " a message below and " + CO.he + "'ll fit you in." }));
       else {
         if (!byDay[b.day]) b.day = days[0];
         kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: "Pick a day, then a time. Times are in your time zone: " + zoneName() + "." }));
@@ -1520,7 +1527,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
           return h("button", { type: "button", class: "chip" + (x === b.pick ? " on" : ""), "aria-pressed": x === b.pick ? "true" : "false",
             text: new Date(x).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), onclick: function () { b.pick = x; render(); } }); })));
         if (b.pick) kids.push(h("div", { style: "margin-top:12px;display:grid;gap:8px" }, [
-          h("p", { class: "promise", style: "margin:0", text: "Book " + whenText(b.pick) + " with Coach Tom?" }),
+          h("p", { class: "promise", style: "margin:0", text: "Book " + whenText(b.pick) + " with " + CO.title + "?" }),
           h("button", { type: "button", class: "btn", disabled: b.busy || s.offline, text: b.busy ? "Booking…" : "Book this call", onclick: function () { b.declined = null; confirmBook(); } }), netNote()]));
       }
     }
@@ -1547,7 +1554,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     setTimeout(function () { if (area.value) growBox(area); }, 0);
     var mine = !preview && token && s.result && s.result.v3 === true && s.result.friend !== true;
     return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }),
-      h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below. It goes to Luke, who builds this page" + (mine ? ". For your training, message Coach Tom above." : ".") }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below. It goes to Luke, who builds this page" + (mine ? ". For your training, message " + CO.title + " above." : ".") }),
       area, f.error ? h("div", { class: "err", style: "margin-top:8px", text: f.error }) : null, h("div", { style: "margin-top:8px" }, [btn, netNote()])]);
   }
   function sendFeedback() {
@@ -1570,7 +1577,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var waiting = outbox().filter(function (x) { return x.kind !== "message"; }).reverse();
     if (!reps.length && !waiting.length) return null;
     return h("div", { class: "win" }, [h("h2", { text: "YOUR WORKOUT REPORTS" }),
-      h("p", { class: "note", style: "margin:0 0 10px", text: "What you sent Coach Tom, newest first. He sees the same cards on his dashboard." }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: "What you sent " + CO.title + ", newest first. " + CO.cap(CO.he) + " sees the same cards on " + CO.his + " dashboard." }),
       h("div", { class: "thread reports" }, waiting.map(function (x) { return waitBubble(x, true); }).concat(reps.map(function (m) {
         return h("div", { class: "bubble me report" }, [HMFPlan(h).report(m.text, { at: m.at, history: s.messages }) || m.text, h("small", { text: "Sent " + stamp(m.at) })]);
       })))]);
@@ -1578,19 +1585,19 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // --- Messages with Coach Tommy (18 Nov 2026) ---------------------------------------------------------
   function messageBox() {
     var msgs = s.messages || [];
-    var area = h("textarea", { class: "msg", maxlength: "2000", "aria-label": "Message to Coach Tom", placeholder: "Write to Coach Tom…",
+    var area = h("textarea", { class: "msg", maxlength: "2000", "aria-label": "Message to " + CO.title, placeholder: "Write to " + CO.title + "…",
       oninput: function (e) { growBox(e.target); s.msgDraft = e.target.value; btn.disabled = !e.target.value.trim() || !!s.msgBusy; },
       onblur: function () { if (s.renderLater) { s.renderLater = false; setTimeout(render, 0); } } });
     area.value = s.msgDraft || "";
-    var btn = h("button", { type: "button", class: "btn", text: s.msgBusy ? "Sending…" : s.offline ? "Send when back online" : "Send to Coach Tom", onclick: sendMessage });
+    var btn = h("button", { type: "button", class: "btn", text: s.msgBusy ? "Sending…" : s.offline ? "Send when back online" : "Send to " + CO.title, onclick: sendMessage });
     btn.disabled = !area.value.trim() || !!s.msgBusy;
     msgs = msgs.filter(function (m) { return !isReport(m); });  // workout reports have their own window (Tom, 23 Dec 2026)
     var waiting = outbox().filter(function (x) { return x.kind === "message"; });
     var list = h("div", { class: "thread" }, msgs.length || waiting.length ? msgs.slice(-50).map(function (m) {
-      return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [m.text, h("small", { text: (m.from === "client" ? "You" : "Coach Tom") + " · " + stamp(m.at) })]);
-    }).concat(waiting.map(function (x) { return waitBubble(x, false); })) : [h("p", { class: "note", style: "margin:0", text: "Questions about your plan? Write to Coach Tom here. His replies show up on this page." })]);
+      return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [m.text, h("small", { text: (m.from === "client" ? "You" : CO.title) + " · " + stamp(m.at) })]);
+    }).concat(waiting.map(function (x) { return waitBubble(x, false); })) : [h("p", { class: "note", style: "margin:0", text: "Questions about your plan? Write to " + CO.title + " here. " + CO.cap(CO.his) + " replies show up on this page." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
-    return h("div", { class: "win" }, [h("h2", { text: "MESSAGES · COACH TOM" }), list, area,
+    return h("div", { class: "win" }, [h("h2", { text: "MESSAGES · " + CO.title.toUpperCase() }), list, area,
       s.msgError ? h("div", { class: "err", style: "margin-top:8px", text: s.msgError }) : null, h("div", { style: "margin-top:8px" }, [btn])]);
   }
   function sendMessage() {
@@ -1894,7 +1901,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var r = s.result || {}, t = r.training && r.training.text;
     if (!t || !window.HMFPlan || !HMFPlan(h).weekStatus) return r.rank && r.v3 ? r.rank + "-rank hero" : "Quest complete";
     var w = HMFPlan(h).weekStatus(t, allMsgs()), rk = r.rank ? r.rank + "-rank · " : "";
-    if (w.pain) return rk + "Pain noted · Coach Tom will look";
+    if (w.pain) return rk + "Pain noted · " + CO.title + " will look";
     return rk + "This week " + (w.total ? w.done + " of " + w.total + " workouts" : w.done + (w.done === 1 ? " workout" : " workouts"));
   }
   function doneGauge() {  // this week's share of Tom's plan, once there is one
@@ -1924,7 +1931,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function render() {
     var m = document.getElementById("main"), all = steps();
     if (s.step >= all.length) s.step = all.length - 1;
-    var kids = s.closed ? [head(null, "This link is closed", s.closed), h("p", { class: "closed-note", text: "Ask Coach Tom if you'd like a new one." })] :
+    var kids = s.closed ? [head(null, "This link is closed", s.closed), h("p", { class: "closed-note", text: "Ask " + CO.title + " if you'd like a new one." })] :
       s.checking ? [loaderScreen()] : offlineGate() ? offlineScreen() : s.done ? doneScreen() : screen();
     kids.unshift(offlineBanner());
     m.replaceChildren.apply(m, kids.filter(Boolean));

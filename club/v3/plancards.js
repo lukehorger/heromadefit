@@ -18,6 +18,7 @@
 // or a "Rest …" line of its own, else 1:30. Ticking the last set ticks the exercise. The report's "what you did" is
 // made from the sets: "95 lb × 7, 8, 5 · RIR 2, 1, 0" (+ " · " notes).
 (function () {
+  var CO = window.HMF_COACH;  // coach.js: the coach's name in the cards' wording (Release C part 2)
   var st = document.createElement("style");
   st.textContent = [
     ".tp-day1 { margin: 2px 0 2px; font: 700 18px/1.3 var(--body); color: var(--text, #fff); }",
@@ -244,7 +245,7 @@
       if (!p || !p.text) return [];
       var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : weekLogKey(p.sent_at || "");
       var when = preview ? h("p", { class: "tp-when", text: "Preview · how it looks on their page" })
-        : p.sent_at ? h("p", { class: "tp-when", text: "From Coach Tom · " + sent.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) }) : null;
+        : p.sent_at ? h("p", { class: "tp-when", text: "From " + CO.title + " · " + sent.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) }) : null;
       var head = title ? h("h3", { style: "margin:14px 0 4px;font:700 13px/1.3 var(--body);letter-spacing:.12em;color:var(--gold)", text: title }) : null;
       if (days.length < 2) {
         var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
@@ -416,23 +417,23 @@
       return h("div", { class: "fb-box" }, [h("p", { class: "fb-h" }, ["BEFORE YOU START ", h("small", { text: "· optional" })]),
         h("div", { class: "fb-row" }, ["Sleep last night", seg(fb, key, ["sleep"], ["Poor", "OK", "Good"], "Sleep last night")]),
         h("div", { class: "fb-row" }, ["Energy today", seg(fb, key, ["energy"], ["Low", "Normal", "High"], "Energy today")]),
-        field(fb, key, ["note"], "Anything Tom should know? e.g. busy weekend, sore legs", 300, 2)]);
+        field(fb, key, ["note"], "Anything " + CO.name + " should know? e.g. busy weekend, sore legs", 300, 2)]);
     }
     // line: the plan's text for this exercise. Its "2×10" becomes a one-tap fill the client can edit ("2×8").
     // "⏱ Rest 2:00 · change" → −15 / time / +15 / "Tom's 2:00" (or "Reset" to 1:30 when Tom gave none).
-    function restEditor(fb, key, i, tom, after) {
+    function restEditor(fb, key, i, coachRest, after) {
       var ex = fb.ex[i], wrap = h("div", { class: "tp-rest-wrap" }), open = false;
-      function cur() { return ex.rest || tom || 90; }
-      function save(v) { v = Math.max(15, Math.min(900, v)); if (v === (tom || 90)) delete ex.rest; else ex.rest = v; saveFb(key, fb); draw(); }
+      function cur() { return ex.rest || coachRest || 90; }
+      function save(v) { v = Math.max(15, Math.min(900, v)); if (v === (coachRest || 90)) delete ex.rest; else ex.rest = v; saveFb(key, fb); draw(); }
       function draw() {
-        var mine = !!ex.rest, label = "⏱ Rest " + clock(cur()) + after + (mine ? " · yours" : tom ? "" : " · default");
+        var mine = !!ex.rest, label = "⏱ Rest " + clock(cur()) + after + (mine ? " · yours" : coachRest ? "" : " · default");
         var kids = [h("button", { type: "button", class: "tp-rest-btn" + (open ? " on" : ""), "aria-expanded": open ? "true" : "false",
           text: label + (open ? "" : " · change"), onclick: function () { open = !open; draw(); } })];
         if (open) kids.push(h("div", { class: "tp-rest-ed" }, [
           h("button", { type: "button", class: "rd", "aria-label": "15 seconds less rest", text: "−15", onclick: function () { save(cur() - 15); } }),
           h("span", { class: "rt", text: clock(cur()) }),
           h("button", { type: "button", class: "rd", "aria-label": "15 seconds more rest", text: "+15", onclick: function () { save(cur() + 15); } }),
-          mine ? h("button", { type: "button", class: "rr", text: tom ? "Tom's " + clock(tom) : "Reset 1:30", onclick: function () { delete ex.rest; saveFb(key, fb); draw(); } }) : null]));
+          mine ? h("button", { type: "button", class: "rr", text: coachRest ? CO.poss(CO.name) + " " + clock(coachRest) : "Reset 1:30", onclick: function () { delete ex.rest; saveFb(key, fb); draw(); } }) : null]));
         wrap.replaceChildren.apply(wrap, kids);
       }
       draw();
@@ -445,7 +446,7 @@
       var pain = field(fb, key, ["ex", i, "pain"], "Where, and what kind of pain?", 300, 1);
       pain.hidden = !ex.painOn && !ex.pain;
       // A plain safety line whenever the pain box is open (23 Dec 2026, from the app review). Neutral, not medical advice.
-      var safe = h("p", { class: "fb-safe", hidden: pain.hidden, text: "Stop this exercise and tell Coach Tom here (only he sees it). If you have chest pain, feel dizzy or faint, or can't catch your breath, stop now and get medical help." });
+      var safe = h("p", { class: "fb-safe", hidden: pain.hidden, text: "Stop this exercise and tell " + CO.title + " here (only " + CO.he + " sees it). If you have chest pain, feel dizzy or faint, or can't catch your breath, stop now and get medical help." });
       var pb = h("button", { type: "button", class: "fb-pain" + (pain.hidden ? "" : " on"), text: "⚠ Pain or discomfort", onclick: function () {
         pain.hidden = !pain.hidden; safe.hidden = pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
         pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (!pain.hidden) pain.focus(); } });
@@ -546,8 +547,8 @@
       var sentLine = function () {
         if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false; msg.textContent = "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
-        msg.textContent = "Sent to Coach Tom · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports below; change anything and send an update."; };
-      var btn = h("button", { type: "button", class: "btn solid fb-send", text: fb.sent_at || fb.queued ? "Send an update to Coach Tom" : "Send workout report to Coach Tom", onclick: function () {
+        msg.textContent = "Sent to " + CO.title + " · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports below; change anything and send an update."; };
+      var btn = h("button", { type: "button", class: "btn solid fb-send", text: fb.sent_at || fb.queued ? "Send an update to " + CO.title : "Send workout report to " + CO.title, onclick: function () {
         var text = reportText(fb, names, done, day);
         if (text.length > 2000) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
         btn.disabled = true; btn.textContent = "Sending…";
@@ -556,16 +557,16 @@
           if (reply.queued) fb.queued = reply.cid; else { fb.sent_at = new Date().toISOString(); delete fb.queued; }
           saveFb(key, fb);
           if (opts.sent) opts.sent(reply);
-          btn.disabled = false; btn.textContent = "Send an update to Coach Tom"; sentLine();
+          btn.disabled = false; btn.textContent = "Send an update to " + CO.title; sentLine();
         }).catch(function (e) {
-          btn.disabled = false; btn.textContent = fb.sent_at || fb.queued ? "Send an update to Coach Tom" : "Send workout report to Coach Tom";
+          btn.disabled = false; btn.textContent = fb.sent_at || fb.queued ? "Send an update to " + CO.title : "Send workout report to " + CO.title;
           msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't send. Check your connection and try again.";
         });
       } });
       sentLine();
       return h("div", { class: "fb-box" }, [h("p", { class: "fb-h", text: "HOW DID IT GO?" }),
         seg(fb, key, ["overall"], ["Too easy", "Just right", "Too hard"], "How did the workout go"),
-        h("div", { style: "height:8px" }), field(fb, key, ["after"], "Anything else for Tom? What felt good, what didn't", 300, 2),
+        h("div", { style: "height:8px" }), field(fb, key, ["after"], "Anything else for " + CO.name + "? What felt good, what didn't", 300, 2),
         h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), btn, msg]);  // Preview/Copy removed (Luke, 22 Dec 2026: confusing for clients)
     }
     // Outside Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"; and below it too), for reps
@@ -981,7 +982,7 @@
         oninput: function (e) { fb.date = e.target.value; saveFb(key, fb); } });
       pick.value = fb.date || ""; pick.hidden = fb.day !== "Earlier";
       var msg = h("div", { class: "fb-msg", hidden: true });
-      var sentText = function (l) { return "Logged: " + l + ". Coach Tom sees it in your messages below."; };
+      var sentText = function (l) { return "Logged: " + l + ". " + CO.title + " sees it in your messages below."; };
       if (fb.last && fb.last.cid && opts.queued) {  // logged offline (23 Dec 2026): waiting, sent, or cancelled
         var q = opts.queued(fb.last.cid);
         if (q !== "waiting") { if (q) fb.last = { at: q, line: sentText(fb.last.what) }; else delete fb.last; saveFb(key, fb); }
@@ -992,7 +993,7 @@
         if (fb.day === "Earlier" && /^\d{4}-\d{2}-\d{2}$/.test(fb.date || "")) { var p = fb.date.split("-"); return new Date(+p[0], p[1] - 1, +p[2]); }
         return fb.day === "Earlier" ? null : new Date();
       }
-      var btn = h("button", { type: "button", class: "btn solid fb-send", text: "Log it and tell Coach Tom", onclick: function () {
+      var btn = h("button", { type: "button", class: "btn solid fb-send", text: "Log it and tell " + CO.title, onclick: function () {
         var d = day(), type = fb.type === "Other" ? clean(fb.what, 30).replace(/·/g, "-") || "Other" : fb.type, m = parseInt(mins.value, 10);
         var err = !fb.type ? "Pick what you did first." : !d ? "Pick the day." : d > new Date() ? "That day hasn't happened yet." : "";
         if (err) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = err; return; }
@@ -1007,7 +1008,7 @@
           fb.note = ""; fb.effort = ""; fb.day = "Today"; fb.date = ""; saveFb(key, fb);
           if (opts.sent) opts.sent(reply);
         }).catch(function (e) {
-          btn.disabled = false; btn.textContent = "Log it and tell Coach Tom";
+          btn.disabled = false; btn.textContent = "Log it and tell " + CO.title;
           msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't send. Check your connection and try again.";
         });
       } });
@@ -1020,7 +1021,7 @@
           pick.hidden = fb.day !== "Earlier"; })]), pick,
         h("div", { class: "fb-row" }, ["Minutes", mins]),
         h("div", { class: "fb-row" }, ["Effort", seg(fb, key, ["effort"], ["Easy", "Normal", "Hard"], "How hard was it")]),
-        field(fb, key, ["note"], "Anything Tom should know? e.g. lots of randori, knee felt fine", 300, 2),
+        field(fb, key, ["note"], "Anything " + CO.name + " should know? e.g. lots of randori, knee felt fine", 300, 2),
         h("div", { style: "height:8px" }), btn, msg]);
     }
     // Exercises with sets but no rest, for Tom's "send without rest times?" check. None if a line of its own sets a rest.

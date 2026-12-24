@@ -12,7 +12,8 @@
   "use strict";
   var COLOUR = { E: "#e08f5e", D: "#b2e3ff", C: "#5fedbb", B: "#4dbaff", A: "#bf80ff", S: "#ffca57" };
   var ORDER = ["E", "D", "C", "B", "A", "S"];
-  var SITE = "heromadefit.com/club/v3";  // the front page isn't Tom's assessment yet (24 Dec 2026)
+  var CO = window.HMF_COACH;  // coach.js: who ranked them and where to get yours (Release C part 2)
+  var SITE = CO.site;  // the front page isn't Tom's assessment yet (24 Dec 2026)
   var SHARE_TEXT = "What's your hero rank? " + SITE;
   var W = 1080;
   // Kept across the page's redraws (it rebuilds every window each minute).
@@ -122,7 +123,7 @@
       ctx.strokeStyle = "rgba(255,202,87,.45)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(70, footerY + 20); ctx.lineTo(W - 70, footerY + 20); ctx.stroke();
       ctx.textAlign = "center";
-      ctx.fillStyle = "#ffca57"; fit(ctx, "RANKED BY COACH TOM", 900, 42, ARCHIVO, W - 140); ctx.fillText("RANKED BY COACH TOM", W / 2, footerY + 85);
+      ctx.fillStyle = "#ffca57"; var by = ("Ranked by " + CO.title).toUpperCase(); fit(ctx, by, 900, 42, ARCHIVO, W - 140); ctx.fillText(by, W / 2, footerY + 85);
       var cta = "What's yours?  " + SITE;
       ctx.fillStyle = "#e1edff"; fit(ctx, cta, 600, 34, INTER, W - 140); ctx.fillText(cta, W / 2, footerY + 135);
       ctx.textAlign = "left";
