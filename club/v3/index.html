@@ -687,7 +687,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // has one pastes it once; after that the app opens straight to their page (the saved link, below).
   function inApp() { var C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform()); }
   function linkPaste() {
-    var inp = h("input", { class: "in", type: "url", placeholder: "Paste your link here", "aria-label": "Your Hero Made Fit link", autocomplete: "off" });
+    var inp = h("input", { type: "url", placeholder: "Paste your link here", "aria-label": "Your Hero Made Fit link", autocomplete: "off", autocapitalize: "off", spellcheck: "false",
+      style: "width:100%;box-sizing:border-box;font:400 17px var(--body);padding:12px;background:rgba(3,5,11,.6);color:var(--text);border:1px solid var(--frame-dim)" });
     var err = h("div", { class: "err", style: "margin-top:8px", hidden: true, text: "That doesn't look like your link. Copy the whole link from Coach Tom's email and paste it here." });
     return h("div", { class: "win", style: "margin-top:16px" }, [h("h2", { text: "ALREADY A CLIENT?" }),
       h("p", { class: "note", style: "margin:0 0 8px", text: "Paste the link to your page from Coach Tom's email. You only do this once." }), inp, err,
@@ -1154,7 +1155,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     // Weekly calls with Tommy (Luke, 18 Nov 2026: weekly until Tommy says otherwise), booked right here since 5 Dec 2026.
     if (!preview && token && r.v3 === true) { var pg = HMFPlan(h).progress && HMFPlan(h).progress(s.messages, "YOUR PROGRESS"); if (pg) out.push(pg); var rb = reportsBox(); if (rb) out.push(rb); }
     out.push(callBox());
-    if (!preview && token && r.v3 === true) { out.push(messageBox()); if (window.HMFApp) out.push(HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)); }
+    if (!preview && token && r.v3 === true) { out.push(messageBox()); if (window.HMFApp && !inApp()) out.push(HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)); }
     if (!preview && token) out.push(linkBox());
     out.push(feedbackBox());
     return out;
