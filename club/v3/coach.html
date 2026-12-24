@@ -299,7 +299,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223b"></script>
+<script src="plancards.js?v=20261223c"></script>
 <script>
 (function () {
   "use strict";
@@ -697,7 +697,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       reps.length ? h("div", { class: "thread reports" }, reps.map(function (m) {
         var fresh = m.at > s0;
         return h("div", { class: "bubble report" + (fresh ? " fresh" : "") }, [fresh ? h("span", { class: "newtag", text: "NEW" }) : null,
-          HMFPlan(h).report(m.text) || m.text, h("small", { text: name(it) + " · " + when(m.at) })]);
+          HMFPlan(h).report(m.text, { at: m.at, history: it.messages }) || m.text, h("small", { text: name(it) + " · " + when(m.at) })]);
       })) : h("p", { class: "note", style: "margin:0", text: "No workout reports yet. When " + name(it) + " finishes a workout from your plan and taps Send, the report shows here." })]);
   }
   // Messages with one client (18 Nov 2026): the thread, oldest first, and a box to reply.

@@ -94,6 +94,9 @@
     ".wr-below { border: 1px solid var(--ice); color: var(--ice); padding: 8px 10px; margin: 0 0 8px; font: 600 14px/1.4 var(--body); }",
     ".wr-ex .below { display: block; color: var(--ice); font-size: 13px; }",
     ".wr-ex .note { display: block; color: var(--text); font-style: italic; font-size: 13px; margin-top: 2px; }",
+    ".wr-ex .last { display: block; color: var(--muted); font: 500 12px/1.4 var(--mono); margin-top: 2px; }",
+    ".st-last { border-left: 3px solid var(--ice); background: rgba(77,186,255,.06); padding: 6px 10px; margin: 0 0 10px; font: 400 14px/1.4 var(--body); }",
+    ".st-last b { display: block; font: 700 11px/1.4 var(--mono); letter-spacing: .1em; color: var(--ice); }",
     ".wr-sum { margin: 0 0 8px; font: 700 13px var(--mono); color: var(--text); }",
     ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden] { display: none !important; }",
     ".fb-msg { font: 500 13px/1.4 var(--body); margin-top: 8px; color: var(--muted); }",
@@ -437,7 +440,8 @@
       draw();
       unitWatch.push(draw);
       var add = h("button", { type: "button", class: "st-add", text: "+ Add set", onclick: function () { rows.push({}); keep(); draw(); } });
-      return h("div", { class: "fb-ex" }, [grid, help, add, did,
+      var lt = opts.history ? lastTime(opts.history(), name) : null;
+      return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), lt.did]) : null, grid, help, add, did,
         seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, pain]);
     }
     function finish(fb, key, names, done, day) {
@@ -497,7 +501,30 @@
       return out.join("\n");
     }
     // A "📋 WORKOUT REPORT" message as a card (both pages); anything else → null.
-    function report(text) {
+    // "Last time" on each lift (Tom, 23 Dec 2026): the newest earlier report with the same exercise in it.
+    function exKey(n) {
+      return String(n || "").toLowerCase().replace(/^warm\s*-?\s*up\s*[:,\-]?\s*/, "").replace(/\([^)]*\)/g, " ").replace(/[^a-z ]/g, " ")
+        .replace(/\b(\w+?)s\b/g, "$1").replace(/\s+/g, " ").trim();
+    }
+    function sameEx(a, b) { a = exKey(a); b = exKey(b); return !!a && !!b && (a === b || (a.length >= 6 && b.length >= 6 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0))); }
+    function reportItems(text) {
+      var lines = String(text || "").split("\n");
+      if (!/^📋 WORKOUT REPORT/.test(lines[0])) return [];
+      var date = (lines[0].split(" · ")[1] || "").trim();
+      return lines.slice(1).map(function (l) { return /^(\d+)\. (.*)$/.exec(l); }).filter(Boolean).map(function (m) {
+        var p = m[2].split(" | "); return { name: p[0], did: p[1] || "", date: date }; });
+    }
+    function lastTime(history, name, before) {
+      var msgs = (history || []).filter(function (m) { return m && m.from === "client" && (!before || m.at < before); });
+      for (var k = msgs.length - 1; k >= 0; k--) {
+        var hit = reportItems(msgs[k].text).filter(function (x) { return x.did && x.did !== "not done" && x.did !== "done" && sameEx(x.name, name); })[0];
+        if (hit) return hit;
+      }
+      return null;
+    }
+    // ctx (optional): {at, history}: this report's time and the client's messages, for "last time" on each exercise.
+    function report(text, ctx) {
+      ctx = ctx || {};
       var lines = String(text || "").split("\n");
       if (/^✅ TRAINING LOG/.test(lines[0])) {
         var lk = [h("p", { class: "wr-h", text: lines[0].replace(/^✅\s*/, "") })];
@@ -530,7 +557,8 @@
           rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") }, [h("span", { class: "n", text: m[1] }),
             h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, above ? h("span", { class: "above", text: "⬆ Above plan: " + above }) : null,
               below ? h("span", { class: "below", text: "⬇ Below plan: " + below }) : null,
-              pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note", text: "“" + note + "”" }) : null]),
+              pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note", text: "“" + note + "”" }) : null,
+              (function () { var lt = ctx.history ? lastTime(ctx.history, name, ctx.at) : null; return lt ? h("span", { class: "last", text: "Last time (" + lt.date + "): " + lt.did }) : null; })()]),
             eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: (eff === "Right" ? "Normal" : eff).toUpperCase() }) : h("span")]) });
         } else if (q) {
           if (q[1] === "After") rows.push({ after: q[2] }); else kids.push(h("p", { class: "wr-note", text: "“" + q[2] + "”" }));
