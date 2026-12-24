@@ -54,7 +54,7 @@
     ".fb-fill[hidden] { display: none !important; }",
     ".lg-box .fb-row { grid-template-columns: 70px 1fr; }",
     ".st-grid { display: grid; grid-template-columns: 30px 1fr 1fr 58px 46px; gap: 6px; align-items: center; }",
-    ".st-grid .st-rir { width: 100%; min-height: 44px; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 600 16px var(--body); cursor: pointer; padding: 0; }",
+    ".st-grid .st-rir { width: 100%; min-height: 44px; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 600 16px var(--body); cursor: pointer; padding: 0; -webkit-appearance: none; appearance: none; border-radius: 0; text-align: center; text-align-last: center; }",
     ".st-grid .st-rir.ph { color: rgba(160,170,190,.6); }",
     ".st-grid .hd { font: 700 10px var(--mono); letter-spacing: .1em; color: var(--muted); text-align: center; }",
     ".st-grid .hd { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; }",
@@ -490,7 +490,7 @@
       function repsShown(j) { return above(j, "r") || repsHint; }
       var refs = [];
       function hints() { refs.forEach(function (x, j) { x.w.placeholder = weightAbove(j) || "–"; x.r.placeholder = repsShown(j) || "–";
-        if (x.s && x.s.classList.contains("st-rir")) { x.s.textContent = rows[j].rir || above(j, "rir") || "–"; x.s.classList.toggle("ph", !rows[j].rir); } }); }
+        if (x.s && x.s.classList.contains("st-rir")) { x.s.options[0].text = above(j, "rir") || "–"; x.s.value = rows[j].rir || ""; x.s.classList.toggle("ph", !rows[j].rir); } }); }
       function draw() {
         var u = unit();
         grid.replaceChildren.apply(grid, [h("div", { class: "hd", text: "SET" }),
@@ -505,10 +505,12 @@
           var rp = h("input", { type: "text", inputmode: "numeric", "aria-label": "Set " + (j + 1) + " " + secs.toLowerCase(), placeholder: repsShown(j) || "–", maxlength: "5",
             oninput: function (e) { r.r = e.target.value; keep(); hints(); } });
           rp.value = r.r || "";
-          // RIR: one tap cycles – → 0 → 1 → 2 → 3 → 4+ (Release B, 23 Dec 2026: easier mid-set than a dropdown).
+          // RIR: one tap opens the phone's own picker (–, 0, 1, 2, 3, 4+). Luke, 24 Dec 2026: cycling through on each tap
+          // (Release B) was fiddly. The empty choice shows the set above's RIR in grey, which ticking the set takes.
           var RIRS = ["", "0", "1", "2", "3", "4+"];
-          var rir = h("button", { type: "button", class: "st-rir", "aria-label": "Set " + (j + 1) + " reps in reserve, tap to change", onclick: function () {
-            r.rir = RIRS[(RIRS.indexOf(r.rir || "") + 1) % RIRS.length]; keep(); hints(); } });
+          var rir = h("select", { class: "st-rir", "aria-label": "Set " + (j + 1) + " reps in reserve", onchange: function (e) { r.rir = e.target.value; keep(); hints(); } },
+            RIRS.map(function (v) { return h("option", { value: v, text: v || above(j, "rir") || "–" }); }));
+          rir.value = r.rir || ""; if (!r.rir) rir.classList.add("ph");
           refs[j] = { w: w, r: rp, s: rir, o: rir };
           // A timed set (Luke, 22 Dec 2026: "these arm planks need a countdown"): ▶ counts down this set's seconds (each
           // side in turn when the plan says so), then fills them in and ticks the set, which starts the rest.
