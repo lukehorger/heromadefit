@@ -211,12 +211,24 @@
       return String(text).split(/\n+/).map(function (l) { return l.replace(/^\s*(?:[•\-*·–]|\d+[.)])\s*/, "").trim(); }).filter(Boolean);
     }
     var DOW = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+    var DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    function near(a, b) {  // how many letters apart (typos)
+      var d = [], i, j;
+      for (i = 0; i <= a.length; i++) { d[i] = [i]; for (j = 1; j <= b.length; j++) d[i][j] = i ? Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : j; }
+      return d[a.length][b.length];
+    }
     // "Tuesday: Easy run" → {name "Tuesday", sub "Easy run"}; a longer or numbered rest becomes its first exercise.
     function dayLine(l) {
-      var m = /^(sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?\s*(?:[:\-–—]\s*(.*))?$/i.exec(l);
-      var full = m && /^(sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues?|wed|thur?s?|fri|sat)\b/i.test(l);
-      if (!(m && full && (m[2] != null || l.length <= 12))) return null;
-      var d = { name: l.replace(/\s*[:\-–—].*$/, "").replace(/^./, function (c) { return c.toUpperCase(); }), dow: DOW.indexOf(m[1].toLowerCase()), sub: "", lines: [] };
+      var m = /^([a-z]+)'?s?\.?\s*(?:[:\-\u2013\u2014]\s*(.*))?$/i.exec(l);
+      if (!m || !(m[2] != null || l.length <= 12)) return null;
+      var w = m[1].toLowerCase(), dow = -1;
+      if (/^(sun|mon|tues?|wed|thur?s?|fri|sat)$/.test(w)) dow = DOW.indexOf(w.slice(0, 3));
+      else if (w.length >= 5) {  // "Wednsday", "Tusday": the closest day name, at most 2 letters off; ties go to the longer shared start
+        var best = 3, pre = function (d) { var k = 0; while (k < w.length && w[k] === d[k]) k++; return k; };
+        DAYS.forEach(function (d, k) { var n = w[0] === d[0] ? near(w, d) : 9; if (n < best || (n === best && dow >= 0 && pre(d) > pre(DAYS[dow]))) { best = n; dow = k; } });
+      }
+      if (dow < 0) return null;
+      var d = { name: w.length >= 5 ? DAYS[dow].replace(/^./, function (c) { return c.toUpperCase(); }) : m[1].replace(/^./, function (c) { return c.toUpperCase(); }), dow: dow, sub: "", lines: [] };
       var rest = (m[2] || "").trim();
       if (rest) { if (rest.length <= 40 && !/\d/.test(rest)) d.sub = rest.replace(/^./, function (c) { return c.toUpperCase(); }); else d.lines.push(rest); }
       return d;
@@ -542,22 +554,40 @@
     // Supersets (Luke, 22 Dec 2026). Tom can write either way: lines starting A1 / A2 (B1, B2 …), or a line "Superset:"
     // (2 lines follow), "Tri-set:" (3) or "Giant set:" (4) before them. Returns the lines without those labels and, per
     // line, its group {id, size, rest} and position. A group's rest is the longest one written on it or its label line.
+    // Tom's own wording too (23 Dec 2026): "Superset tricep extension" + the next line, "Superset: dips, curls",
+    // "Upright row 3x15 superset bicep curl 3x8", and common misspellings (supperset, super set, suprset).
+    var SS = "s[ua]p{1,2}[ea]?r{1,2}\\s*-?\\s*s[ea]{0,2}t{1,2}";
+    var SS_HEAD = new RegExp("^\\s*(" + SS + "|tri\\s*-?\\s*set|giant\\s*set)s?\\b\\s*(?:[:\\-\u2013]\\s*)?(.*)$", "i");
+    var SS_INLINE = new RegExp("^(.+?)\\s+(?:" + SS + ")s?(?:\\s+with)?\\s*[:\\-\u2013]?\\s+(.+)$", "i");
+    var SS_SPLIT = new RegExp("\\s+(?:" + SS + ")s?(?:\\s+with)?\\s+", "i");
+    function cap(t) { return String(t).trim().replace(/^./, function (c) { return c.toUpperCase(); }); }
     function groups(raw) {
       var out = [], info = [], cur = null, left = 0, next = 0;
+      function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0 }; }
+      function add(t) { out.push(cap(t)); cur.size++; cur.rest = Math.max(cur.rest, restOf(t)); info.push({ g: cur, pos: cur.size }); }
       raw.forEach(function (l) {
-        var hd = /^\s*(super\s*-?\s*set|tri\s*-?\s*set|giant\s*set)s?\b\s*[:\-–]?\s*(.*)$/i.exec(l);
-        if (hd && !/\d+\s*[x×]\s*\d+|\d+\s+sets?\b/i.test(hd[2]) && hd[2].length <= 60) {
-          left = /^tri/i.test(hd[1]) ? 3 : /^giant/i.test(hd[1]) ? 4 : 2;
-          cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: restOf(l) };
-          return;
+        var hd = SS_HEAD.exec(l);
+        if (hd && !(cur && cur.letter)) {
+          var size = /^tri/i.test(hd[1]) ? 3 : /^giant/i.test(hd[1]) ? 4 : 2, body = hd[2].trim();
+          var label = !body || /^[A-H1-9](?:[:.),]|\s|$)\s*(?:(?:rest|break)\b.*)?$/i.test(body) || /^(?:\(|rest\b|break\b|x\s*\d|\d+\s*(?:rounds?|sets?|x)\b|of\b|for\b|these\b|the next\b)/i.test(body);
+          if (label) { open(restOf(l)); left = size; return; }
+          var parts = body.split(SS_SPLIT).join(",").split(/\s*(?:,|\+|&|\s\/\s)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
+          open(0);
+          if (parts.length >= 2) { parts.forEach(add); left = 0; cur = null; return; }
+          add(body); left = size - 1; if (!left) cur = null; return;
         }
-        var a = /^\s*([A-H])([1-9])\s*[.):\-–]?\s+(.+)$/.exec(l);
+        var a = /^\s*([A-H])([1-9])\s*[.):\-\u2013]?\s+(.+)$/.exec(l);
         if (a) {
           if (!cur || !cur.letter || cur.id !== a[1]) { cur = { id: a[1], size: 0, rest: 0, letter: true }; next = Math.max(next, "ABCDEFGH".indexOf(a[1]) + 1); }
           left = 0; out.push(a[3]); cur.size++; cur.rest = Math.max(cur.rest, restOf(a[3])); info.push({ g: cur, pos: cur.size }); return;
         }
-        if (left > 0 && cur) { out.push(l); cur.size++; cur.rest = Math.max(cur.rest, restOf(l)); info.push({ g: cur, pos: cur.size }); if (!--left) cur = null; return; }
+        if (left > 0 && cur) { add(l); if (!--left) cur = null; return; }
         if (cur && cur.letter) cur = null;
+        var inl = SS_INLINE.exec(l);
+        if (inl && /[a-z]{3}/i.test(inl[1]) && /[a-z]{3}/i.test(inl[2]) && !/\b(?:a|as|in|the|this|these|into|do)\s*$/i.test(inl[1])) {
+          open(0); [inl[1]].concat(inl[2].split(SS_SPLIT)).forEach(add);
+          cur = null; return;
+        }
         out.push(l); info.push(null);
       });
       return { lines: out, info: info };
