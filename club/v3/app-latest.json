@@ -6,8 +6,8 @@
     "notes": "If you're offline, the app now shows a Try again screen instead of a dead end."
   },
   "android": {
-    "build": 5,
+    "build": 6,
     "url": "https://play.google.com/store/apps/details?id=com.heromadelabs.fit",
-    "notes": "The back button now steps back through the app, and if you're offline you get a Try again screen."
+    "notes": "Works offline: your plan and logging open with no signal, and reports send when you're back. Plus sharing your hero card."
   }
 }
