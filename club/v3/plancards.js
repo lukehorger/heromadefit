@@ -88,7 +88,9 @@
     ".rt-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #0b1224; border-top: 2px solid var(--gold); }",
     ".rt-bar[hidden] { display: none !important; }",
     "body:has(nav.tabs) .rt-bar { bottom: var(--tabs-h); padding-bottom: 10px; }",  // above the bottom tabs (24 Dec 2026)
-    "body.typing:has(nav.tabs) .rt-bar { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }",
+    // While typing, the rest bar steps aside too (Luke, 24 Dec 2026: on iPhone it sat half behind the keyboard's
+    // toolbar). The timer keeps counting; the ping and the phone's notification still come when it ends.
+    "body.typing .rt-bar { display: none !important; }",
     ".rt-bar .rt-t { font: 800 22px var(--mono); color: var(--text); min-width: 0; overflow: hidden; white-space: nowrap; } .rt-bar .rt-t small { display: block; font: 600 10px var(--mono); letter-spacing: .1em; color: var(--gold); }",
     ".rt-bar button { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 13px var(--body); padding: 8px 9px; min-width: 40px; cursor: pointer; }",
     ".rt-bar.over { border-top-color: var(--done); } .rt-bar.over .rt-t { color: var(--done); }",
