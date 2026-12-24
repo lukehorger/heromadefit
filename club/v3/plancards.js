@@ -291,6 +291,7 @@
       var today = new Date().getDay();
       return [head, when].filter(Boolean).concat(days.map(function (d, i) {
         var st = dayState(key && key + i + ":");
+        if (st !== "done" && !preview && reportedThisWeek(d.lines)) st = "done";  // sent from another phone or the browser
         // Tom likes the reports (Luke, 24 Dec 2026): a past day with ticks but no report says so the next day.
         if (st === "going" && d.dow >= 0 && (d.dow + 6) % 7 < (today + 6) % 7) st = "unsent";
         var box = h("details", { class: "tp-day" + (st === "done" ? " is-done" : "") }, [h("summary", {}, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null,
@@ -301,6 +302,19 @@
         if (d.dow === today || (preview && i === 0)) box.open = true;
         return box;
       }));
+    }
+    // A workout report sent since this Monday that covers at least half of this day's exercises (any device).
+    function reportedThisWeek(lines) {
+      if (!opts.history) return false;
+      var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      var since = d.toISOString(), want = (lines || []).filter(function (l) { return exKey(l).length >= 3; });
+      if (!want.length) return false;
+      return (opts.history() || []).some(function (m) {
+        if (!m || m.from !== "client" || m.at < since || !/^📋 WORKOUT REPORT/.test(m.text || "")) return false;
+        var items = reportItems(m.text).filter(function (x) { return x.did && x.did !== "not done"; });
+        var hit = want.filter(function (l) { return items.some(function (x) { return sameEx(x.name, l); }); }).length;
+        return hit >= Math.max(1, Math.ceil(want.length / 2));
+      });
     }
     // A day's state this week (Luke, 24 Dec 2026: "an indicator by the day when the workout is complete"): "done" once its
     // workout report was sent (or is waiting in the offline outbox), "going" once a set or exercise is ticked, else "".
