@@ -170,6 +170,22 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 .next b { font: 700 11px var(--mono); letter-spacing: .06em; margin-right: 6px; }
 .rankline { text-align: center; font: 900 18px var(--wide); font-stretch: 125%; letter-spacing: .04em; }
 .hero-img { display: block; width: 100%; border: 1px solid rgba(77,186,255,.5); }
+/* Share your hero (sharecard.js, 24 Dec 2026) */
+.share .seg + .seg { margin-top: 8px; }
+.share-prev { display: flex; justify-content: center; align-items: center; min-height: 220px; padding: 12px; background: rgba(3,5,11,.6); border: 1px solid var(--frame-dim); }
+.share-prev img { display: block; width: 100%; max-width: 300px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+.share-prev img:not([src]) { visibility: hidden; aspect-ratio: 4 / 5; }
+.share-prev.story img { max-width: 230px; }
+.share-prev.story img:not([src]) { aspect-ratio: 9 / 16; }
+.share-prev[aria-busy="true"] { opacity: .6; }
+.share-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.share-acts .btn-file, .share-acts .btn { padding: 14px 8px; font-weight: 700; }
+.share-status { min-height: 1.4em; margin: 8px 0 0; text-align: center; font: 500 13px var(--body); color: var(--done); }
+.share-over { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px)); background: rgba(3,5,11,.94); }
+.share-over img { max-width: 100%; max-height: calc(100svh - 170px); object-fit: contain; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; }
+.share-over .btn { max-width: 20rem; }
+.share-tip { margin: 0; font: 700 16px var(--body); color: var(--gold); text-align: center; }
 .disc { padding: 12px 0; border-top: 1px solid rgba(77,186,255,.18); }
 .disc:first-of-type { border-top: 0; padding-top: 2px; }
 .disc .t { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -274,6 +290,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261222"></script>
 <script src="plancards.js?v=20261223m"></script>
+<script src="sharecard.js?v=20261224a"></script>
 <script>
 (function () {
   "use strict";
@@ -1269,7 +1286,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       plan: [planWin],
       progress: [pg, rb].filter(Boolean),
       coach: [callBox(), messageBox()].concat(window.HMFApp && !inApp() ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
-      me: heroFirst(out).concat([linkBox(), feedbackBox()])
+      me: withShare(heroFirst(out), r).concat([linkBox(), feedbackBox()])
     };
     if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
       h("p", { class: "note", style: "margin:0", text: "Finish a workout from Coach Tom's plan and tap Send: your reports and charts show up here." })])];
@@ -1277,6 +1294,17 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (tab === "coach") coachSeen();
     tellDevice(); checkUpdate();
     return [updateBanner(), tabBar(tab)].filter(Boolean).concat(groups[tab]);
+  }
+  // "Share your hero" (24 Dec 2026, sharecard.js), right after the hero art on the Me tab. Only these fields go to the
+  // card: never health or injury answers, age, weight, last name, coaching answers or messages (Tom, 7 Dec 2026).
+  function withShare(list, r) {
+    var st = (r.stats || []).filter(function (x) { return x.in_rank && x.key !== "VIT"; });
+    var box = window.HMFShare && s.avatar && st.length && r.rank ? HMFShare.box(h, { avatar: s.avatar, first: (r.first_name || "").trim().split(/\s+/)[0],
+      rank: r.rank, power: r.power, next: r.next_rank ? (r.next_rank.rank === "National Level" ? "Next: World class" : "Next: Rank " + r.next_rank.rank) : null,
+      stats: st.map(function (x) { return { name: x.name, rank: x.rank, value: x.value }; }) }) : null;
+    if (!box) return list;
+    var i = 0; list.forEach(function (el, k) { var t = el && el.querySelector && el.querySelector("h2"); if (t && /^YOUR HERO$/.test(t.textContent)) i = k + 1; });
+    return i ? list.slice(0, i).concat([box], list.slice(i)) : list;
   }
   // Me tab (Release B, 23 Dec 2026): the hero art right under the title, then rank and stats.
   function heroFirst(list) {
