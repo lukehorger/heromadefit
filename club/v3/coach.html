@@ -299,6 +299,9 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .quick { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
 .quick-b { border: 1px solid var(--frame-dim); background: none; color: var(--text); font: 700 14px var(--body); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
 .quick-b:first-child { background: #3ddc84; color: #03050b; border-color: #3ddc84; }
+.codebox { border: 1px solid var(--gold-dim); padding: 10px 12px; margin: 10px 0 14px; }
+.codebox-l { font: 700 11px var(--mono); letter-spacing: .12em; color: var(--gold); margin-right: 10px; }
+.codebox-c { font: 800 22px var(--mono); letter-spacing: .14em; color: var(--text); }
 .call-list { display: grid; gap: 6px; }
 .call-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--frame-dim); }
 .call-row:first-child { border-top: none; }
@@ -475,7 +478,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         return card && it.token ? { token: String(it.token), card: card, sent: s.plan ? { plan: s.plan, sent_at: s.sent_at } : null,
           training: s.training ? { plan: s.training, sent_at: s.training_sent_at } : null, has_avatar: !!it.has_avatar,
           earlier: Array.isArray(it.earlier) ? it.earlier : [], messages: Array.isArray(it.messages) ? it.messages : [],
-          booking: it.booking && it.booking.start ? it.booking : null } : null;  // their next booked call (23 Dec 2026)
+          booking: it.booking && it.booking.start ? it.booking : null,  // their next booked call (23 Dec 2026)
+          code: /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(it.code || "")) ? String(it.code) : "" } : null;  // their personal code (23 Dec 2026)
       }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       if (r.open && !find(r.open)) r.open = null;
       if (r.open) seen(find(r.open));
@@ -593,6 +597,17 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           h("span", { class: "need-when", text: x.sg.kind === "quiet" ? "" : ago(x.sg.at) })]);
       }))]);
   }
+  // Personal code (Luke, 23 Dec 2026): instead of a link, Tom tells the client "download Hero Made Fit and enter your
+  // code". The code opens only this client's page.
+  function codeBox(it) {
+    if (!it.code) return null;
+    var msg = "Your Hero Made Fit code is " + it.code + ". Open the Hero Made Fit app (or heromadefit.com/club/v3) and enter it under \"Already a client?\". You only do this once.";
+    var b = h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px", text: "Copy a message with it", onclick: function () {
+      (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy a message with it"; }, 1500); },
+        function () { b.textContent = "Couldn't copy"; }); } });
+    return h("div", { class: "codebox" }, [h("div", {}, [h("span", { class: "codebox-l", text: "APP CODE" }), h("b", { class: "codebox-c", text: it.code })]),
+      h("p", { class: "note", style: "margin:4px 0 8px", text: name(it) + " enters this in the Hero Made Fit app to open their page. It works only for " + name(it) + "." }), b]);
+  }
   // Upcoming calls (Tom, 23 Dec 2026): every client's next booked call, soonest first, with the call link.
   function callsBox() {
     var now = Date.now(), calls = r.items.filter(function (it) { return it.booking && Date.parse(it.booking.end || it.booking.start) > now; })
@@ -683,6 +698,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("div", {}, [h("div", { class: "area", text: "Client" }), h("h1", { text: name(it) + (c.rank ? ", " + c.rank + "-rank hero" : "") }),
         h("p", { class: "sub", text: line(it) })]),
       flagTags(c),
+      codeBox(it),
       h("div", { class: "two" }, [
         h("div", { style: "display:grid;gap:18px" }, [
           h("div", { class: "win" }, [h("h2", { text: "AI SUMMARY" }),
