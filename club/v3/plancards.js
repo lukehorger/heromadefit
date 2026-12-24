@@ -41,6 +41,11 @@
     "details.tp-day { border-top: 1px solid var(--frame-dim); padding: 10px 0 2px; }",
     "details.tp-day summary { cursor: pointer; font: 700 14px var(--body); color: var(--ice); letter-spacing: .04em; padding: 4px 0 8px; }",
     "details.tp-day summary small { color: var(--muted); font: 500 12px var(--mono); margin-left: 6px; }",
+    // 24 Dec 2026 (Luke): the day's focus under its name, and a done / in-progress tag, visible while folded.
+    "details.tp-day summary .tp-focus { display: block; margin: 2px 0 0 18px; font: 500 13px/1.35 var(--body); color: var(--muted); letter-spacing: 0; }",
+    "details.tp-day[open] summary .tp-focus { display: none; }",
+    "details.tp-day summary .tp-state { margin-left: 8px; padding: 1px 6px; border-radius: 999px; font: 800 10px var(--mono); letter-spacing: .08em; vertical-align: 2px; }",
+    ".tp-state.done { background: var(--done, #5fedbb); color: #03050b; } .tp-state.going { border: 1px solid var(--gold); color: var(--gold); }",
     "details.tp-day .tp-sub { font: 500 13px/1.4 var(--body); color: var(--muted); margin: 0 0 8px; }",
     ".fb-box { margin: 10px 0; padding: 12px; border: 1px solid var(--frame-dim); background: rgba(3,5,11,.3); }",
     ".fb-h { font: 700 11px var(--mono); letter-spacing: .14em; color: var(--gold); margin: 0 0 8px; }",
@@ -285,11 +290,27 @@
       }
       var today = new Date().getDay();
       return [head, when].filter(Boolean).concat(days.map(function (d, i) {
-        var box = h("details", { class: "tp-day" }, [h("summary", {}, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null]),
+        var st = dayState(key && key + i + ":");
+        // Tom likes the reports (Luke, 24 Dec 2026): a past day with ticks but no report says so the next day.
+        if (st === "going" && d.dow >= 0 && (d.dow + 6) % 7 < (today + 6) % 7) st = "unsent";
+        var box = h("details", { class: "tp-day" + (st === "done" ? " is-done" : "") }, [h("summary", {}, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null,
+            st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" })
+              : st === "unsent" ? h("span", { class: "tp-state going", text: "SEND REPORT" }) : null,
+            d.sub ? h("span", { class: "tp-focus", text: d.sub }) : null]),
           d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null].concat(exerciseList(d.lines, key && key + i + ":", d.dow >= 0 ? d.name : "")));
         if (d.dow === today || (preview && i === 0)) box.open = true;
         return box;
       }));
+    }
+    // A day's state this week (Luke, 24 Dec 2026: "an indicator by the day when the workout is complete"): "done" once its
+    // workout report was sent (or is waiting in the offline outbox), "going" once a set or exercise is ticked, else "".
+    function dayState(k) {
+      if (!k) return "";
+      var fb; try { fb = JSON.parse(localStorage.getItem(k + "fb") || "{}") || {}; } catch (e) { fb = {}; }
+      if (fb.sent_at || fb.queued) return "done";
+      var ex = fb.ex || {}, going = Object.keys(ex).some(function (j) { return (ex[j].sets || []).some(function (r) { return r && r.done; }); });
+      for (var j = 0; !going && j < 40; j++) { try { if (localStorage.getItem(k + j) === "1") going = true; } catch (e) { break; } }
+      return going ? "going" : "";
     }
     // A fresh log each week (23 Dec 2026, from the app review): a plan Tom repeats or fixes keeps its sent_at, so ticks
     // and sets were keyed to the plan alone and last week's carried over. Now they're keyed to the plan and this week's
