@@ -724,6 +724,22 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // Update notice (Luke, 23 Dec 2026): in the app, "Update available" when a newer build is out (app-latest.json);
   // gone once the app is up to date. "Later" hides that build for good unless the file marks it "urgent". Builds 1-2
   // can't report their number, so they count as 2 and are asked to update. Same host as this page: nothing new is sent.
+  // Android back button (Release B, 23 Dec 2026). Without this it closed the app from anywhere. Now it closes what's
+  // open (call picker, feedback box), then steps back in the questions, then returns to the first tab, and only then
+  // leaves the app (minimised, so the page is as they left it). The web page handles it, so it works in every build.
+  function backButton() {
+    var C = window.Capacitor, App = C && C.Plugins && C.Plugins.App;
+    if (!inApp() || !App || !App.addListener || (C.getPlatform && C.getPlatform() !== "android")) return;
+    App.addListener("backButton", function () {
+      var b = s.book, f = s.fb, r = s.result || {};
+      if (b && b.open && !b.booking) { b.open = false; b.pick = null; b.sure = false; render(); return; }
+      if (f && f.open && !f.sent) { f.open = false; render(); return; }
+      if (!s.done && !s.checking && !s.closed && s.step > 0) { go(-1); return; }
+      var home = r.training && r.training.text ? "plan" : "me";
+      if (s.done && s.tab && s.tab !== home) { s.tab = home; try { localStorage.setItem("hmf-tab", home); } catch (e) {} render(); window.scrollTo(0, 0); return; }
+      if (App.minimizeApp) App.minimizeApp(); else if (App.exitApp) App.exitApp();
+    });
+  }
   function checkUpdate() {
     if (!inApp() || s.updateChecked) return;
     s.updateChecked = true;
@@ -1681,6 +1697,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   if (!C || !K) { document.getElementById("main").textContent = "This page didn't load properly. Please reload it."; return; }
   render();
   checkResult();
+  backButton();
   // Back on screen, or a notification tapped: check right away (18 Nov 2026).
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && s.done && token) checkResult(); });
   if (window.HMFApp) { HMFApp.onRefresh(function () { if (token) checkResult(); });
