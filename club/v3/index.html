@@ -273,7 +273,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 </div>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223j"></script>
+<script src="plancards.js?v=20261223k"></script>
 <script>
 (function () {
   "use strict";
@@ -780,9 +780,12 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         fail((reply && reply.error) || "That code doesn't match. Check it with Coach Tom and try again.");
       }).catch(function () { fail("That didn't go through. Check your connection and try again."); });
     }
-    return h("div", { class: "win", style: "margin-top:16px" }, [h("h2", { text: "ALREADY A CLIENT?" }),
-      h("p", { class: "note", style: "margin:0 0 8px", text: "Enter the code Coach Tom gave you, or paste the link from his email. You only do this once." }), inp, err,
+    // Folded to one line until tapped (Release B, 23 Dec 2026), except in the app, where it's the main way in.
+    var box = h("details", { class: "win", style: "margin-top:16px" }, [h("summary", { style: "cursor:pointer;font:700 15px var(--body);color:var(--ice);list-style:none" }, ["Have a code from Coach Tom? ", h("span", { style: "color:var(--gold)", text: "Enter it ▸" })]),
+      h("p", { class: "note", style: "margin:10px 0 8px", text: "Enter the code Coach Tom gave you, or paste the link from his email. You only do this once." }), inp, err,
       h("div", { style: "margin-top:8px" }, [btn])]);
+    if (inApp()) box.open = true;
+    return box;
   }
   function screenBody(st) {
     var c = consent();
@@ -791,7 +794,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         var nm = textIn("name", "First name or nickname", 40); nm.style.font = "700 22px var(--body)";
         var saved = !preview && !token && savedToken();
         return [preview ? h("div", { class: "preview", text: "Preview of version 3 for Luke and Tom. Nothing you type is sent or saved." }) : null,
-          head("Coach Tom", "Your fitness assessment", FRIEND ? "About 5 minutes. See your stats and rank, and get your own anime hero." : "About 5 minutes. See your stats and rank, get your own anime hero, and get a plan from Coach Tom."),
+          head("Coach Tom", "Your fitness assessment", FRIEND ? "A few minutes. See your stats and rank, and get your own anime hero." : "A few minutes. See your stats and rank, get your own anime hero, and get a plan from Coach Tom."),
           field("First name or nickname", nm),
           h("p", { class: "promise", text: "Don't know a number? Skip it. Every stats question has a skip button, and a skipped stat just doesn't count." }),
           saved ? h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--ice)", text: "Already sent yours? See your results",
@@ -1124,7 +1127,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     function copied() { s.copied = true; render(); }
     function fallback() { inp.focus(); inp.select(); try { document.execCommand("copy"); copied(); } catch (e) { s.error = "Couldn't copy. Press and hold the link to copy it."; render(); } }
     return h("div", { class: "sheet" }, [h("h2", { text: "SAVE THIS LINK" }),
-      h("p", { style: "margin:0 0 10px;font:400 15px/1.5 var(--body)", text: "Save this link to see your results. Bookmark it or keep it somewhere safe: it's how you get back to them" + (FRIEND || (s.result && s.result.friend === true) ? "." : ", and to Coach Tom's plan.") }),
+      h("p", { style: "margin:0 0 10px;font:400 15px/1.5 var(--body)", text: "Save this link to see your results. Bookmark it or keep it somewhere safe: it's how you get back to them" + (FRIEND || (s.result && s.result.friend === true) ? "." : ", and to Coach Tom's plan. It opens your plan and messages, so keep it to yourself.") }),
       h("div", { class: "field linkfield" }, [inp]),
       h("button", { type: "button", class: "btn", style: "margin-top:10px", text: s.copied ? "Copied ✓" : "Copy link", onclick: function () {
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(copied, fallback); else fallback(); } })]);
@@ -1250,7 +1253,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       plan: [planWin],
       progress: [pg, rb].filter(Boolean),
       coach: [callBox(), messageBox()].concat(window.HMFApp && !inApp() ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
-      me: out.concat([linkBox(), feedbackBox()])
+      me: heroFirst(out).concat([linkBox(), feedbackBox()])
     };
     if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
       h("p", { class: "note", style: "margin:0", text: "Finish a workout from Coach Tom's plan and tap Send: your reports and charts show up here." })])];
@@ -1258,6 +1261,12 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (tab === "coach") coachSeen();
     tellDevice(); checkUpdate();
     return [updateBanner(), tabBar(tab)].filter(Boolean).concat(groups[tab]);
+  }
+  // Me tab (Release B, 23 Dec 2026): the hero art right under the title, then rank and stats.
+  function heroFirst(list) {
+    var hero = list.filter(function (el) { var t = el && el.querySelector && el.querySelector("h2"); return t && /YOUR HERO/.test(t.textContent); })[0];
+    if (!hero) return list;
+    return [list[0], hero].concat(list.slice(1).filter(function (el) { return el !== hero; }));
   }
   var TABS = [["plan", "Plan"], ["progress", "Progress"], ["coach", "Coach"], ["me", "Me"]];
   function currentTab(r) {
@@ -1622,11 +1631,26 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     f.replaceChildren.apply(f, preview ? [h("div", { text: "Preview of version 3 · made with Hero Made Fit" })] :
       [h("div", {}, ["Made with Hero Made Fit · ", h("a", { href: "https://heromadefit.com/privacy.html", target: "_blank", rel: "noopener", text: "Privacy" })])]);
   }
+  // Release B (23 Dec 2026): once a plan is in, the header shows this week instead of "Quest complete". After a pain flag
+  // it never pushes for more sessions.
+  function doneLine() {
+    var r = s.result || {}, t = r.training && r.training.text;
+    if (!t || !window.HMFPlan || !HMFPlan(h).weekStatus) return r.rank && r.v3 ? r.rank + "-rank hero" : "Quest complete";
+    var w = HMFPlan(h).weekStatus(t, s.messages), rk = r.rank ? r.rank + "-rank · " : "";
+    if (w.pain) return rk + "Pain noted · Coach Tom will look";
+    return rk + "This week " + (w.total ? w.done + " of " + w.total + " workouts" : w.done + (w.done === 1 ? " workout" : " workouts"));
+  }
+  function doneGauge() {  // this week's share of Tom's plan, once there is one
+    var r = s.result || {}, t = r.training && r.training.text;
+    if (!t || !window.HMFPlan || !HMFPlan(h).weekStatus) return 100;
+    var w = HMFPlan(h).weekStatus(t, s.messages);
+    return w.total ? Math.max(4, Math.min(100, Math.round(w.done / w.total * 100))) : 100;
+  }
   function bar() {
     var all = steps(), n = s.step, left = all.slice(n).reduce(function (t, k) { return t + (ETA[k] || 15); }, 0);
     var sg = stageOf(all[n]);
-    document.getElementById("count").textContent = s.closed || s.checking ? "" : s.done ? "Quest complete" : "Stage " + (sg + 1) + " of " + STAGES.length + " · " + STAGES[sg][0] + " · about " + Math.max(1, Math.round(left / 60)) + " min";
-    document.getElementById("gauge").style.width = (s.done ? 100 : 8 + (n / all.length) * 92) + "%";
+    document.getElementById("count").textContent = s.closed || s.checking ? "" : s.done ? doneLine() : "Stage " + (sg + 1) + " of " + STAGES.length + " · " + STAGES[sg][0] + " · about " + Math.max(1, Math.round(left / 60)) + " min";
+    document.getElementById("gauge").style.width = (s.done ? doneGauge() : 8 + (n / all.length) * 92) + "%";
     var go = document.querySelector("nav.actions .go"); if (go) go.disabled = !canGo();
     var pr = document.getElementById("problem"), msg = s.done ? null : problem(all[n]);
     if (pr) { pr.hidden = !msg || !!s.skipped[all[n]]; pr.textContent = msg || ""; }

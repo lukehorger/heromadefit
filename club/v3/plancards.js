@@ -96,6 +96,8 @@
     ".wr-below { border: 1px solid var(--ice); color: var(--ice); padding: 8px 10px; margin: 0 0 8px; font: 600 14px/1.4 var(--body); }",
     ".wr-ex .below { display: block; color: var(--ice); font-size: 13px; }",
     ".wr-ex .note { display: block; color: var(--text); font-style: italic; font-size: 13px; margin-top: 2px; }",
+    ".wr-ex.wr-pick { cursor: pointer; }",
+    ".wr-ex.wr-pick:active { background: rgba(255,202,87,.08); }",
     ".wr-ex .last { display: block; color: var(--muted); font: 500 12px/1.4 var(--mono); margin-top: 2px; }",
     ".st-last { border-left: 3px solid var(--ice); background: rgba(77,186,255,.06); padding: 6px 10px; margin: 0 0 10px; font: 400 14px/1.4 var(--body); }",
     ".cal { margin-top: 12px; }",
@@ -811,6 +813,15 @@
       draw();
       return root;
     }
+    // This week at a glance (Release B, 23 Dec 2026): workouts sent this week (reports and logs since Monday) against the
+    // days in Tom's plan. total is 0 when the plan has no named days (then the header says "N this week" with no target).
+    function weekStatus(planText, msgs) {
+      var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      var since = d.toISOString(), mine = (msgs || []).filter(function (m) { return m && m.from === "client" && m.at >= since && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
+      var days = planText ? planDays(planText).filter(function (x) { return x.dow >= 0; }) : [];
+      var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain; }); });
+      return { done: mine.filter(function (m) { return /^📋/.test(m.text); }).length, other: mine.filter(function (m) { return /^✅/.test(m.text); }).length, total: days.length, pain: pain };
+    }
     // ctx (optional): {at, history}: this report's time and the client's messages, for "last time" on each exercise.
     function report(text, ctx) {
       ctx = ctx || {};
@@ -843,7 +854,8 @@
           if (below) belows.push(name + " (" + below + ")");
           if (pain) pains.push(m[1] + ". " + name + ": " + pain);
           if (above) aboves.push(name + " (" + above + ")");
-          rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") }, [h("span", { class: "n", text: m[1] }),
+          rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") + (ctx.onPick ? " wr-pick" : ""), title: ctx.onPick ? "Tap to reply about this lift" : null,
+            onclick: ctx.onPick ? (function (nm, dd) { return function () { ctx.onPick(nm, dd); }; })(name, did) : null }, [h("span", { class: "n", text: m[1] }),
             h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, above ? h("span", { class: "above", text: "⬆ Above plan: " + above }) : null,
               below ? h("span", { class: "below", text: "⬇ Below plan: " + below }) : null,
               pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note", text: "“" + note + "”" }) : null,
@@ -1007,6 +1019,6 @@
         return first.charAt(0).toUpperCase() + first.slice(1);
       });
     }
-    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar };
+    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus };
   };
 })();

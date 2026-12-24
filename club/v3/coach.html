@@ -300,6 +300,12 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .quick { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
 .quick-b { border: 1px solid var(--frame-dim); background: none; color: var(--text); font: 700 14px var(--body); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
 .quick-b:first-child { background: #3ddc84; color: #03050b; border-color: #3ddc84; }
+.profile > summary { cursor: pointer; font: 700 13px var(--mono); letter-spacing: .1em; color: var(--ice); padding: 12px 14px; border: 1px solid var(--frame-dim); list-style: none; }
+.profile[open] > summary { border-color: var(--ice); }
+.csearch { width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 12px; font: 400 16px var(--body); background: rgba(3,5,11,.6); color: var(--text); border: 1px solid var(--frame-dim); }
+.client .who span.wk-pill { display: inline-block; margin-top: 4px; padding: 2px 8px; border: 1px solid var(--frame-dim); color: var(--text); font: 600 11px var(--mono); }
+.rep-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+.rep-reply { background: none; border: 1px solid var(--gold-dim); color: var(--gold); font: 700 13px var(--body); padding: 6px 12px; cursor: pointer; }
 .codebox { border: 1px solid var(--gold-dim); padding: 10px 12px; margin: 10px 0 14px; }
 .codebox-l { font: 700 11px var(--mono); letter-spacing: .12em; color: var(--gold); margin-right: 10px; }
 .codebox-c { font: 800 22px var(--mono); letter-spacing: .14em; color: var(--text); }
@@ -332,7 +338,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223j"></script>
+<script src="plancards.js?v=20261223k"></script>
 <script>
 (function () {
   "use strict";
@@ -636,25 +642,41 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   function realList() {
     var out = [h("div", {}, [h("div", { class: "area", text: "Coach Tom" }), h("h1", { text: "Your clients" }),
-      h("p", { class: "sub", text: "Everyone who sent the assessment, newest first. Tap a client for their answers, an AI summary, a nutrition draft you can edit and send, and a box for their training plan." })])];
+      h("p", { class: "sub", text: "Who needs you first, then everyone else. Tap a client to open them." })])];
     r.gone.forEach(function (n) { out.push(h("div", { class: "ok", text: "Delete requested for " + n + ". Their answers, photo, hero and plan are removed when the Mac next checks in, usually within a few minutes." })); });
     if (r.loading && !r.items.length) return out.concat([h("div", { class: "sheet empty", text: "Loading your clients…" })]);
     if (r.error) out.push(h("div", { class: "err", text: r.error }));
-    out.push(h("div", { class: "toolbar" }, [
-      h("button", { type: "button", class: "btn", text: "Download sheet (CSV)", disabled: !r.items.length, onclick: download }),
-      h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: r.loading ? "Refreshing…" : "Refresh", disabled: r.loading, onclick: load })]));
+    var tools = h("div", { class: "toolbar", style: "margin-top:18px" }, [
+      h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Download sheet (CSV)", disabled: !r.items.length, onclick: download }),
+      h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: r.loading ? "Refreshing…" : "Refresh", disabled: r.loading, onclick: load })]);
+    if (!r.items.length) out.push(tools);
     if (!r.items.length) return out.concat(r.error ? [] : [h("div", { class: "sheet empty", text: "No clients yet. Your clients show up here after they send the assessment and the Mac has scored it." })]);
     var nb = needsBox(); if (nb) out.push(nb);
     var cb = callsBox(); if (cb) out.push(cb);
-    out.push(h("div", { class: "clients" }, r.items.map(function (it) {
+    // Release B (23 Dec 2026, app review): search, and the list sorted by who needs Tom (unread, then Needs a look), then
+    // by latest activity; each card says how this week is going against the plan.
+    var q = String(r.q || "").trim().toLowerCase();
+    var search = h("input", { type: "search", class: "csearch", placeholder: "Search clients", "aria-label": "Search clients", value: r.q || "",
+      oninput: function (e) { r.q = e.target.value; var pos = e.target.selectionStart; renderReal(); var el = document.querySelector(".csearch"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (err) {} } } });
+    if (r.items.length > 3) out.push(search);
+    var last = function (it) { var m = it.messages.filter(function (x) { return x.from === "client"; }).pop(); return m ? m.at : (it.card.received_at || ""); };
+    var rank = function (it) { if (unread(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).length ? 1 : 2; };
+    var shown = r.items.filter(function (it) { return !q || name(it).toLowerCase().indexOf(q) !== -1; })
+      .map(function (it, k) { return { it: it, k: k, g: rank(it), t: last(it) }; })
+      .sort(function (a, b) { return a.g - b.g || (a.t < b.t ? 1 : a.t > b.t ? -1 : a.k - b.k); }).map(function (x) { return x.it; });
+    if (q && !shown.length) out.push(h("p", { class: "note", text: "No client called \"" + r.q + "\"." }));
+    out.push(h("div", { class: "clients" }, shown.map(function (it) {
       var st = status(it);
       return h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }, [
         face(it),
         h("div", { class: "who" }, [h("b", { text: name(it) }), h("span", { text: line(it) }),
-          (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })()]),
+          (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })(),
+          (function () { if (!it.training || !window.HMFPlan || !HMFPlan(h).weekStatus) return null; var w = HMFPlan(h).weekStatus(it.training.plan, it.messages);
+            return h("span", { class: "wk-pill", text: "This week " + w.done + (w.total ? " of " + w.total : "") + (w.pain ? " · pain noted" : "") }); })()]),
         h("span", { class: "status" + st[1], text: st[0] }),
         flagTags(it.card)]);
     })));
+    out.push(tools);
     if (window.HMFApp) out.push(HMFApp.box(h, "coach", function (sub) { return call({ action: "coach_push_sub", sub: sub }); }, renderReal));
     return out;
   }
@@ -707,20 +729,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("div", {}, [h("div", { class: "area", text: "Client" }), h("h1", { text: name(it) + (c.rank ? ", " + c.rank + "-rank hero" : "") }),
         h("p", { class: "sub", text: line(it) })]),
       flagTags(c),
-      codeBox(it),
-      h("div", { class: "two" }, [
-        h("div", { style: "display:grid;gap:18px" }, [
-          h("div", { class: "win" }, [h("h2", { text: "AI SUMMARY" }),
-            c.summary ? h("div", { class: "summary", text: c.summary }) : h("p", { class: "note", style: "margin:0", text: "The AI summary isn't ready yet; the Mac tries again on its next import." }),
-            c.summary ? h("p", { class: "note", style: "margin:12px 0 0", text: "Drafted by AI from the answers, for you only." }) : null]),
-          h("div", { class: "win" }, [h("h2", { text: "STATS" }),
-            h("div", { class: "statrow" }, stats(c).map(function (x) { return h("span", {}, [x.key + " ", h("i", { text: String(x.value) + (x.rank ? " · " + x.rank : "") })]); })),
-            stats(c).length ? null : h("p", { class: "note", style: "margin:0", text: "No ranked stats." })]),  // no belts (Tommy, 18 Nov 2026)
-          h("div", { class: "sheet" }, [h("h2", { text: "THEIR HERO" }), hero])]),
-        h("div", { style: "display:grid;gap:18px" }, [
-          window.HMFPlan && HMFPlan(h).progress ? HMFPlan(h).progress(it.messages, "PROGRESS · " + name(it).toUpperCase()) : null,
+      // Release B (23 Dec 2026, app review): this week's work first (reports, messages, the plan box), then progress and
+      // nutrition; the profile (app code, AI summary, stats, hero, answers, Delete) folds away below.
+      h("div", { style: "display:grid;gap:18px" }, [
           reportsBox(it),
           messageBox(it),
+          trainingBox(it),
+          window.HMFPlan && HMFPlan(h).progress ? HMFPlan(h).progress(it.messages, "PROGRESS · " + name(it).toUpperCase()) : null,
           h("div", { class: "win" }, [h("h2", { text: "NUTRITION DRAFT" }),
             h("p", { class: "note", style: "margin:0 0 8px", text: "Drafted by AI with your rules, and checked against their allergies. Edit anything, then send. Nothing reaches " + name(it) + " until you do." }),
             check, plan,
@@ -728,11 +743,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
               it.sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.sent.sent_at) ? " " + day(it.sent.sent_at) : "") + ". A new plan goes on top and the earlier one stays on " + name(it) + "'s page. A fix replaces the current one." }) : null,
               ack, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, sendBtn, fixBtn]),
             earlier(it, "nutrition")]),
-          trainingBox(it),
+          h("details", { class: "profile" }, [h("summary", { text: "PROFILE" + (it.code ? " · app code " + it.code : "") + " · summary, stats, hero, answers" }),
+            h("div", { style: "display:grid;gap:18px;margin-top:14px" }, [codeBox(it),
+          h("div", { class: "win" }, [h("h2", { text: "AI SUMMARY" }),
+            c.summary ? h("div", { class: "summary", text: c.summary }) : h("p", { class: "note", style: "margin:0", text: "The AI summary isn't ready yet; the Mac tries again on its next import." }),
+            c.summary ? h("p", { class: "note", style: "margin:12px 0 0", text: "Drafted by AI from the answers, for you only." }) : null]),
+          h("div", { class: "win" }, [h("h2", { text: "STATS" }),
+            h("div", { class: "statrow" }, stats(c).map(function (x) { return h("span", {}, [x.key + " ", h("i", { text: String(x.value) + (x.rank ? " · " + x.rank : "") })]); })),
+            stats(c).length ? null : h("p", { class: "note", style: "margin:0", text: "No ranked stats." })]),  // no belts (Tommy, 18 Nov 2026)
+          h("div", { class: "sheet" }, [h("h2", { text: "THEIR HERO" }), hero]),
           h("div", { class: "sheet" }, [h("h2", { text: "ALL ANSWERS" }), h("dl", { class: "tomrow" }, [].concat.apply([], (c.rows || []).filter(function (row) { return !/^Belt/.test(row[0] || row.label || ""); }).map(function (row) {
             return [h("dt", { text: String(row[0]) }), h("dd", { class: row[2] ? "new" : null, text: row[1] == null ? "" : String(row[1]) })]; // a third value marks a v3 (gold) row
           })))]),
-          h("div", { class: "sheet" }, [h("h2", { text: "DELETE" }), del])])])];
+          h("div", { class: "sheet" }, [h("h2", { text: "DELETE" }), del])])])])];
   }
 
   // His training plan (Luke, 17 Nov 2026: "Yes, build it"): its own box and Send button, beside the nutrition plan.
@@ -840,8 +863,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       reps.length ? h("div", { class: "thread reports" }, reps.map(function (m) {
         var fresh = m.at > s0;
         return h("div", { class: "bubble report" + (fresh ? " fresh" : "") }, [fresh ? h("span", { class: "newtag", text: "NEW" }) : null,
-          HMFPlan(h).report(m.text, { at: m.at, history: it.messages }) || m.text, h("small", { text: name(it) + " · " + when(m.at) })]);
+          HMFPlan(h).report(m.text, { at: m.at, history: it.messages, onPick: function (nm, dd) { replyAbout(it, m, nm, dd); } }) || m.text,
+          h("div", { class: "rep-foot" }, [h("small", { text: name(it) + " · " + when(m.at) }), h("button", { type: "button", class: "rep-reply", text: "Reply", onclick: function () { replyAbout(it, m); } })])]);
       })) : h("p", { class: "note", style: "margin:0", text: "No workout reports yet. When " + name(it) + " finishes a workout from your plan and taps Send, the report shows here." })]);
+  }
+  // Reply about a report, or one lift on it (Release B, 23 Dec 2026): starts the message with what it's about, then
+  // puts Tom in the message box. It goes out as a normal message.
+  function replyAbout(it, m, nm, dd) {
+    var head = String(m.text || "").split("\n")[0].replace(/^📋\s*WORKOUT REPORT\s*·\s*/, "").replace(/^✅\s*TRAINING LOG\s*·\s*/, "").split(" · ")[0];
+    var short = function (x) { return String(x || "").replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").slice(0, 40); };
+    var pre = "Re: " + head + (nm ? " · " + short(nm) + (dd && dd !== "not done" ? " (" + String(dd).split(" · RIR")[0].slice(0, 40) + ")" : "") : "") + " — ";
+    r.drafts[it.token] = pre; renderReal();
+    var ta = document.querySelector("textarea.msg");
+    if (ta) { ta.scrollIntoView({ block: "center" }); ta.focus(); try { ta.setSelectionRange(pre.length, pre.length); } catch (e) {} }
   }
   // Messages with one client (18 Nov 2026): the thread, oldest first, and a box to reply.
   function messageBox(it) {
