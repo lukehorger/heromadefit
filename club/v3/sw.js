@@ -1,7 +1,127 @@
 // Tommy's v3 web app (18 Nov 2026): shows the phone notifications the Mac sends (sync/src/fitcoach/push.py) and opens
-// the right page when one is tapped. It caches nothing, so the pages are always the live ones.
+// the right page when one is tapped.
+//
+// Offline (Luke, 23 Dec 2026: "workout plan and tracking should still work via local memory"): the client page
+// (index.html, or the folder URL) is fetched from the network first and kept here as a fallback, so it still opens with
+// no connection. Its scripts, pictures and fonts are served from here first and refreshed in the background; a new
+// deploy reaches people because the page is always fetched fresh when online and its scripts carry ?v= versions.
+// Never touched: POSTs (the Apps Script), app-latest.json, coach.html and anything on other hosts but Google Fonts.
+var CACHE = "hmf-client-v1";  // raise when this file's caching changes; activate removes the older caches
+var FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
+var PAGE_WAIT_MS = 6000;      // a slow network (not none) falls back to the saved page after this, and still refreshes it
+
 self.addEventListener("install", function () { self.skipWaiting(); });
-self.addEventListener("activate", function (e) { e.waitUntil(self.clients.claim()); });
+self.addEventListener("activate", function (e) {
+  e.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (k) { return k.indexOf("hmf-client-") === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+
+function scopePath() { return new URL(self.registration.scope).pathname; }
+// "" or "index.html" inside the scope: the client page.
+function isClientPage(url) {
+  if (url.origin !== self.location.origin) return false;
+  var sp = scopePath(); if (url.pathname.indexOf(sp) !== 0) return false;
+  var rest = url.pathname.slice(sp.length);
+  return rest === "" || rest === "index.html";
+}
+function isAsset(url) {
+  if (url.origin !== self.location.origin) return false;
+  var sp = scopePath(); if (url.pathname.indexOf(sp) !== 0) return false;
+  var rest = url.pathname.slice(sp.length);
+  if (!rest || rest === "index.html" || /\.html$/.test(rest)) return false;  // pages: only the client page, handled above
+  if (rest === "sw.js" || rest === "app-latest.json") return false;           // always the network
+  return /\.(js|png|jpe?g|webp|svg|json|css|woff2?)$/.test(rest);
+}
+function pageKey(url) { var u = new URL(url); u.hash = ""; return u.href; }
+function ok(res) { return res && (res.ok || res.type === "opaque"); }
+
+// The page: network first; on failure (or a very slow answer) the saved copy. Any copy of the page will do, since the
+// folder URL and index.html are the same file and ?friend / ?preview only change what the script draws.
+function pageResponse(req) {
+  var key = pageKey(req.url);
+  var net = fetch(req).then(function (res) {
+    if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { return c.put(key, copy); }); }
+    return res;
+  });
+  function saved() {
+    return caches.open(CACHE).then(function (c) {
+      return c.match(key).then(function (hit) { return hit || c.match(key, { ignoreSearch: true }); }).then(function (hit) {
+        if (hit) return hit;
+        return c.keys().then(function (reqs) {
+          var any = reqs.filter(function (r) { return isClientPage(new URL(r.url)); })[0];
+          return any ? c.match(any) : null;
+        });
+      });
+    });
+  }
+  return new Promise(function (resolve, reject) {
+    var done = false;
+    var timer = setTimeout(function () { saved().then(function (hit) { if (hit && !done) { done = true; resolve(hit); } }); }, PAGE_WAIT_MS);
+    net.then(function (res) { clearTimeout(timer); if (!done) { done = true; resolve(res); } }, function (err) {
+      clearTimeout(timer);
+      saved().then(function (hit) { if (done) return; done = true; if (hit) resolve(hit); else reject(err); });
+    });
+  });
+}
+
+// Scripts, pictures, fonts: the saved copy straight away, refreshed in the background; the network when there is none.
+// Google's font CSS is asked for with CORS, so it's saved as a normal (not opaque) answer.
+function assetResponse(req, url) {
+  var font = FONT_HOSTS.indexOf(url.hostname) !== -1;
+  var fetchReq = font ? new Request(url.href, { mode: "cors", credentials: "omit" }) : req;
+  return caches.open(CACHE).then(function (c) {
+    return c.match(url.href).then(function (hit) {
+      var net = fetch(fetchReq).then(function (res) {
+        if (ok(res)) c.put(url.href, res.clone());
+        return res;
+      });
+      if (hit) { net.catch(function () {}); return hit; }
+      return net.catch(function (err) { return font ? fetch(req) : Promise.reject(err); });
+    });
+  });
+}
+
+self.addEventListener("fetch", function (e) {
+  var req = e.request;
+  if (req.method !== "GET") return;  // the Apps Script POSTs go straight through
+  var url = new URL(req.url);
+  if (req.mode === "navigate" || (req.destination === "document")) {
+    if (isClientPage(url)) e.respondWith(pageResponse(req));
+    return;
+  }
+  if (isAsset(url) || FONT_HOSTS.indexOf(url.hostname) !== -1) e.respondWith(assetResponse(req, url));
+});
+
+// The client page lists what it loaded (its own URL, scripts, styles, pictures) once the worker is running, so the very
+// first visit, which loaded before the worker was in charge, is saved too. Old ?v= versions of the same files go.
+self.addEventListener("message", function (e) {
+  var d = e.data || {};
+  if (d.type !== "cache-urls" || !Array.isArray(d.urls)) return;
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    var want = {}, jobs = [];
+    d.urls.forEach(function (raw) {
+      var u; try { u = new URL(raw, self.registration.scope); } catch (err) { return; }
+      var font = FONT_HOSTS.indexOf(u.hostname) !== -1, page = isClientPage(u);
+      if (!page && !font && !isAsset(u)) return;
+      var key = page ? pageKey(u.href) : u.href;
+      want[key] = true;
+      jobs.push(c.match(key).then(function (hit) {
+        if (hit) return;  // the page itself stays fresh through its own (network-first) loads
+        return fetch(font ? new Request(u.href, { mode: "cors", credentials: "omit" }) : key)
+          .then(function (res) { if (ok(res)) return c.put(key, res); }).catch(function () {});
+      }));
+    });
+    return Promise.all(jobs).then(function () { return c.keys(); }).then(function (reqs) {
+      // Drop older versions of files the page now loads with a different ?v=, so the cache doesn't grow with each deploy.
+      var paths = {}; Object.keys(want).forEach(function (k) { var u = new URL(k); paths[u.origin + u.pathname] = true; });
+      return Promise.all(reqs.filter(function (r) {
+        var u = new URL(r.url);
+        return !want[r.url] && paths[u.origin + u.pathname] && !isClientPage(u) && FONT_HOSTS.indexOf(u.hostname) === -1;
+      }).map(function (r) { return c.delete(r); }));
+    });
+  }));
+});
 
 self.addEventListener("push", function (e) {
   var d = {};

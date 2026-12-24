@@ -135,7 +135,7 @@
     ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden], .fb-safe[hidden] { display: none !important; }",
     ".fb-safe { margin: 8px 0 6px; padding: 8px 10px; border-left: 3px solid var(--warn); background: rgba(255,85,104,.08); font: 500 13px/1.45 var(--body); color: var(--text); }",
     ".fb-msg { font: 500 13px/1.4 var(--body); margin-top: 8px; color: var(--muted); }",
-    ".fb-msg.ok { color: var(--done); } .fb-msg.err { color: var(--warn); }",
+    ".fb-msg.ok { color: var(--done); } .fb-msg.err { color: var(--warn); } .fb-msg.wait { color: var(--gold); }",
     ".thread:has(.bubble.report) { max-height: 78vh; }",
     ".bubble.report { max-width: 100%; width: 100%; box-sizing: border-box; white-space: normal; }",
     ".wr-h { font: 700 12px var(--mono); letter-spacing: .12em; color: var(--gold); margin: 0 0 8px; }",
@@ -535,19 +535,30 @@
     }
     function finish(fb, key, names, done, day) {
       var msg = h("div", { class: "fb-msg", hidden: true });
-      var sentLine = function () { if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
+      // Offline (23 Dec 2026): the page keeps a report it couldn't send (reply.queued) and says so until it goes.
+      var waiting = function () {
+        if (!fb.queued || !opts.queued) return false;
+        var q = opts.queued(fb.queued);
+        if (q === "waiting") return true;
+        if (q) fb.sent_at = q;  // it went: show it as sent; cancelled: as before
+        delete fb.queued; saveFb(key, fb); return false;
+      };
+      var sentLine = function () {
+        if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false; msg.textContent = "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
+        if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
         msg.textContent = "Sent to Coach Tom · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports below; change anything and send an update."; };
-      var btn = h("button", { type: "button", class: "btn solid fb-send", text: fb.sent_at ? "Send an update to Coach Tom" : "Send workout report to Coach Tom", onclick: function () {
+      var btn = h("button", { type: "button", class: "btn solid fb-send", text: fb.sent_at || fb.queued ? "Send an update to Coach Tom" : "Send workout report to Coach Tom", onclick: function () {
         var text = reportText(fb, names, done, day);
         if (text.length > 2000) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
         btn.disabled = true; btn.textContent = "Sending…";
         opts.send(text).then(function (reply) {
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
-          fb.sent_at = new Date().toISOString(); saveFb(key, fb);
+          if (reply.queued) fb.queued = reply.cid; else { fb.sent_at = new Date().toISOString(); delete fb.queued; }
+          saveFb(key, fb);
           if (opts.sent) opts.sent(reply);
           btn.disabled = false; btn.textContent = "Send an update to Coach Tom"; sentLine();
         }).catch(function (e) {
-          btn.disabled = false; btn.textContent = fb.sent_at ? "Send an update to Coach Tom" : "Send workout report to Coach Tom";
+          btn.disabled = false; btn.textContent = fb.sent_at || fb.queued ? "Send an update to Coach Tom" : "Send workout report to Coach Tom";
           msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't send. Check your connection and try again.";
         });
       } });
@@ -970,7 +981,12 @@
         oninput: function (e) { fb.date = e.target.value; saveFb(key, fb); } });
       pick.value = fb.date || ""; pick.hidden = fb.day !== "Earlier";
       var msg = h("div", { class: "fb-msg", hidden: true });
-      if (fb.last && Date.now() - Date.parse(fb.last.at) < 12 * 3600000) { msg.className = "fb-msg ok"; msg.hidden = false; msg.textContent = fb.last.line; }
+      var sentText = function (l) { return "Logged: " + l + ". Coach Tom sees it in your messages below."; };
+      if (fb.last && fb.last.cid && opts.queued) {  // logged offline (23 Dec 2026): waiting, sent, or cancelled
+        var q = opts.queued(fb.last.cid);
+        if (q !== "waiting") { if (q) fb.last = { at: q, line: sentText(fb.last.what) }; else delete fb.last; saveFb(key, fb); }
+      }
+      if (fb.last && Date.now() - Date.parse(fb.last.at) < 12 * 3600000) { msg.className = "fb-msg " + (fb.last.cid ? "wait" : "ok"); msg.hidden = false; msg.textContent = fb.last.line; }
       function day() {
         if (fb.day === "Yesterday") return new Date(Date.now() - 86400000);
         if (fb.day === "Earlier" && /^\d{4}-\d{2}-\d{2}$/.test(fb.date || "")) { var p = fb.date.split("-"); return new Date(+p[0], p[1] - 1, +p[2]); }
@@ -985,7 +1001,9 @@
         btn.disabled = true; btn.textContent = "Sending…";
         opts.send(text.join("\n")).then(function (reply) {
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
-          fb.last = { at: new Date().toISOString(), line: "Logged: " + type + ", " + shortDate(d) + ". Coach Tom sees it in your messages below." };
+          var said = type + ", " + shortDate(d);
+          fb.last = reply.queued ? { at: new Date().toISOString(), cid: reply.cid, what: said, line: "Logged: " + said + ". Waiting to send — sends when you're back online." }
+            : { at: new Date().toISOString(), line: sentText(said) };
           fb.note = ""; fb.effort = ""; fb.day = "Today"; fb.date = ""; saveFb(key, fb);
           if (opts.sent) opts.sent(reply);
         }).catch(function (e) {

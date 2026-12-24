@@ -134,6 +134,16 @@ footer a { color: var(--ice); }
 .bubble { max-width: 88%; padding: 8px 11px; border: 1px solid var(--frame-dim); white-space: pre-line; font: 400 15px/1.45 var(--body); }
 .bubble.me { justify-self: end; border-color: var(--gold-dim); background: rgba(255,202,87,.06); }
 .bubble small { display: block; margin-top: 4px; font: 500 11px var(--mono); color: var(--muted); }
+/* Offline (23 Dec 2026): the banner, things waiting to send, and buttons that need a connection. */
+.offline { display: grid; gap: 2px; margin: 0 0 12px; padding: 9px 12px; border: 1px solid rgba(255,202,87,.55); background: rgba(255,202,87,.09); font: 400 14px/1.4 var(--body); color: var(--text); }
+.offline b { font: 700 12px var(--mono); letter-spacing: .1em; color: var(--gold); text-transform: uppercase; }
+.offline small { font: 500 11px var(--mono); color: var(--muted); }
+.bubble.wait { border-style: dashed; opacity: .92; }
+.bubble.wait .wait-l { color: var(--gold); }
+.wait-b { display: flex; gap: 14px; margin-top: 6px; }
+.wait-b button { background: none; border: 0; padding: 0; color: var(--muted); text-decoration: underline; font: 13px var(--body); cursor: pointer; }
+.net-note { margin: 6px 0 0; color: var(--gold); }
+.btn:disabled, .linkish:disabled { opacity: .5; cursor: default; }
 textarea.msg { width: 100%; min-height: 64px; max-height: 65vh; overflow-y: auto; resize: vertical; background: rgba(3,5,11,.6); color: var(--text); border: 1px solid var(--frame-dim); padding: 10px; font: 400 16px/1.45 var(--body); }
 details.earlier { margin-top: 12px; border-top: 1px solid var(--frame-dim); padding-top: 10px; }
 details.earlier summary { cursor: pointer; font: 600 13px var(--mono); color: var(--ice); }
@@ -289,7 +299,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 </div>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223m"></script>
+<script src="plancards.js?v=20261223o"></script>
 <script src="sharecard.js?v=20261224a"></script>
 <script>
 (function () {
@@ -786,7 +796,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   var DEVICE_ON = true;  // Luke approved the privacy line, 23 Dec 2026
   function tellDevice() {
-    if (!DEVICE_ON) return;
+    if (!DEVICE_ON || s.offline) return;
     var kind = deviceKind(), via = inApp() ? "app" : "web", key = "hmf-device:" + kind + ":" + via;
     try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "sending"); } catch (e) { return; }
     post({ action: "device", kind: kind, via: via }).then(function (reply) {
@@ -1190,13 +1200,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       post({ action: "delete_me", confirm: d.text }).then(function (reply) {
         d.busy = false;
         if (!reply || !reply.ok) { d.err = (reply && reply.error) || "That didn't go through. Try again."; render(); return; }
-        s.deleting = true; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+        s.deleting = true; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} forgetLink();
         render();
       }, function () { d.busy = false; d.err = "Couldn't reach the server. Check your connection and try again."; render(); });
     }
     var kids = [h("h2", { text: "YOUR DATA" }),
       h("p", { class: "note", style: "margin:0 0 10px", text: "Download a copy of everything this link holds: your answers and result, Coach Tom's plans, your messages and your calls." }),
-      h("button", { type: "button", class: "btn", disabled: d.busy, text: d.busy && !d.open ? "Getting your data…" : "Download my data", onclick: download })];
+      h("button", { type: "button", class: "btn", disabled: d.busy || s.offline, text: d.busy && !d.open ? "Getting your data…" : "Download my data", onclick: download }), netNote()];
     if (d.exported) {
       var ta = h("textarea", { class: "msg", readonly: true, rows: "6", "aria-label": "Your data", style: "margin-top:10px;font:12px/1.4 ui-monospace,monospace" });
       ta.value = d.exported;
@@ -1205,18 +1215,18 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(d.exported).then(ok, function () { ta.select(); try { document.execCommand("copy"); ok(); } catch (e) {} });
         else { ta.select(); try { document.execCommand("copy"); ok(); } catch (e) {} } } }));
     }
-    if (!d.open) kids.push(h("button", { type: "button", class: "linkish", style: "display:block;margin-top:16px;background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font:14px var(--body);cursor:pointer",
+    if (!d.open) kids.push(h("button", { type: "button", class: "linkish", disabled: s.offline, style: "display:block;margin-top:16px;background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font:14px var(--body);cursor:pointer",
       text: "Delete my account", onclick: function () { d.open = true; render(); } }));
     else {
       var inp = h("input", { type: "text", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-label": "Type DELETE to confirm", placeholder: "Type DELETE",
-        oninput: function (e) { d.text = e.target.value; go.disabled = d.busy || d.text.trim().toUpperCase() !== "DELETE"; } });
+        oninput: function (e) { d.text = e.target.value; go.disabled = d.busy || s.offline || d.text.trim().toUpperCase() !== "DELETE"; } });
       inp.value = d.text;
-      var go = h("button", { type: "button", class: "btn", style: "margin-top:10px;background:#b3261e;border-color:#b3261e;color:#fff", disabled: d.busy || d.text.trim().toUpperCase() !== "DELETE",
+      var go = h("button", { type: "button", class: "btn", style: "margin-top:10px;background:#b3261e;border-color:#b3261e;color:#fff", disabled: d.busy || s.offline || d.text.trim().toUpperCase() !== "DELETE",
         text: d.busy ? "Deleting…" : "Delete my account for good", onclick: del });
       kids.push(h("div", { style: "margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.12)" }, [
         h("b", { text: "Delete my account" }),
         h("p", { class: "note", style: "margin:6px 0 10px", text: "This deletes your answers, hero art and photo, Coach Tom's plans, your messages and any booked calls, for good. It can't be undone. If you're Coach Tom's client, tell him first." }),
-        h("div", { class: "field" }, [inp]), go,
+        h("div", { class: "field" }, [inp]), go, netNote(),
         h("button", { type: "button", style: "display:block;margin-top:10px;background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;font:14px var(--body);cursor:pointer",
           text: "Cancel", onclick: function () { d.open = false; d.text = ""; render(); } })]));
     }
@@ -1308,9 +1318,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         p.sent_at ? h("p", { class: "note", style: "margin:10px 0 0", text: "From Coach Tom, " + new Date(p.sent_at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) + "." }) : null] : [];
     }
     var plan = HMFPlan(h, preview || !token ? {} : {  // workout reports go to Tom as a message (22 Dec 2026)
-      send: function (text) { return post({ action: "message", text: text }); },
-      sent: function (reply) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); setTimeout(render, 0); },
-      history: function () { return s.messages || []; } });  // "last time" on each lift (23 Dec 2026)
+      send: function (text) { return sendOrQueue(text, "report"); },  // offline: kept and sent later (23 Dec 2026)
+      sent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
+      queued: queuedState,
+      history: function () { return allMsgs(); } });  // "last time" on each lift (23 Dec 2026)
     var training = plan.training; // the cards: plancards.js (21 Dec 2026)
     // Earlier plans (18 Nov 2026): when Tom sends a new plan, the one before folds away under it. A plan he replaced
     // within the hour was a correction sent as new (21 Dec 2026), so it isn't listed.
@@ -1339,7 +1350,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     }
     // Tabs (Luke, 23 Dec 2026: "it starts to get a bit annoying when I have to scroll past [my hero] every day to get to
     // my workout plan"): Plan, Progress, Coach, Me. Plan opens first once Tom has sent one; until then, Me (their result).
-    var pg = HMFPlan(h).progress && HMFPlan(h).progress(s.messages, "YOUR PROGRESS"), rb = reportsBox();
+    var pg = HMFPlan(h).progress && HMFPlan(h).progress(allMsgs(), "YOUR PROGRESS"), rb = reportsBox();
     var groups = {
       plan: [planWin],
       progress: [pg, rb].filter(Boolean),
@@ -1428,7 +1439,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     bookCall({ action: "book_slots" }).then(function (reply) {
       b.loading = false;
       if (reply && reply.ok && reply.slots) { b.slots = reply.slots; b.booking = reply.booking || null; b.day = b.slots.length ? dayKey(b.slots[0]) : null;
-        if (reply.declined) { b.declined = reply.declined; b.open = true; } }
+        if (reply.declined) { b.declined = reply.declined; b.open = true; } saveCopy(); }
       else if (!quiet) b.off = true;  // not set up yet (or the older script): message him instead
       render();
     }).catch(function () { b.loading = false; if (!quiet) { b.error = "Couldn't load his times. Check your connection and try again."; render(); } });
@@ -1438,7 +1449,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     b.busy = true; b.error = ""; render();
     bookCall({ action: "book", start: b.pick }).then(function (reply) {
       b.busy = false;
-      if (reply && reply.ok) { b.booking = reply.booking; b.pick = null; }
+      if (reply && reply.ok) { b.booking = reply.booking; b.pick = null; saveCopy(); }
       else { b.error = (reply && reply.error) || "That didn't go through. Please try again."; if (reply && reply.slots) b.slots = reply.slots; b.pick = null;
         if (reply && reply.booking) b.booking = reply.booking; }
       render();
@@ -1449,7 +1460,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     b.busy = true; b.error = ""; render();
     bookCall({ action: "book_cancel" }).then(function (reply) {
       b.busy = false; b.sure = false;
-      if (reply && reply.ok) { b.booking = null; if (reply.slots) { b.slots = reply.slots; b.day = b.slots.length ? dayKey(b.slots[0]) : null; } }
+      if (reply && reply.ok) { b.booking = null; saveCopy(); if (reply.slots) { b.slots = reply.slots; b.day = b.slots.length ? dayKey(b.slots[0]) : null; } }
       else b.error = (reply && reply.error) || "That didn't go through. Please try again.";
       render();
     }).catch(function () { b.busy = false; b.error = "That didn't go through. Check your connection and try again."; render(); });
@@ -1482,13 +1493,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       kids.push(addLinks(b.booking));
       kids.push(b.sure
         ? h("div", { class: "choices", style: "margin-top:10px" }, [
-            h("button", { type: "button", class: "btn", disabled: b.busy, text: b.busy ? "Cancelling…" : "Yes, cancel it", onclick: cancelBook }),
+            h("button", { type: "button", class: "btn", disabled: b.busy || s.offline, text: b.busy ? "Cancelling…" : "Yes, cancel it", onclick: cancelBook }),
             h("button", { type: "button", class: "btn", text: "Keep it", onclick: function () { b.sure = false; render(); } })])
-        : h("button", { type: "button", class: "btn", style: "margin-top:10px;border-color:var(--gold-dim);color:var(--muted)", text: "Cancel or change this call",
+        : h("button", { type: "button", class: "btn", style: "margin-top:10px;border-color:var(--gold-dim);color:var(--muted)", text: "Cancel or change this call", disabled: s.offline,
             onclick: function () { b.sure = true; render(); } }));
+      kids.push(netNote());
     } else if (!b.open) {
       kids.push(h("p", { style: "margin:0 0 10px", text: "Pick a time that suits you, shown in your own time zone. Coach Tom gets it straight away." }));
-      kids.push(h("button", { type: "button", class: "btn", text: "Book a call", onclick: function () { loadSlots(false); } }));
+      kids.push(h("button", { type: "button", class: "btn", text: "Book a call", disabled: s.offline, onclick: function () { loadSlots(false); } }), netNote());
     } else if (b.loading) {
       kids.push(h("p", { class: "note", style: "margin:0", text: "Loading Coach Tom's open times…" }));
     } else if (b.off) {
@@ -1509,7 +1521,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
             text: new Date(x).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), onclick: function () { b.pick = x; render(); } }); })));
         if (b.pick) kids.push(h("div", { style: "margin-top:12px;display:grid;gap:8px" }, [
           h("p", { class: "promise", style: "margin:0", text: "Book " + whenText(b.pick) + " with Coach Tom?" }),
-          h("button", { type: "button", class: "btn", disabled: b.busy, text: b.busy ? "Booking…" : "Book this call", onclick: function () { b.declined = null; confirmBook(); } })]));
+          h("button", { type: "button", class: "btn", disabled: b.busy || s.offline, text: b.busy ? "Booking…" : "Book this call", onclick: function () { b.declined = null; confirmBook(); } }), netNote()]));
       }
     }
     if (b.error) kids.push(h("div", { class: "err", style: "margin-top:8px", text: b.error }));
@@ -1527,16 +1539,16 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (!f.open) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below." }),
       h("button", { type: "button", class: "btn", text: "Share feedback", onclick: function () { f.open = true; render(); setTimeout(function () { var a = document.getElementById("fb-text"); if (a) a.focus(); }, 0); } })]);
     var area = h("textarea", { class: "msg", id: "fb-text", maxlength: "1000", "aria-label": "Feedback about this page",
-      oninput: function (e) { growBox(e.target); f.text = e.target.value; btn.disabled = !e.target.value.trim() || f.busy; },
+      oninput: function (e) { growBox(e.target); f.text = e.target.value; btn.disabled = !e.target.value.trim() || f.busy || s.offline; },
       onblur: function () { if (s.renderLater) { s.renderLater = false; setTimeout(render, 0); } } });
     area.value = f.text;
     var btn = h("button", { type: "button", class: "btn", text: f.busy ? "Sending…" : "Send feedback", onclick: sendFeedback });
-    btn.disabled = !f.text.trim() || f.busy;
+    btn.disabled = !f.text.trim() || f.busy || s.offline;
     setTimeout(function () { if (area.value) growBox(area); }, 0);
     var mine = !preview && token && s.result && s.result.v3 === true && s.result.friend !== true;
     return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }),
       h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below. It goes to Luke, who builds this page" + (mine ? ". For your training, message Coach Tom above." : ".") }),
-      area, f.error ? h("div", { class: "err", style: "margin-top:8px", text: f.error }) : null, h("div", { style: "margin-top:8px" }, [btn])]);
+      area, f.error ? h("div", { class: "err", style: "margin-top:8px", text: f.error }) : null, h("div", { style: "margin-top:8px" }, [btn, netNote()])]);
   }
   function sendFeedback() {
     var f = s.fb, text = (f.text || "").trim();
@@ -1555,12 +1567,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function stamp(at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
   function reportsBox() {
     var reps = (s.messages || []).filter(isReport).slice(-30).reverse();  // newest first
-    if (!reps.length) return null;
+    var waiting = outbox().filter(function (x) { return x.kind !== "message"; }).reverse();
+    if (!reps.length && !waiting.length) return null;
     return h("div", { class: "win" }, [h("h2", { text: "YOUR WORKOUT REPORTS" }),
       h("p", { class: "note", style: "margin:0 0 10px", text: "What you sent Coach Tom, newest first. He sees the same cards on his dashboard." }),
-      h("div", { class: "thread reports" }, reps.map(function (m) {
+      h("div", { class: "thread reports" }, waiting.map(function (x) { return waitBubble(x, true); }).concat(reps.map(function (m) {
         return h("div", { class: "bubble me report" }, [HMFPlan(h).report(m.text, { at: m.at, history: s.messages }) || m.text, h("small", { text: "Sent " + stamp(m.at) })]);
-      }))]);
+      })))]);
   }
   // --- Messages with Coach Tommy (18 Nov 2026) ---------------------------------------------------------
   function messageBox() {
@@ -1569,12 +1582,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       oninput: function (e) { growBox(e.target); s.msgDraft = e.target.value; btn.disabled = !e.target.value.trim() || !!s.msgBusy; },
       onblur: function () { if (s.renderLater) { s.renderLater = false; setTimeout(render, 0); } } });
     area.value = s.msgDraft || "";
-    var btn = h("button", { type: "button", class: "btn", text: s.msgBusy ? "Sending…" : "Send to Coach Tom", onclick: sendMessage });
+    var btn = h("button", { type: "button", class: "btn", text: s.msgBusy ? "Sending…" : s.offline ? "Send when back online" : "Send to Coach Tom", onclick: sendMessage });
     btn.disabled = !area.value.trim() || !!s.msgBusy;
     msgs = msgs.filter(function (m) { return !isReport(m); });  // workout reports have their own window (Tom, 23 Dec 2026)
-    var list = h("div", { class: "thread" }, msgs.length ? msgs.slice(-50).map(function (m) {
+    var waiting = outbox().filter(function (x) { return x.kind === "message"; });
+    var list = h("div", { class: "thread" }, msgs.length || waiting.length ? msgs.slice(-50).map(function (m) {
       return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [m.text, h("small", { text: (m.from === "client" ? "You" : "Coach Tom") + " · " + stamp(m.at) })]);
-    }) : [h("p", { class: "note", style: "margin:0", text: "Questions about your plan? Write to Coach Tom here. His replies show up on this page." })]);
+    }).concat(waiting.map(function (x) { return waitBubble(x, false); })) : [h("p", { class: "note", style: "margin:0", text: "Questions about your plan? Write to Coach Tom here. His replies show up on this page." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
     return h("div", { class: "win" }, [h("h2", { text: "MESSAGES · COACH TOM" }), list, area,
       s.msgError ? h("div", { class: "err", style: "margin-top:8px", text: s.msgError }) : null, h("div", { style: "margin-top:8px" }, [btn])]);
@@ -1583,12 +1597,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var text = (s.msgDraft || "").trim();
     if (!text || s.msgBusy) return;
     s.msgBusy = true; s.msgError = ""; render();
-    post({ action: "message", text: text }).then(function (reply) {
+    sendOrQueue(text, "message").then(function (reply) {  // no connection: it waits in the outbox (23 Dec 2026)
       s.msgBusy = false;
-      if (reply && reply.ok) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); s.msgDraft = ""; }
+      if (reply && reply.queued) s.msgDraft = "";
+      else if (reply && reply.ok) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); s.msgDraft = ""; saveCopy(); }
       else s.msgError = (reply && reply.error) || "That didn't send. Please try again.";
       render();
-    }).catch(function () { s.msgBusy = false; s.msgError = "That didn't send. Check your connection and try again."; render(); });
+    }).catch(function (e) { s.msgBusy = false; s.msgError = e && e.shown ? e.message : "That didn't send. Check your connection and try again."; render(); });
   }
   // A check that lands while they're typing a message waits until they leave the box (a redraw would close the keyboard).
   function softRender() {
@@ -1613,7 +1628,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (rd.used) return h("p", { class: "note", style: "margin:10px 0 0", text: "You've used your one redraw. Still not quite you? Email " + SUPPORT_EMAIL + " and we'll help." });
     if (!rd.available) return null;
     return h("div", { style: "display:grid;gap:6px;margin-top:10px" }, [
-      h("button", { type: "button", class: "btn", disabled: s.redrawBusy, text: s.redrawBusy ? "Asking…" : "Not quite you? Redraw once", onclick: askRedraw }),
+      h("button", { type: "button", class: "btn", disabled: s.redrawBusy || s.offline, text: s.redrawBusy ? "Asking…" : "Not quite you? Redraw once", onclick: askRedraw }), netNote(),
       h("p", { class: "note", style: "margin:0", text: "You get one redraw." }),
       s.redrawError ? h("div", { class: "err", text: s.redrawError }) : null]);
   }
@@ -1628,9 +1643,141 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     }).catch(function () { s.redrawBusy = false; s.redrawError = "That didn't go through. Check your connection and try again."; render(); });
   }
 
+  // --- Offline (Luke, 23 Dec 2026: "workout plan and tracking should still work via local memory") ---------------
+  // sw.js keeps the page itself. Here: the last answer from the script is saved per link, so the page draws straight
+  // away (and with no connection); a banner says what waits for a connection; workout reports and messages written
+  // offline wait in an outbox and go, oldest first, once the script answers again. Booking, cancelling, feedback, the
+  // redraw and Your data are never queued: their buttons say "Needs a connection".
+  var LINK_NO = String(token || "").split(".")[0];
+  var SAVE_KEY = "hmf-saved:" + LINK_NO, OUT_KEY = "hmf-outbox:" + LINK_NO, SENT_KEY = "hmf-outbox-sent:" + LINK_NO, LOCK_KEY = "hmf-outbox-lock:" + LINK_NO;
+  var AVATAR_SAVE_MAX = 1500000;  // characters of base64; a bigger picture isn't kept offline
+  var WAIT_TEXT = "Waiting to send — sends when you're back online";
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function saveCopy() {
+    if (preview || !token || !s.result) return;
+    var c = { v: 1, tok: token, saved_at: new Date().toISOString(), result: s.result, messages: s.messages || [], earlier: s.earlier || [],
+      deleting: !!s.deleting, booking: (s.book && s.book.booking) || null, avatar: s.avatar && s.avatar.length <= AVATAR_SAVE_MAX ? s.avatar : null };
+    var ok = lsSet(SAVE_KEY, c);
+    if (!ok && c.avatar) { c.avatar = null; ok = lsSet(SAVE_KEY, c); }  // too big with the picture: keep the plan without it
+    if (!ok) { lsDel(SAVE_KEY); ok = lsSet(SAVE_KEY, c); }
+    if (ok) s.savedAt = c.saved_at;
+  }
+  function loadCopy() { var c = lsGet(SAVE_KEY, null); return c && c.tok === token && c.result ? c : null; }
+  function forgetLink() { lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); }
+  s.offline = navigator.onLine === false;
+  function setOffline(off) {
+    if (!!s.offline === off) return;
+    s.offline = off;
+    var b = s.book; if (!off && b && b.checked && !b.slots && !b.booking) b.checked = false;  // look up a booked call again
+    softRender();
+  }
+  // The assessment for a link with no saved copy, while offline, would look like starting over: say why instead.
+  function offlineGate() { return !!(token && !preview && s.offline && s.noCopy && !s.done && !s.closed && !s.checking); }
+  function offlineBanner() {
+    if (!s.offline || preview || !token || s.checking || s.closed || offlineGate()) return null;
+    return h("div", { class: "offline", role: "status" }, [h("b", { text: "You're offline." }),
+      h("span", { text: "Your plan and workout logging still work. Messages, booking and sending reports wait until you're back online." }),
+      s.savedAt && s.result ? h("small", { text: "Last updated " + stamp(s.savedAt) }) : null]);
+  }
+  function offlineScreen() {
+    return [head(null, "You're offline", "Connect to the internet once to open your page. After that, your plan and workout logging work offline too."),
+      h("button", { type: "button", class: "btn", text: "Try again", onclick: function () { checkResult(); } })];
+  }
+  function netNote() { return s.offline ? h("p", { class: "note net-note", text: "Needs a connection" }) : null; }
+  // The outbox: [{cid, kind: "report" | "message", text, at, error?}] per link, oldest first.
+  function outbox() { var l = lsGet(OUT_KEY, []); return Array.isArray(l) ? l : []; }
+  function setOutbox(list) { if (list.length) lsSet(OUT_KEY, list); else lsDel(OUT_KEY); }
+  function newCid() { return "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  // For the plan cards: "waiting", the time it went, or null (cancelled or unknown).
+  function queuedState(cid) {
+    if (outbox().some(function (x) { return x.cid === cid; })) return "waiting";
+    return lsGet(SENT_KEY, {})[cid] || null;
+  }
+  // Messages plus reports still waiting, so "this week", the charts and "last time" count a workout logged offline.
+  function allMsgs() {
+    return (s.messages || []).concat(outbox().filter(function (x) { return x.kind !== "message"; }).map(function (x) {
+      return { id: x.cid, from: "client", text: x.text, at: x.at, pending: true }; }));
+  }
+  // Workout reports, training logs and messages: sent now, or kept for later when the network (not the script) fails.
+  // One client id per item, sent along (cid) and kept for every retry.
+  function sendOrQueue(text, kind) {
+    var cid = newCid();
+    function keep() {
+      var list = outbox(); list.push({ cid: cid, kind: kind, text: text, at: new Date().toISOString() });
+      if (!lsSet(OUT_KEY, list)) { var e = new Error("No connection, and this phone has no room to keep it. Try again when you're back online."); e.shown = true; throw e; }
+      return { ok: true, queued: true, cid: cid, messages: s.messages };
+    }
+    if (s.offline) return Promise.resolve().then(function () { var r = keep(); setTimeout(checkResult, 0); return r; });  // and see if we're back
+    return post({ action: "message", text: text, cid: cid }).catch(function (e) { if (e && e.network) return keep(); throw e; });
+  }
+  var flushing = false;
+  function flushOutbox() {
+    if (flushing || preview || !token || s.offline || !outbox().length) return;
+    var lock = lsGet(LOCK_KEY, 0); if (lock && Date.now() - lock < 60000) return;  // another tab of this page is sending them
+    flushing = true; lsSet(LOCK_KEY, Date.now());
+    function stop() { flushing = false; s.sendingCid = ""; lsDel(LOCK_KEY); softRender(); }
+    function gone(it, reply) {
+      setOutbox(outbox().filter(function (x) { return x.cid !== it.cid; }));
+      var sent = lsGet(SENT_KEY, {}); sent[it.cid] = new Date().toISOString();
+      var keys = Object.keys(sent).sort(function (a, b) { return sent[a] < sent[b] ? -1 : 1; }); keys.slice(0, Math.max(0, keys.length - 40)).forEach(function (k) { delete sent[k]; });
+      lsSet(SENT_KEY, sent);
+      if (reply) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); }
+    }
+    (function next() {
+      var it = outbox().filter(function (x) { return !x.error; })[0];
+      if (!it) return stop();
+      // Already in the thread (an earlier try reached the script but its answer was lost): never post it twice.
+      var from = Date.parse(it.at) - 120000, text = String(it.text).trim();
+      if ((s.messages || []).some(function (m) { return m.from === "client" && m.text === text && Date.parse(m.at) >= from; })) { gone(it, null); return next(); }
+      s.sendingCid = it.cid; lsSet(LOCK_KEY, Date.now()); softRender();
+      post({ action: "message", text: it.text, cid: it.cid }).then(function (reply) {
+        if (reply && reply.ok) { gone(it, reply); next(); return; }
+        setOutbox(outbox().map(function (x) { if (x.cid === it.cid) x.error = (reply && reply.error) || "That didn't send."; return x; }));
+        stop();
+      }, stop);
+    })();
+  }
+  function cancelWaiting(cid) { setOutbox(outbox().filter(function (x) { return x.cid !== cid; })); render(); }
+  function waitBubble(it, report) {
+    var busy = s.sendingCid === it.cid;
+    return h("div", { class: "bubble me wait" + (report ? " report" : "") }, [
+      report ? (window.HMFPlan && HMFPlan(h).report(it.text, { at: it.at, history: s.messages })) || it.text : it.text,
+      h("small", { class: "wait-l", text: busy ? "Sending…" : it.error ? "Couldn't send: " + it.error : WAIT_TEXT }),
+      busy ? null : h("div", { class: "wait-b" }, [
+        it.error && !s.offline ? h("button", { type: "button", text: "Try again", onclick: function () {
+          setOutbox(outbox().map(function (x) { if (x.cid === it.cid) delete x.error; return x; })); flushOutbox(); render(); } }) : null,
+        h("button", { type: "button", text: "Cancel", "aria-label": "Cancel this waiting " + (report ? "report" : "message"), onclick: function () { cancelWaiting(it.cid); } })])]);
+  }
+  window.addEventListener("online", function () { if (preview || !token) return; setOffline(false); checkResult(); });
+  window.addEventListener("offline", function () { setOffline(true); });
+  // The service worker (sw.js): only on https or this Mac, and the page works the same if it can't start.
+  function registerWorker() {
+    try {
+      if (!("serviceWorker" in navigator)) return;
+      if (location.protocol !== "https:" && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return;
+      // What this page loaded, for the worker to keep: sent once it runs, and again if a new worker takes over.
+      var list = function (to) {
+        var urls = [location.href.split("#")[0], "icon-192.png", "icon-512.png", "manifest-client.json"];
+        Array.prototype.forEach.call(document.querySelectorAll("script[src], link[rel=stylesheet][href], link[rel=apple-touch-icon][href]"), function (el) { urls.push(el.src || el.href); });
+        var rk = s.result && s.result.rank; if (/^[SABCDE]$/.test(rk || "")) urls.push("img/rank-" + rk + ".png");  // the share card's badge
+        if (to) to.postMessage({ type: "cache-urls", urls: urls });
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", function () { list(navigator.serviceWorker.controller); });
+      navigator.serviceWorker.register("sw.js").then(function () { return navigator.serviceWorker.ready; }).then(function (reg) { list(reg && reg.active); }).catch(function () {});
+    } catch (e) {}
+  }
+
   // --- Talking to the Apps Script (ported from v2) -------------------------------------------------------
+  // A network failure (no answer, or none within 45 s) rejects with .network and marks the page offline; any answer
+  // marks it online again.
+  var POST_WAIT_MS = 45000;
   function post(fields) {
-    return fetch(ENDPOINT, { method: "POST", body: new URLSearchParams(Object.assign({ token: token }, fields)) }).then(function (r) { return r.json(); });
+    var ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, POST_WAIT_MS) : 0;
+    return fetch(ENDPOINT, { method: "POST", body: new URLSearchParams(Object.assign({ token: token }, fields)), signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      clearTimeout(timer); setOffline(false); return r.json();
+    }, function () { clearTimeout(timer); var e = new Error("network"); e.network = true; setOffline(true); throw e; });
   }
   function send() {
     if (preview) { s.done = true; render(); window.scrollTo(0, 0); return; }
@@ -1663,7 +1810,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // Google's web app sometimes loses a reply with a picture in it (v2, 23 Oct 2026), so try a few times.
   function loadAvatar(n) {
     post({ action: "avatar" }).then(function (a) {
-      if (a && a.ok && a.jpeg) { s.avatar = a.jpeg; render(); } else if (n < 5) setTimeout(function () { loadAvatar(n + 1); }, 4000);
+      if (a && a.ok && a.jpeg) { s.avatar = a.jpeg; saveCopy(); render(); } else if (n < 5) setTimeout(function () { loadAvatar(n + 1); }, 4000);
     }).catch(function () { if (n < 5) setTimeout(function () { loadAvatar(n + 1); }, 4000); });
   }
   // A used link is the person's results page: check now, every 30 s until the art is in (or while a redraw is being
@@ -1674,7 +1821,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (preview || !token) return;
     post({ action: "result" }).then(function (reply) { loaderDone(function () {
       var was = s.checking; s.checking = false;
-      if (reply && reply.error && !reply.ok) { s.closed = reply.error; render(); return; }
+      if (reply && reply.error && !reply.ok) { s.closed = reply.error; lsDel(SAVE_KEY); render(); return; }
       if (!reply || !reply.ok) { if (was) render(); return; }
       if (reply.result && !reply.result.held) {
         var first = !s.result, changed = JSON.stringify(reply.result) !== JSON.stringify(s.result) ||
@@ -1686,14 +1833,21 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (s.redrawWas && !waiting && (reply.result.redraw || {}).used) { s.redrawAsked = false; if (reply.has_avatar) loadAvatar(0); } // the new hero is in
         else if (reply.has_avatar && !s.avatar) loadAvatar(0);
         s.redrawWas = waiting;
+        if (changed || !s.copyFresh) { saveCopy(); s.copyFresh = true; }  // what the page needs to open offline
         if (changed || was) softRender();
+        flushOutbox();  // anything written offline goes now, oldest first
         if (first) rerenderAtReady();
         // After the plan is in, keep checking every minute while the page is on screen, for Tommy's messages.
         if (!reply.has_avatar || waiting) poll(30000); else if (!reply.result.plan && !reply.result.training) poll(120000);
         else if (reply.result.v3 === true) poll(60000);
       } else if (reply.submitted || reply.result) { var again = !s.done; s.done = true; if (again || was) render(); if (again) rerenderAtReady(); poll(30000); }
       else if (was) render();
-    }); }).catch(function () { loaderDone(function () { if (s.checking) { s.checking = false; render(); } else if (s.done) poll(60000); }); });
+    }); }).catch(function (e) { loaderDone(function () {
+      var net = e && e.network;
+      if (s.checking) { s.checking = false; if (net) { s.noCopy = true; poll(30000); } render(); }
+      else if (s.done) poll(60000);
+      else if (net && s.noCopy) poll(30000);
+    }); });
   }
 
   // Loading screen (Luke, 23 Dec 2026: "this loading page is kind of lame, especially if we're going to make it an app"):
@@ -1739,20 +1893,20 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function doneLine() {
     var r = s.result || {}, t = r.training && r.training.text;
     if (!t || !window.HMFPlan || !HMFPlan(h).weekStatus) return r.rank && r.v3 ? r.rank + "-rank hero" : "Quest complete";
-    var w = HMFPlan(h).weekStatus(t, s.messages), rk = r.rank ? r.rank + "-rank · " : "";
+    var w = HMFPlan(h).weekStatus(t, allMsgs()), rk = r.rank ? r.rank + "-rank · " : "";
     if (w.pain) return rk + "Pain noted · Coach Tom will look";
     return rk + "This week " + (w.total ? w.done + " of " + w.total + " workouts" : w.done + (w.done === 1 ? " workout" : " workouts"));
   }
   function doneGauge() {  // this week's share of Tom's plan, once there is one
     var r = s.result || {}, t = r.training && r.training.text;
     if (!t || !window.HMFPlan || !HMFPlan(h).weekStatus) return 100;
-    var w = HMFPlan(h).weekStatus(t, s.messages);
+    var w = HMFPlan(h).weekStatus(t, allMsgs());
     return w.total ? Math.max(4, Math.min(100, Math.round(w.done / w.total * 100))) : 100;
   }
   function bar() {
     var all = steps(), n = s.step, left = all.slice(n).reduce(function (t, k) { return t + (ETA[k] || 15); }, 0);
     var sg = stageOf(all[n]);
-    document.getElementById("count").textContent = s.closed || s.checking ? "" : s.done ? doneLine() : "Stage " + (sg + 1) + " of " + STAGES.length + " · " + STAGES[sg][0] + " · about " + Math.max(1, Math.round(left / 60)) + " min";
+    document.getElementById("count").textContent = s.closed || s.checking || offlineGate() ? "" : s.done ? doneLine() : "Stage " + (sg + 1) + " of " + STAGES.length + " · " + STAGES[sg][0] + " · about " + Math.max(1, Math.round(left / 60)) + " min";
     document.getElementById("gauge").style.width = (s.done ? doneGauge() : 8 + (n / all.length) * 92) + "%";
     var go = document.querySelector("nav.actions .go"); if (go) go.disabled = !canGo();
     var pr = document.getElementById("problem"), msg = s.done ? null : problem(all[n]);
@@ -1761,7 +1915,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function go(d) { stopCam(); s.error = ""; s.step = Math.max(0, Math.min(steps().length - 1, s.step + d)); render(); window.scrollTo(0, 0); }
   function nav() {
     var e = document.getElementById("nav"); e.replaceChildren();
-    if (s.done || s.checking || s.closed) return;
+    if (s.done || s.checking || s.closed || offlineGate()) return;
     var all = steps(), st = all[s.step], last = st === "review";
     if (s.step > 0) e.appendChild(h("button", { type: "button", text: "Back", onclick: function () { go(-1); } }));
     e.appendChild(h("button", { type: "button", class: "go", text: last ? (s.sending ? "Sending…" : "Forge my hero") : st === "release" ? "Agree and add my photo" : "Next", disabled: !canGo(),
@@ -1771,7 +1925,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var m = document.getElementById("main"), all = steps();
     if (s.step >= all.length) s.step = all.length - 1;
     var kids = s.closed ? [head(null, "This link is closed", s.closed), h("p", { class: "closed-note", text: "Ask Coach Tom if you'd like a new one." })] :
-      s.checking ? [loaderScreen()] : s.done ? doneScreen() : screen();
+      s.checking ? [loaderScreen()] : offlineGate() ? offlineScreen() : s.done ? doneScreen() : screen();
+    kids.unshift(offlineBanner());
     m.replaceChildren.apply(m, kids.filter(Boolean));
     nav(); bar(); footer();
   }
@@ -1781,9 +1936,17 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // Opening a different results link in this tab (for example "See your results") starts the page again.
   window.addEventListener("hashchange", function () { if (!preview && hashToken() !== token) location.reload(); });
   if (!C || !K) { document.getElementById("main").textContent = "This page didn't load properly. Please reload it."; return; }
+  // A saved copy of this link's page (23 Dec 2026): draw it now, then refresh from the script as before.
+  var COPY = !preview && token ? loadCopy() : null;
+  if (COPY) {
+    s.result = COPY.result; s.messages = COPY.messages || []; s.earlier = COPY.earlier || []; s.avatar = COPY.avatar || null;
+    s.deleting = !!COPY.deleting; s.done = true; s.checking = false; s.savedAt = COPY.saved_at;
+    if (COPY.booking && Date.parse(COPY.booking.end) > Date.now()) bk().booking = COPY.booking;
+  }
   render();
   checkResult();
   backButton();
+  if (document.readyState === "complete") registerWorker(); else window.addEventListener("load", registerWorker);
   // Back on screen, or a notification tapped: check right away (18 Nov 2026).
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && s.done && token) checkResult(); });
   if (window.HMFApp) { HMFApp.onRefresh(function () { if (token) checkResult(); });
