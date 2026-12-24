@@ -278,6 +278,14 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .btn.solid { background: var(--gold); color: #1a1405; }
 .thread { display: grid; gap: 8px; max-height: 360px; overflow-y: auto; margin: 0 0 10px; padding-right: 2px; }
 .thread.reports { max-height: 560px; }
+.call-list { display: grid; gap: 6px; }
+.call-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--frame-dim); }
+.call-row:first-child { border-top: none; }
+.call-row.soon { border-left: 3px solid var(--gold); padding-left: 8px; }
+.call-when b { display: block; font: 700 13px var(--body); color: var(--ice); }
+.call-when span { font: 500 12px var(--mono); color: var(--muted); }
+.call-who { background: none; border: none; color: var(--text); font: 700 16px var(--body); text-align: left; padding: 0; cursor: pointer; }
+.call-join { font: 700 13px var(--body); color: #03050b; background: var(--gold); padding: 7px 12px; text-decoration: none; white-space: nowrap; }
 .thread.reports .bubble { max-width: 100%; }
 .bubble.fresh { border-color: var(--gold); }
 .newtag { display: inline-block; font: 700 11px var(--mono); letter-spacing: .1em; color: #03050b; background: var(--gold); padding: 1px 6px; margin-bottom: 6px; }
@@ -445,7 +453,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         var s = it.sent || {};
         return card && it.token ? { token: String(it.token), card: card, sent: s.plan ? { plan: s.plan, sent_at: s.sent_at } : null,
           training: s.training ? { plan: s.training, sent_at: s.training_sent_at } : null, has_avatar: !!it.has_avatar,
-          earlier: Array.isArray(it.earlier) ? it.earlier : [], messages: Array.isArray(it.messages) ? it.messages : [] } : null;
+          earlier: Array.isArray(it.earlier) ? it.earlier : [], messages: Array.isArray(it.messages) ? it.messages : [],
+          booking: it.booking && it.booking.start ? it.booking : null } : null;  // their next booked call (23 Dec 2026)
       }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       if (r.open && !find(r.open)) r.open = null;
       if (r.open) seen(find(r.open));
@@ -544,6 +553,23 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     document.body.appendChild(a); a.click(); a.remove();
   }
 
+  // Upcoming calls (Tom, 23 Dec 2026): every client's next booked call, soonest first, with the call link.
+  function callsBox() {
+    var now = Date.now(), calls = r.items.filter(function (it) { return it.booking && Date.parse(it.booking.end || it.booking.start) > now; })
+      .sort(function (a, b) { return a.booking.start < b.booking.start ? -1 : 1; });
+    if (!calls.length) return null;
+    var dayOf = function (iso) { var d = new Date(iso), t = new Date(), k = function (x) { return x.toDateString(); };
+      return k(d) === k(t) ? "Today" : k(d) === k(new Date(t.getTime() + 86400000)) ? "Tomorrow" : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }); };
+    return h("div", { class: "win calls" }, [h("h2", { text: "UPCOMING CALLS · " + calls.length }),
+      h("div", { class: "call-list" }, calls.map(function (it) {
+        var b = it.booking, st = new Date(b.start), live = Date.parse(b.start) - now < 15 * 60000;
+        return h("div", { class: "call-row" + (live ? " soon" : "") }, [
+          h("div", { class: "call-when" }, [h("b", { text: dayOf(b.start) }), h("span", { text: st.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })]),
+          h("button", { type: "button", class: "call-who", text: name(it), onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }),
+          b.link && /^https:\/\//.test(b.link) ? h("a", { class: "call-join", href: b.link, target: "_blank", rel: "noopener", text: live ? "Join now" : "Call link" }) : h("span", { class: "note", text: "Link in your calendar" })]);
+      })),
+      h("p", { class: "note", style: "margin:8px 0 0", text: "Times are in your time zone. Tap a name to open that client before the call." })]);
+  }
   function realList() {
     var out = [h("div", {}, [h("div", { class: "area", text: "Coach Tom" }), h("h1", { text: "Your clients" }),
       h("p", { class: "sub", text: "Everyone who sent the assessment, newest first. Tap a client for their answers, an AI summary, a nutrition draft you can edit and send, and a box for their training plan." })])];
@@ -554,6 +580,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("button", { type: "button", class: "btn", text: "Download sheet (CSV)", disabled: !r.items.length, onclick: download }),
       h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: r.loading ? "Refreshing…" : "Refresh", disabled: r.loading, onclick: load })]));
     if (!r.items.length) return out.concat(r.error ? [] : [h("div", { class: "sheet empty", text: "No clients yet. Your clients show up here after they send the assessment and the Mac has scored it." })]);
+    var cb = callsBox(); if (cb) out.push(cb);
     out.push(h("div", { class: "clients" }, r.items.map(function (it) {
       var st = status(it);
       return h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }, [
