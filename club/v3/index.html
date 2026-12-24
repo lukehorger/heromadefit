@@ -330,6 +330,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // A friend link, ?friend=1 (Luke, 25 Nov 2026): the full assessment, rank and hero, but the entry never goes to Tommy's
   // dashboard, and the page leaves out his plan, calls and messages. The Mac decides from the saved answers (form.friend).
   var FRIEND = /[?&]friend=1(&|$)/.test(location.search);
+  // Google's test phones (24 Dec 2026): Play tests every Android build with a robot that signed up three times as
+  // "Alex", messaged Tom and booked a call on his calendar. The Android app marks those phones (MainActivity,
+  // "firebase.test.lab"); ?testphone=1 does the same for a check by hand. Their answers go as a friend-link test:
+  // never on Tom's dashboard, no calls or messages, and the script deletes them by itself a few hours later.
+  var TEST_PHONE = /HMFTestPhone/.test(navigator.userAgent || "") || /[?&]testphone=1(&|$)/.test(location.search);
   // Tommy's Calendly check-in link was switched off on 4 Dec 2026; calls are booked on this page since (callBox).
   var TOKEN_KEY = "hmf-v3-token";  // the last link this device got back, so the shared link can find it again
   // 18 Nov 2026: the home-screen app (and a tapped notification) can open without #t=; it goes to this phone's link.
@@ -615,7 +620,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var photo = photoWay(), f = { page: "club-v3", consent_version: consent().version, consent_method: "web_link", first_name: s.name.trim(), adult: s.adult,
       agreed: s.collect && s.share && (photo ? s.photoAgreed : !consent().describe || s.describeAgreed), agreed_collect: s.collect, agreed_share: s.share,
       way_in: photo ? "selfie" : "describe" };
-    if (FRIEND) f.friend = true;
+    if (FRIEND || TEST_PHONE) f.friend = true;
+    if (TEST_PHONE) f.test_device = true;
     if (photo) f.face_release = { signed_name: s.signedName.trim() };
     f.sex = s.sex === "Female" ? "female" : "male";
     if (s.way === "describe") f.description = Object.assign({}, s.look, { extra: cap(s.look.extra, C.extra_max || 120) });
@@ -1797,6 +1803,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (!s.submitId) s.submitId = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(16)),
       function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
     if (!token) body.set("submit_id", s.submitId);
+    if (TEST_PHONE) body.set("test", "1");
     body.set("form", JSON.stringify(form()));
     if (photoWay() && s.photo) body.set("selfie", s.photo.b64);
     fetch(ENDPOINT, { method: "POST", body: body }).then(function (r) { return r.json(); }).then(function (reply) {
