@@ -635,6 +635,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       way_in: photo ? "selfie" : "describe" };
     if (FRIEND || TEST_PHONE) f.friend = true;
     if (TEST_PHONE) f.test_device = true;
+    // Where the answers came from (24 Dec 2026): the script holds Android-app sign-ups while only Luke tests on Android,
+    // because Google's review robot isn't always marked as a test phone. Just the platform, nothing else about the device.
+    f.client = { app: inApp(), platform: (window.Capacitor && window.Capacitor.getPlatform) ? window.Capacitor.getPlatform() : "web" };
     if (photo) f.face_release = { signed_name: s.signedName.trim() };
     f.sex = s.sex === "Female" ? "female" : "male";
     if (s.way === "describe") f.description = Object.assign({}, s.look, { extra: cap(s.look.extra, C.extra_max || 120) });
