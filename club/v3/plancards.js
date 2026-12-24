@@ -85,6 +85,7 @@
     ".tp-rest { display: inline-block; margin-top: 4px; font: 600 12px var(--mono); color: var(--ice); }",
     ".rt-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #0b1224; border-top: 2px solid var(--gold); }",
     ".rt-bar[hidden] { display: none !important; }",
+    "body:has(nav.tabs) .rt-bar { bottom: var(--tabs-h); padding-bottom: 10px; }",  // above the bottom tabs (24 Dec 2026)
     ".rt-bar .rt-t { font: 800 22px var(--mono); color: var(--text); min-width: 0; overflow: hidden; white-space: nowrap; } .rt-bar .rt-t small { display: block; font: 600 10px var(--mono); letter-spacing: .1em; color: var(--gold); }",
     ".rt-bar button { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 13px var(--body); padding: 8px 9px; min-width: 40px; cursor: pointer; }",
     ".rt-bar.over { border-top-color: var(--done); } .rt-bar.over .rt-t { color: var(--done); }",
@@ -176,10 +177,14 @@
     function notifyAt(when, title, body) {
       var N = nativeN(); if (!N) return;
       var go = function () { N.cancel({ notifications: [{ id: 4201 }] }).catch(function () {}).then(function () {
-        return N.schedule({ notifications: [{ id: 4201, title: title, body: body, schedule: { at: new Date(when), allowWhileIdle: true }, sound: null }] }); }).catch(function () {}); };
+        return N.schedule({ notifications: [{ id: 4201, title: title, body: body, schedule: { at: new Date(when), allowWhileIdle: true }, sound: pingName() }] }); }).catch(function () {}); };
       if (asked) return go();
       asked = true; N.requestPermissions().then(go, go);
     }
+    // 24 Dec 2026 (Luke: "I get the notification… but I don't hear the ping"): with no sound named, iOS shows it silently.
+    // iPhone builds from 7 carry ping.wav; on an older build iOS can't find it and plays its default sound instead.
+    // Android keeps its channel's default sound (null). Either way the phone's silent switch still mutes it.
+    function pingName() { var C = window.Capacitor; return C && C.getPlatform && C.getPlatform() === "ios" ? "ping.wav" : null; }
     function unnotify() { var N = nativeN(); if (N) N.cancel({ notifications: [{ id: 4201 }] }).catch(function () {}); }
     var noteTitle = "Rest over", noteBody = "Time for your next set.";
     function renotify() { var total = phases.reduce(function (n, p) { return n + p.secs * 1000; }, end); notifyAt(total, noteTitle, noteBody); }
@@ -221,10 +226,12 @@
     function next() { var p = phases.shift(); end = Date.now() + p.secs * 1000; lbl.textContent = p.label; t.textContent = mm(p.secs); }
     function run(list, then) {
       if (!bar) build();
+      // "transient": the beep plays over Spotify or a podcast (ducking it a moment) instead of stopping it (Luke, 24 Dec 2026).
+      try { if (navigator.audioSession && navigator.audioSession.type !== "transient") navigator.audioSession.type = "transient"; } catch (e) {}
       try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch (e) { ctx = null; }
       phases = list.slice(); done = then || null; hideAt = 0; next(); bar.classList.remove("over");
       noteTitle = then ? "Time's up" : "Rest over"; noteBody = then ? "Hold done. Log it and keep going." : "Time for your next set."; renotify();
-      bar.hidden = false; document.body.style.paddingBottom = "84px"; awake(); clearInterval(tick); tick = setInterval(draw, 250); draw();
+      bar.hidden = false; document.body.style.paddingBottom = document.querySelector("nav.tabs") ? "74px" : "84px"; awake(); clearInterval(tick); tick = setInterval(draw, 250); draw();
     }
     function short(name) {  // "One arm straight arm planks" → "ONE ARM STRAIGHT" (names come without Tom's numbers)
       name = String(name || "").replace(/^[A-H]\d\s+/, "").replace(PRESCRIPTION, "");
