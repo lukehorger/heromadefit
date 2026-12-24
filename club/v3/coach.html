@@ -243,6 +243,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 .client .who { min-width: 0; }
 .client .who b { font: 700 18px var(--body); display: block; }
 .client .who span { font: 500 12px/1.5 var(--mono); color: var(--muted); }
+.client .who span.pg-hl { display: block; color: var(--ice); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .client .tags { grid-column: 1 / -1; }
 .client .open { font: 600 13px var(--body); color: var(--ice); }
@@ -320,7 +321,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223d"></script>
+<script src="plancards.js?v=20261223e"></script>
 <script>
 (function () {
   "use strict";
@@ -618,7 +619,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       var st = status(it);
       return h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }, [
         face(it),
-        h("div", { class: "who" }, [h("b", { text: name(it) }), h("span", { text: line(it) })]),
+        h("div", { class: "who" }, [h("b", { text: name(it) }), h("span", { text: line(it) }),
+          (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })()]),
         h("span", { class: "status" + st[1], text: st[0] }),
         flagTags(it.card)]);
     })));
@@ -684,6 +686,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             stats(c).length ? null : h("p", { class: "note", style: "margin:0", text: "No ranked stats." })]),  // no belts (Tommy, 18 Nov 2026)
           h("div", { class: "sheet" }, [h("h2", { text: "THEIR HERO" }), hero])]),
         h("div", { style: "display:grid;gap:18px" }, [
+          window.HMFPlan && HMFPlan(h).progress ? HMFPlan(h).progress(it.messages, "PROGRESS · " + name(it).toUpperCase()) : null,
           reportsBox(it),
           messageBox(it),
           h("div", { class: "win" }, [h("h2", { text: "NUTRITION DRAFT" }),

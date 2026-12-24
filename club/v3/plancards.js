@@ -96,6 +96,14 @@
     ".wr-ex .note { display: block; color: var(--text); font-style: italic; font-size: 13px; margin-top: 2px; }",
     ".wr-ex .last { display: block; color: var(--muted); font: 500 12px/1.4 var(--mono); margin-top: 2px; }",
     ".st-last { border-left: 3px solid var(--ice); background: rgba(77,186,255,.06); padding: 6px 10px; margin: 0 0 10px; font: 400 14px/1.4 var(--body); }",
+    ".pg-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }",
+    ".pg-tile { border: 1px solid var(--frame-dim); padding: 8px 10px; }",
+    ".pg-tile b { display: block; font: 800 20px/1.2 var(--body); color: var(--text); }",
+    ".pg-tile span { font: 500 12px/1.3 var(--body); color: var(--muted); }",
+    ".pg-h { font: 700 14px var(--body); color: var(--text); margin: 12px 0 4px; }",
+    ".pg-chart svg { display: block; width: 100%; height: auto; overflow: visible; }",
+    ".pg-chart .tip { font: 600 12px var(--mono); }",
+    ".pg-hl { font: 500 12px/1.4 var(--mono); color: var(--ice); margin-top: 4px; }",
     ".st-last b { display: block; font: 700 11px/1.4 var(--mono); letter-spacing: .1em; color: var(--ice); }",
     ".wr-sum { margin: 0 0 8px; font: 700 13px var(--mono); color: var(--text); }",
     ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden] { display: none !important; }",
@@ -545,6 +553,94 @@
       if (planAt && since && now - since >= 5 * 86400000) out.push({ kind: "quiet", at: new Date(since).toISOString(), text: "no workout logged in " + Math.floor((now - since) / 86400000) + " days" });
       return out;
     }
+    // Progress (Tom, 23 Dec 2026: approved from the call video): from a client's own workout reports. Top set over time for
+    // their most-logged lift, weekly volume (weight × reps, in lb), workouts this month, pain flags. Nothing is made up:
+    // with too few reports a part is left out.
+    function setList(did) {
+      var t = String(did || "").split(" · RIR")[0].trim(), out = [], kg = /\bkg\b/.test(t), f = kg ? 2.2046 : 1;
+      if (/ × /.test(t)) t.split(/;\s*/).forEach(function (g) {
+        var m = /^(\d+(?:\.\d+)?|bodyweight)\s*(?:lb|kg)?\s*×\s*(.+)$/.exec(g.trim()); if (!m) return;
+        m[2].split(/,\s*/).forEach(function (r) { var n = parseInt(r, 10); if (n > 0) out.push({ w: m[1] === "bodyweight" ? 0 : parseFloat(m[1]) * f, r: n }); });
+      });
+      else (t.match(/\d+(?:\.\d+)?\s*×\s*\d+/g) || []).forEach(function (x) { var p = x.split(/\s*×\s*/); out.push({ w: parseFloat(p[0]) * f, r: parseInt(p[1], 10) }); });
+      return out;
+    }
+    function workouts(msgs) {
+      return (msgs || []).filter(function (m) { return m && m.from === "client" && /^📋 WORKOUT REPORT/.test(m.text || ""); })
+        .map(function (m) { return { at: m.at, items: reportItems(m.text) }; });
+    }
+    function liftSeries(ws) {  // the lift with the most weighted entries: [{at, top}] oldest first
+      var by = {};
+      ws.forEach(function (w) { w.items.forEach(function (x) {
+        var top = Math.max.apply(null, setList(x.did).map(function (s) { return s.w; }).concat([0]));
+        if (top > 0) { var k = exKey(x.name); (by[k] = by[k] || { name: x.name, pts: [] }).pts.push({ at: w.at, top: Math.round(top * 2) / 2 }); }
+      }); });
+      var best = null; Object.keys(by).forEach(function (k) { if (!best || by[k].pts.length > best.pts.length) best = by[k]; });
+      return best && best.pts.length >= 2 ? best : null;
+    }
+    function weekStart(d) { d = new Date(d); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
+    function highlight(msgs) {  // one line for Tom's client list
+      var ws = workouts(msgs), all = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
+      if (!all.length) return "";
+      var wk = all.filter(function (m) { return Date.now() - Date.parse(m.at) < 7 * 86400000; }).length, ls = liftSeries(ws), bits = [wk + (wk === 1 ? " workout" : " workouts") + " in 7 days"];
+      if (ls) { var d = ls.pts[ls.pts.length - 1].top - ls.pts[0].top; bits.push(ls.name.replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").slice(0, 26) + " " + ls.pts[ls.pts.length - 1].top + " lb" + (d ? " (" + (d > 0 ? "+" : "") + d + ")" : "")); }
+      return bits.join(" · ");
+    }
+    function svgEl(tag, attrs, kids) {
+      var e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+      (kids || []).forEach(function (k) { e.appendChild(typeof k === "string" ? document.createTextNode(k) : k); });
+      return e;
+    }
+    function lineChart(pts, unitTxt) {  // one series, so no legend; first and last values labelled; hover shows each point
+      var W = 340, H = 150, L = 8, R = 8, T = 22, B = 22, lo = Math.min.apply(null, pts.map(function (p) { return p.v; })), hi = Math.max.apply(null, pts.map(function (p) { return p.v; }));
+      if (hi === lo) { hi += 5; lo -= 5; }
+      var x = function (i) { return L + (pts.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (pts.length - 1)); }, y = function (v) { return T + (hi - v) / (hi - lo) * (H - T - B); };
+      var kids = [svgEl("line", { x1: L, x2: W - R, y1: H - B, y2: H - B, stroke: "currentColor", "stroke-opacity": ".25" }),
+        svgEl("polyline", { points: pts.map(function (p, i) { return x(i) + "," + y(p.v); }).join(" "), fill: "none", stroke: "#ffca57", "stroke-width": 2, "stroke-linejoin": "round" })];
+      pts.forEach(function (p, i) {
+        var g = svgEl("g", {}, [svgEl("title", {}, [p.label + ": " + p.v + " " + unitTxt]), svgEl("circle", { cx: x(i), cy: y(p.v), r: 12, fill: "transparent" }),
+          svgEl("circle", { cx: x(i), cy: y(p.v), r: 4, fill: "#ffca57", stroke: "#03050b", "stroke-width": 2 })]);
+        if (i === 0 || i === pts.length - 1 || p.v === hi) g.appendChild(svgEl("text", { x: x(i), y: y(p.v) - 9, "text-anchor": i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle", fill: "currentColor", "font-size": 12, "font-weight": 700 }, [String(p.v)]));
+        g.appendChild(svgEl("text", { x: x(i), y: H - 6, "text-anchor": i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle", fill: "currentColor", "fill-opacity": ".6", "font-size": 11 }, [p.short]));
+        kids.push(g);
+      });
+      return h("div", { class: "pg-chart" }, [svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": pts.map(function (p) { return p.label + " " + p.v + " " + unitTxt; }).join(", ") }, kids)]);
+    }
+    function barChart(bars) {  // weekly volume; this week in green, the rest blue; hover shows each week
+      var W = 340, H = 140, T = 18, B = 22, gap = 6, n = bars.length, bw = (W - gap * (n - 1)) / n, hi = Math.max.apply(null, bars.map(function (b) { return b.v; }).concat([1]));
+      var fmt = function (v) { return v >= 1000 ? (Math.round(v / 100) / 10) + "k" : String(Math.round(v)); };
+      var kids = [svgEl("line", { x1: 0, x2: W, y1: H - B, y2: H - B, stroke: "currentColor", "stroke-opacity": ".25" })];
+      bars.forEach(function (b, i) {
+        var bh = b.v ? Math.max(3, (H - T - B) * b.v / hi) : 0, x0 = i * (bw + gap), y0 = H - B - bh;
+        var g = svgEl("g", {}, [svgEl("title", {}, ["Week of " + b.label + ": " + Math.round(b.v).toLocaleString() + " lb"]), svgEl("rect", { x: x0, y: T - 14, width: bw, height: H - T - B + 14, fill: "transparent" })]);
+        if (bh) g.appendChild(svgEl("path", { d: "M" + x0 + "," + (H - B) + "V" + (y0 + 4) + "q0,-4 4,-4H" + (x0 + bw - 4) + "q4,0 4,4V" + (H - B) + "Z", fill: i === n - 1 ? "#3ddc84" : "#3b8fd1" }));
+        if (b.v) g.appendChild(svgEl("text", { x: x0 + bw / 2, y: y0 - 4, "text-anchor": "middle", fill: "currentColor", "font-size": 11, "font-weight": 700 }, [fmt(b.v)]));
+        g.appendChild(svgEl("text", { x: x0 + bw / 2, y: H - 6, "text-anchor": "middle", fill: "currentColor", "fill-opacity": ".6", "font-size": 11 }, [b.short]));
+        kids.push(g);
+      });
+      return h("div", { class: "pg-chart" }, [svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": bars.map(function (b) { return "week of " + b.label + " " + Math.round(b.v) + " lb"; }).join(", ") }, kids)]);
+    }
+    // title: "PROGRESS · Sam" (Tom) or "YOUR PROGRESS" (client). Returns null until there's at least one workout report.
+    function progress(msgs, title) {
+      var ws = workouts(msgs);
+      if (!ws.length) return null;
+      var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
+      var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain; }).length; }, 0);
+      var ls = liftSeries(ws), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
+      var tiles = [[String(month), month === 1 ? "workout this month" : "workouts this month"]];
+      if (ls) { var d = ls.pts[ls.pts.length - 1].top - ls.pts[0].top; tiles.push([(d > 0 ? "+" : "") + d + " lb", ls.name.replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").toLowerCase().slice(0, 22) + " top set"]); }
+      tiles.push([String(pains), pains === 1 ? "pain flag · 30 days" : "pain flags · 30 days"]);
+      var kids = [h("h2", { text: title }), h("div", { class: "pg-tiles" }, tiles.map(function (t) { return h("div", { class: "pg-tile" }, [h("b", { text: t[0] }), h("span", { text: t[1] })]); }))];
+      if (ls) kids.push(h("p", { class: "pg-h", text: cap(ls.name) + " · top set (lb)" }), lineChart(ls.pts.slice(-8).map(function (p) { return { v: p.top, label: md(p.at), short: md(p.at) }; }), "lb"));
+      var start = weekStart(now), weeks = [];
+      for (var k = 5; k >= 0; k--) { var a = new Date(start.getTime() - k * 7 * 86400000); weeks.push({ a: a, b: new Date(a.getTime() + 7 * 86400000), v: 0 }); }
+      ws.forEach(function (w) { var t = Date.parse(w.at); weeks.forEach(function (wk) { if (t >= wk.a && t < wk.b) w.items.forEach(function (x) { setList(x.did).forEach(function (s) { wk.v += s.w * s.r; }); }); }); });
+      if (weeks.some(function (wk) { return wk.v > 0; }))
+        kids.push(h("p", { class: "pg-h", text: "Weekly volume (weight × reps, lb)" }), barChart(weeks.map(function (wk) { return { v: wk.v, label: md(wk.a.toISOString()), short: md(wk.a.toISOString()) }; })));
+      kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "From " + (title === "YOUR PROGRESS" ? "your" : "their") + " workout reports. Tap or hover a point for its value." }));
+      return h("div", { class: "win" }, kids);
+    }
     // ctx (optional): {at, history}: this report's time and the client's messages, for "last time" on each exercise.
     function report(text, ctx) {
       ctx = ctx || {};
@@ -741,6 +837,6 @@
         return first.charAt(0).toUpperCase() + first.slice(1);
       });
     }
-    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals };
+    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight };
   };
 })();

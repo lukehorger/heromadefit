@@ -253,7 +253,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 </div>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223d"></script>
+<script src="plancards.js?v=20261223e"></script>
 <script>
 (function () {
   "use strict";
@@ -1136,7 +1136,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       [h("p", { class: "promise", style: "margin:0", text: "Coach Tom is reading your answers. Your plan, with your nutrition, shows here once he sends it." })],
       [plan.log && plan.log()].filter(Boolean))));  // judo, runs, anything outside the plan (22 Dec 2026)
     // Weekly calls with Tommy (Luke, 18 Nov 2026: weekly until Tommy says otherwise), booked right here since 5 Dec 2026.
-    if (!preview && token && r.v3 === true) { var rb = reportsBox(); if (rb) out.push(rb); }
+    if (!preview && token && r.v3 === true) { var pg = HMFPlan(h).progress && HMFPlan(h).progress(s.messages, "YOUR PROGRESS"); if (pg) out.push(pg); var rb = reportsBox(); if (rb) out.push(rb); }
     out.push(callBox());
     if (!preview && token && r.v3 === true) { out.push(messageBox()); if (window.HMFApp) out.push(HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)); }
     if (!preview && token) out.push(linkBox());
