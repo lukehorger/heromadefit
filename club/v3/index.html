@@ -313,7 +313,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="coach.js?v=20261223a"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261223a"></script>
-<script src="plancards.js?v=20261224e"></script>
+<script src="plancards.js?v=20261224f"></script>
 <script src="sharecard.js?v=20261224c"></script>
 <script>
 (function () {
@@ -1347,7 +1347,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       send: function (text) { return sendOrQueue(text, "report"); },  // offline: kept and sent later (23 Dec 2026)
       sent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
       queued: queuedState,
-      history: function () { return allMsgs(); } });  // "last time" on each lift (23 Dec 2026)
+      history: function () { return allMsgs(); },  // "last time" on each lift (23 Dec 2026)
+      assessed: function () { return s.result; } });  // PRs must beat the assessment answers too (24 Dec 2026)
     var training = plan.training; // the cards: plancards.js (21 Dec 2026)
     // Earlier plans (18 Nov 2026): when Tom sends a new plan, the one before folds away under it. A plan he replaced
     // within the hour was a correction sent as new (21 Dec 2026), so it isn't listed.

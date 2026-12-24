@@ -106,6 +106,11 @@
     ".wr-ex.wr-pick { cursor: pointer; }",
     ".wr-ex.wr-pick:active { background: rgba(255,202,87,.08); }",
     ".wr-ex .last { display: block; color: var(--muted); font: 500 12px/1.4 var(--mono); margin-top: 2px; }",
+    // PR badges (Luke, 24 Dec 2026: "whenever someone sets a PR… it says PR, just like Hevy does").
+    ".st-grid .sn { position: relative; } .st-pr { display: block; margin: 2px auto 0; width: max-content; padding: 1px 5px; border-radius: 999px; background: var(--gold); color: #03050b; font: 800 9px var(--mono); letter-spacing: .06em; }",
+    ".st-pr.first { background: var(--ice); }",
+    ".pr-toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 12px); transform: translateX(-50%); z-index: 70; max-width: 90vw; padding: 10px 16px; background: #0b1224; border: 2px solid var(--gold); color: var(--text); font: 700 15px var(--body); box-shadow: 0 6px 24px rgba(0,0,0,.5); animation: prin .25s ease-out; }",
+    "@keyframes prin { from { opacity: 0; transform: translate(-50%, -8px); } }",
     ".st-last { border-left: 3px solid var(--ice); background: rgba(77,186,255,.06); padding: 6px 10px; margin: 0 0 10px; font: 400 14px/1.4 var(--body); }",
     ".cal { margin-top: 12px; }",
     ".cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }",
@@ -471,11 +476,29 @@
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
-      function keep() { ex.sets = rows; saveFb(key, fb); }
+      function keep() { ex.sets = rows; if (typeof prior !== "undefined") notePr(); saveFb(key, fb); }
       function above(j, f) { for (var k = j - 1; k >= 0; k--) if (String(rows[k][f] || "").trim()) return String(rows[k][f]).trim(); return ""; }
       // Release B (23 Dec 2026): set 1 (and any set with nothing above it) shows last session's weight for that set, in
       // the unit now in use; ticking takes it. Weight only: reps keep Tom's current target. Skipped after a pain flag.
       var lt = opts.history ? lastTime(opts.history(), name) : null;
+      var prior = opts.history ? best(opts.history(), name, timed) : null;
+      var fromTest = prior && opts.assessed ? assessedBest(opts.assessed(), name, timed) : null;
+      if (fromTest !== null) { prior.seen = true; prior.score = Math.max(prior.score, fromTest); }
+      function rowScore(r) { var n = parseFloat(String(r.r || "").trim()), w = parseFloat(String(r.w || "").trim()) || 0;
+        return setScore(unit() === "kg" ? w * 2.2046 : w, n, timed); }
+      // The one set this session that earns a badge: the best done set if it beats every earlier report ("PR"), or the
+      // first done set when this exercise was never logged before ("First time"). Saved on the exercise for the report.
+      function prNow() {
+        if (!prior) return null;
+        var bi = -1, bs = 0, first = -1;
+        rows.forEach(function (r, j) { if (!r.done) return; if (first < 0) first = j; var sc = rowScore(r); if (sc > bs) { bs = sc; bi = j; } });
+        if (first < 0) return null;
+        if (!prior.seen) return { j: first, kind: "first" };
+        if (bi >= 0 && bs > prior.score + 1e-9) { var r = rows[bi], u = unit();
+          return { j: bi, kind: "pr", text: timed ? String(r.r).trim() + " sec" : (parseFloat(r.w) > 0 ? String(r.w).trim() + " " + u + " × " + String(r.r).trim() : String(r.r).trim() + " reps") }; }
+        return null;
+      }
+      function notePr() { var p = prNow(); ex.pr = p ? { kind: p.kind, text: p.text || "" } : null; return p; }
       var lastW = (function () {
         if (!lt || lt.pain || timed) return [];
         var t = String(lt.did || "").split(" · RIR")[0], out = [], from = /\bkg\b/.test(t) ? "kg" : "lb";
@@ -524,19 +547,22 @@
             timer.work(n, name, sides, function () { if (!String(r.r || "").trim()) r.r = String(n); if (!r.done) sd.click(); else { keep(); draw(); } });
           } });
           var sd = h("button", { type: "button", class: "sd" + (r.done ? " on" : ""), "aria-pressed": r.done ? "true" : "false", "aria-label": "Set " + (j + 1) + " done", text: "✓", onclick: function () {
-            r.done = !r.done;
+            var was = prNow(); r.done = !r.done;
             if (r.done) {  // like Hevy: an empty box takes what it shows (the weight above, the planned reps)
               if (!String(r.w || "").trim() && weightAbove(j)) r.w = weightAbove(j);
               if (!String(r.r || "").trim() && /^\d+$/.test(repsShown(j))) r.r = repsShown(j);
               if (!timed && !r.rir && above(j, "rir")) r.rir = above(j, "rir");
             }
-            keep(); draw();
+            var now = notePr(); keep(); draw();
+            if (r.done && now && now.j === j && (!was || was.j !== j || was.kind !== now.kind))
+              toast(now.kind === "first" ? "🆕 First time logged · " + String(name).slice(0, 40) : "🏆 New PR · " + String(name).slice(0, 40) + " · " + now.text);
             if (r.done) {
               if (rows.every(function (x) { return x.done; })) { markDone(); if (restS === -1) timer.stop(); else timer.start(restS(), name); }
               else if (restS !== -1) timer.start(restS(), name);
             }
           } });
-          var cells = [h("div", { class: "sn", text: String(j + 1) }), w, rp, rir, sd];
+          var pr = prNow(), badge = pr && pr.j === j ? h("span", { class: "st-pr" + (pr.kind === "first" ? " first" : ""), text: pr.kind === "first" ? "1ST" : "PR" }) : null;
+          var cells = [h("div", { class: "sn" }, [String(j + 1), badge]), w, rp, rir, sd];
           if (r.done) cells.slice(1, 4).forEach(function (c) { c.classList.add("st-row-done"); });
           return cells;
         }))));
@@ -610,6 +636,8 @@
         var fl = did ? rangeFlags(ex) : {};
         if (fl.above) parts.push("⬆ Above plan: " + fl.above);
         if (fl.below) parts.push("⬇ Below plan: " + fl.below);
+        if (did && ex.pr && ex.pr.kind === "pr") parts.push("🏆 PR: " + clean(ex.pr.text, 60));  // 24 Dec 2026: Tom sees PRs too
+        else if (did && ex.pr && ex.pr.kind === "first") parts.push("🆕 First time");
         if (clean(ex.pain, 300)) parts.push("⚠ Pain: " + clean(ex.pain, 300));
         out.push(parts.join(" | "));
       });
@@ -642,6 +670,41 @@
         if (hit) return hit;
       }
       return null;
+    }
+    // PRs (24 Dec 2026). A set's score: estimated one-rep max (Epley, in lb) when it has a weight, otherwise its reps or
+    // seconds. best() is the top score for this exercise in earlier workout reports; seen = it was done before at all.
+    function setScore(w, r, timed) { if (!(r > 0)) return 0; if (timed) return r; return w > 0 ? w * (1 + r / 30) : r; }
+    function best(history, name, timed) {
+      var out = { seen: false, score: 0 };
+      (history || []).filter(function (m) { return m && m.from === "client"; }).forEach(function (m) {
+        reportItems(m.text).forEach(function (x) {
+          if (!x.did || x.did === "not done" || !sameEx(x.name, name)) return;
+          out.seen = true;
+          var sets = setList(x.did);
+          if (!sets.length) sets = (String(x.did).split(" · RIR")[0].match(/\d+(?:\.\d+)?/g) || []).map(function (n) { return { w: 0, r: parseFloat(n) }; });
+          sets.forEach(function (st) { out.score = Math.max(out.score, setScore(st.w, st.r, timed)); });
+        });
+      });
+      return out;
+    }
+    // The assessment comes first (Luke, 24 Dec 2026): what the person reported (push-ups, pull-ups, bench, squat, deadlift)
+    // is the bar a logged set has to beat for a PR, and a lift they reported is never "First time".
+    function plainKey(n) { return exKey(n).replace(/\b(barbell|strict|standard|regular|bodyweight|full)\b/g, " ").replace(/\s+/g, " ").trim(); }
+    function assessedBest(result, name, timed) {
+      if (timed || !result || !result.stats) return null;
+      var key = plainKey(name), hit = null;
+      result.stats.forEach(function (st) { (st.parts || []).forEach(function (p) { if (!hit && plainKey(p.name) === key) hit = p; }); });
+      if (!hit) return null;
+      var m = String(hit.measured || ""), lift = /^(\d+(?:\.\d+)?)\s*(lb|kg)\s*×\s*(\d+)/.exec(m);
+      if (lift) return setScore(parseFloat(lift[1]) * (lift[2] === "kg" ? 2.2046 : 1), parseInt(lift[3], 10), false);
+      var reps = /^(\d+)/.exec(m);
+      return reps ? setScore(0, parseInt(reps[1], 10), false) : null;
+    }
+    var prToast = null;
+    function toast(text) {
+      try { if (prToast) prToast.remove(); } catch (e) {}
+      prToast = document.createElement("div"); prToast.className = "pr-toast"; prToast.setAttribute("role", "status"); prToast.textContent = text;
+      document.body.appendChild(prToast); var t = prToast; setTimeout(function () { try { t.remove(); } catch (e) {} }, 2600);
     }
     // Needs a look (Tom, 23 Dec 2026): what's worth his attention in a client's messages. Pain, below or above his range in
     // their newest report (last 7 days), or no workout logged for 5+ days since he sent a training plan.
