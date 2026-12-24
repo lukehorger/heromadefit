@@ -286,7 +286,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   var C = window.HERO_CATALOG, K = C && C.club;
   var preview = (new URLSearchParams(location.search)).get("preview") === "1";
   function hashToken() { return (new URLSearchParams(location.hash.slice(1))).get("t") || ""; }
-  var token = preview ? "" : hashToken();
+  // In the app (23 Dec 2026) the page opens with no link in the address: use the saved one straight away, before the
+  // first draw, so the loading screen shows first (not the assessment's start screen, then a reload).
+  var token = preview ? "" : hashToken() || (function () {
+    var t = ""; try { t = inApp() ? localStorage.getItem("hmf-v3-token") || "" : ""; } catch (e) {}  // TOKEN_KEY is set further down
+    if (t) try { history.replaceState(null, "", location.pathname + location.search + "#t=" + t); } catch (e) {}
+    return t;
+  })();
   // A friend link, ?friend=1 (Luke, 25 Nov 2026): the full assessment, rank and hero, but the entry never goes to Tommy's
   // dashboard, and the page leaves out his plan, calls and messages. The Mac decides from the saved answers (form.friend).
   var FRIEND = /[?&]friend=1(&|$)/.test(location.search);
@@ -778,7 +784,6 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       h("p", { class: "note", style: "margin:0 0 8px", text: "Enter the code Coach Tom gave you, or paste the link from his email. You only do this once." }), inp, err,
       h("div", { style: "margin-top:8px" }, [btn])]);
   }
-  if (inApp() && !(new URLSearchParams(location.hash.slice(1))).get("t")) { var _s = savedToken(); if (_s) location.hash = "t=" + _s; }  // the app opens their page
   function screenBody(st) {
     var c = consent();
     switch (st) {
