@@ -140,7 +140,7 @@ body.kb nav.actions { padding-top: 14px; }
   var OPTIONAL = { weight: 1, height: 1, pushups: 1, pullups: 1, run: 1, far: 1, lifts: 1, jump: 1, sprint: 1, skill: 1 };
   var s = { step: 0, name: "", adult: false, way: null, agreed: false, selfie: null, look: { extra: "" }, sex: null, shirt: null, muscle: null, note: "",
     age: "", weight: "", hFt: "", hIn: "", pushups: "", pullups: "", runDist: "1_mile", runMin: "", runSec: "", farRun: "", farRide: "", farSwim: "", farUnit: "mi", lifts: {}, reps: {}, db: {}, jFt: "", jIn: "", sprint: "", sprintDist: "40yd",
-    skill: "", sk: { how_long: "", how_often: "", best: "" }, skipped: {}, sending: false, error: "", done: false, checking: !!(ENDPOINT && token), result: null, avatar: null, fb: { rating: null, text: "", sent: false, sending: false }, redo: { i: -1, answers: {}, sent: 0, sending: false, error: "" } };
+    skill: "", sk: { how_long: "", how_often: "", best: "", competed: "" }, skipped: {}, sending: false, error: "", done: false, checking: !!(ENDPOINT && token), result: null, avatar: null, fb: { rating: null, text: "", sent: false, sending: false }, redo: { i: -1, answers: {}, sent: 0, sending: false, error: "" } };
 
   // A few slow motes, like the app's star field.
   (function () { var m = document.getElementById("motes"); for (var i = 0; i < 26; i++) { var d = document.createElement("i");
@@ -358,6 +358,7 @@ body.kb nav.actions { padding-top: 14px; }
           skDetail("how_long", "How long have you done it? (optional)", "e.g. 3 years"),
           skDetail("how_often", "How often? (optional)", "e.g. twice a week"),
           skDetail("best", "Best level, rating or result? (optional)", "e.g. I win about half my league matches"),
+          skDetail("competed", "Competed? Highest level and result (optional)", "e.g. regional tournaments, 2nd place"),
           h("p", { class: "note", text: "For example: \"BJJ blue belt, 4 years\", \"Tennis league every week for 3 years, I win about half my matches\", \"I climb V4 at the gym\", or \"I swim 1 mile in 40 minutes\". An AI reads it and scores it." })];
       case "review":
         var lifts = liftList(), hi = heightIn(), j = jumpIn(), r = runSecs(), runName = (c.runs.filter(function (x) { return x.key === s.runDist; })[0] || {}).name;
@@ -374,7 +375,7 @@ body.kb nav.actions { padding-top: 14px; }
           row("Lifts", lifts.length ? lifts.map(function (l) { return (c.lifts.filter(function (x) { return x.key === l.exercise; })[0] || {}).name + " " + (l.dumbbells ? "2 × " + l.weight_lb / 2 + " lb dumbbells" : l.weight_lb + " lb") + " × " + l.reps; }).join("\n") : "skipped"),
           row("Broad jump", j ? Math.floor(j / 12) + " ft " + (j % 12) + " in" : "skipped"),
           row("Sprint", sprintS() ? (s.sprintDist === "100m" ? "100 m in " : "40 yards in ") + sprintS() + " s" : "skipped"),
-          row("Skill", !s.skipped.skill && s.skill.trim() ? [s.skill.trim()].concat(["how_long", "how_often", "best"].filter(function (k) { return s.sk[k].trim(); })
+          row("Skill", !s.skipped.skill && s.skill.trim() ? [s.skill.trim()].concat(["how_long", "how_often", "best", "competed"].filter(function (k) { return s.sk[k].trim(); })
             .map(function (k) { return s.sk[k].trim(); })).join("\n") : "skipped")));
         return [head("Ready, " + s.name.trim() + "?", "Your results are one tap away."), h("div", { class: "win" }, [h("h2", { text: "SUMMARY" }), dl]),
           s.error ? h("div", { class: "err", text: s.error }) : null];

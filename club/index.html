@@ -217,7 +217,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // biometric data (BIPA). The person ticks "I agree" and types their full name as their signature.
   var s = { step: 0, name: "", adult: false, way: null, selfie: null, signedName: "", agreed: false, look: { extra: "" }, sex: null, shirt: null, muscle: null, note: "",
     skills: {}, tests: {}, demo: {}, cam: null, kbUnit: "kg", age: "", weight: "", hFt: "", hIn: "", pushups: "", pullups: "", runDist: "1_mile", runMin: "", runSec: "", farRun: "", farRide: "", farSwim: "", farUnit: "mi",
-    lifts: {}, reps: {}, db: {}, jFt: "", jIn: "", sprint: "", sprintDist: "40yd", skill: "", sk: { how_long: "", how_often: "", best: "" }, skipped: {},
+    lifts: {}, reps: {}, db: {}, jFt: "", jIn: "", sprint: "", sprintDist: "40yd", skill: "", sk: { how_long: "", how_often: "", best: "", competed: "" }, skipped: {},
     sending: false, error: "", done: false, checking: !!(ENDPOINT && token), result: null, avatar: null, fb: { rating: null, text: "", sent: false, sending: false }, redo: { i: -1, answers: {}, sent: 0, sending: false, error: "" } };
 
   // The club tests, grouped into screens. Each screen shows only the tests of skills that were ticked.
@@ -608,6 +608,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
           skDetail("how_long", "How long have you done it? (optional)", "e.g. 3 years"),
           skDetail("how_often", "How often? (optional)", "e.g. twice a week"),
           skDetail("best", "Best level, rating or result? (optional)", "e.g. 12 strict muscle-ups"),
+          skDetail("competed", "Competed? Highest level and result (optional)", "e.g. regional tournaments, 2nd place"),
           h("p", { class: "note", text: "For example: \"BJJ blue belt, 4 years\", \"handstand for 30 seconds\", or \"I swim a mile in 40 minutes\". An AI reads it and scores it." })];
       case "review":
         var lifts = liftList(), hi = heightIn(), j = jumpIn(), r = runSecs(), runName = (c.runs.filter(function (x) { return x.key === s.runDist; })[0] || {}).name, ct = clubTests();
