@@ -6,8 +6,8 @@
     "notes": "Taking a photo for your hero art works in the app now, plus a launch screen that matches."
   },
   "android": {
-    "build": 2,
+    "build": 5,
     "url": "https://play.google.com/store/apps/details?id=com.heromadelabs.fit",
-    "notes": "A launch screen that matches the app, and notices like this one when there's something new."
+    "notes": "The back button now steps back through the app, and if you're offline you get a Try again screen."
   }
 }
