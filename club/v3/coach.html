@@ -338,7 +338,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
 <script src="coach.js?v=20261223a"></script>
-<script src="app.js?v=20261223a"></script>
+<script src="app.js?v=20261224n"></script>
 <script src="plancards.js?v=20261224g"></script>
 <script>
 (function () {
@@ -970,6 +970,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") load(true); });
     if (window.HMFApp) { HMFApp.onRefresh(function () { load(true); });
       HMFApp.refresh(function (sub) { return call({ action: "coach_push_sub", sub: sub }); }); }
+    // A notice tapped in the app (24 Dec 2026): a client's message opens here; a client's own notice goes to the client page.
+    if (window.HMFApp && HMFApp.onTap) HMFApp.onTap(function (d) { if (d && d.who === "client") location.href = "./"; else load(true); });
   } else render();
 })();
 </script>
