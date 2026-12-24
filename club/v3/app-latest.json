@@ -1,9 +1,9 @@
 {
   "note": "Newest Hero Made Fit app builds. The app shows an Update notice when its own build is lower. Raise a build number only after that build is out to testers (TestFlight processed / Play rolled out).",
   "ios": {
-    "build": 5,
+    "build": 6,
     "url": "itms-beta://beta.itunes.apple.com/v1/app/6851444153",
-    "notes": "If you're offline, the app now shows a Try again screen instead of a dead end."
+    "notes": "Works offline: your plan and logging open with no signal, and reports send when you're back. Plus sharing your hero card."
   },
   "android": {
     "build": 6,
