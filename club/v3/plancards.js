@@ -653,7 +653,7 @@
       ws.forEach(function (w) { var t = Date.parse(w.at); weeks.forEach(function (wk) { if (t >= wk.a && t < wk.b) w.items.forEach(function (x) { setList(x.did).forEach(function (s) { wk.v += s.w * s.r; }); }); }); });
       if (weeks.some(function (wk) { return wk.v > 0; }))
         kids.push(h("p", { class: "pg-h", text: "Weekly volume (weight × reps, lb)" }), barChart(weeks.map(function (wk) { return { v: wk.v, label: md(wk.a.toISOString()), short: md(wk.a.toISOString()) }; })));
-      kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "From " + (title === "YOUR PROGRESS" ? "your" : "their") + " workout reports. Tap or hover a point for its value." }));
+      kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "From " + (title === "YOUR PROGRESS" ? "your" : "their") + " workout reports. Tap a point or bar for its value." }));
       return h("div", { class: "win" }, kids);
     }
     // ctx (optional): {at, history}: this report's time and the client's messages, for "last time" on each exercise.

@@ -64,6 +64,10 @@ h1 { font: 800 25px/1.15 var(--rune); letter-spacing: .02em; margin: 4px 0 0; co
 .sheet h2 { font: 800 13px var(--rune); letter-spacing: .2em; color: var(--gold); margin: 0 0 10px; padding-bottom: 8px;
   border-bottom: 1px solid; border-image: linear-gradient(90deg, transparent, var(--gold-dim), transparent) 1; text-align: center; }
 /* The System window, for the result. */
+.tabs { position: sticky; top: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 14px; padding: 6px; background: rgba(3,5,11,.92); border: 1px solid rgba(77,186,255,.35); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.tab { position: relative; background: none; border: 1px solid transparent; color: var(--muted); font: 700 14px var(--body); letter-spacing: .04em; padding: 10px 4px; cursor: pointer; }
+.tab.on { color: #03050b; background: var(--gold); border-color: var(--gold); }
+.tab-n { position: absolute; top: 3px; right: 6px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn, #ff5568); color: #fff; font: 700 11px/18px var(--mono); }
 .win { position: relative; padding: 16px; background: linear-gradient(var(--glass), rgba(7,14,30,.88)); border: 1px solid rgba(77,186,255,.35);
   box-shadow: 0 0 22px rgba(77,186,255,.16); }
 .win::before, .win::after { content: ""; position: absolute; width: 14px; height: 14px; border: 2px solid var(--frame); }
@@ -253,7 +257,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 </div>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261222"></script>
-<script src="plancards.js?v=20261223f"></script>
+<script src="plancards.js?v=20261223g"></script>
 <script>
 (function () {
   "use strict";
@@ -1149,16 +1153,54 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       return out;
     }
     var plans = training("TRAINING PLAN", r.training).concat(older("training"), part("NUTRITION PLAN", r.plan), older("nutrition"));
-    out.push(h("div", { class: "win" }, [h("h2", { text: "COACH TOM'S PLAN" })].concat(plans.length ? plans :
+    var planWin = h("div", { class: "win" }, [h("h2", { text: "COACH TOM'S PLAN" })].concat(plans.length ? plans :
       [h("p", { class: "promise", style: "margin:0", text: "Coach Tom is reading your answers. Your plan, with your nutrition, shows here once he sends it." })],
-      [plan.log && plan.log()].filter(Boolean))));  // judo, runs, anything outside the plan (22 Dec 2026)
-    // Weekly calls with Tommy (Luke, 18 Nov 2026: weekly until Tommy says otherwise), booked right here since 5 Dec 2026.
-    if (!preview && token && r.v3 === true) { var pg = HMFPlan(h).progress && HMFPlan(h).progress(s.messages, "YOUR PROGRESS"); if (pg) out.push(pg); var rb = reportsBox(); if (rb) out.push(rb); }
-    out.push(callBox());
-    if (!preview && token && r.v3 === true) { out.push(messageBox()); if (window.HMFApp && !inApp()) out.push(HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)); }
-    if (!preview && token) out.push(linkBox());
-    out.push(feedbackBox());
-    return out;
+      [plan.log && plan.log()].filter(Boolean)));  // judo, runs, anything outside the plan (22 Dec 2026)
+    if (!(!preview && token && r.v3 === true)) {  // the prototype and older links: one long page, as before
+      out.push(planWin, callBox());
+      if (!preview && token) out.push(linkBox());
+      out.push(feedbackBox());
+      return out;
+    }
+    // Tabs (Luke, 23 Dec 2026: "it starts to get a bit annoying when I have to scroll past [my hero] every day to get to
+    // my workout plan"): Plan, Progress, Coach, Me. Plan opens first once Tom has sent one; until then, Me (their result).
+    var pg = HMFPlan(h).progress && HMFPlan(h).progress(s.messages, "YOUR PROGRESS"), rb = reportsBox();
+    var groups = {
+      plan: [planWin],
+      progress: [pg, rb].filter(Boolean),
+      coach: [callBox(), messageBox()].concat(window.HMFApp && !inApp() ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
+      me: out.concat([linkBox(), feedbackBox()])
+    };
+    if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
+      h("p", { class: "note", style: "margin:0", text: "Finish a workout from Coach Tom's plan and tap Send: your reports and charts show up here." })])];
+    var tab = currentTab(r);
+    if (tab === "coach") coachSeen();
+    return [tabBar(tab)].concat(groups[tab]);
+  }
+  var TABS = [["plan", "Plan"], ["progress", "Progress"], ["coach", "Coach"], ["me", "Me"]];
+  function currentTab(r) {
+    if (s.tab) return s.tab;
+    var saved = ""; try { saved = localStorage.getItem("hmf-tab") || ""; } catch (e) {}
+    s.tab = s.sentHere ? "me" : TABS.some(function (t) { return t[0] === saved; }) ? saved : (r.training && r.training.text ? "plan" : "me");
+    return s.tab;
+  }
+  function coachUnread() {
+    var seen = ""; try { seen = localStorage.getItem("hmf-coach-seen") || ""; } catch (e) {}
+    return (s.messages || []).filter(function (m) { return m.from === "coach" && m.at > seen; }).length;
+  }
+  function coachSeen() {
+    var last = (s.messages || []).filter(function (m) { return m.from === "coach"; }).map(function (m) { return m.at; }).sort().pop();
+    if (last) try { localStorage.setItem("hmf-coach-seen", last); } catch (e) {}
+  }
+  function tabBar(tab) {
+    var n = tab === "coach" ? 0 : coachUnread();
+    return h("nav", { class: "tabs", "aria-label": "Sections" }, TABS.map(function (t) {
+      return h("button", { type: "button", class: "tab" + (t[0] === tab ? " on" : ""), "aria-current": t[0] === tab ? "page" : null, onclick: function () {
+        if (s.tab === t[0]) return;
+        s.tab = t[0]; try { localStorage.setItem("hmf-tab", t[0]); } catch (e) {}
+        render(); window.scrollTo(0, 0);
+      } }, [t[1], t[0] === "coach" && n ? h("span", { class: "tab-n", text: String(n) }) : null]);
+    }));
   }
 
   // --- Booking a call with Coach Tommy (5 Dec 2026; Luke: as painless as possible, no Calendly) --------------
