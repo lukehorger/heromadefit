@@ -52,19 +52,21 @@
     ".fb-fill { background: none; border: 1px dashed var(--gold); color: var(--gold); font: 600 13px var(--body); padding: 6px 10px; cursor: pointer; justify-self: start; }",
     ".fb-fill[hidden] { display: none !important; }",
     ".lg-box .fb-row { grid-template-columns: 70px 1fr; }",
-    ".st-grid { display: grid; grid-template-columns: 30px 1fr 1fr 62px 40px; gap: 6px; align-items: center; }",
+    ".st-grid { display: grid; grid-template-columns: 30px 1fr 1fr 58px 46px; gap: 6px; align-items: center; }",
+    ".st-grid .st-rir { width: 100%; min-height: 44px; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 600 16px var(--body); cursor: pointer; padding: 0; }",
+    ".st-grid .st-rir.ph { color: rgba(160,170,190,.6); }",
     ".st-grid .hd { font: 700 10px var(--mono); letter-spacing: .1em; color: var(--muted); text-align: center; }",
     ".st-grid .hd { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; }",
     ".st-grid .hd button { background: rgba(255,202,87,.1); border: 1.5px solid var(--gold); color: var(--gold); font: 800 12px var(--mono); letter-spacing: .06em; padding: 0 10px; height: 30px; border-radius: 999px; cursor: pointer; white-space: nowrap; }",
     ".st-grid .hd button.st-q { width: 26px; height: 26px; padding: 0; font: 800 14px var(--body); letter-spacing: 0; }",
     ".st-grid .sn { font: 800 14px var(--body); color: var(--frame); text-align: center; }",
-    ".st-grid input, .st-grid select { width: 100%; box-sizing: border-box; min-width: 0; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 600 16px var(--body); padding: 7px 4px; text-align: center; border-radius: 0; -webkit-appearance: none; appearance: none; }",
+    ".st-grid input, .st-grid select { width: 100%; box-sizing: border-box; min-width: 0; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 600 16px var(--body); padding: 7px 4px; min-height: 44px; text-align: center; border-radius: 0; -webkit-appearance: none; appearance: none; }",
     ".st-grid input::placeholder { color: var(--muted); opacity: .55; }",
     ".st-grid select.ph { color: rgba(160,170,190,.6); }",
-    ".st-grid .sd { width: 38px; height: 36px; border: 1px solid var(--frame-dim); background: none; color: var(--muted); font: 700 16px var(--body); cursor: pointer; padding: 0; }",
-    ".st-grid .st-go { width: 100%; height: 36px; border-radius: 999px; border: 1.5px solid var(--gold); background: rgba(255,202,87,.1); color: var(--gold); font: 800 15px var(--body); cursor: pointer; padding: 0; }",
+    ".st-grid .sd { width: 44px; height: 44px; border: 1px solid var(--frame-dim); background: none; color: var(--muted); font: 700 16px var(--body); cursor: pointer; padding: 0; }",
+    ".st-grid .st-go { width: 100%; height: 44px; border-radius: 999px; border: 1.5px solid var(--gold); background: rgba(255,202,87,.1); color: var(--gold); font: 800 15px var(--body); cursor: pointer; padding: 0; }",
     ".st-grid .sd.on { background: var(--done); border-color: var(--done); color: #03140d; }",
-    ".st-row-done input, .st-row-done select { border-color: rgba(95,237,187,.45); }",
+    ".st-row-done input, .st-row-done select, .st-row-done.st-rir { border-color: rgba(95,237,187,.45); }",
     ".st-help { font: 400 13px/1.45 var(--body); color: var(--muted); margin: 2px 0 0; }",
     ".st-add { background: none; border: 1px dashed var(--frame-dim); color: var(--muted); font: 600 13px var(--body); padding: 7px 10px; cursor: pointer; justify-self: start; }",
     ".st-open { grid-column: 2 / 4; background: none; border: 1px solid var(--frame-dim); color: var(--ice); font: 600 13px var(--body); padding: 7px 10px; cursor: pointer; justify-self: start; }",
@@ -115,6 +117,9 @@
     ".cal-ev b { display: block; font: 700 14px var(--body); color: var(--text); }",
     ".cal-ev span { font: 500 12px var(--mono); color: var(--muted); }",
     ".cal-join { font: 700 13px var(--body); color: #03050b; background: var(--gold); padding: 7px 12px; text-decoration: none; border: none; cursor: pointer; white-space: nowrap; }",
+    ".pg-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }",
+    ".pg-chip { border: 1px solid var(--frame-dim); background: none; color: var(--text); font: 600 13px var(--body); padding: 7px 11px; border-radius: 999px; cursor: pointer; min-height: 36px; }",
+    ".pg-chip.on { background: var(--gold); color: #03050b; border-color: var(--gold); }",
     ".pg-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }",
     ".pg-tile { border: 1px solid var(--frame-dim); padding: 8px 10px; }",
     ".pg-tile b { display: block; font: 800 20px/1.2 var(--body); color: var(--text); }",
@@ -322,6 +327,8 @@
     }
     // key: where this phone keeps the ticks (null in Tom's preview: nothing is kept). day: "Tuesday" or "".
     function exerciseList(raw, key, day) {
+      // Release B (23 Dec 2026): today's set grids start open (fewer taps mid-workout); other days start folded.
+      var openDefault = !day || DOW.indexOf(String(day).slice(0, 3).toLowerCase()) === new Date().getDay();
       var gp = groups(raw), lines = gp.lines;
       var done = lines.map(function (_, i) { try { return !!key && localStorage.getItem(key + i) === "1"; } catch (e) { return false; } });
       var fb = key && opts.send ? loadFb(key) : null;
@@ -354,7 +361,7 @@
           "aria-label": "Mark exercise " + (i + 1) + " done", text: "✓", onclick: function () {
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
             if (key) try { if (done[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); } catch (e) {}
-            if (log) { log.hidden = !done[i] && !fb.ex[i].open; opener.hidden = !log.hidden; }
+            if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
             tally(); } });
         var restTag = log && !midSS ? restEditor(fb, key, i, restS, ss ? " after the superset" : "")
           : restS && !isRest && !midSS ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) + (ss ? " after the superset" : "") }) : null;
@@ -362,7 +369,7 @@
         if (!ss) plainNo++;
         [h("div", { class: "n", text: tag || String(plainNo) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? (restTag.tagName === "DIV" ? [restTag] : [h("br"), restTag]) : [])), btn, opener, log]
           .forEach(function (c) { if (c) li.appendChild(c); });
-        if (log) { log.hidden = !done[i] && !fb.ex[i].open; opener.hidden = !log.hidden; }
+        if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
         return ss && ss.pos === 1 ? [h("li", { class: "tp-ss-h", text: (ss.g.size === 3 ? "TRI-SET " : ss.g.size > 3 ? "GIANT SET " : "SUPERSET ") + ss.g.id + " · back to back, then rest" }), li] : [li];
       });
       items = [].concat.apply([], items);
@@ -451,12 +458,28 @@
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
       function keep() { ex.sets = rows; saveFb(key, fb); }
       function above(j, f) { for (var k = j - 1; k >= 0; k--) if (String(rows[k][f] || "").trim()) return String(rows[k][f]).trim(); return ""; }
-      function weightAbove(j) { return above(j, "w"); }
+      // Release B (23 Dec 2026): set 1 (and any set with nothing above it) shows last session's weight for that set, in
+      // the unit now in use; ticking takes it. Weight only: reps keep Tom's current target. Skipped after a pain flag.
+      var lt = opts.history ? lastTime(opts.history(), name) : null;
+      var lastW = (function () {
+        if (!lt || lt.pain || timed) return [];
+        var t = String(lt.did || "").split(" · RIR")[0], out = [], from = /\bkg\b/.test(t) ? "kg" : "lb";
+        if (/ × /.test(t)) t.split(/;\s*/).forEach(function (g) { var m = /^(\d+(?:\.\d+)?)\s*(?:lb|kg)?\s*×\s*(.+)$/.exec(g.trim()); if (m) m[2].split(/,\s*/).forEach(function () { out.push(parseFloat(m[1])); }); });
+        else (t.match(/(\d+(?:\.\d+)?)\s*×\s*\d+/g) || []).forEach(function (x) { out.push(parseFloat(x)); });
+        out.from = from;
+        return out;
+      })();
+      function lastWeight(j) {  // in the unit shown right now (the LB ⇄ KG switch converts it)
+        if (!lastW.length) return "";
+        var w = lastW[Math.min(j, lastW.length - 1)], u = unit();
+        return u === lastW.from ? String(w) : u === "kg" ? String(Math.round(w * 0.45359 * 2) / 2) : String(Math.round(w * 2.20462));
+      }
+      function weightAbove(j) { return above(j, "w") || lastWeight(j); }
       // Like Hevy (Luke, 22 Dec 2026): each set shows the set above (weight, reps, RIR) and ticking takes it as is.
       function repsShown(j) { return above(j, "r") || repsHint; }
       var refs = [];
       function hints() { refs.forEach(function (x, j) { x.w.placeholder = weightAbove(j) || "–"; x.r.placeholder = repsShown(j) || "–";
-        if (x.o) { x.o.textContent = rows[j].rir ? "–" : above(j, "rir") || "–"; x.s.classList.toggle("ph", !rows[j].rir && !!above(j, "rir")); } }); }
+        if (x.s && x.s.classList.contains("st-rir")) { x.s.textContent = rows[j].rir || above(j, "rir") || "–"; x.s.classList.toggle("ph", !rows[j].rir); } }); }
       function draw() {
         var u = unit();
         grid.replaceChildren.apply(grid, [h("div", { class: "hd", text: "SET" }),
@@ -471,9 +494,11 @@
           var rp = h("input", { type: "text", inputmode: "numeric", "aria-label": "Set " + (j + 1) + " " + secs.toLowerCase(), placeholder: repsShown(j) || "–", maxlength: "5",
             oninput: function (e) { r.r = e.target.value; keep(); hints(); } });
           rp.value = r.r || "";
-          var rir = h("select", { "aria-label": "Set " + (j + 1) + " reps in reserve", onchange: function (e) { r.rir = e.target.value; keep(); hints(); } },
-            ["", "0", "1", "2", "3", "4+"].map(function (v) { var o = h("option", { value: v, text: v || "–" }); if ((r.rir || "") === v) o.selected = true; return o; }));
-          refs[j] = { w: w, r: rp, s: rir, o: rir.firstChild };
+          // RIR: one tap cycles – → 0 → 1 → 2 → 3 → 4+ (Release B, 23 Dec 2026: easier mid-set than a dropdown).
+          var RIRS = ["", "0", "1", "2", "3", "4+"];
+          var rir = h("button", { type: "button", class: "st-rir", "aria-label": "Set " + (j + 1) + " reps in reserve, tap to change", onclick: function () {
+            r.rir = RIRS[(RIRS.indexOf(r.rir || "") + 1) % RIRS.length]; keep(); hints(); } });
+          refs[j] = { w: w, r: rp, s: rir, o: rir };
           // A timed set (Luke, 22 Dec 2026: "these arm planks need a countdown"): ▶ counts down this set's seconds (each
           // side in turn when the plan says so), then fills them in and ticks the set, which starts the rest.
           if (timed) rir = h("button", { type: "button", class: "st-go", "aria-label": "Start set " + (j + 1) + " countdown", text: "▶", onclick: function () {
@@ -503,7 +528,6 @@
       draw();
       unitWatch.push(draw);
       var add = h("button", { type: "button", class: "st-add", text: "+ Add set", onclick: function () { rows.push({}); keep(); draw(); } });
-      var lt = opts.history ? lastTime(opts.history(), name) : null;
       return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), lt.did]) : null, grid, help, add, did,
         seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, safe, pain]);
     }
@@ -666,39 +690,75 @@
       });
       return h("div", { class: "pg-chart" }, [svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": pts.map(function (p) { return p.label + " " + p.v + " " + unitTxt; }).join(", ") }, kids)]);
     }
-    function barChart(bars) {  // weekly volume; this week in green, the rest blue; hover shows each week
+    function barChart(bars, u) {
+      u = u || "lb";  // weekly volume; this week in green, the rest blue; hover shows each week
       var W = 340, H = 140, T = 18, B = 22, gap = 6, n = bars.length, bw = (W - gap * (n - 1)) / n, hi = Math.max.apply(null, bars.map(function (b) { return b.v; }).concat([1]));
       var fmt = function (v) { return v >= 1000 ? (Math.round(v / 100) / 10) + "k" : String(Math.round(v)); };
       var kids = [svgEl("line", { x1: 0, x2: W, y1: H - B, y2: H - B, stroke: "currentColor", "stroke-opacity": ".25" })];
       bars.forEach(function (b, i) {
         var bh = b.v ? Math.max(3, (H - T - B) * b.v / hi) : 0, x0 = i * (bw + gap), y0 = H - B - bh;
-        var g = svgEl("g", {}, [svgEl("title", {}, ["Week of " + b.label + ": " + Math.round(b.v).toLocaleString() + " lb"]), svgEl("rect", { x: x0, y: T - 14, width: bw, height: H - T - B + 14, fill: "transparent" })]);
+        var g = svgEl("g", {}, [svgEl("title", {}, ["Week of " + b.label + ": " + Math.round(b.v).toLocaleString() + " " + u]), svgEl("rect", { x: x0, y: T - 14, width: bw, height: H - T - B + 14, fill: "transparent" })]);
         if (bh) g.appendChild(svgEl("path", { d: "M" + x0 + "," + (H - B) + "V" + (y0 + 4) + "q0,-4 4,-4H" + (x0 + bw - 4) + "q4,0 4,4V" + (H - B) + "Z", fill: i === n - 1 ? "#3ddc84" : "#3b8fd1" }));
         if (b.v) g.appendChild(svgEl("text", { x: x0 + bw / 2, y: y0 - 4, "text-anchor": "middle", fill: "currentColor", "font-size": 11, "font-weight": 700 }, [fmt(b.v)]));
         g.appendChild(svgEl("text", { x: x0 + bw / 2, y: H - 6, "text-anchor": "middle", fill: "currentColor", "fill-opacity": ".6", "font-size": 11 }, [b.short]));
         kids.push(g);
       });
-      return h("div", { class: "pg-chart" }, [svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": bars.map(function (b) { return "week of " + b.label + " " + Math.round(b.v) + " lb"; }).join(", ") }, kids)]);
+      return h("div", { class: "pg-chart" }, [svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": bars.map(function (b) { return "week of " + b.label + " " + Math.round(b.v) + " " + u; }).join(", ") }, kids)]);
     }
     // title: "PROGRESS · Sam" (Tom) or "YOUR PROGRESS" (client). Returns null until there's at least one workout report.
+    // Release B (23 Dec 2026, app review): every logged exercise gets a chip. Weighted lifts chart their top set, bodyweight
+    // moves their best reps, holds their best seconds; weights and volume follow the LB/KG switch.
+    function metricOf(did) {
+      var t = String(did || "");
+      var sets = setList(t), top = Math.max.apply(null, sets.map(function (s) { return s.w; }).concat([0]));
+      if (top > 0) return { kind: "w", v: top };
+      var nums = (t.split(" · RIR")[0].match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(function (n) { return n > 0; });
+      if (!nums.length) return null;
+      return { kind: /\bsec/.test(t) ? "sec" : "reps", v: Math.max.apply(null, nums) };
+    }
+    function allSeries(ws) {
+      var by = {}, order = [];
+      ws.forEach(function (w) { w.items.forEach(function (x) {
+        var m = metricOf(x.did); if (!m) return;
+        var k = exKey(x.name); if (!by[k]) { by[k] = { key: k, name: x.name, kind: m.kind, pts: [] }; order.push(k); }
+        if (by[k].kind !== m.kind) return;
+        by[k].pts.push({ at: w.at, v: m.v });
+      }); });
+      return order.map(function (k) { return by[k]; }).sort(function (a, b) { return b.pts.length - a.pts.length; });
+    }
+    var PG = {};
     function progress(msgs, title) {
       var ws = workouts(msgs);
       if (!ws.length) return null;
-      var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
-      var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain; }).length; }, 0);
-      var ls = liftSeries(ws), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
-      var tiles = [[String(month), month === 1 ? "workout this month" : "workouts this month"]];
-      if (ls) { var d = ls.pts[ls.pts.length - 1].top - ls.pts[0].top; tiles.push([(d > 0 ? "+" : "") + d + " lb", ls.name.replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").toLowerCase().slice(0, 22) + " top set"]); }
-      tiles.push([String(pains), pains === 1 ? "pain flag · 30 days" : "pain flags · 30 days"]);
-      var kids = [h("h2", { text: title }), h("div", { class: "pg-tiles" }, tiles.map(function (t) { return h("div", { class: "pg-tile" }, [h("b", { text: t[0] }), h("span", { text: t[1] })]); }))];
-      if (ls) kids.push(h("p", { class: "pg-h", text: cap(ls.name) + " · top set (lb)" }), lineChart(ls.pts.slice(-8).map(function (p) { return { v: p.top, label: md(p.at), short: md(p.at) }; }), "lb"));
-      var start = weekStart(now), weeks = [];
-      for (var k = 5; k >= 0; k--) { var a = new Date(start.getTime() - k * 7 * 86400000); weeks.push({ a: a, b: new Date(a.getTime() + 7 * 86400000), v: 0 }); }
-      ws.forEach(function (w) { var t = Date.parse(w.at); weeks.forEach(function (wk) { if (t >= wk.a && t < wk.b) w.items.forEach(function (x) { setList(x.did).forEach(function (s) { wk.v += s.w * s.r; }); }); }); });
-      if (weeks.some(function (wk) { return wk.v > 0; }))
-        kids.push(h("p", { class: "pg-h", text: "Weekly volume (weight × reps, lb)" }), barChart(weeks.map(function (wk) { return { v: wk.v, label: md(wk.a.toISOString()), short: md(wk.a.toISOString()) }; })));
-      kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "From " + (title === "YOUR PROGRESS" ? "your" : "their") + " workout reports. Tap a point or bar for its value." }));
-      return h("div", { class: "win" }, kids);
+      var root = h("div", { class: "win" }), st = PG[title] = PG[title] || {};
+      function draw() {
+        var u = unit(), conv = function (lb) { return u === "kg" ? Math.round(lb * 0.45359 * 2) / 2 : Math.round(lb * 2) / 2; };
+        var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
+        var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain; }).length; }, 0);
+        var series = allSeries(ws), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
+        var sel = series.filter(function (x) { return x.key === st.sel; })[0] || series[0];
+        var short = function (n) { return cap(n.replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "")).slice(0, 22); };
+        var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : "reps"; };
+        var val = function (x, v) { return x.kind === "w" ? conv(v) : v; };
+        var tiles = [[String(month), month === 1 ? "workout this month" : "workouts this month"]];
+        if (sel && sel.pts.length > 1) { var d = val(sel, sel.pts[sel.pts.length - 1].v) - val(sel, sel.pts[0].v); d = Math.round(d * 2) / 2;
+          tiles.push([(d > 0 ? "+" : "") + d + " " + unitOf(sel), short(sel.name).toLowerCase() + (sel.kind === "w" ? " top set" : " best")]); }
+        tiles.push([String(pains), pains === 1 ? "pain flag · 30 days" : "pain flags · 30 days"]);
+        var kids = [h("h2", { text: title }), h("div", { class: "pg-tiles" }, tiles.map(function (t) { return h("div", { class: "pg-tile" }, [h("b", { text: t[0] }), h("span", { text: t[1] })]); }))];
+        if (series.length > 1) kids.push(h("div", { class: "pg-chips" }, series.map(function (x) {
+          return h("button", { type: "button", class: "pg-chip" + (x === sel ? " on" : ""), "aria-pressed": x === sel ? "true" : "false", text: short(x.name), onclick: function () { st.sel = x.key; draw(); } }); })));
+        if (sel) kids.push(h("p", { class: "pg-h", text: cap(sel.name) + " · " + (sel.kind === "w" ? "top set (" + u + ")" : sel.kind === "sec" ? "best hold (sec)" : "best set (reps)") }),
+          lineChart(sel.pts.slice(-8).map(function (p) { return { v: val(sel, p.v), label: md(p.at), short: md(p.at) }; }), unitOf(sel)));
+        var start = weekStart(now), weeks = [];
+        for (var k = 5; k >= 0; k--) { var a = new Date(start.getTime() - k * 7 * 86400000); weeks.push({ a: a, b: new Date(a.getTime() + 7 * 86400000), v: 0 }); }
+        ws.forEach(function (w) { var t = Date.parse(w.at); weeks.forEach(function (wk) { if (t >= wk.a && t < wk.b) w.items.forEach(function (x) { setList(x.did).forEach(function (s) { wk.v += s.w * s.r; }); }); }); });
+        if (weeks.some(function (wk) { return wk.v > 0; }))
+          kids.push(h("p", { class: "pg-h", text: "Weekly volume (weight × reps, " + u + ")" }), barChart(weeks.map(function (wk) { return { v: u === "kg" ? wk.v * 0.45359 : wk.v, label: md(wk.a.toISOString()), short: md(wk.a.toISOString()) }; }), u));
+        kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "From " + (title === "YOUR PROGRESS" ? "your" : "their") + " workout reports. Tap a lift above, or a point or bar for its value." }));
+        root.replaceChildren.apply(root, kids);
+      }
+      draw();
+      return root;
     }
     // Calendar (Luke, 23 Dec 2026): calls on a week or month view, for Tom (every client's next call) and for a client
     // (their own). Tap a day for its calls and the Join button. events: [{start, title, link, open}] (open: a function
