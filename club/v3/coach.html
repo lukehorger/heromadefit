@@ -289,6 +289,13 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .need-row.quiet .need-i { color: var(--muted); }
 .need-when { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; }
 .win.needs { border-color: var(--gold); }
+.pk { border: 1px dashed #3ddc84; padding: 10px 12px; margin: 10px 0 0; }
+.pk-h { font: 700 12px var(--mono); letter-spacing: .1em; color: #3ddc84; margin-bottom: 6px; }
+.pk-row { display: grid; grid-template-columns: 78px 1fr; gap: 8px; align-items: start; padding: 4px 0; }
+.pk-l { font: 700 13px var(--body); color: var(--muted); padding-top: 7px; }
+.pk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pk-chip { border: 1px solid var(--frame-dim); background: none; color: var(--text); font: 600 13px var(--body); padding: 6px 11px; border-radius: 999px; cursor: pointer; }
+.pk-chip:active { background: #3ddc84; color: #03050b; }
 .quick { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
 .quick-b { border: 1px solid var(--frame-dim); background: none; color: var(--text); font: 700 14px var(--body); padding: 8px 14px; border-radius: 999px; cursor: pointer; }
 .quick-b:first-child { background: #3ddc84; color: #03050b; border-color: #3ddc84; }
@@ -705,6 +712,54 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 
   // His training plan (Luke, 17 Nov 2026: "Yes, build it"): its own box and Send button, beside the nutrition plan.
   // No AI draft: Tom writes it or pastes it in. It shows on the client's results link above the nutrition plan.
+  // Stretching packs (Tom, 23 Dec 2026): from his own full body stretching routine on Skool. DRAFT until he marks the
+  // Google Doc "Coach Tom - cooldown stretching packs"; then these lines and names follow his yay / nay / edits.
+  // Warm-up packs go in WARMUPS once he sends his routines. Holds are written "1 set of 30 seconds" so the client's
+  // countdown timer runs ("each side" runs both sides in turn).
+  var COOLDOWNS = [
+    ["Shoulders + chest", ["Cooldown: wall chest stretch at 3 heights, 1 set of 30 seconds each side at each height",
+      "Cross-body arm wrap, shoulder toward the spine, 1 set of 30 seconds each side",
+      "Push one arm forward and round the upper back, 5 slow raises each side",
+      "Hand on waist, pull the elbow forward and across, 1 set of 30 seconds each side",
+      "Stick pass-overs (towel if no stick), pause at the tightest point, 1 set of 30 seconds",
+      "Seated reach back, slide away from the hands, 1 set of 30 seconds"]],
+    ["Hips", ["Cooldown: long kneeling lunge, squeeze the back glute, 1 set of 30 seconds each side",
+      "Lunge holding the back foot (quad), 1 set of 30 seconds each side",
+      "Reverse lunge hamstring reach, 1 set of 20 seconds each side",
+      "Seated figure-4, then 90/90, 1 set of 20 seconds each side",
+      "Standing straddle toward middle splits, 1 set of 60 seconds",
+      "Butterfly, knees held open, then fold forward, 1 set of 20 seconds"]],
+    ["Legs", ["Cooldown: standing breath-led forward fold, 1 set of 45 seconds",
+      "Crossed-leg fold toward the IT band, 1 set of 45 seconds each side",
+      "Seated straddle, reach down each leg, 1 set of 30 seconds each side",
+      "Lying spinal twist, look at the opposite hand, 1 set of 30 seconds each side",
+      "Downward dog calf walks, 5 steps each side at 3 angles",
+      "Standing quad stretch plus glute squeeze, 1 set of 40 seconds each side"]],
+    ["Core + back", ["Cooldown: knee hug and rock, 10 times",
+      "Bridge at your level, 1 set of 60 seconds",
+      "Standing side bend with elbow pull, 1 set of 20 seconds each side",
+      "Seated twist, elbow outside the crossed knee, 1 set of 30 seconds each side"]],
+    ["Neck", ["Cooldown: ear to shoulder at 3 head angles, 1 set of 30 seconds each side",
+      "Chin to chest, then toward each shoulder, 1 set of 30 seconds each",
+      "Slow neck circles, 5 each way"]]];
+  var WARMUPS = [];  // Tom's warm-up routines, once he sends them (asked by email, 23 Dec 2026)
+  function packsBox(box, after) {
+    function add(lines) {
+      var v = box.value.replace(/\s+$/, ""), at = box.selectionStart != null && document.activeElement === box ? box.selectionStart : v.length;
+      var before = box.value.slice(0, at).replace(/\s+$/, ""), rest = box.value.slice(at).replace(/^\s+/, "");
+      box.value = (before ? before + "\n" : "") + lines.join("\n") + (rest ? "\n" + rest : "");
+      box.dispatchEvent(new Event("input")); after();
+    }
+    var row = function (label, list, empty) {
+      return h("div", { class: "pk-row" }, [h("span", { class: "pk-l", text: label }),
+        list.length ? h("div", { class: "pk-chips" }, list.map(function (p) { return h("button", { type: "button", class: "pk-chip", text: "+ " + p[0], title: p[1].join("\n"), onclick: function () { add(p[1]); } }); }))
+          : h("span", { class: "note", text: empty })]);
+    };
+    return h("div", { class: "pk" }, [h("div", { class: "pk-h", text: "ADD A PACK · from your routines" }),
+      row("Warm-up", WARMUPS, "Coming: send Luke your warm-up routines and they show up here."),
+      row("Cooldown", COOLDOWNS, ""),
+      h("p", { class: "note", style: "margin:6px 0 0", text: "Tap a pack: its lines go into the box where your cursor is (or at the end), then edit anything. Cooldown packs are drafts from your stretching routine until you mark the Google Doc." })]);
+  }
   function trainingBox(it) {
     var t = it.token, busy = r.busy[t], sent = it.training && it.training.plan;
     var start = r.tplans[t] != null ? r.tplans[t] : sent || "";
@@ -733,7 +788,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     redraw();
     return h("div", { class: "win" }, [h("h2", { text: "TRAINING PLAN" }),
       h("p", { class: "note", style: "margin:0 0 8px", text: "Your training plan for " + name(it) + ". It shows on their results link with the nutrition plan. Nothing reaches them until you send it." }),
-      box,
+      box, packsBox(box, function () { r.tplans[t] = box.value; btn.disabled = !canSend(); if (fix) fix.disabled = !canSend(); }),
       h("p", { class: "note", style: "margin:6px 0 0", text: "Tip: one exercise per line; each line becomes its own card with a Done tick. For a whole week, put each day's name on its own line (Monday:). Rest: write it on the line (\"rest 90 sec\") or on a line of its own (\"Rest 2 min between sets\"); the client's rest timer uses it. Supersets: start the lines A1, A2 (then B1, B2), or put \"Superset:\" on the line before the two. Next week similar? Your last plan is already in the box: edit it and send it as a new plan." }),
       look, restAsk(it),
       h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
