@@ -198,7 +198,7 @@
     ".fv-add small { margin-left: 6px; font: 600 10px var(--mono); letter-spacing: .08em; color: var(--muted); opacity: .85; }",
     ".fv-add.off { opacity: .5; cursor: default; }",
     ".fv-tile { position: relative; width: 64px; height: 84px; border: 1px solid var(--frame-dim); background: #000 center / cover no-repeat; display: flex; align-items: flex-end; }",
-    ".fv-tile .fv-st { width: 100%; padding: 2px 3px; background: rgba(3,5,11,.78); font: 700 10px var(--mono); color: var(--text); text-align: center; white-space: nowrap; overflow: hidden; }",
+    ".fv-tile .fv-st { width: 100%; padding: 2px 3px; background: rgba(3,5,11,.78); font: 700 10px/1.2 var(--mono); color: var(--text); text-align: center; white-space: pre-line; overflow: hidden; }",
     ".fv-tile .fv-st.ok { color: var(--done); } .fv-tile .fv-st.err { color: var(--warn); } .fv-tile .fv-st.wait { color: var(--muted); }",
     ".fv-tile .fv-x { position: absolute; top: -10px; right: -10px; width: 44px; height: 44px; background: none; border: 0; padding: 0; cursor: pointer; }",
     ".fv-tile .fv-x span { display: block; width: 24px; height: 24px; margin: 10px; border-radius: 999px; background: #0b1224; border: 1px solid var(--frame-dim); color: var(--text); font: 700 12px/22px var(--body); text-align: center; }",
@@ -637,7 +637,7 @@
         if (q === "waiting") {
           var vids = []; Object.keys(fb.ex || {}).forEach(function (j) { (fb.ex[j].vids || []).forEach(function (v) { if (opts.video && opts.video.meta(v)) vids.push(v); }); });
           var vp = vids.length && opts.video && opts.video.pending(vids) ? opts.video.progress(vids) : null;
-          return { st: "sending", text: vp && vp.n ? "SENDING · VIDEOS " + vp.done + " OF " + vp.n : "SENDING…" };
+          return { st: "sending", text: vp && vp.n ? "SENDING · " + vp.pct + "%" : "SENDING…" };  // the videos' one number
         }
         if (q) return { st: "done", at: q };
       }
@@ -1016,27 +1016,26 @@
     }
     function fvLabel(m) {
       if (!m) return ["", ""];
-      if (m.state === "done") return ["✓ Ready", "ok"];
+      // One number from pick to sent (Luke, 25 Dec 2026): "Preparing · 12%" (being made smaller, 0-30%), "Sending · 55%"
+      // (30-100%), "✓ Sent" once every piece is in. Luke: say "preparing", not "shrinking".
+      if (m.state === "done") return ["✓ Sent", "ok"];
       if (m.state === "error") return ["! Failed", "err"];
-      if (m.state === "shrink") return ["Shrink " + (m.shrink || 0) + "%", "wait"];  // vshrink.js (25 Dec 2026)
-      if (m.state === "up") return ["↑ " + Math.round((m.have || 0) * 100 / (m.parts || 1)) + "%", ""];
-      return [navigator.onLine === false ? "Waiting" : "↑ 0%", "wait"];
+      // On the small tile the number goes on its own line ("Preparing" / "12%"); read aloud as "Preparing · 12%".
+      if (m.state === "shrink") return ["Preparing\n" + (m.pct || 0) + "%", "wait"];
+      if (m.state === "wait" && navigator.onLine === false) return ["Waiting\n" + (m.pct || 30) + "%", "wait"];
+      return ["Sending\n" + (m.pct || 30) + "%", m.state === "up" ? "" : "wait"];
     }
-    // "Shrinking video… 40%" under the tiles while one shrinks (25 Dec 2026), with a way to send it full size instead.
-    function fvShrinkLine(el, m) {
-      var on = !!(m && m.state === "shrink");
-      el.hidden = !on;
-      if (!on) return;
-      el.firstChild.textContent = "Shrinking video… " + (m.shrink || 0) + "% · then it uploads. Keep the app open.";
-      var b = el.querySelector("button"); if (b) b.hidden = !m.canFull;
-    }
+    // Under the tiles (25 Dec 2026): one quiet "Keep the app open until it says Sent." while any is preparing or sending,
+    // and "Send full size instead" for one being prepared (made smaller).
+    function fvShrinkLine(el, m) { var on = !!(m && m.state === "shrink" && m.canFull); el.hidden = !on; }
+    function fvBusy(m) { return !!(m && (m.state === "shrink" || m.state === "wait" || m.state === "up")); }
     // One listener for every tile on the page: progress updates the tiles in place (no redraw mid-workout).
     var fvHooked = false;
     function fvHook() {
       if (fvHooked || !opts.video) return; fvHooked = true;
       opts.video.onChange(function (m) {
         if (m.state === "error" && m.wk) fvErrs[m.wk + ":" + m.ex] = m.error;  // kept for the next redraw too
-        if (m.state === "done" || m.state === "error" || m.state === "removed") setTimeout(refreshDays, 0);  // SENDING · VIDEOS 1 OF 3
+        if (m.state === "done" || m.state === "error" || m.state === "removed" || (m.pct || 0) % 5 === 0) setTimeout(refreshDays, 0);  // SENDING · 55%
         Array.prototype.forEach.call(document.querySelectorAll('[data-fv="' + m.vid + '"]'), function (el) {
           if (m.state === "removed") { el.remove(); return; }
           var st = el.querySelector(".fv-st"), lb = fvLabel(m);
@@ -1045,6 +1044,7 @@
           if (m.state === "error") { var er = el.parentNode && el.parentNode.parentNode && el.parentNode.parentNode.querySelector(".fv-err"); if (er) { er.hidden = false; er.textContent = m.error; } }
         });
         Array.prototype.forEach.call(document.querySelectorAll('[data-fv-shrink="' + m.vid + '"]'), function (el) { fvShrinkLine(el, m); });
+        Array.prototype.forEach.call(document.querySelectorAll(".fv-shrinks"), function (el) { if (el._upd) el._upd(); });
       });
     }
     function videoRow(fb, key, i, name) {
@@ -1060,51 +1060,81 @@
       // A label round the file box: the surest way to open the phone's picker (gallery or camera) in a web view.
       // 25 Dec 2026: the page may have redrawn while the picker was open (this input is then off the page), so the answer
       // is saved to the log kept on the phone and shown by a fresh redraw, never only in these nodes.
-      var input = h("input", { type: "file", accept: "video/*", class: "fv-file", oncancel: pickDone, onchange: function () {
-        var f = input.files && input.files[0]; input.value = "";
-        if (!f) { pickDone(); return; }
+      // Several at once (Luke, 25 Dec 2026): taken in order, as many as still fit this exercise and the report; each one
+      // goes through the same checks, copy, trim sheet, preparing and queue, one after another.
+      var input = h("input", { type: "file", accept: "video/*", multiple: true, class: "fv-file", oncancel: pickDone, onchange: function () {
+        var picked = Array.prototype.slice.call(input.files || []); input.value = "";
+        if (!picked.length) { pickDone(); return; }
         pickHold();
-        delete fvErrs[spot]; showErr(); input.disabled = true; addBtn.firstChild.textContent = "Checking the video…";
-        var here = function () { return input.isConnected; };
-        opts.video.add(f, { ex: i, name: name, wk: key }).then(function (m) {
-          try { localStorage.setItem("hmf-fv-used", "1"); } catch (e) {}
-          if (here()) { ex.vids = (ex.vids || []).concat([m.vid]); saveFb(key, fb); if (hint) hint.hidden = true; draw(); pickDone(); return; }
-          pickDone();
-          var cur = loadFb(key); cur.ex = cur.ex || {}; cur.ex[i] = cur.ex[i] || {};  // this page was redrawn meanwhile
-          cur.ex[i].vids = (cur.ex[i].vids || []).concat([m.vid]); saveFb(key, cur);
-          if (opts.redraw) opts.redraw();
-        }, function (e) {
-          fvErrs[spot] = (e && e.message) || "That video couldn't be added.";
+        var room = Math.max(0, Math.min(L.perEx - live().length, L.perReport - allVids(fb).length)), files = picked.slice(0, room);
+        var over = picked.length > files.length ? (L.perEx - live().length <= L.perReport - allVids(fb).length
+          ? "One exercise takes " + L.perEx + " videos at most." : "One report takes " + L.perReport + " videos at most.") : "";
+        delete fvErrs[spot]; showErr(); input.disabled = true;
+        var here = function () { return input.isConnected; }, added = 0, errs = [], asIs = false;
+        function one(k) {
+          if (k >= files.length) return finish();
+          var many = files.length > 1;
+          addBtn.firstChild.textContent = many ? "Checking video " + (k + 1) + " of " + files.length + "…" : "Checking the video…";
+          // The trim sheet (vtrim.js, 25 Dec 2026) opens once the video is checked; it sits over the page, so a redraw
+          // underneath doesn't close it. "Use all as they are" skips the sheet for the rest (unless one is too long).
+          var choose = window.HMFTrim ? function (blob, o) {
+            if (asIs && !(o.dur > o.maxS + 0.5)) return { start: 0, end: o.dur };
+            addBtn.firstChild.textContent = "Trimming…";
+            return HMFTrim.open(blob, Object.assign({}, o, many ? { index: k, count: files.length } : {})).then(function (part) {
+              if (part && part.all) asIs = true;
+              return part;
+            });
+          } : null;
+          return opts.video.add(files[k], { ex: i, name: name, wk: key, choose: choose }).then(function (m) {
+            added++;
+            try { localStorage.setItem("hmf-fv-used", "1"); } catch (e) {}
+            if (here()) { ex.vids = (ex.vids || []).concat([m.vid]); saveFb(key, fb); if (hint) hint.hidden = true; draw(); input.disabled = true; }
+            else {  // this page was redrawn meanwhile: the log kept on the phone takes it
+              var cur = loadFb(key); cur.ex = cur.ex || {}; cur.ex[i] = cur.ex[i] || {};
+              cur.ex[i].vids = (cur.ex[i].vids || []).concat([m.vid]); saveFb(key, cur);
+            }
+          }, function (e) {
+            if (e && e.cancel) return;  // trim sheet closed with ✕: not that one
+            errs.push((files.length > 1 ? "Video " + (k + 1) + ": " : "") + ((e && e.message) || "That video couldn't be added."));
+          }).then(function () { return one(k + 1); });
+        }
+        function finish() {
+          var msg = errs.join(" ");
+          if (over) msg = (added ? "Added " + added + ". " : "") + over + (msg ? " " + msg : "");
+          if (msg) fvErrs[spot] = msg;
           pickDone();
           if (here()) { showErr(); draw(); } else if (opts.redraw) opts.redraw();
-        });
+        }
+        one(0);
       } });
       var addBtn = h("label", { class: "fv-add", onclick: function () { if (!input.disabled) pickStart(); } }, [h("span", { text: "🎥 Add form video" }), h("small", { text: "OPTIONAL" }), input]);
       function tile(v) {
         var m = opts.video.meta(v), lb = fvLabel(m);
-        var t = h("div", { class: "fv-tile", "data-fv": v, role: "img", "aria-label": "Form video" + (m && m.dur ? ", " + Math.round(m.dur) + " seconds" : "") + ", " + lb[0] }, [
+        var t = h("div", { class: "fv-tile", "data-fv": v, role: "img", "aria-label": "Form video" + (m && m.dur ? ", " + Math.round(m.dur) + " seconds" : "") + ", " + lb[0].replace("\n", " · ") }, [
           h("span", { class: "fv-st " + lb[1], text: lb[0] }),
           h("button", { type: "button", class: "fv-x", "aria-label": "Remove this form video", onclick: function () {
             opts.video.remove(v); ex.vids = (ex.vids || []).filter(function (x) { return x !== v; }); saveFb(key, fb); delete fvErrs[spot]; showErr(); draw(); } }, [h("span", { text: "✕" })])]);
         if (m && m.thumb) t.style.backgroundImage = "url(" + m.thumb + ")";
         return t;
       }
-      var shrinkBox = h("div", { class: "fv-shrinks" });
+      var shrinkBox = h("div", { class: "fv-shrinks" }), keepOpen = h("p", { class: "fv-shrink", text: "Keep the app open until it says Sent." });
+      shrinkBox._upd = function () { keepOpen.hidden = !live().some(function (v) { return fvBusy(opts.video.meta(v)); }); };
       function shrinkLine(v) {
-        var el = h("p", { class: "fv-shrink", "data-fv-shrink": v, role: "status" }, [h("span", { text: "" }),
-          h("button", { type: "button", class: "fv-full", text: "Send full size instead", onclick: function () { opts.video.full(v); } })]);
+        var many = live().length > 1, k = live().indexOf(v) + 1;
+        var el = h("p", { class: "fv-shrink", "data-fv-shrink": v }, [h("button", { type: "button", class: "fv-full",
+          text: many ? "Send video " + k + " full size instead" : "Send full size instead", onclick: function () { opts.video.full(v); } })]);
         fvShrinkLine(el, opts.video.meta(v));
         return el;
       }
       function draw() {
         var mine = live(), total = allVids(fb).length, full = mine.length >= L.perEx || total >= L.perReport;
-        shrinkBox.replaceChildren.apply(shrinkBox, mine.map(shrinkLine));
+        shrinkBox.replaceChildren.apply(shrinkBox, [keepOpen].concat(mine.map(shrinkLine))); shrinkBox._upd();
         input.disabled = full; addBtn.classList.toggle("off", full); addBtn.firstChild.textContent = mine.length ? "🎥 Add another" : "🎥 Add form video";
         addBtn.title = full ? (mine.length >= L.perEx ? L.perEx + " videos at most for one exercise" : L.perReport + " videos at most in one report") : "";
         row.replaceChildren.apply(row, mine.map(tile).concat([addBtn]));
         if (note) note.hidden = !mine.length;
       }
-      note = h("p", { class: "fv-hint", text: "Up to " + (L.maxS >= 120 && L.maxS % 60 === 0 ? L.maxS / 60 + " minutes" : L.maxS + " seconds") + " each. Long or 4K videos are shrunk on your phone before sending. Only " + CO.title + " sees them. They're deleted after " + (L.keepDays || 30) + " days unless he keeps one to track your progress." });
+      note = h("p", { class: "fv-hint", text: "Up to " + (L.maxS >= 120 && L.maxS % 60 === 0 ? L.maxS / 60 + " minutes" : L.maxS + " seconds") + " each. Long videos are made smaller on your phone before sending. Only " + CO.title + " sees them. They're deleted after " + (L.keepDays || 30) + " days unless he keeps one to track your progress." });
       [hint, row, shrinkBox, err].forEach(function (c) { if (c) box.appendChild(c); });
       box.appendChild(note);
       draw(); showErr();
@@ -1128,8 +1158,7 @@
         if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false;
           var vq = opts.video && !opts.track ? allVids(fb) : [];
           var vp = vq.length && opts.video.pending(vq) ? opts.video.progress(vq) : null;
-          msg.textContent = vp && vp.shrinking ? "Shrinking your form video" + (vq.length > 1 ? "s" : "") + " (" + vp.shrinkPct + "%), then it uploads. Keep the app open; the report sends by itself once it's up."
-            : vp && navigator.onLine !== false ? "Uploading your form videos (" + vp.pct + "%). The report sends by itself once they're up; you can leave this page."
+          msg.textContent = vp && navigator.onLine !== false ? (vp.shrinking ? "Preparing" : "Sending") + " your form video" + (vq.length > 1 ? "s" : "") + " · " + vp.pct + "%. Keep the app open until it says Sent; the report goes by itself once " + (vq.length > 1 ? "they're" : "it's") + " up."
             : "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
         if (tk) { msg.textContent = "Saved · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports on the Progress tab. Track workouts aren't sent to " + CO.title + "."; return; }

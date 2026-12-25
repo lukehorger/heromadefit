@@ -307,6 +307,9 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .fv-item video { display: block; width: 100%; max-height: 70vh; background: #000; }
 .fv-load { font: 600 12px var(--mono); color: var(--muted); margin: 0; }
 .fv-load.err { color: var(--warn); }
+/* Trimmed on the client's phone, sent whole with the part's times (25 Dec 2026): the player shows that part. */
+.fv-trim { margin: 4px 0 0; font: 600 12px var(--mono); color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.fv-trim button { min-height: 44px; padding: 0 4px; background: none; border: 0; color: var(--ice); font: 600 12px var(--body); text-decoration: underline; cursor: pointer; }
 .fv-reply { justify-self: start; background: none; border: 1px solid var(--gold-dim); color: var(--gold); font: 700 13px var(--body); padding: 0 12px; min-height: 40px; cursor: pointer; }
 /* Keep for progress (25 Dec 2026): a toggle next to Reply; a quiet delete-by date while a video isn't kept. */
 .fv-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
@@ -372,7 +375,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261224a"></script>
 <script src="app.js?v=20261224n"></script>
-<script src="plancards.js?v=20261225fixes"></script>
+<script src="plancards.js?v=20261225trim4"></script>
 <script>
 (function () {
   "use strict";
@@ -708,7 +711,25 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             r.watched[v.vid] = new Date().toISOString(); sync(); quietRender();
             call({ action: "coach_video_watched", token: it.token, vid: v.vid }).then(function (reply) { if (reply && reply.ok) v.watched_at = reply.watched_at; }).catch(function () {});
           });
-          slot.replaceChildren(vd);
+          // Trimmed (25 Dec 2026): start at start_s, stop at end_s (back to the start, ready to replay), "Show whole video".
+          var part = Number(v.end_s) > 0 ? { a: Number(v.start_s) || 0, b: Number(v.end_s) } : null, partOn = !!part, trimLine = null;
+          if (part) {
+            var mmss = function (x) { x = Math.round(x); return Math.floor(x / 60) + ":" + ("0" + (x % 60)).slice(-2); };
+            vd.addEventListener("loadedmetadata", function () { if (partOn) try { vd.currentTime = part.a; } catch (e) {} });
+            vd.addEventListener("timeupdate", function () { if (partOn && vd.currentTime >= part.b) { vd.pause(); try { vd.currentTime = part.a; } catch (e) {} } });
+            vd.addEventListener("play", function () { if (partOn && (vd.currentTime < part.a - 0.3 || vd.currentTime >= part.b - 0.05)) try { vd.currentTime = part.a; } catch (e) {} });
+            var tl = h("span", { text: "" }), tb = h("button", { type: "button", onclick: function () {
+              partOn = !partOn; syncPart();
+              if (partOn) try { vd.currentTime = part.a; } catch (e) {}
+            } });
+            var syncPart = function () {
+              tl.textContent = partOn ? "Trimmed: " + mmss(part.a) + "–" + mmss(part.b) : "Whole video (trimmed part " + mmss(part.a) + "–" + mmss(part.b) + ")";
+              tb.textContent = partOn ? "Show whole video" : "Show the trimmed part";
+            };
+            syncPart();
+            trimLine = h("p", { class: "fv-trim" }, [tl, tb]);
+          }
+          slot.replaceChildren.apply(slot, [vd].concat(trimLine ? [trimLine] : []));
           acts.insertBefore(h("button", { type: "button", class: "fv-reply", text: "Reply about this lift", onclick: function () { replyAbout(it, m, nm, dd); } }), keepBtn);
           if (play) vd.play().catch(function () {});
           return;

@@ -6,10 +6,13 @@
 // listed clients with his training plan; never free members, friend links, test phones or held sign-ups).
 //
 //   var fv = HMFVideo({ post(fields, waitMs, signal) → Promise<reply>, link, limits, online() → bool, onIdle() });
-//   fv.add(file, {ex, name, wk}) → Promise<meta>       checks it (type, size, length), keeps it on this phone, uploads
+//   fv.add(file, {ex, name, wk, choose}) → Promise<meta>   checks it (type, size, length), keeps it on this phone, uploads
+//                                                     choose(file, {dur, maxS}) → Promise<{start, end} | null>: the trim
+//                                                     sheet (vtrim.js); null cancels (the promise rejects with .cancel)
 //   fv.remove(vid)                                    off the report, off this phone, and off Google (for good)
 //   fv.full(vid)                                      stop shrinking it and send it as it is (only if within the limit)
-//   fv.meta(vid) → {vid, state, have, parts, thumb, dur, size, error, shrink, canFull} or null
+//   fv.meta(vid) → {vid, state, pct, have, parts, thumb, dur, size, error, shrink, canFull, trim} or null
+//                                                     (pct: one number from pick to sent: 0-30 preparing, 30-99 sending)
 //                                                     (state: shrink, wait, up, done, error; shrink: 0-100 while shrinking)
 //   fv.pending(vids) → true while any of them still has to shrink or upload
 //   fv.progress(vids) → {pct, n, done, shrinking, shrinkPct}    fv.onChange(fn(meta))    fv.kick()  (start or carry on)
@@ -140,7 +143,7 @@
   function mb(n) { return Math.round(n / 104857.6) / 10; }
   // Its length and a small first picture, read on the phone. A video the phone can't open (some HEVC files in some
   // browsers) still goes, by its size alone; the script's limits hold either way.
-  function probe(file) {
+  function probe(file, at) {  // at: where the small picture is taken (the trimmed start, 25 Dec 2026)
     return new Promise(function (ok) {
       var url = URL.createObjectURL(file), v = document.createElement("video"), done = false, dur = NaN;
       function end(thumb) { if (done) return; done = true; clearTimeout(timer); var w = v.videoWidth || 0, hh = v.videoHeight || 0; try { v.removeAttribute("src"); v.load(); } catch (e) {} URL.revokeObjectURL(url); ok({ dur: dur, thumb: thumb || "", w: w, h: hh }); }
@@ -148,7 +151,7 @@
       v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "metadata";
       v.onloadedmetadata = function () {
         dur = isFinite(v.duration) ? v.duration : NaN;
-        try { v.currentTime = Math.min(0.5, (isFinite(v.duration) ? v.duration : 1) / 2); } catch (e) { end(""); }
+        try { v.currentTime = at > 0 && isFinite(v.duration) ? Math.min(at, v.duration - 0.1) : Math.min(0.5, (isFinite(v.duration) ? v.duration : 1) / 2); } catch (e) { end(""); }
       };
       v.onseeked = function () {
         try {
@@ -186,11 +189,32 @@
     var shrinkPct = {}, shrinking = null, shrinkTimer = 0, inflight = [];
     function emit(m) { subs.forEach(function (f) { try { f(m); } catch (e) {} }); }
     function shrinker() { return window.HMFShrink || null; }
+    // One number per video from pick to sent (Luke, 25 Dec 2026): preparing fills 0-30%, sending 30-99%; a video that
+    // isn't prepared starts at 30%. Never 100 until the script confirms the video (then the page says "✓ Sent"). Pieces
+    // on their way creep forward by the time pieces have been taking (byte progress would need an XHR upload listener,
+    // which makes the browser ask the script permission first (a CORS preflight), and Apps Script can't answer that).
+    var flight = {}, flightRec = {}, pieceMs = 0;  // flight[vid]: {piece number: when it was sent}; pieceMs: how long a piece takes, lately
+    function landed(vid, i) { if (flight[vid]) { delete flight[vid][i]; if (!Object.keys(flight[vid]).length) { delete flight[vid]; delete flightRec[vid]; } } }
+    setInterval(function () {  // the creep: tiles and lines move while pieces are on their way
+      Object.keys(flightRec).forEach(function (vid) { var rec = flightRec[vid]; if (metas[vid] && rec) { var m = pub(rec); if (m.pct !== metas[vid].pct) { metas[vid] = m; emit(m); } } });
+    }, 700);
+    function moving(rec) {
+      var f = flight[rec.vid], n = 0, now = Date.now(), est = pieceMs || 8000;
+      if (f) Object.keys(f).forEach(function (i) { n += Math.min(0.9, (now - f[i]) / est); });
+      return n;
+    }
+    function pctOf(rec, parts) {
+      if (rec.state === "done") return 100;
+      if (rec.state === "shrink") return Math.min(30, Math.round((shrinkPct[rec.vid] || 0) * 0.3));
+      if (rec.state === "wait" || rec.state === "up") return Math.min(99, 30 + Math.round(Math.min((rec.have || 0) + moving(rec), parts) * 69 / parts));
+      return 0;
+    }
     function pub(rec) {  // what the page sees: never the video itself
-      return { vid: rec.vid, ex: rec.ex, name: rec.name, wk: rec.wk, state: rec.state, have: rec.have || 0, size: rec.size, dur: rec.dur,
+      var nParts = Math.max(1, Math.ceil(rec.size / CHUNK));
+      return { pct: pctOf(rec, nParts), vid: rec.vid, ex: rec.ex, name: rec.name, wk: rec.wk, state: rec.state, have: rec.have || 0, size: rec.size, dur: rec.dur,
         parts: Math.max(1, Math.ceil(rec.size / CHUNK)), thumb: rec.thumb || "", error: rec.error || "", at: rec.at,
         shrink: rec.state === "shrink" ? shrinkPct[rec.vid] || 0 : null, canFull: rec.state === "shrink" && rec.size <= MAX_BYTES,
-        shrunk: rec.shrunk || null };
+        shrunk: rec.shrunk || null, trim: rec.trim || null };
     }
     function save(rec) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); return putRec(rec).catch(function () {}); }
     // What this phone still holds for this link. Old ones (sent and done long ago) are tidied away.
@@ -211,23 +235,37 @@
       // Too big to send as it is: fine if this phone can shrink it (checked again once it has).
       if (file.size > MAX_BYTES && !canShrink) return Promise.reject(new Error("That video is " + mb(file.size) + " MB; " + mb(MAX_BYTES) + " MB at most. Trim it, or film in 1080p rather than 4K, then add it again."));
       if (!file.size) return Promise.reject(new Error("That video is empty. Try another."));
+      var mins = function (x) { return x >= 120 && x % 60 === 0 ? x / 60 + " minutes" : x + " seconds"; };
+      var vid = newVid();
       return probe(file).then(function (p) {
-        if (p.dur > MAX_S + 0.5) throw new Error("That video is " + Math.round(p.dur) + " seconds; " + MAX_S + " at most. Trim it in your Photos app, then add it again.");
+        // Trim (25 Dec 2026): with info.choose (the trim sheet), a clip longer than the limit is fine as long as the part
+        // chosen fits; without it, the old check.
+        if (!info.choose && p.dur > MAX_S + 0.5) throw new Error("That video is " + Math.round(p.dur) + " seconds; " + MAX_S + " at most. Trim it to " + mins(MAX_S) + " or less, then add it again.");
         var shrink = canShrink && S.need(file, p);
         // Copy the bytes now (Luke, 25 Dec 2026: "! Failed · The object can not be found here."): on an iPhone the picked
-        // video is a temporary file that iOS can drop soon after, and a stored reference to it then can't be read.
-        // 25 Dec 2026: the bytes go straight into IndexedDB pieces, one at a time (no copy of the whole video in memory).
-        var vid = newVid();
-        return writePieces(vid, 0, file).then(function (size) {
-          var rec = { vid: vid, link: cfg.link, ex: info.ex, name: String(info.name || "").slice(0, 60), wk: info.wk || "", size: size, mime: mime, gen: 0,
-            dur: isFinite(p.dur) ? Math.round(p.dur * 10) / 10 : "", thumb: p.thumb, have: 0, state: shrink ? "shrink" : "wait",
-            tries: 0, at: new Date().toISOString() };
-          return putRec(rec).then(function () { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); setTimeout(shrink ? kickShrink : kick, 0); return metas[rec.vid]; });
-        }).catch(function (e) {
+        // video is a temporary file that iOS can drop soon after. They go straight into IndexedDB pieces, one at a time.
+        return writePieces(vid, 0, file).then(function (size) { return { size: size }; }, function (e) {
           delPieces(vid);
           if (e && e.name === "QuotaExceededError") throw new Error("This phone has no room to keep that video. Free some space and try again.");
           throw new Error("Couldn't read that video from your phone. Try adding it again, or save it to Photos first.");
-        });
+        }).then(function (c) {
+          if (!info.choose || !(p.dur > 0)) return c;
+          return Promise.resolve(info.choose(file, { dur: p.dur, w: p.w, h: p.h, maxS: MAX_S })).then(function (part) {
+            if (!part) { var e = new Error("cancelled"); e.cancel = true; throw e; }
+            var len = (part.end || p.dur) - (part.start || 0);
+            if (len > MAX_S + 0.5) throw new Error("That part is " + Math.round(len) + " seconds. Trim it to " + mins(MAX_S) + " or less.");
+            if (part.end > 0 && (part.start > 0.25 || part.end < p.dur - 0.25)) c.trim = { start: Math.max(0, part.start || 0), end: Math.min(p.dur, part.end) };
+            return c.trim && c.trim.start > 0.3 ? probe(file, c.trim.start + 0.2).then(function (q) { if (q.thumb) p.thumb = q.thumb; return c; }) : c;
+          });
+        }).then(function (c) {
+          var len = c.trim ? c.trim.end - c.trim.start : p.dur;
+          // Too big to send as it is and this phone can't make it smaller: a trim sent as times doesn't shrink the file.
+          if (c.size > MAX_BYTES && !shrink) throw new Error("That video is " + mb(c.size) + " MB; " + mb(MAX_BYTES) + " MB at most. Film in 1080p rather than 4K, then add it again.");
+          var rec = { vid: vid, link: cfg.link, ex: info.ex, name: String(info.name || "").slice(0, 60), wk: info.wk || "", size: c.size, mime: mime, gen: 0,
+            dur: isFinite(len) ? Math.round(len * 10) / 10 : "", full: isFinite(p.dur) ? Math.round(p.dur * 10) / 10 : "", trim: c.trim || null,
+            thumb: p.thumb, have: 0, state: shrink ? "shrink" : "wait", tries: 0, at: new Date().toISOString() };
+          return putRec(rec).then(function () { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); setTimeout(shrink ? kickShrink : kick, 0); return metas[rec.vid]; });
+        }).catch(function (e) { delPieces(vid); throw e; });
       });
     }
 
@@ -247,7 +285,7 @@
         shrinking = { vid: rec.vid, ctl: ctl };
         shrinkPct[rec.vid] = 0;
         putRec(rec).then(function () { return ensurePieces(rec); }).then(function () {
-          return S.shrink(pieceFile(rec), { dur: rec.dur || 60, signal: ctl.signal, onProgress: function (p) {
+          return S.shrink(pieceFile(rec), { dur: rec.dur || 60, start: rec.trim ? rec.trim.start : 0, end: rec.trim ? rec.trim.end : 0, signal: ctl.signal, onProgress: function (p) {
             shrinkPct[rec.vid] = p; if (metas[rec.vid]) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); }
           } });
         }).then(function (out) { shrunk(rec, out, null); }, function (e) { shrunk(rec, null, e || new Error("shrink")); });
@@ -270,6 +308,7 @@
         if (wrote) {
           cur.shrunk = { from: cur.size, to: out.blob.size, path: out.path, audio: !!out.audio, w: out.w, h: out.h };
           cur.size = out.blob.size; cur.mime = "video/mp4"; cur.gen = oldGen + 1;
+          if (cur.trim) { cur.shrunk.cut = cur.trim; cur.trim = null; }  // the file is the chosen part now: no times to send
         }
         out = null;  // the smaller copy is in IndexedDB now: let it go
         if (cur.size > MAX_BYTES) {
@@ -297,20 +336,22 @@
       return getRec(vid).then(function (rec) {
         if (!rec) return;
         delPieces(vid);
-        if (rec.state === "shrink" || (rec.state === "wait" && !rec.have)) return delRec(vid);  // Google never saw it
+        // Google never saw it: only when no video_start was ever sent for it (25 Dec 2026: a record left at "wait", have 0
+        // by a page that closed mid-upload had 2 pieces on Google, and ✕ didn't tell the script).
+        if (rec.state === "shrink" || (rec.state === "wait" && !rec.have && !rec.started)) return delRec(vid);
         rec.state = "cancel"; delete rec.blob;  // tell the script (now, or once back online), then forget it
         return putRec(rec).then(kick);
       }).catch(function () {});
     }
     function pending(vids) { return (vids || []).some(function (v) { var m = metas[v]; return m && (m.state === "shrink" || m.state === "wait" || m.state === "up"); }); }
-    function progress(vids) {
-      var tot = 0, got = 0, n = 0, done = 0, sh = 0, shSum = 0;
+    function progress(vids) {  // pct: the videos' one number, averaged; 99 at most until every one is confirmed
+      var sum = 0, n = 0, done = 0, sh = 0, shSum = 0;
       (vids || []).forEach(function (v) {
-        var m = metas[v]; if (!m || m.state === "error") return; n++;
-        if (m.state === "shrink") { sh++; shSum += m.shrink || 0; return; }
-        tot += m.parts; got += m.state === "done" ? m.parts : Math.min(m.have, m.parts); if (m.state === "done") done++;
+        var m = metas[v]; if (!m || m.state === "error") return; n++; sum += m.pct || 0;
+        if (m.state === "shrink") { sh++; shSum += m.shrink || 0; }
+        if (m.state === "done") done++;
       });
-      return { pct: tot ? Math.round(got * 100 / tot) : sh ? 0 : 100, n: n, done: done, shrinking: sh, shrinkPct: sh ? Math.round(shSum / sh) : 0 };
+      return { pct: !n ? 100 : done === n ? 100 : Math.min(99, Math.round(sum / n)), n: n, done: done, shrinking: sh, shrinkPct: sh ? Math.round(shSum / sh) : 0 };
     }
     function later() { clearTimeout(retryTimer); retryTimer = setTimeout(kick, 20000); }
     function kick() {
@@ -347,7 +388,10 @@
       return ensurePieces(rec).then(function () { return uploadPieces(rec); });
     }
     function uploadPieces(rec) {
-      return cfg.post({ action: "video_start", vid: rec.vid, ex: rec.ex, name: rec.name, size: rec.size, mime: rec.mime, dur: rec.dur }).then(function (r) {
+      var start = { action: "video_start", vid: rec.vid, ex: rec.ex, name: rec.name, size: rec.size, mime: rec.mime, dur: rec.dur };
+      if (rec.trim) { start.start_s = rec.trim.start; start.end_s = rec.trim.end; }  // the whole file goes; Tom's player shows this part
+      rec.started = true;  // from now on ✕ always tells the script
+      return putRec(rec).catch(function () {}).then(function () { return cfg.post(start); }).then(function (r) {
         if (!r || !r.ok) throw bad(r, "That video didn't upload.");
         var chunk = r.chunk || CHUNK, parts = Math.max(1, Math.ceil(rec.size / chunk)), got = {}, tries = {};
         // A script that answers got takes pieces in any order; an older one (no got) wants them one after another.
@@ -384,12 +428,14 @@
             readRange(rec, i * chunk, Math.min(rec.size, (i + 1) * chunk)).then(function (u) { return readB64(new Blob([u])); }).then(function (data) {
               if (failed) throw failed;
               var ctl = window.AbortController ? new AbortController() : null; slot.abort = ctl ? function () { ctl.abort(); } : null;
+              (flight[rec.vid] = flight[rec.vid] || {})[i] = t0 = Date.now(); flightRec[rec.vid] = rec;
               return cfg.post({ action: "video_chunk", vid: rec.vid, i: i, data: webSafe(data) }, 120000, ctl ? ctl.signal : undefined);
             }).then(function (c) {
-              active--; inflight.splice(inflight.indexOf(slot), 1);
+              active--; inflight.splice(inflight.indexOf(slot), 1); landed(rec.vid, i);
               if (c && c.ok) {
-                got[i] = 1; gotFrom(c, got); rec.have = count(got); if (metas[rec.vid]) save(rec);  // never over a ✕ meanwhile
                 var took = Date.now() - t0;
+                pieceMs = pieceMs ? Math.round(pieceMs * 0.6 + took * 0.4) : took;  // how long pieces take now, for the creep
+                got[i] = 1; gotFrom(c, got); rec.have = count(got); if (metas[rec.vid]) save(rec);  // never over a ✕ meanwhile
                 if (took > 45000) { lanes = 1; quick = 0; }  // a slow piece: one at a time
                 else if (took < 20000 && ++quick >= 2 && lanes < most) { lanes++; quick = 0; }  // quick ones: back up to 3
                 return pump();
@@ -399,7 +445,7 @@
               gotFrom(c, got); if (!got[i]) { want.push(i); want.sort(function (a, b) { return a - b; }); }  // lowest first
               return pump();
             }, function (e) {
-              active--; var at = inflight.indexOf(slot); if (at >= 0) inflight.splice(at, 1);
+              active--; var at = inflight.indexOf(slot); if (at >= 0) inflight.splice(at, 1); landed(rec.vid, i);
               failed = failed || e; pump();  // no connection (or read error): stop, the rest carry on next time
             });
           }

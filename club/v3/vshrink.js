@@ -4,7 +4,8 @@
 //
 //   HMFShrink.can()                       → { codecs, recorder }   which ways this phone has (quick, no work)
 //   HMFShrink.need(file, {w, h})          → true for a video worth shrinking (over 25 MB, or bigger than 1080p)
-//   HMFShrink.shrink(file, {dur, onProgress(pct), signal}) → Promise<{ blob, mime, w, h, path, audio }>
+//   HMFShrink.shrink(file, {dur, start, end, onProgress(pct), signal}) → Promise<{ blob, mime, w, h, path, audio }>
+//                                         start/end (seconds, 25 Dec 2026, trim): only that part is decoded and kept
 //                                         file: a File/Blob, or anything with size, type, slice(a, b).arrayBuffer() and
 //                                         toBlob() (formvideo.js's IndexedDB pieces, 25 Dec 2026)
 //
@@ -293,18 +294,27 @@
     });
     function readAudio() {
       if (!at) return Promise.resolve(null);
-      var t = at.tab, out = [], i = 0;
+      var t = at.tab, out = [], i = 0, rg = st.range, a0 = t.dts[0];
       function more() {
         if (st.stop) throw st.stop;
         if (i >= t.n) return { ts: at.ts, channels: at.channels, rate: at.rate, esds: at.esds, samples: out };
-        var k = i++;
+        var k = i++, sec = (t.dts[k] - a0) / at.ts;
+        if (rg && (sec < rg.a || sec >= rg.b)) return more();  // trim: only the chosen part's sound
         return ard(t.off[k], t.size[k]).then(function (d) { out.push({ data: d.slice(), dts: t.dts[k], dur: (k + 1 < t.n ? t.dts[k + 1] : t.end) - t.dts[k] }); return more(); });
       }
       return Promise.resolve().then(more).catch(function (e) { if (e === st.stop) throw e; return null; });  // no sound rather than no video
     }
     function encode(dcfg, audio) {
-      var t = vt.tab, n = t.n, minC = Infinity, i;
+      var t = vt.tab, n = t.n, minC = Infinity, minD = t.dts[0], i;
       for (i = 0; i < n; i++) if (t.cts[i] < minC) minC = t.cts[i];
+      // Trim (25 Dec 2026): decode from the key frame at or before the start, keep frames from start to end (moved to
+      // begin at 0), and stop reading a second past the end.
+      var rg = st.range, aUs = rg ? rg.a * 1e6 : 0, bUs = rg ? rg.b * 1e6 : Infinity, first = 0;
+      if (rg) {
+        for (i = 0; i < n; i++) { if ((t.cts[i] - minC) / vt.ts > rg.a) break; if (t.key[i]) first = i; }
+        for (i = first; i < n; i++) if ((t.dts[i] - minD) / vt.ts > rg.b + 1) break;
+        n = i;
+      }
       var canvas = document.createElement("canvas"); canvas.width = dims.w; canvas.height = dims.h;
       var ctx = canvas.getContext("2d", { alpha: false });
       var frames = [], desc = null, err = null, queue = [], lastKept = -1e15, keyAt = -1e15;
@@ -319,7 +329,8 @@
       enc.configure(ecfg); dec.configure(dcfg);
       function check() { if (st.stop) throw st.stop; if (err) throw fail("codec", String(err && err.message || err)); }
       function one(f) {  // one decoded frame: drawn smaller and encoded, at most FPS a second
-        var ts = f.timestamp;
+        if (f.timestamp < aUs - 1000 || f.timestamp > bUs) return;  // outside the chosen part
+        var ts = f.timestamp - aUs;
         if (ts - lastKept < 1e6 / FPS * 0.9) return;
         lastKept = ts;
         ctx.drawImage(f, 0, 0, dims.w, dims.h);
@@ -339,7 +350,7 @@
         function waitEnc() { return settle(enc).then(function () { check(); if (enc.encodeQueueSize > 2) return waitEnc(); }); }
         return p.then(step);
       }
-      var next = 0;
+      var next = first;
       function feed() {
         check();
         if (next >= n) return null;
@@ -348,7 +359,7 @@
         return rd(t.off[k], t.size[k]).then(function (data) {
           check();
           dec.decode(new EncodedVideoChunk({ type: t.key[k] || k === 0 ? "key" : "delta", timestamp: Math.round((t.cts[k] - minC) * 1e6 / vt.ts), data: data }));
-          st.progress(Math.round(next / n * 96));
+          st.progress(Math.round((next - first) / Math.max(1, n - first) * 96));
           return drain();
         }).then(feed);
       }
@@ -395,9 +406,10 @@
       v.onloadedmetadata = function () {
         dims = outDims(v.videoWidth || 1280, v.videoHeight || 720);
         canvas = document.createElement("canvas"); canvas.width = dims.w; canvas.height = dims.h; ctx = canvas.getContext("2d", { alpha: false });
-        var dur = isFinite(v.duration) ? v.duration : 60;
-        function draw() { try { ctx.drawImage(v, 0, 0, dims.w, dims.h); } catch (x) {} st.progress(Math.min(96, Math.round(v.currentTime / dur * 96))); }
-        function loop() { if (done || v.ended) return; draw(); if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else requestAnimationFrame(loop); }
+        var dur = isFinite(v.duration) ? v.duration : 60, rg = st.range, a = rg ? rg.a : 0, b = rg ? Math.min(rg.b, dur) : dur, stopping = false;
+        function draw() { try { ctx.drawImage(v, 0, 0, dims.w, dims.h); } catch (x) {} st.progress(Math.min(96, Math.max(0, Math.round((v.currentTime - a) / Math.max(0.1, b - a) * 96)))); }
+        function finish() { if (stopping) return; stopping = true; draw(); try { v.pause(); } catch (x) {} setTimeout(function () { try { rec.stop(); } catch (x) {} }, 200); }
+        function loop() { if (done || v.ended || stopping) return; if (rg && v.currentTime >= b) return finish(); draw(); if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else requestAnimationFrame(loop); }
         try { rec = new MediaRecorder(canvas.captureStream(FPS), { mimeType: type, videoBitsPerSecond: VBR }); } catch (x) { return end(fail("unsupported", "recorder")); }
         rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
         rec.onerror = function () { end(fail("codec", "recorder failed")); };
@@ -407,10 +419,13 @@
           if (!blob.size) return end(fail("codec", "recorder gave nothing"));
           end(null, { blob: blob, mime: "video/mp4", w: dims.w, h: dims.h, path: "recorder", audio: false });
         };
-        v.onended = function () { draw(); setTimeout(function () { try { rec.stop(); } catch (x) {} }, 200); };
-        draw(); rec.start(1000);
-        var pl = v.play();
-        if (pl && pl.then) pl.then(loop, function () { end(fail("unsupported", "couldn't play")); }); else loop();
+        v.onended = finish;
+        function go() {
+          draw(); rec.start(1000);
+          var pl = v.play();
+          if (pl && pl.then) pl.then(loop, function () { end(fail("unsupported", "couldn't play")); }); else loop();
+        }
+        if (a > 0) { v.onseeked = function () { v.onseeked = null; go(); }; v.currentTime = a; } else go();  // trim: start at the chosen part
       };
       v.src = url;
     }); });
@@ -429,7 +444,7 @@
   }
   // One way, watched: it stops if the caller cancels, after 30 s without progress, or past its time budget.
   function run(way, file, o, budgetMs) {
-    var st = { stop: null, codecs: [] }, last = Date.now(), t0 = last, shown = -1, hid = !!document.hidden;
+    var st = { stop: null, codecs: [], range: o.range || null }, last = Date.now(), t0 = last, shown = -1, hid = !!document.hidden;
     function onVis() { if (document.hidden) hid = true; }
     document.addEventListener("visibilitychange", onVis);
     st.progress = function (p) { last = Date.now(); if (p > shown) { shown = p; if (o.onProgress) try { o.onProgress(p); } catch (e) {} } };
@@ -444,7 +459,9 @@
   }
   function shrink(file, o) {
     o = o || {};
-    var c = can(), dur = o.dur > 0 ? o.dur : 60, tried = [];
+    var c = can(), rg = o.end > 0 && o.end > (o.start || 0) ? { a: Math.max(0, o.start || 0), b: o.end } : null;
+    var dur = rg ? rg.b - rg.a : o.dur > 0 ? o.dur : 60, tried = [];
+    o = Object.assign({}, o, { range: rg });
     function viaRec() {
       if (!c.recorder) throw tried[0] || fail("unsupported", "no way to shrink here");
       return run(viaRecorder, file, o, 20000 + dur * 1600);
