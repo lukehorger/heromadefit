@@ -1203,7 +1203,20 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       h("p", { style: "margin:0 0 10px;font:400 15px/1.5 var(--body)", text: "Save this link to see your results. Bookmark it or keep it somewhere safe: it's how you get back to them" + (FRIEND || (s.result && s.result.friend === true) ? "." : ", and to " + CO.poss(CO.title) + " plan. It opens your plan and messages, so keep it to yourself.") }),
       h("div", { class: "field linkfield" }, [inp]),
       h("button", { type: "button", class: "btn", style: "margin-top:10px", text: s.copied ? "Copied ✓" : "Copy link", onclick: function () {
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(copied, fallback); else fallback(); } })]);
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(copied, fallback); else fallback(); } })]
+      .concat(codeBit()));
+  }
+  // Their personal app code (24 Dec 2026, Luke: it needn't come from Coach Tom). The script sends it only to his listed
+  // clients; the app's sign-in takes it in place of the link.
+  function codeBit() {
+    var code = s.deleting ? "" : String(s.code || "");
+    if (!/^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(code)) return [];
+    function codeCopied() { s.codeCopied = true; render(); }
+    return [h("div", { class: "label", style: "margin-top:18px", text: "Your app code" }),
+      h("div", { style: "font:600 26px var(--mono);letter-spacing:.14em;color:var(--text)", text: code }),
+      h("p", { style: "margin:6px 0 0;font:400 15px/1.5 var(--body)", text: "Sign in to the Hero Made Fit app with this code. Keep it to yourself, like your link." }),
+      h("button", { type: "button", class: "btn", style: "margin-top:10px", text: s.codeCopied ? "Copied ✓" : "Copy code", onclick: function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(codeCopied, function () {}); } })];
   }
   // Your data (Release C, 24 Dec 2026; Apple asks every app with accounts for both): download everything this link holds,
   // and delete the account by typing DELETE. A deletion goes into the same queue as Coach Tom's Delete: the Mac removes the
@@ -1694,7 +1707,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function saveCopy() {
     if (preview || !token || !s.result) return;
     var c = { v: 1, tok: token, saved_at: new Date().toISOString(), result: s.result, messages: s.messages || [], earlier: s.earlier || [],
-      deleting: !!s.deleting, booking: (s.book && s.book.booking) || null, avatar: s.avatar && s.avatar.length <= AVATAR_SAVE_MAX ? s.avatar : null };
+      deleting: !!s.deleting, code: s.code || "", booking: (s.book && s.book.booking) || null, avatar: s.avatar && s.avatar.length <= AVATAR_SAVE_MAX ? s.avatar : null };
     var ok = lsSet(SAVE_KEY, c);
     if (!ok && c.avatar) { c.avatar = null; ok = lsSet(SAVE_KEY, c); }  // too big with the picture: keep the plan without it
     if (!ok) { lsDel(SAVE_KEY); ok = lsSet(SAVE_KEY, c); }
@@ -1866,6 +1879,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         s.result = reply.result; s.done = true; s.deleting = !!reply.deleting;
         if (Array.isArray(reply.messages)) s.messages = reply.messages;
         if (Array.isArray(reply.earlier)) s.earlier = reply.earlier;
+        if (typeof reply.code === "string" && reply.code !== s.code) { s.code = reply.code; changed = true; }  // their app code (24 Dec 2026)
         var waiting = redrawWaiting(reply.result);
         if (s.redrawWas && !waiting && (reply.result.redraw || {}).used) { s.redrawAsked = false; if (reply.has_avatar) loadAvatar(0); } // the new hero is in
         else if (reply.has_avatar && !s.avatar) loadAvatar(0);
@@ -1977,7 +1991,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   var COPY = !preview && token ? loadCopy() : null;
   if (COPY) {
     s.result = COPY.result; s.messages = COPY.messages || []; s.earlier = COPY.earlier || []; s.avatar = COPY.avatar || null;
-    s.deleting = !!COPY.deleting; s.done = true; s.checking = false; s.savedAt = COPY.saved_at;
+    s.deleting = !!COPY.deleting; s.done = true; s.checking = false; s.savedAt = COPY.saved_at; s.code = COPY.code || "";
     if (COPY.booking && Date.parse(COPY.booking.end) > Date.now()) bk().booking = COPY.booking;
   }
   render();
