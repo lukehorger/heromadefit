@@ -128,6 +128,10 @@
     ".rt-bar .rt-t { font: 800 22px var(--mono); color: var(--text); min-width: 0; overflow: hidden; white-space: nowrap; } .rt-bar .rt-t small { display: block; font: 600 10px var(--mono); letter-spacing: .1em; color: var(--gold); }",
     ".rt-bar button { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 13px var(--body); padding: 8px 9px; min-width: 40px; cursor: pointer; }",
     ".rt-bar.over { border-top-color: var(--done); } .rt-bar.over .rt-t { color: var(--done); }",
+    // Interval runs (custom cardio, 25 Dec 2026): the same bar, a big countdown, the round and what's next, in purple.
+    ".rt-bar.iv { border-top-color: #c58bff; } .rt-bar.iv .rt-t { font-size: 40px; line-height: 1.05; } .rt-bar.iv .rt-t small { color: #e6ccff; white-space: normal; line-height: 1.35; }",
+    ".rt-bar.iv.work .rt-t span { color: var(--gold); } .rt-bar.iv.rest .rt-t span { color: var(--ice); } .rt-bar.iv.paused .rt-t span { opacity: .55; }",
+    ".rt-bar.kb.iv .rt-t { font-size: 28px; }",
     ".lg-box input[hidden] { display: none !important; }",
     ".wr-log { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; margin: 0 0 6px; font: 700 15px/1.4 var(--body); }",
     "textarea.fb-in { overflow: hidden; resize: none; }",
@@ -461,6 +465,7 @@
       } catch (e) {}
     }
     function btn(text, label, fn) { var b = document.createElement("button"); b.type = "button"; b.textContent = text; b.setAttribute("aria-label", label); b.onclick = fn; return b; }
+    var restBtns = [], ivBtns = [], pauseBtn = null;
     function build() {
       bar = document.createElement("div"); bar.className = "rt-bar"; bar.hidden = true; bar.setAttribute("role", "timer");
       var box = document.createElement("div"); box.className = "rt-t"; lbl = document.createElement("small"); t = document.createElement("span");
@@ -470,14 +475,27 @@
       snd.className = "rt-snd";
       // Taps on the bar mustn't take the focus from the box being typed in (that would close the keyboard).
       bar.addEventListener("mousedown", function (e) { if (bar.classList.contains("kb")) e.preventDefault(); });
-      [box, btn("−15", "15 seconds less", function () { end -= 15000; renotify(); draw(); }), btn("+15", "15 seconds more", function () { end += 15000; renotify(); draw(); }), snd,
-        btn("Skip", "Stop the rest timer", stop)].forEach(function (c) { bar.appendChild(c); });
+      restBtns = [btn("−15", "15 seconds less", function () { end -= 15000; renotify(); draw(); }), btn("+15", "15 seconds more", function () { end += 15000; renotify(); draw(); }),
+        btn("Skip", "Stop the rest timer", stop)];
+      pauseBtn = btn("Pause", "Pause or go on", ivPause);
+      ivBtns = [pauseBtn, btn("Next", "Skip to the next part", function () { if (iv) { ivNext(true); draw(); } }), btn("End", "End the interval timer", function () { if (iv) { ivBank(); ivEnd(false); } })];
+      [box, restBtns[0], restBtns[1], ivBtns[0], ivBtns[1], snd, restBtns[2], ivBtns[2]].forEach(function (c) { bar.appendChild(c); });
+      ivMode(false);
       document.body.appendChild(bar);
+    }
+    function ivMode(on) {
+      restBtns.forEach(function (b) { b.hidden = on; }); ivBtns.forEach(function (b) { b.hidden = !on; });
+      if (bar) { bar.classList.toggle("iv", on); if (!on) bar.classList.remove("work", "rest", "paused"); }
     }
     // A run is a list of phases {label, secs}: one for a rest; one or two (each side) for a timed set, which calls
     // done() at the end instead of showing "REST OVER". A single short ping between phases ("SWITCH SIDES").
     var phases = [], done = null;
     function draw() {
+      if (iv) {
+        if (iv.paused) { t.textContent = mm(iv.left / 1000); return; }
+        if (end - Date.now() > 0) { t.textContent = mm((end - Date.now()) / 1000); return; }
+        ivNext(false); if (iv) draw(); return;  // several parts may have passed while the page was away: catch up
+      }
       var left = (end - Date.now()) / 1000;
       if (left > 0) { bar.classList.remove("over"); t.textContent = mm(left); return; }
       if (phases.length) { beep(1); next(); return; }
@@ -488,6 +506,8 @@
     function next() { var p = phases.shift(); end = Date.now() + p.secs * 1000; lbl.textContent = p.label; t.textContent = mm(p.secs); }
     function run(list, then) {
       if (!bar) build();
+      if (iv) { ivBank(); ivEnd(false); }  // a set's rest replaces a running interval timer (its log still gets what was done)
+      ivMode(false);
       // "transient": the beep plays over Spotify or a podcast (ducking it a moment) instead of stopping it (Luke, 24 Dec 2026).
       try { if (navigator.audioSession && navigator.audioSession.type !== "transient") navigator.audioSession.type = "transient"; } catch (e) {}
       try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch (e) { ctx = null; }
@@ -504,7 +524,65 @@
     function work(secs, name, sides, then) {
       run(sides ? [{ label: "SIDE 1" + short(name), secs: secs }, { label: "SWITCH SIDES · SIDE 2", secs: secs }] : [{ label: "GO" + short(name), secs: secs }], then);
     }
-    function stop() { if (end > Date.now() + 500 || phases.length) unnotify(); clearInterval(tick); hideAt = 0; phases = []; done = null; sleepOk(); if (bar) { bar.hidden = true; document.body.style.paddingBottom = ""; } }
+    // --- Interval runs (25 Dec 2026, custom cardio such as Sunday's judo intervals) ---
+    // list: [{label, secs, kind "work" | "rest" | "easy", round, of}]; hooks.end({rounds, secs, finished}) when the last
+    // part ends or End is tapped: rounds = work parts done at least halfway, secs = time spent (pauses left out). Each
+    // switch beeps and buzzes (three for a work part, one otherwise). Parts follow each other on the clock, so a page
+    // that was away catches up when it's back.
+    var iv = null;
+    function intervals(list, hooks) {
+      list = (list || []).filter(function (p) { return p && p.secs > 0; });
+      if (!list.length) return;
+      if (!bar) build();
+      try { if (navigator.audioSession && navigator.audioSession.type !== "transient") navigator.audioSession.type = "transient"; } catch (e) {}
+      try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); } catch (e) { ctx = null; }
+      if (iv) { ivBank(); ivEnd(false); }
+      phases = []; done = null; hideAt = 0;
+      iv = { list: list, i: -1, paused: false, left: 0, spent: 0, rounds: 0, hooks: hooks || {} };
+      ivMode(true); bar.classList.remove("over"); end = Date.now();
+      ivNext(true);
+      bar.hidden = false; document.body.style.paddingBottom = document.querySelector("nav.tabs") ? "74px" : "84px"; awake(); clearInterval(tick); tick = setInterval(draw, 250); draw();
+      replace();
+    }
+    function ivBank() {  // count the part on screen (once)
+      var p = iv && iv.list[iv.i];
+      if (!p || p.banked) return;
+      var ms = Math.max(0, Math.min(p.secs * 1000, p.secs * 1000 - (iv.paused ? iv.left : Math.max(0, end - Date.now()))));
+      p.banked = true; iv.spent += ms;
+      if (p.kind === "work" && ms >= p.secs * 500) iv.rounds = Math.max(iv.rounds, p.round || iv.rounds + 1);
+    }
+    function ivNext(now) {
+      ivBank();
+      var from = now || iv.paused ? Date.now() : end;  // skipped: from now; ran out: from when it ran out
+      iv.i++; iv.paused = false;
+      var p = iv.list[iv.i];
+      if (!p) return ivEnd(true);
+      p.banked = false; end = from + p.secs * 1000;
+      ivLabel(); beep(iv.i === 0 ? 1 : p.kind === "work" ? 3 : 1);
+      notifyAt(end, "Next: " + ivName(iv.list[iv.i + 1]), "Interval timer");
+    }
+    function ivName(p) { return p ? String(p.label).toLowerCase() + " " + mm(p.secs) : "done"; }
+    function ivLabel() {
+      var p = iv.list[iv.i], nx = iv.list[iv.i + 1];
+      lbl.textContent = (iv.paused ? "PAUSED · " : "") + p.label + (p.of ? " · ROUND " + p.round + " OF " + p.of : "") + " · NEXT: " + (nx ? nx.label + " " + mm(nx.secs) : "DONE");
+      bar.classList.toggle("work", p.kind === "work"); bar.classList.toggle("rest", p.kind !== "work"); bar.classList.toggle("paused", iv.paused);
+      if (pauseBtn) { pauseBtn.textContent = iv.paused ? "Go on" : "Pause"; pauseBtn.setAttribute("aria-pressed", iv.paused ? "true" : "false"); }
+    }
+    function ivPause() {
+      if (!iv) return;
+      if (iv.paused) { iv.paused = false; end = Date.now() + iv.left; notifyAt(end, "Next: " + ivName(iv.list[iv.i + 1]), "Interval timer"); awake(); }
+      else { iv.left = Math.max(0, end - Date.now()); iv.paused = true; unnotify(); }
+      ivLabel(); draw();
+    }
+    function ivEnd(finished) {
+      var r = { rounds: iv.rounds, secs: Math.round(iv.spent / 1000), finished: !!finished }, hk = iv.hooks;
+      iv = null; unnotify(); clearInterval(tick); sleepOk(); ivMode(false);
+      if (bar) { bar.hidden = true; document.body.style.paddingBottom = ""; }
+      if (finished) beep(3);
+      if (hk.end) try { hk.end(r); } catch (e) {}
+    }
+    function running() { return !!iv; }
+    function stop() { if (iv) { ivBank(); ivEnd(false); return; } if (end > Date.now() + 500 || phases.length) unnotify(); clearInterval(tick); hideAt = 0; phases = []; done = null; sleepOk(); if (bar) { bar.hidden = true; document.body.style.paddingBottom = ""; } }
     document.addEventListener("visibilitychange", function () { if (bar && !bar.hidden && !document.hidden) { draw(); if (!bar.hidden && end > Date.now()) awake(); } });
     // Above the keyboard (25 Dec 2026). iOS doesn't shrink the page for the keyboard, so a bar fixed to the bottom ends up
     // behind it: while a box has focus and the visual viewport says the keyboard covers > 120 px, the bar sits at the
@@ -537,7 +615,7 @@
     if (window.visualViewport) { visualViewport.addEventListener("resize", replace); visualViewport.addEventListener("scroll", replace); }
     document.addEventListener("focusin", function () { setTimeout(replace, 50); });
     document.addEventListener("focusout", function () { setTimeout(replace, 50); });
-    return { start: start, work: work, stop: stop, place: replace };
+    return { start: start, work: work, stop: stop, place: replace, intervals: intervals, running: running };
   })();
 
   // Which plan days are unfolded (Luke, 25 Dec 2026, doing Tuesday's workout on Friday: "It keeps forcing me to open
@@ -1977,6 +2055,8 @@
   // index.html: while the video picker or a clip player is open, hold redraws; onFree(fn) runs fn once neither is
   // (25 Dec 2026). picking/onPicked are the older names.
   window.HMFPlan.busy = busy;
+  window.HMFPlan.intervals = timer.intervals;  // custom cardio's interval timer (private.js, 25 Dec 2026)
+  window.HMFPlan.intervalsOn = timer.running;
   window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
   window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };
   window.HMFPlan.picking = busy;

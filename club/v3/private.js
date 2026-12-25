@@ -496,7 +496,43 @@
   }
   // Cardio (Sunday's intervals): the plan as phases, then rounds, minutes, distance, heart rate, feel and a note instead of
   // sets × reps. cw.segments ([{kind "steady", label, min} | {kind "intervals", rounds, rounds_goal, work_min, work,
-  // rest_min, rest}]) is what an interval timer can run later; it would fill fb.rounds and fb.mins here.
+  // rest_min, rest}]) drive the interval timer (25 Dec 2026, Luke): plancards.js's rest-timer bar with a big countdown,
+  // beeps and buzzes at each switch, the round, Pause / Next / End. When it ends it fills fb.rounds and fb.mins below.
+  function phasesOf(cw, rounds) {
+    var out = [];
+    cw.segments.forEach(function (sg) {
+      if (sg.kind === "intervals") for (var r = 1; r <= rounds; r++) {
+        out.push({ label: String(sg.work || "hard").toUpperCase(), secs: Math.round(sg.work_min * 60), kind: "work", round: r, of: rounds });
+        out.push({ label: String(sg.rest || "easy").toUpperCase(), secs: Math.round(sg.rest_min * 60), kind: "rest", round: r, of: rounds });
+      } else if (sg.min > 0) out.push({ label: String(sg.label || "Easy").toUpperCase(), secs: Math.round(sg.min * 60), kind: "easy" });
+    });
+    return out;
+  }
+  function timerBox(h, ctx, cw, fb, key, goal) {
+    // The log may have been redrawn (and typed in) while the timer ran: always read and write the latest copy.
+    function edit(fn) { var f; try { f = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { f = {}; } fn(f); try { localStorage.setItem(key + "fb", JSON.stringify(f)); } catch (e) {} }
+    if (!window.HMFPlan || !HMFPlan.intervals || !goal) return null;
+    var rk = "hmf-cw-rounds:" + cw.id, n = +stored(rk) || goal, out = h("output", { "aria-live": "polite" });
+    function show() { out.textContent = n + (n === 1 ? " round" : " rounds"); go.textContent = "▶ Start the timer · " + Math.round(phasesOf(cw, n).reduce(function (t, p) { return t + p.secs; }, 0) / 60) + " min"; }
+    function step(d) { n = Math.max(1, Math.min(10, n + d)); store(rk, n); show(); }
+    var said = h("p", { class: "wk-hint", role: "status", text: fb.timer || "" }); said.hidden = !fb.timer;
+    var go = h("button", { type: "button", class: "cw-btn main cw-go", onclick: function () {
+      edit(function (f) { f.timer = ""; }); said.hidden = true;
+      HMFPlan.intervals(phasesOf(cw, n), { end: function (r) {
+        if (r.secs < 30 && !r.rounds) return;  // started by mistake: nothing to fill in
+        var mins = String(Math.max(1, Math.round(r.secs / 60)));
+        edit(function (f) { f.rounds = r.rounds; f.mins = mins;
+          f.timer = (r.finished ? "Timer done: " : "Timer stopped: ") + r.rounds + " of " + n + " rounds, " + mins + " min. Filled in below; change anything you like."; });
+        setTimeout(ctx.render, 0);
+      } });
+    } });
+    show();
+    return h("div", { class: "fb-box cw-timer" }, [h("p", { class: "fb-h" }, ["INTERVAL TIMER ", h("small", { text: "· optional" })]),
+      h("div", { class: "fb-row" }, ["Rounds today", h("div", { class: "cw-step" }, [
+        h("button", { type: "button", "aria-label": "One round less", text: "−", onclick: function () { step(-1); } }), out,
+        h("button", { type: "button", "aria-label": "One round more", text: "+", onclick: function () { step(1); } })])]),
+      go, h("p", { class: "wk-hint", style: "margin-top:6px", text: "Beeps and buzzes at each switch. Pause, skip a part or end it on the bar at the bottom. When it ends, it fills in your rounds and minutes." }), said]);
+  }
   function segText(sg) {
     if (sg.kind === "intervals") return { b: sg.work_min + " min " + (sg.work || "hard") + " / " + sg.rest_min + " min " + (sg.rest || "easy") + " × " + sg.rounds + " rounds",
       small: sg.rounds_goal && sg.rounds_goal > sg.rounds ? "Build to " + sg.rounds_goal + " rounds over time" : "" };
@@ -575,10 +611,10 @@
     var unitSeg = seg("unit", ["km", "mi"], "Distance unit");
     unitSeg.addEventListener("click", function () { store("hmf-cw-unit", fb.unit); });
     var btns = CUSTOM_SEND_DEFAULT === "save" ? [saveBtn, sendBtn] : [sendBtn, saveBtn];
-    return [segs, h("div", { class: "fb-box cw-log" }, [h("p", { class: "fb-h" }, ["LOG YOUR RUN ", h("small", { text: "· all optional" })]),
+    return [segs, timerBox(h, ctx, cw, fb, key, goal), h("div", { class: "fb-box cw-log" }, [h("p", { class: "fb-h" }, ["LOG YOUR RUN ", h("small", { text: "· all optional" })]),
       h("div", { class: "fb-row" }, ["Rounds done", h("div", { class: "cw-step" }, [
-        h("button", { type: "button", "aria-label": "One round less", text: "−", onclick: function () { step(-1); } }), out,
-        h("button", { type: "button", "aria-label": "One round more", text: "+", onclick: function () { step(1); } })])]),
+        h("button", { type: "button", "aria-label": "One round less done", text: "−", onclick: function () { step(-1); } }), out,
+        h("button", { type: "button", "aria-label": "One round more done", text: "+", onclick: function () { step(1); } })])]),
       h("div", { class: "fb-row" }, ["Total minutes", num("mins", "e.g. " + (cw.minutes || 35), "Total minutes", 600)]),
       h("div", { class: "fb-row" }, ["Distance", h("div", { class: "cw-pair" }, [num("dist", "optional", "Distance (optional)", 999), unitSeg])]),
       h("div", { class: "fb-row" }, ["Avg heart rate", num("hr", "optional, bpm", "Average heart rate (optional)", 250)]),
