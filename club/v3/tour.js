@@ -12,10 +12,10 @@
   var css = [
     ".hmf-tour { position: fixed; inset: 0; z-index: 1000; }",
     ".hmf-tour-hole { position: fixed; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(3,5,11,.78); outline: 2px solid var(--gold, #ffca57); outline-offset: 2px;",
-    "  pointer-events: none; transition: top .32s ease, left .32s ease, width .32s ease, height .32s ease; }",
+    "  pointer-events: none; transition: opacity .18s ease; }",
     ".hmf-tour-bub { position: fixed; left: 12px; right: 12px; max-width: 420px; margin: 0 auto; box-sizing: border-box; padding: 14px 14px 12px;",
     "  background: var(--deep, #070e1e); border: 1px solid var(--gold-dim, rgba(255,202,87,.35)); border-radius: 12px; color: var(--text, #e1edff);",
-    "  box-shadow: 0 12px 40px rgba(0,0,0,.6); transition: top .32s ease; }",
+    "  box-shadow: 0 12px 40px rgba(0,0,0,.6); transition: opacity .18s ease; }",
     ".hmf-tour-bub p { margin: 0 0 12px; font: 500 16px/1.45 var(--body, system-ui); }",
     ".hmf-tour-row { display: flex; align-items: center; gap: 8px; }",
     ".hmf-tour-dots { display: flex; gap: 6px; margin-right: auto; }",
@@ -88,8 +88,17 @@
         var y = window.scrollY + r.top - (r.height > vh * 0.55 ? 70 : Math.max(70, (vh - r.height) / 2 - 60));
         window.scrollTo({ top: Math.max(0, y), behavior: reduced() ? "auto" : "smooth" });
       }
+      // Fade out, let the tab switch and scroll settle, then fade in at the new spot (24 Dec: no sliding, which lagged
+      // behind the page and looked misaligned mid-move).
+      hole.style.opacity = bub.style.opacity = "0";
       place();
-      timer = setTimeout(place, reduced() ? 30 : 380);
+      // Fade in once the scroll has stopped (two equal readings 60 ms apart), or after 1.2 s at most.
+      var last = -1, waited = 0;
+      (function settle() {
+        var y = window.scrollY;
+        if ((y === last && waited >= 180) || waited >= 1200 || reduced()) { place(); hole.style.opacity = bub.style.opacity = "1"; return; }
+        last = y; waited += 60; timer = setTimeout(settle, 60);
+      })();
       next.focus({ preventScroll: true });
     }
     function stop(how) {
