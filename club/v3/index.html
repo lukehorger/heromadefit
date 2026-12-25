@@ -313,8 +313,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="coach.js?v=20261224a"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261224n"></script>
-<script src="plancards.js?v=20261225x"></script>
-<script src="private.js?v=20261225y"></script>
+<script src="formvideo.js?v=20261225a"></script>
+<script src="plancards.js?v=20261225fv"></script>
+<script src="private.js?v=20261225fv"></script>
 <script src="sharecard.js?v=20261224c"></script>
 <script src="tour.js?v=20261225a"></script>
 <script>
@@ -1362,7 +1363,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         p.sent_at ? h("p", { class: "note", style: "margin:10px 0 0", text: "From " + CO.title + ", " + new Date(p.sent_at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) + "." }) : null] : [];
     }
     var plan = HMFPlan(h, preview || !token ? {} : {  // workout reports go to Tom as a message (22 Dec 2026)
-      send: function (text) { return sendOrQueue(text, "report"); },  // offline: kept and sent later (23 Dec 2026)
+      send: function (text, vids) { return sendOrQueue(text, "report", vids); },  // offline: kept and sent later (23 Dec 2026); form videos (25 Dec 2026)
+      video: formVideos(),  // form-check videos: only for Tom's 1:1 clients (the script's form_videos), else null
       sent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
       queued: queuedState,
       history: function () { return allMsgs(); },  // "last time" on each lift (23 Dec 2026)
@@ -1859,14 +1861,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function saveCopy() {
     if (preview || !token || !s.result) return;
     var c = { v: 1, tok: token, saved_at: new Date().toISOString(), result: s.result, messages: s.messages || [], earlier: s.earlier || [],
-      deleting: !!s.deleting, code: s.code || "", booking: (s.book && s.book.booking) || null, avatar: s.avatar && s.avatar.length <= AVATAR_SAVE_MAX ? s.avatar : null };
+      deleting: !!s.deleting, code: s.code || "", form_videos: s.formVideos || null, booking: (s.book && s.book.booking) || null, avatar: s.avatar && s.avatar.length <= AVATAR_SAVE_MAX ? s.avatar : null };
     var ok = lsSet(SAVE_KEY, c);
     if (!ok && c.avatar) { c.avatar = null; ok = lsSet(SAVE_KEY, c); }  // too big with the picture: keep the plan without it
     if (!ok) { lsDel(SAVE_KEY); ok = lsSet(SAVE_KEY, c); }
     if (ok) s.savedAt = c.saved_at;
   }
   function loadCopy() { var c = lsGet(SAVE_KEY, null); return c && c.tok === token && c.result ? c : null; }
-  function forgetLink() { lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); }
+  function forgetLink() { lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); if (window.HMFVideo && HMFVideo.wipe) HMFVideo.wipe(LINK_NO); }
   s.offline = navigator.onLine === false;
   function setOffline(off) {
     if (!!s.offline === off) return;
@@ -1909,17 +1911,48 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     return (s.messages || []).concat(outbox().filter(function (x) { return x.kind !== "message"; }).map(function (x) {
       return { id: x.cid, from: "client", text: x.text, at: x.at, pending: true }; }));
   }
+  // --- Form-check videos (25 Dec 2026, formvideo.js): optional, only for Tom's 1:1 clients ---------------------------
+  // The script says who may (result.form_videos). Videos start uploading as soon as they're added; a report with videos
+  // waits in the outbox until they're all up, then goes like any other (with their ids, so Tom sees them under it).
+  var fvApi = null;
+  function formVideos() {
+    if (preview || !token || s.ex || !s.formVideos || !window.HMFVideo) return null;
+    // LUKE-ONLY UNTIL THE PRIVACY WORDING IS APPROVED (25 Dec 2026): his own link (private.js CHECK, worked out on the phone,
+    // no request), or the Mac's preview (HMF_FV_ALL). For everyone else nothing shows and nothing is asked.
+    if (!s.fvLuke && window.HMF_FV_ALL !== true) return null;
+    if (!fvApi) {
+      fvApi = HMFVideo({ post: post, link: LINK_NO, limits: s.formVideos, online: function () { return !s.offline; }, onIdle: function () { flushOutbox(); } });
+      fvApi.ready.then(function () { softRender(); });  // the pictures of videos kept on this phone
+      fvApi.onChange(function (m) { fvProgress(); if (m.state === "done" || m.state === "error") setTimeout(flushOutbox, 0); });
+    }
+    return fvApi;
+  }
+  function fvWaiting(it) { return !!(it && it.videos && it.videos.length && fvApi && fvApi.pending(it.videos)); }
+  function fvText(it) { return "Uploading " + (it.videos.length === 1 ? "your form video" : it.videos.length + " form videos") + " · " + fvApi.progress(it.videos).pct + "%" + (s.offline ? " (waiting for a connection)" : ""); }
+  function fvProgress() {  // in place, so a long upload doesn't redraw the page
+    Array.prototype.forEach.call(document.querySelectorAll("[data-fv-cid]"), function (el) {
+      var it = outbox().filter(function (x) { return x.cid === el.getAttribute("data-fv-cid"); })[0];
+      if (it && fvWaiting(it)) el.textContent = fvText(it);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".fb-msg.wait"), function (el) { if (el._fvRefresh) el._fvRefresh(); });
+  }
   // Workout reports, training logs and messages: sent now, or kept for later when the network (not the script) fails.
-  // One client id per item, sent along (cid) and kept for every retry.
-  function sendOrQueue(text, kind) {
+  // One client id per item, sent along (cid) and kept for every retry. vids: a report's form videos (25 Dec 2026).
+  function sendOrQueue(text, kind, vids) {
     var cid = newCid();
+    vids = Array.isArray(vids) && vids.length ? vids.slice(0, 6) : null;
     function keep() {
-      var list = outbox(); list.push({ cid: cid, kind: kind, text: text, at: new Date().toISOString() });
+      var list = outbox(), item = { cid: cid, kind: kind, text: text, at: new Date().toISOString() };
+      if (vids) item.videos = vids;
+      list.push(item);
       if (!lsSet(OUT_KEY, list)) { var e = new Error("No connection, and this phone has no room to keep it. Try again when you're back online."); e.shown = true; throw e; }
       return { ok: true, queued: true, cid: cid, messages: s.messages };
     }
     if (s.offline) return Promise.resolve().then(function () { var r = keep(); setTimeout(checkResult, 0); return r; });  // and see if we're back
-    return post({ action: "message", text: text, cid: cid }).catch(function (e) { if (e && e.network) return keep(); throw e; });
+    // Videos still uploading: the report waits in the outbox (it says so) and goes by itself once they're up.
+    if (vids && fvApi && fvApi.pending(vids)) return Promise.resolve().then(function () { var r = keep(); fvApi.kick(); setTimeout(flushOutbox, 0); return r; });
+    var f = { action: "message", text: text, cid: cid }; if (vids) f.videos = JSON.stringify(vids);
+    return post(f).catch(function (e) { if (e && e.network) return keep(); throw e; });
   }
   var flushing = false;
   function flushOutbox() {
@@ -1940,8 +1973,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       // Already in the thread (an earlier try reached the script but its answer was lost): never post it twice.
       var from = Date.parse(it.at) - 120000, text = String(it.text).trim();
       if ((s.messages || []).some(function (m) { return m.from === "client" && m.text === text && Date.parse(m.at) >= from; })) { gone(it, null); return next(); }
+      if (fvWaiting(it)) { fvApi.kick(); return stop(); }  // its form videos first (oldest first, so the rest wait too)
       s.sendingCid = it.cid; lsSet(LOCK_KEY, Date.now()); softRender();
-      post({ action: "message", text: it.text, cid: it.cid }).then(function (reply) {
+      var f = { action: "message", text: it.text, cid: it.cid }; if (it.videos && it.videos.length) f.videos = JSON.stringify(it.videos);
+      post(f).then(function (reply) {
         if (reply && reply.ok) { gone(it, reply); next(); return; }
         setOutbox(outbox().map(function (x) { if (x.cid === it.cid) x.error = (reply && reply.error) || "That didn't send."; return x; }));
         stop();
@@ -1953,6 +1988,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var busy = s.sendingCid === it.cid;
     return h("div", { class: "bubble me wait" + (report ? " report" : "") }, [
       report ? (window.HMFPlan && HMFPlan(h).report(it.text, { at: it.at, history: s.messages })) || it.text : it.text,
+      fvWaiting(it) && !it.error ? h("small", { class: "wait-l", "data-fv-cid": it.cid, text: fvText(it) }) :  // form videos (25 Dec 2026)
       h("small", { class: "wait-l", text: busy ? "Sending…" : it.error ? "Couldn't send: " + it.error : WAIT_TEXT }),
       busy ? null : h("div", { class: "wait-b" }, [
         it.error && !s.offline ? h("button", { type: "button", text: "Try again", onclick: function () {
@@ -1982,8 +2018,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // A network failure (no answer, or none within 45 s) rejects with .network and marks the page offline; any answer
   // marks it online again.
   var POST_WAIT_MS = 45000;
-  function post(fields) {
-    var ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, POST_WAIT_MS) : 0;
+  function post(fields, waitMs) {  // waitMs: a form-video piece may take longer than 45 s on a weak signal (25 Dec 2026)
+    var ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, waitMs || POST_WAIT_MS) : 0;
     return fetch(ENDPOINT, { method: "POST", body: new URLSearchParams(Object.assign({ token: token }, fields)), signal: ctl ? ctl.signal : undefined }).then(function (r) {
       clearTimeout(timer); setOffline(false); return r.json();
     }, function () { clearTimeout(timer); var e = new Error("network"); e.network = true; setOffline(true); throw e; });
@@ -2041,6 +2077,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (Array.isArray(reply.messages)) s.messages = reply.messages;
         if (Array.isArray(reply.earlier)) s.earlier = reply.earlier;
         if (typeof reply.code === "string" && reply.code !== s.code) { s.code = reply.code; changed = true; }  // their app code (24 Dec 2026)
+        var fvNow = reply.form_videos && typeof reply.form_videos === "object" ? reply.form_videos : null;  // form videos (25 Dec 2026)
+        if (JSON.stringify(fvNow) !== JSON.stringify(s.formVideos || null)) { s.formVideos = fvNow; changed = true; }
         var waiting = redrawWaiting(reply.result);
         if (s.redrawWas && !waiting && (reply.result.redraw || {}).used) { s.redrawAsked = false; if (reply.has_avatar) loadAvatar(0); } // the new hero is in
         else if (reply.has_avatar && !s.avatar) loadAvatar(0);
@@ -2153,11 +2191,19 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   if (COPY) {
     s.result = COPY.result; s.messages = COPY.messages || []; s.earlier = COPY.earlier || []; s.avatar = COPY.avatar || null;
     s.deleting = !!COPY.deleting; s.done = true; s.checking = false; s.savedAt = COPY.saved_at; s.code = COPY.code || "";
+    s.formVideos = COPY.form_videos || null;
     if (COPY.booking && Date.parse(COPY.booking.end) > Date.now()) bk().booking = COPY.booking;
   }
   render();
   checkResult();
   backButton();
+  if (formVideos()) fvApi.kick();  // form videos left uploading last time carry on (25 Dec 2026)
+  if (window.HMFPrivate && HMFPrivate.mine && !preview && token) HMFPrivate.mine(token, function (yes) {  // Luke-only for now
+    if (!yes) return;
+    s.fvLuke = true;
+    if (formVideos()) fvApi.kick();
+    if (s.done && !document.body.classList.contains("typing")) softRender();
+  });
   // LUKE-ONLY UNTIL TOM AGREES (private.js): Tom's clips and the workout tracks load only on Luke's own devices (his
   // tailnet). Anywhere else the one request fails quietly and this page is exactly as before. Redrawn once they're in,
   // never under someone typing.

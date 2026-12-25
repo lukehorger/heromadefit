@@ -28,6 +28,12 @@
 // quieter "Search YouTube" link,
 // and opts.track (a free-member workout track, private.js) words the report as saved on the phone, not sent to Tom.
 // For everyone else HMFPrivate.on is false and HMF_CLIPS undefined: nothing here changes.
+// Form-check videos (Luke, 25 Dec 2026), totally optional: with opts.video (formvideo.js, only for Tom's 1:1 clients) each
+// exercise's log gets a quiet "🎥 Add form video" + "optional" (up to 3 per exercise, 6 per report), with a picture of
+// each and its upload state. The report's line for that exercise says "🎥 2 form videos"; opts.send(text, vids) sends the
+// videos' ids with it, and the page sends the report once they're up. Reports with no video are sent exactly as before.
+// report(text, ctx) shows a calm blue "🎥 Form check" badge; on Tom's dashboard ctx.formBadge / ctx.videoBox(n) put his
+// badge and the players in (coach.html). calendar() events can carry a note line (e.g. videos to watch before a call).
 (function () {
   var CO = window.HMF_COACH;  // coach.js: the coach's name in the cards' wording (Release C part 2)
   var st = document.createElement("style");
@@ -177,6 +183,24 @@
     ".pg-hl { font: 500 12px/1.4 var(--mono); color: var(--ice); margin-top: 4px; }",
     ".st-last b { display: block; font: 700 11px/1.4 var(--mono); letter-spacing: .1em; color: var(--ice); }",
     ".wr-sum { margin: 0 0 8px; font: 700 13px var(--mono); color: var(--text); }",
+    // Form videos (25 Dec 2026): quieter than the set logger (dashed, muted), with an "optional" tag like the check-in's.
+    ".fv-box { display: grid; gap: 6px; padding-top: 4px; }",
+    ".fv-hint { margin: 0; font: 400 13px/1.4 var(--body); color: var(--muted); }",
+    ".fv-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }",
+    ".fv-add { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; background: none; border: 1px dashed var(--frame-dim); color: var(--muted); font: 600 13px var(--body); cursor: pointer; }",
+    ".fv-add .fv-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }",
+    ".fv-add small { margin-left: 6px; font: 600 10px var(--mono); letter-spacing: .08em; color: var(--muted); opacity: .85; }",
+    ".fv-add.off { opacity: .5; cursor: default; }",
+    ".fv-tile { position: relative; width: 64px; height: 84px; border: 1px solid var(--frame-dim); background: #000 center / cover no-repeat; display: flex; align-items: flex-end; }",
+    ".fv-tile .fv-st { width: 100%; padding: 2px 3px; background: rgba(3,5,11,.78); font: 700 10px var(--mono); color: var(--text); text-align: center; white-space: nowrap; overflow: hidden; }",
+    ".fv-tile .fv-st.ok { color: var(--done); } .fv-tile .fv-st.err { color: var(--warn); } .fv-tile .fv-st.wait { color: var(--muted); }",
+    ".fv-tile .fv-x { position: absolute; top: -10px; right: -10px; width: 44px; height: 44px; background: none; border: 0; padding: 0; cursor: pointer; }",
+    ".fv-tile .fv-x span { display: block; width: 24px; height: 24px; margin: 10px; border-radius: 999px; background: #0b1224; border: 1px solid var(--frame-dim); color: var(--text); font: 700 12px/22px var(--body); text-align: center; }",
+    ".fv-err { margin: 0; font: 500 13px/1.4 var(--body); color: var(--warn); }",
+    ".fv-err[hidden], .fv-hint[hidden] { display: none !important; }",
+    ".wr-fv { display: inline-block; margin: 0 0 8px; padding: 4px 10px; border: 1px solid var(--ice); border-radius: 999px; color: var(--ice); background: rgba(77,186,255,.08); font: 700 12px var(--mono); letter-spacing: .04em; }",
+    ".wr-ex .vids { display: block; color: var(--ice); font: 600 12px var(--mono); margin-top: 2px; }",
+    ".cal-ev .cal-note { display: block; margin-top: 2px; font: 600 12px var(--mono); color: var(--ice); }",
     ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden], .fb-safe[hidden] { display: none !important; }",
     ".fb-safe { margin: 8px 0 6px; padding: 8px 10px; border-left: 3px solid var(--warn); background: rgba(255,85,104,.08); font: 500 13px/1.45 var(--body); color: var(--text); }",
     ".fb-msg { font: 500 13px/1.4 var(--body); margin-top: 8px; color: var(--muted); }",
@@ -808,10 +832,82 @@
       unitWatch.push(draw);
       var add = h("button", { type: "button", class: "st-add", text: "+ Add set", onclick: function () { rows.push({}); keep(); draw(); } });
       return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), lt.did]) : null, grid, help, add, did,
-        seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, safe, pain]);
+        seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, safe, pain, videoRow(fb, key, i, name)]);
+    }
+    // --- Form-check videos (25 Dec 2026), only with opts.video (Tom's 1:1 clients) and never for a track workout ---
+    var fvFirst = true;  // the one-line hint goes on the first exercise only, until they've added a video once
+    function fvUsed() { try { return localStorage.getItem("hmf-fv-used") === "1"; } catch (e) { return false; } }
+    function allVids(fb) {
+      var out = []; Object.keys(fb.ex || {}).forEach(function (j) { (fb.ex[j].vids || []).forEach(function (v) { if (opts.video.meta(v)) out.push(v); }); });
+      return out;
+    }
+    function fvLabel(m) {
+      if (!m) return ["", ""];
+      if (m.state === "done") return ["✓ Ready", "ok"];
+      if (m.state === "error") return ["! Failed", "err"];
+      if (m.state === "up") return ["↑ " + Math.round((m.have || 0) * 100 / (m.parts || 1)) + "%", ""];
+      return [navigator.onLine === false ? "Waiting" : "↑ 0%", "wait"];
+    }
+    // One listener for every tile on the page: progress updates the tiles in place (no redraw mid-workout).
+    var fvHooked = false;
+    function fvHook() {
+      if (fvHooked || !opts.video) return; fvHooked = true;
+      opts.video.onChange(function (m) {
+        Array.prototype.forEach.call(document.querySelectorAll('[data-fv="' + m.vid + '"]'), function (el) {
+          if (m.state === "removed") { el.remove(); return; }
+          var st = el.querySelector(".fv-st"), lb = fvLabel(m);
+          if (st) { st.textContent = lb[0]; st.className = "fv-st " + lb[1]; }
+          if (m.thumb && !el.style.backgroundImage) el.style.backgroundImage = "url(" + m.thumb + ")";
+          if (m.state === "error") { var er = el.parentNode && el.parentNode.parentNode && el.parentNode.parentNode.querySelector(".fv-err"); if (er) { er.hidden = false; er.textContent = m.error; } }
+        });
+      });
+    }
+    function videoRow(fb, key, i, name) {
+      if (!opts.video || opts.track) return null;
+      fvHook();
+      var ex = fb.ex[i], L = opts.video.limits, box = h("div", { class: "fv-box" }), err = h("p", { class: "fv-err", hidden: true, role: "status" });
+      function live() { return (ex.vids || []).filter(function (v) { return opts.video.meta(v); }); }  // ex.vids kept as is
+      var hint = fvFirst && !fvUsed() ? h("p", { class: "fv-hint", text: "Want " + CO.title + " to check your form? Add a short video (optional)." }) : null;
+      fvFirst = false;
+      var row = h("div", { class: "fv-row" }), note = null;
+      // A label round the file box: the surest way to open the phone's picker (gallery or camera) in a web view.
+      var input = h("input", { type: "file", accept: "video/*", class: "fv-file", onchange: function () {
+        var f = input.files && input.files[0]; input.value = "";
+        if (!f) return;
+        err.hidden = true; input.disabled = true; addBtn.firstChild.textContent = "Checking the video…";
+        opts.video.add(f, { ex: i, name: name, wk: key }).then(function (m) {
+          ex.vids = (ex.vids || []).concat([m.vid]); saveFb(key, fb);
+          try { localStorage.setItem("hmf-fv-used", "1"); } catch (e) {}
+          if (hint) hint.hidden = true;
+          draw();
+        }, function (e) { err.hidden = false; err.textContent = (e && e.message) || "That video couldn't be added."; draw(); });
+      } });
+      var addBtn = h("label", { class: "fv-add" }, [h("span", { text: "🎥 Add form video" }), h("small", { text: "OPTIONAL" }), input]);
+      function tile(v) {
+        var m = opts.video.meta(v), lb = fvLabel(m);
+        var t = h("div", { class: "fv-tile", "data-fv": v, role: "img", "aria-label": "Form video" + (m && m.dur ? ", " + Math.round(m.dur) + " seconds" : "") + ", " + lb[0] }, [
+          h("span", { class: "fv-st " + lb[1], text: lb[0] }),
+          h("button", { type: "button", class: "fv-x", "aria-label": "Remove this form video", onclick: function () {
+            opts.video.remove(v); ex.vids = (ex.vids || []).filter(function (x) { return x !== v; }); saveFb(key, fb); err.hidden = true; draw(); } }, [h("span", { text: "✕" })])]);
+        if (m && m.thumb) t.style.backgroundImage = "url(" + m.thumb + ")";
+        return t;
+      }
+      function draw() {
+        var mine = live(), total = allVids(fb).length, full = mine.length >= L.perEx || total >= L.perReport;
+        input.disabled = full; addBtn.classList.toggle("off", full); addBtn.firstChild.textContent = mine.length ? "🎥 Add another" : "🎥 Add form video";
+        addBtn.title = full ? (mine.length >= L.perEx ? L.perEx + " videos at most for one exercise" : L.perReport + " videos at most in one report") : "";
+        row.replaceChildren.apply(row, mine.map(tile).concat([addBtn]));
+        if (note) note.hidden = !mine.length;
+      }
+      note = h("p", { class: "fv-hint", text: "Up to " + L.maxS + " seconds each. Only " + CO.title + " sees them; they're deleted after " + (L.keepDays || 30) + " days." });
+      [hint, row, err].forEach(function (c) { if (c) box.appendChild(c); });
+      box.appendChild(note);
+      draw();
+      return box;
     }
     function finish(fb, key, names, done, day) {
       var msg = h("div", { class: "fb-msg", hidden: true });
+      msg._fvRefresh = function () { sentLine(); };  // form-video upload progress, updated in place (index.html)
       // Offline (23 Dec 2026): the page keeps a report it couldn't send (reply.queued) and says so until it goes.
       var waiting = function () {
         if (!fb.queued || !opts.queued) return false;
@@ -824,7 +920,10 @@
       // Tom, so the button and the line under it say so.
       var tk = !!opts.track, sendTxt = tk ? "Save workout" : "Send workout report to " + CO.title, againTxt = tk ? "Save the changes" : "Send an update to " + CO.title;
       var sentLine = function () {
-        if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false; msg.textContent = "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
+        if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false;
+          var vq = opts.video && !opts.track ? allVids(fb) : [];
+          msg.textContent = vq.length && opts.video.pending(vq) && navigator.onLine !== false ? "Uploading your form videos (" + opts.video.progress(vq).pct + "%). The report sends by itself once they're up; you can leave this page."
+            : "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
         if (tk) { msg.textContent = "Saved · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports on the Progress tab. Track workouts aren't sent to " + CO.title + "."; return; }
         msg.textContent = "Sent to " + CO.title + " · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports below; change anything and send an update."; };
@@ -832,7 +931,7 @@
         var text = reportText(fb, names, done, day);
         if (text.length > 2000) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
         btn.disabled = true; btn.textContent = tk ? "Saving…" : "Sending…";
-        opts.send(text).then(function (reply) {
+        opts.send(text, opts.video && !opts.track ? allVids(fb) : []).then(function (reply) {
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
           if (reply.queued) fb.queued = reply.cid; else { fb.sent_at = new Date().toISOString(); delete fb.queued; }
           saveFb(key, fb);
@@ -880,6 +979,8 @@
         if (did && ex.pr && ex.pr.kind === "pr") parts.push("🏆 PR: " + clean(ex.pr.text, 60));  // 24 Dec 2026: Tom sees PRs too
         else if (did && ex.pr && ex.pr.kind === "first") parts.push("🆕 First time");
         if (clean(ex.pain, 300)) parts.push("⚠ Pain: " + clean(ex.pain, 300));
+        var nv = opts.video && !opts.track ? (ex.vids || []).filter(function (v) { var m = opts.video.meta(v); return m && m.state !== "error"; }).length : 0;
+        if (nv) parts.push("🎥 " + nv + " form video" + (nv === 1 ? "" : "s"));  // 25 Dec 2026: the videos go with the report
         out.push(parts.join(" | "));
       });
       if (fb.overall) out.push("Overall: " + fb.overall);
@@ -1309,7 +1410,8 @@
           var t = new Date(e.start), live = Date.parse(e.start) - Date.now() < 15 * 60000 && Date.parse(e.start) - Date.now() > -45 * 60000;
           var join = e.link && /^https:\/\//.test(e.link) ? h("a", { class: "cal-join", href: e.link, target: "_blank", rel: "noopener", text: live ? "Join now" : "Call link" }) : null;
           return h("div", { class: "cal-ev" }, [h("div", {}, [e.open ? h("button", { type: "button", style: "display:block;background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;text-align:left", onclick: e.open }, [h("b", { text: e.title })]) : h("b", { text: e.title }),
-            h("span", { text: t.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " · " + t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })]), join]);
+            h("span", { text: t.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " · " + t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }),
+            e.note ? h("span", { class: "cal-note", text: e.note }) : null]), join]);
         }));
         if (!picked.length) listEl.appendChild(h("p", { class: "note", style: "margin:0", text: soon.length ? "No call that day. Next: " + new Date(soon[0].start).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + "." : "No calls booked yet." }));
         root.replaceChildren(head, grid, listEl);
@@ -1342,18 +1444,20 @@
         return h("div", {}, lk);
       }
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return null;
-      var kids = [h("p", { class: "wr-h", text: lines[0].replace(/^📋\s*/, "") })], pains = [], aboves = [], belows = [], rows = [], tally = { n: 0, done: 0, hard: 0 };
+      var kids = [h("p", { class: "wr-h", text: lines[0].replace(/^📋\s*/, "") })], pains = [], aboves = [], belows = [], rows = [], tally = { n: 0, done: 0, hard: 0 }, vidTotal = 0;
       lines.slice(1).forEach(function (l) {
         var m = /^(\d+)\. (.*)$/.exec(l), q = /^(Before|After): "(.*)"$/.exec(l);
         if (m) {
-          var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "", above = "", below = "", note = "";
+          var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "", above = "", below = "", note = "", vids = 0;
           tally.n++; if (did !== "not done") tally.done++;
           p.slice(2).forEach(function (x) {
             if (/^📝 /.test(x)) note = x.replace(/^📝 /, "");
             else if (/^⚠ Pain: /.test(x)) pain = x.replace(/^⚠ Pain: /, "");
             else if (/^⬆ Above plan: /.test(x)) above = x.replace(/^⬆ Above plan: /, "");
             else if (/^⬇ Below plan: /.test(x)) below = x.replace(/^⬇ Below plan: /, "");
+            else if (/^🎥 \d+ form videos?$/.test(x)) vids = parseInt(x.replace(/^🎥 /, ""), 10);  // 25 Dec 2026
             else eff = x; });
+          vidTotal += vids;
           if (eff === "Hard") tally.hard++;
           if (below) belows.push(name + " (" + below + ")");
           if (pain) pains.push(m[1] + ". " + name + ": " + pain);
@@ -1363,6 +1467,7 @@
             h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, above ? h("span", { class: "above", text: "⬆ Above plan: " + above }) : null,
               below ? h("span", { class: "below", text: "⬇ Below plan: " + below }) : null,
               pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note", text: "“" + note + "”" }) : null,
+              vids ? (ctx.videoBox && ctx.videoBox(parseInt(m[1], 10), vids, name, did)) || h("span", { class: "vids", text: "🎥 " + vids + " form video" + (vids === 1 ? "" : "s") }) : null,
               (function () { var lt = ctx.history ? lastTime(ctx.history, name, ctx.at) : null; return lt ? h("span", { class: "last", text: "Last time (" + lt.date + "): " + lt.did }) : null; })()]),
             eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: (eff === "Right" ? "Normal" : eff).toUpperCase() }) : h("span")]) });
         } else if (q) {
@@ -1374,6 +1479,8 @@
       if (belows.length) kids.splice(1, 0, h("div", { class: "wr-below", text: "⬇ Below plan, worth a look: " + belows.join(" · ") }));
       if (aboves.length) kids.splice(1, 0, h("div", { class: "wr-above", text: "⬆ Above plan, worth a look: " + aboves.join(" · ") }));
       if (pains.length) kids.splice(1, 0, h("div", { class: "wr-pain", text: "⚠ Pain: " + pains.join(" · ") }));
+      // Form videos (25 Dec 2026): one calm blue badge at the top, so a report with videos is never skimmed past.
+      if (vidTotal) kids.splice(1, 0, (ctx.formBadge && ctx.formBadge(vidTotal)) || h("span", { class: "wr-fv", text: "🎥 Form check · " + vidTotal + " video" + (vidTotal === 1 ? "" : "s") }));
       // At a glance for Tom (22 Dec 2026): "5 of 6 done · 2 hard · 1 pain · 1 above plan".
       if (tally.n) kids.splice(1, 0, h("p", { class: "wr-sum", text: [tally.done + " of " + tally.n + " done"].concat(tally.hard ? [tally.hard + " hard"] : [],
         pains.length ? [pains.length + " pain"] : [], aboves.length ? [aboves.length + " above plan"] : [], belows.length ? [belows.length + " below plan"] : []).join(" · ") }));

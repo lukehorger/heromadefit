@@ -36,7 +36,7 @@
   var CLIPS_KEY = "hmf-private-clips", YT_KEY = "hmf-private-yt";  // the lists only, never the videos (25 Dec 2026)
   var WEEK_KEY = "hmf-my-week", VIEW_KEY = "hmf-week-view";
   var P = window.HMFPrivate = { on: false, clips: false, tracks: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
-    weekBox: weekBox, viewToggle: viewToggle, view: view };
+    weekBox: weekBox, viewToggle: viewToggle, view: view, mine: mine };
   var started = false;
 
   function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -56,6 +56,12 @@
 
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   function sha(text) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); }
+  // Is this Luke's own link? The same CHECK, on the phone, with no request (25 Dec 2026: form-check videos are Luke-only
+  // until the privacy wording is approved; they work at the gym with the tailnet off, so this doesn't wait for the Mac).
+  function mine(link, done) {
+    if (!link || !window.crypto || !crypto.subtle || !window.TextEncoder) return done(false);
+    sha("hmf-private-check:" + link).then(function (h) { done(hex(h) === CHECK); }, function () { done(false); });
+  }
   function start(done, link) {
     if (started || !window.fetch || !window.Promise || !link || !window.crypto || !crypto.subtle || !window.TextEncoder) return;
     started = true;
