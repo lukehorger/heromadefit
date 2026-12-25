@@ -307,6 +307,7 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .fv-item video { display: block; width: 100%; max-height: 70vh; background: #000; }
 .fv-load { font: 600 12px var(--mono); color: var(--muted); margin: 0; }
 .fv-load.err { color: var(--warn); }
+.fv-meter { height: 4px; margin: 6px 0 0; background: rgba(178,227,255,.15); } .fv-meter i { display: block; height: 100%; width: 0; background: var(--ice); transition: width .3s; }
 /* Trimmed on the client's phone, sent whole with the part's times (25 Dec 2026): the player shows that part. */
 .fv-trim { margin: 4px 0 0; font: 600 12px var(--mono); color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .fv-trim button { min-height: 44px; padding: 0 4px; background: none; border: 0; color: var(--ice); font: 600 12px var(--body); text-decoration: underline; cursor: pointer; }
@@ -652,6 +653,46 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var out = new Uint8Array(n), at = 0; list.forEach(function (a) { out.set(a, at); at += a.length; });
     return out;
   }
+  // Tom's videos load faster (Luke, 25 Dec 2026): pieces come 3 at a time (one at a time after a failed one), a video is
+  // joined once and kept for the visit (replaying or switching back is instant), and the first video of a report he
+  // opens starts loading at once, then the next one after any that finishes (never more than one ahead).
+  var vidCache = {}, vidJobs = {}, vidAhead = null;
+  function fetchVideo(it, v) {
+    if (vidCache[v.vid]) return { p: Promise.resolve(vidCache[v.vid]), pct: 100, subs: [] };
+    if (vidJobs[v.vid]) return vidJobs[v.vid];
+    var job = vidJobs[v.vid] = { pct: 0, subs: [] };
+    job.p = new Promise(function (ok, no) {
+      var n = Math.max(1, v.parts), pieces = new Array(n), done = 0, active = 0, lanes = 3, failed = null, tries = {}, want = [];
+      for (var i = 0; i < n; i++) want.push(i);
+      function tell() { job.pct = Math.round(done * 100 / n); job.subs.forEach(function (f) { try { f(job.pct); } catch (e) {} }); }
+      function pump() {
+        if (failed) { if (!active) { delete vidJobs[v.vid]; no(failed); } return; }
+        if (done === n) {
+          var url = URL.createObjectURL(new Blob(pieces, { type: /quicktime|m4v/.test(v.mime) ? "video/mp4" : (v.mime || "video/mp4") }));
+          vidCache[v.vid] = url; delete vidJobs[v.vid]; pieces = null; ok(url); return;
+        }
+        while (active < lanes && want.length) get(want.shift());
+      }
+      function get(i) {
+        active++;
+        call({ action: "coach_video", token: it.token, vid: v.vid, i: i }).then(function (reply) {
+          if (reply && reply.ok && typeof reply.data === "string") { pieces[i] = b64bytes(reply.data); done++; active--; tell(); pump(); return; }
+          var e = new Error((reply && reply.error) || ""); e.gone = !!(reply && reply.gone); throw e;
+        }).catch(function (e) {  // a lost connection or a busy script: twice more, one at a time; a video that's gone: say so
+          active--;
+          if (!(e && e.gone) && (tries[i] = (tries[i] || 0) + 1) <= 2) { lanes = 1; setTimeout(function () { want.unshift(i); pump(); }, 2000); return; }
+          failed = failed || e; pump();
+        });
+      }
+      pump();
+    });
+    return job;
+  }
+  function loadAhead(it, v) {  // one video ahead at most, while nothing else is loading
+    if (!v || vidCache[v.vid] || vidJobs[v.vid] || vidAhead) return;
+    vidAhead = v.vid;
+    fetchVideo(it, v).p.then(function () { vidAhead = null; }, function () { vidAhead = null; });
+  }
   function b64bytes(s) { var bin = atob(s), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
   // The player for one video. Kept between redraws (r.vidEls), so the minute-by-minute refresh never stops it playing.
   // Keep for progress (25 Dec 2026, Luke): a video goes for good 30 days after it was sent unless Tom keeps it; a kept one
@@ -699,11 +740,14 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     function load(play) {
       if (el._busy || el._url) { var vd = slot.querySelector("video"); if (vd && play) vd.play().catch(function () {}); return; }
       el._busy = true; btn.hidden = true;
-      var note = h("p", { class: "fv-load", text: "Loading the video…" }); slot.replaceChildren(note);
-      var pieces = [];
-      (function next(i, tries) {
-        if (i >= v.parts) {
-          var url = URL.createObjectURL(new Blob([joinPieces(pieces)], { type: /quicktime|m4v/.test(v.mime) ? "video/mp4" : (v.mime || "video/mp4") }));
+      var bar = h("i"), note = h("p", { class: "fv-load", text: "Loading the video…" }), meter = h("div", { class: "fv-meter" }, [bar]);
+      slot.replaceChildren(note, meter);
+      var job = fetchVideo(it, v);
+      function shown(pct) { note.textContent = "Loading video · " + pct + "%"; bar.style.width = pct + "%"; }
+      if (job.pct) shown(job.pct);
+      job.subs.push(shown);
+      job.p.then(function (url) {
+        if (el._url) return;
           el._url = url; el._busy = false;
           var vd = h("video", { src: url, controls: true, playsinline: true, preload: "auto", controlslist: "nodownload", disablepictureinpicture: true, "aria-label": "Form video: " + v.name });  // no download button
           vd.addEventListener("play", function () {
@@ -732,21 +776,17 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           slot.replaceChildren.apply(slot, [vd].concat(trimLine ? [trimLine] : []));
           acts.insertBefore(h("button", { type: "button", class: "fv-reply", text: "Reply about this lift", onclick: function () { replyAbout(it, m, nm, dd); } }), keepBtn);
           if (play) vd.play().catch(function () {});
-          return;
-        }
-        note.textContent = v.parts > 1 ? "Loading the video · " + Math.round(i * 100 / v.parts) + "%" : "Loading the video…";
-        call({ action: "coach_video", token: it.token, vid: v.vid, i: i }).then(function (reply) {
-          if (reply && reply.ok && typeof reply.data === "string") { pieces.push(b64bytes(reply.data)); next(i + 1, 0); return; }
-          var e = new Error((reply && reply.error) || ""); e.gone = !!(reply && reply.gone); throw e;
-        }).catch(function (e) {  // a lost connection or a busy script: twice more; a video that's gone: say so
-          if (!(e && e.gone) && tries < 2) { setTimeout(function () { next(i, tries + 1); }, 2000); return; }
+          var list = msgVids(it, m), at = list.map(function (x) { return x.vid; }).indexOf(v.vid);
+          loadAhead(it, list[at + 1]);  // the next video of this report, one ahead
+      }, function (e) {
           el._busy = false; btn.hidden = false;
           note.className = "fv-load err"; note.textContent = e && e.gone && e.message ? e.message : "That video didn't load. Check your connection and tap Play again.";
-        });
-      })(0, 0);
+          meter.remove();
+      });
     }
     sync();
     el.appendChild(btn); el.appendChild(slot); el.appendChild(acts);
+    if (msgVids(it, m)[0] === v) setTimeout(function () { loadAhead(it, v); }, 0);  // a report opened: its first video starts loading
     r.vidEls[key] = { el: el, sync: sync, load: load };
     return el;
   }
