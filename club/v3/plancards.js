@@ -667,7 +667,7 @@
       };
       // A workout track (Luke-only for now, private.js): the report is saved on this phone (and Luke's Mac), never sent to
       // Tom, so the button and the line under it say so.
-      var tk = !!opts.track, sendTxt = tk ? "Save workout report" : "Send workout report to " + CO.title, againTxt = tk ? "Save the changes" : "Send an update to " + CO.title;
+      var tk = !!opts.track, sendTxt = tk ? "Save workout" : "Send workout report to " + CO.title, againTxt = tk ? "Save the changes" : "Send an update to " + CO.title;
       var sentLine = function () {
         if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false; msg.textContent = "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
@@ -1302,7 +1302,8 @@
     }
     // Workout tracks (Luke-only until Tom agrees, private.js): one workout's cards with the same logger, rest timer and
     // report, kept under key (weekKey gives this week's), and its done / in-progress state.
-    function workout(lines, key) { return exerciseList(planLines((lines || []).join("\n")), key, ""); }
+    // day ("Monday", My week in private.js): today's set grids start open, other days folded, and the report names the day.
+    function workout(lines, key, day) { return exerciseList(planLines((lines || []).join("\n")), key, day || ""); }
     function weekKey(prefix) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
       return prefix + "w" + d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2) + ":"; }
     return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus,

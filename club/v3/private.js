@@ -14,6 +14,13 @@
 //   HMFPrivate.section(h, ctx)    Plan tab: "Workout tracks" (free-member tracks from Tom's courses), or null.
 //   HMFPrivate.reportsBox(h)      Progress tab: the track workouts saved on this phone, or null.
 //   HMFPrivate.reports()          those reports as messages, for the progress charts, "last time" and PRs.
+//   HMFPrivate.weekBox(h, ctx)    Plan tab: "My week", the person's own week built from the tracks' workouts, or null.
+//   HMFPrivate.viewToggle(h, render)  "Tom's plan / My week" for someone who also has Tom's plan; HMFPrivate.view().
+// My week (25 Dec 2026, Luke: "You can start week planner"): "Add to my week" on each track workout picks weekdays; the
+// Plan tab then shows those days as cards like a plan from Tom, and "Save workout" keeps the report on this phone (and
+// Luke's Mac), exactly as a track's report. The week is kept on this device (hmf-my-week: workout ids per weekday) and
+// drawn from the tracks' offline copy, so it opens offline too. Each track workout links its lesson in Tom's free Skool
+// community (tracks.json: track.course_url, workout.lesson; only skool.com/bodyimprovementclub links are used).
 // Track workouts use plancards.js as Tom's plans do (cards, set logger, rest timer, report), but a track's report is
 // saved on this phone and copied to Luke's Mac. It never goes to the Apps Script, so it never reaches Tom's dashboard.
 // The tracks (not the clips) are kept on this device after a live load, so a workout still opens offline at the gym.
@@ -27,7 +34,9 @@
   var WAIT_MS = 4000;
   var TRACKS_KEY = "hmf-private-tracks", REPORTS_KEY = "hmf-track-reports", PICK_KEY = "hmf-track-pick";
   var CLIPS_KEY = "hmf-private-clips", YT_KEY = "hmf-private-yt";  // the lists only, never the videos (25 Dec 2026)
-  var P = window.HMFPrivate = { on: false, clips: false, tracks: null, start: start, section: section, reportsBox: reportsBox, reports: reports };
+  var WEEK_KEY = "hmf-my-week", VIEW_KEY = "hmf-week-view";
+  var P = window.HMFPrivate = { on: false, clips: false, tracks: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
+    weekBox: weekBox, viewToggle: viewToggle, view: view };
   var started = false;
 
   function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -164,7 +173,32 @@
       ".tk-change { min-height: 44px; background: none; border: 1px solid var(--frame-dim); color: var(--ice); font: 600 13px var(--body); padding: 0 12px; cursor: pointer; }",
       ".tk-about { font: 400 14px/1.5 var(--body); color: var(--muted); margin: 0 0 8px; }",
       ".tk-next { margin: 10px 0 4px; padding: 8px 10px; border-left: 3px solid var(--gold); font: 500 13px/1.45 var(--body); color: var(--text); }",
-      ".tk-ph { font: 500 12px/1.45 var(--body); color: var(--warn, #ffb86b); margin: 0 0 8px; }"
+      ".tk-ph { font: 500 12px/1.45 var(--body); color: var(--warn, #ffb86b); margin: 0 0 8px; }",
+      // My week (25 Dec 2026): 44 px targets throughout.
+      ".wk-add { display: grid; gap: 8px; margin: 2px 0 10px; }",
+      ".wk-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }",
+      ".wk-btn { min-height: 44px; padding: 0 14px; background: rgba(255,202,87,.1); border: 1.5px solid var(--gold); color: var(--gold); font: 700 14px var(--body); cursor: pointer; border-radius: 999px; }",
+      ".wk-btn.on { background: var(--gold); color: #03050b; }",
+      ".wk-btn.quiet { background: none; border: 1px solid var(--frame-dim); color: var(--ice); font-weight: 600; border-radius: 0; }",
+      ".wk-chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }",
+      ".wk-chip { min-height: 44px; min-width: 0; padding: 0; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 700 13px var(--body); cursor: pointer; }",
+      ".wk-chip.on { background: var(--gold); border-color: var(--gold); color: #03050b; }",
+      ".wk-chip[disabled] { opacity: .35; cursor: default; }",
+      ".wk-hint { font: 500 12px/1.4 var(--body); color: var(--muted); margin: 0; }",
+      ".wk-skool { display: inline-flex; align-items: center; min-height: 44px; color: var(--ice); font: 600 14px var(--body); text-decoration: underline; text-underline-offset: 3px; }",
+      ".wk-empty { margin: 0; padding: 14px 12px; border: 1px dashed var(--frame-dim); color: var(--text); font: 500 15px/1.5 var(--body); }",
+      ".wk-empty small { display: block; margin-top: 4px; color: var(--muted); font: 400 13px/1.45 var(--body); }",
+      ".wk-item { padding: 10px 0 4px; } .wk-item + .wk-item { border-top: 1px dashed var(--frame-dim); margin-top: 8px; }",
+      ".wk-ih { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin: 0 0 4px; }",
+      ".wk-ih b { display: block; font: 700 15px/1.35 var(--body); color: var(--gold); }",
+      ".wk-ih span { display: block; font: 500 13px/1.4 var(--body); color: var(--muted); }",
+      ".wk-tools { display: flex; gap: 6px; flex: none; }",
+      ".wk-tools button { min-height: 44px; min-width: 44px; padding: 0 10px; background: none; border: 1px solid var(--frame-dim); color: var(--ice); font: 600 13px var(--body); cursor: pointer; }",
+      ".wk-gone { font: 500 13px/1.45 var(--body); color: var(--muted); margin: 0 0 6px; }",
+      ".wk-view { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0 0 12px; border: 1.5px solid var(--gold); border-radius: 999px; overflow: hidden; }",
+      ".wk-view button { min-height: 44px; background: none; border: 0; color: var(--gold); font: 700 14px var(--body); cursor: pointer; }",
+      ".wk-view button.on { background: var(--gold); color: #03050b; }",
+      ".wk-btn:focus-visible, .wk-chip:focus-visible, .wk-tools button:focus-visible, .wk-view button:focus-visible, .wk-skool:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }"
     ].join("\n");
     document.head.appendChild(st);
   }
@@ -205,7 +239,8 @@
         if (!box.open) return; var p = pick(); p.open = p.open || {}; p.open[track.id] = w.id; store(PICK_KEY, p); } },
         [h("summary", {}, [w.name, st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" }) : null,
           w.focus ? h("span", { class: "tp-focus", text: w.focus }) : null]),
-          w.focus ? h("p", { class: "tp-sub", text: w.focus + (w.about ? " · " + w.about : "") }) : w.about ? h("p", { class: "tp-sub", text: w.about }) : null]
+          w.focus ? h("p", { class: "tp-sub", text: w.focus + (w.about ? " · " + w.about : "") }) : w.about ? h("p", { class: "tp-sub", text: w.about }) : null,
+          addRow(h, track, w, ctx)]
           .concat(plan.workout(w.lines, key), w.next ? [h("p", { class: "tk-next", text: w.next })] : []));
       if (w.id === openId) box.open = true;
       kids.push(box);
@@ -213,6 +248,135 @@
     if (data.source) kids.push(h("p", { class: "note", style: "margin:10px 0 0", text: data.source }));
     return h("div", { class: "win tk-win" }, kids);
   }
+  // --- My week (25 Dec 2026) -------------------------------------------------------------------------------------------
+  // hmf-my-week: {v: 1, days: {"1": [{t: track id, w: workout id}], …}} with JavaScript's weekday numbers (0 = Sunday).
+  var DAYN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], ORDER = [1, 2, 3, 4, 5, 6, 0];
+  var SKOOL = "https://www.skool.com/bodyimprovementclub/classroom", SKOOL_OK = /^https:\/\/www\.skool\.com\/bodyimprovementclub\/classroom(?:\/[a-z0-9]+)?(?:\?md=[a-f0-9]+)?$/;
+  var pickerOpen = "", moveOpen = "";
+  function week() {
+    var w = stored(WEEK_KEY);
+    if (!w || typeof w !== "object" || !w.days || typeof w.days !== "object") w = { v: 1, days: {} };
+    Object.keys(w.days).forEach(function (d) { if (!Array.isArray(w.days[d]) || !/^[0-6]$/.test(d)) delete w.days[d]; });
+    return w;
+  }
+  function saveWeek(w) { Object.keys(w.days).forEach(function (d) { if (!w.days[d].length) delete w.days[d]; }); store(WEEK_KEY, w); }
+  function has(list, t, id) { return (list || []).some(function (x) { return x && x.t === t && x.w === id; }); }
+  function daysOf(t, id) { var w = week(); return ORDER.filter(function (d) { return has(w.days[d], t, id); }); }
+  function toggleDay(t, id, d) {
+    var w = week(), list = w.days[d] = w.days[d] || [];
+    if (has(list, t, id)) w.days[d] = list.filter(function (x) { return !(x.t === t && x.w === id); }); else list.push({ t: t, w: id });
+    saveWeek(w);
+  }
+  function moveItem(from, idx, to) {
+    var w = week(), list = w.days[from] || [], it = list[idx];
+    if (!it || from === to) return;
+    list.splice(idx, 1);
+    if (!has(w.days[to], it.t, it.w)) (w.days[to] = w.days[to] || []).push(it);
+    saveWeek(w);
+  }
+  function removeItem(d, idx) { var w = week(); if (w.days[d]) { w.days[d].splice(idx, 1); saveWeek(w); } }
+  function find(t, id) {
+    var track = ((P.tracks && P.tracks.tracks) || []).filter(function (x) { return x.id === t; })[0];
+    var wk = track && track.workouts.filter(function (x) { return x.id === id; })[0];
+    return wk ? { track: track, w: wk } : null;
+  }
+  function label(track, w) { return (track.short || track.name) + " · " + w.name; }
+  // A redraw grows or shrinks My week above the tracks; keep the control that was tapped where the finger left it.
+  function steady(id, change, render) {
+    var el = document.getElementById(id), top = el ? el.getBoundingClientRect().top : null;
+    change(); render();
+    var now = document.getElementById(id);
+    if (now && top != null) { window.scrollBy(0, now.getBoundingClientRect().top - top); try { now.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  // "Full lessons in Body Improvement Club ↗": the lesson in Tom's free Skool community, else the course, else the classroom.
+  function lessonLink(h, track, w) {
+    var url = [w && w.lesson, track && track.course_url].filter(function (u) { return SKOOL_OK.test(String(u || "")); })[0] || SKOOL;
+    var co = (window.HMF_COACH && HMF_COACH.title) || "Coach Tom";
+    return h("a", { class: "wk-skool", href: url, target: "_blank", rel: "noopener", text: "Full lessons in Body Improvement Club ↗",
+      "aria-label": "Full lessons in Body Improvement Club, " + co + "'s free community (opens outside the app)" });
+  }
+  // On a track workout: "+ Add to my week", then Mon–Sun chips (each toggles that day at once).
+  function addRow(h, track, w, ctx) {
+    var keepOpen = function () { var p = pick(); p.open = p.open || {}; p.open[track.id] = w.id; store(PICK_KEY, p); };  // this workout stays unfolded after the redraw
+    var me = track.id + ":" + w.id, on = daysOf(track.id, w.id), open = pickerOpen === me, id = "wk-add-" + track.id + "-" + w.id;
+    var names = on.map(function (d) { return DAYN[d].slice(0, 3); }).join(", ");
+    var btn = h("button", { type: "button", id: id, class: "wk-btn" + (on.length ? " on" : ""), "aria-expanded": open ? "true" : "false",
+      text: on.length ? "✓ On my week: " + names : "+ Add to my week", onclick: function () {
+        steady(id, function () { keepOpen(); pickerOpen = open ? "" : me; }, ctx.render); } });
+    var kids = [h("div", { class: "wk-row" }, [btn, lessonLink(h, track, w)])];
+    if (open) kids.push(h("p", { class: "wk-hint", text: "Pick the days for " + label(track, w) + ". Tap a day again to take it off." }),
+      h("div", { class: "wk-chips", role: "group", "aria-label": "Days for " + label(track, w) }, ORDER.map(function (d) {
+        var sel = on.indexOf(d) >= 0, cid = id + "-" + d;
+        return h("button", { type: "button", id: cid, class: "wk-chip" + (sel ? " on" : ""), "aria-pressed": sel ? "true" : "false", "aria-label": DAYN[d],
+          text: DAYN[d].slice(0, 3), onclick: function () { steady(cid, function () { keepOpen(); toggleDay(track.id, w.id, d); }, ctx.render); } });
+      })));
+    return h("div", { class: "wk-add" }, kids);
+  }
+  function view() { var v = ""; try { v = localStorage.getItem(VIEW_KEY) || ""; } catch (e) {} return /^"?mine"?$/.test(v) ? "mine" : "tom"; }
+  // For someone who also has Tom's plan: his plan stays the default; My week only when they pick it.
+  function viewToggle(h, render) {
+    if (!P.on || !P.tracks) return null;
+    css();
+    var co = window.HMF_COACH || { name: "Tom", poss: function (n) { return n + "'s"; } }, v = view();
+    var b = function (val, text) { return h("button", { type: "button", class: v === val ? "on" : null, "aria-pressed": v === val ? "true" : "false", text: text,
+      onclick: function () { if (view() === val) return; store(VIEW_KEY, val); render(); window.scrollTo(0, 0); } }); };
+    return h("div", { class: "wk-view", role: "group", "aria-label": "Which week to show" }, [b("tom", co.poss(co.name) + " plan"), b("mine", "My week")]);
+  }
+  // The person's own week: one card per day, like a plan from Tom (TODAY, ✓ DONE, IN PROGRESS, SAVE WORKOUT).
+  function weekBox(h, ctx) {
+    if (!P.on || !P.tracks || !window.HMFPlan || !HMFPlan(h).workout) return null;
+    css();
+    var co = window.HMF_COACH || { title: "Coach Tom" }, w = week(), today = new Date().getDay(), ver = String(P.tracks.version || "1");
+    var kids = [h("h2", { text: "MY WEEK" }), h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" })];
+    var days = ORDER.filter(function (d) { return (w.days[d] || []).length; });
+    if (!days.length) {
+      kids.push(h("p", { class: "wk-empty" }, ["Pick workouts from the tracks below and add them to your week.",
+        h("small", { text: "Mix levels as you like: an easier day, a harder one. Each workout says which days it's on." })]));
+      return h("div", { class: "win wk-win" }, kids);
+    }
+    kids.push(h("p", { class: "note", style: "margin:0 0 6px", text: "Built from " + ((co.poss && co.poss(co.title)) || "Coach Tom's") + " tracks. Saved workouts stay on this phone; they aren't sent to " + co.title + "." }));
+    days.forEach(function (d) {
+      var states = [], focus = [], body = [];
+      w.days[d].forEach(function (it, idx) {
+        var f = find(it.t, it.w), mid = "wk-mv-" + d + "-" + idx, me = d + ":" + it.t + ":" + it.w;
+        if (!f) {  // a workout the tracks no longer have
+          body.push(h("div", { class: "wk-item" }, [h("p", { class: "wk-gone", text: "A workout here isn't in the tracks any more." }),
+            h("div", { class: "wk-tools" }, [h("button", { type: "button", text: "Remove", onclick: function () { removeItem(d, idx); ctx.render(); } })])]));
+          return;
+        }
+        var plan = HMFPlan(h, {
+          send: function (text) { return Promise.resolve(save(text, f.track.id, f.w.id)); },
+          sent: function () { setTimeout(ctx.render, 0); },
+          history: function () { return history(ctx); },
+          assessed: ctx.assessed,
+          track: (f.track.short || f.track.name) + " " + f.w.name });
+        var key = plan.weekKey("hmf-wk:" + ver + ":" + d + ":" + f.track.id + ":" + f.w.id + ":");
+        states.push(plan.state(key)); focus.push(label(f.track, f.w));
+        var moving = moveOpen === me;
+        var tools = h("div", { class: "wk-tools" }, [
+          h("button", { type: "button", id: mid, "aria-expanded": moving ? "true" : "false", "aria-label": "Move " + label(f.track, f.w) + " to another day", text: "Move",
+            onclick: function () { steady(mid, function () { moveOpen = moving ? "" : me; }, ctx.render); } }),
+          h("button", { type: "button", "aria-label": "Remove " + label(f.track, f.w) + " from " + DAYN[d], text: "Remove", onclick: function () { removeItem(d, idx); ctx.render(); } })]);
+        var item = [h("div", { class: "wk-ih" }, [h("div", {}, [h("b", { text: label(f.track, f.w) }), f.w.focus ? h("span", { text: f.w.focus }) : null]), tools])];
+        if (moving) item.push(h("p", { class: "wk-hint", text: "Move it to:" }), h("div", { class: "wk-chips", role: "group", "aria-label": "Move to which day" }, ORDER.map(function (to) {
+          return h("button", { type: "button", class: "wk-chip" + (to === d ? " on" : ""), disabled: to === d ? "" : null, "aria-label": to === d ? DAYN[to] + " (now)" : "Move to " + DAYN[to],
+            text: DAYN[to].slice(0, 3), onclick: function () { moveOpen = ""; moveItem(d, idx, to); ctx.render(); } }); })));
+        item.push(lessonLink(h, f.track, f.w));
+        body.push(h("div", { class: "wk-item" }, item.concat(plan.workout(f.w.lines, key, DAYN[d]), f.w.next ? [h("p", { class: "tk-next", text: f.w.next })] : [])));
+      });
+      var st = !states.length ? "" : states.every(function (x) { return x === "done"; }) ? "done" : states.some(function (x) { return x === "done" || x === "going"; }) ? "going" : "";
+      if (st === "going" && (d + 6) % 7 < (today + 6) % 7) st = "unsent";  // a past day this week with sets ticked but not saved
+      var box = h("details", { class: "tp-day" + (st === "done" ? " is-done" : "") }, [h("summary", {}, [DAYN[d], d === today ? h("small", { text: "TODAY" }) : null,
+        st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" })
+          : st === "unsent" ? h("span", { class: "tp-state going", text: "SAVE WORKOUT" }) : null,
+        focus.length ? h("span", { class: "tp-focus", text: focus.join(" + ") }) : null])].concat(body));
+      if (d === today || moveOpen.indexOf(d + ":") === 0) box.open = true;
+      kids.push(box);
+    });
+    kids.push(h("p", { class: "note", style: "margin:10px 0 0", text: "Add more from the tracks below, or move a workout to another day." }));
+    return h("div", { class: "win wk-win" }, kids);
+  }
+
   // Progress tab: the track workouts saved on this phone, newest first (Tom's reports have their own window).
   function reportsBox(h) {
     var list = reports().slice(-30).reverse();

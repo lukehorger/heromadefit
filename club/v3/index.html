@@ -313,8 +313,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="coach.js?v=20261224a"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261224n"></script>
-<script src="plancards.js?v=20261225a"></script>
-<script src="private.js?v=20261225b"></script>
+<script src="plancards.js?v=20261225w"></script>
+<script src="private.js?v=20261225y"></script>
 <script src="sharecard.js?v=20261224c"></script>
 <script src="tour.js?v=20261225a"></script>
 <script>
@@ -1398,10 +1398,15 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var pg = HMFPlan(h).progress && HMFPlan(h).progress(progressMsgs(), "YOUR PROGRESS"), rb = reportsBox();
     // Workout tracks (LUKE-ONLY UNTIL TOM AGREES, private.js): only on Luke's own devices; null for everyone else. With no
     // plan from Tom yet the tracks come first (the free-member view); after Tom's plan otherwise.
-    var tracksWin = privateOn() && !s.ex ? HMFPrivate.section(h, { history: allMsgs, assessed: function () { return s.result; }, render: render, hasPlan: !!(r.training && r.training.text) }) : null;
+    var hasPlan = !!(r.training && r.training.text), tkCtx = { history: allMsgs, assessed: function () { return s.result; }, render: render, hasPlan: hasPlan };
+    var tracksWin = privateOn() && !s.ex ? HMFPrivate.section(h, tkCtx) : null;
     var trackReps = privateOn() && !s.ex ? HMFPrivate.reportsBox(h) : null;
+    // My week (25 Dec 2026, same gate): with no plan from Tom it's the main view; with his plan, only when they pick it
+    // ("Tom's plan / My week"), so Tom's plan stays the default for clients.
+    var mine = tracksWin && HMFPrivate.weekBox && (!hasPlan || HMFPrivate.view() === "mine");
+    var weekWin = mine ? HMFPrivate.weekBox(h, tkCtx) : null, viewPick = tracksWin && hasPlan && HMFPrivate.viewToggle ? HMFPrivate.viewToggle(h, render) : null;
     var groups = {
-      plan: tracksWin ? (r.training && r.training.text ? [planWin, tracksWin] : [tracksWin, planWin]) : [planWin],
+      plan: tracksWin ? (hasPlan ? [viewPick].concat(weekWin ? [weekWin, tracksWin] : [planWin, tracksWin]) : [weekWin, tracksWin, planWin]).filter(Boolean) : [planWin],
       progress: [pg, rb, trackReps].filter(Boolean),
       // Notifications: on the web as before; in the app only in builds with its own push (24 Dec 2026; HMFApp.native).
       coach: [callBox(), messageBox()].concat(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native())) ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
