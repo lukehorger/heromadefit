@@ -57,6 +57,7 @@
     // 24 Dec 2026 (Luke): the day's focus under its name, and a done / in-progress tag, visible while folded.
     "details.tp-day summary .tp-focus { display: block; margin: 2px 0 0 18px; font: 500 13px/1.35 var(--body); color: var(--muted); letter-spacing: 0; }",
     "details.tp-day[open] summary .tp-focus { display: none; }",
+    ".tp-sent { margin: 0 0 10px; font: 500 13px/1.4 var(--body); color: var(--done, #5fedbb); } .tp-sent[hidden] { display: none; }",
     "details.tp-day summary .tp-state { margin-left: 8px; padding: 1px 6px; border-radius: 999px; font: 800 10px var(--mono); letter-spacing: .08em; vertical-align: 2px; }",
     ".tp-state.done { background: var(--done, #5fedbb); color: #03050b; } .tp-state.going { border: 1px solid var(--gold); color: var(--gold); }",
     "details.tp-day .tp-sub { font: 500 13px/1.4 var(--body); color: var(--muted); margin: 0 0 8px; }",
@@ -112,7 +113,12 @@
     "body:has(nav.tabs) .rt-bar { bottom: var(--tabs-h); padding-bottom: 10px; }",  // above the bottom tabs (24 Dec 2026)
     // While typing, the rest bar steps aside too (Luke, 24 Dec 2026: on iPhone it sat half behind the keyboard's
     // toolbar). The timer keeps counting; the ping and the phone's notification still come when it ends.
-    "body.typing .rt-bar { display: none !important; }",
+    // 25 Dec 2026 (Luke: "Is it possible to see the running timer even in this view with keyboard active?"): with the
+    // keyboard up (window.visualViewport), a compact one-line bar is pinned just above it instead (.kb, placed by JS).
+    "body.typing .rt-bar:not(.kb) { display: none !important; }",
+    ".rt-bar.kb { bottom: auto !important; grid-template-columns: 1fr auto auto auto; padding: 6px 10px !important; border-top-width: 1px; }",
+    ".rt-bar.kb .rt-t { font-size: 24px; display: flex; align-items: baseline; gap: 8px; } .rt-bar.kb .rt-t small { display: inline; }",
+    ".rt-bar.kb .rt-snd { display: none; } .rt-bar.kb button { min-height: 40px; }",
     ".rt-bar .rt-t { font: 800 22px var(--mono); color: var(--text); min-width: 0; overflow: hidden; white-space: nowrap; } .rt-bar .rt-t small { display: block; font: 600 10px var(--mono); letter-spacing: .1em; color: var(--gold); }",
     ".rt-bar button { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 13px var(--body); padding: 8px 9px; min-width: 40px; cursor: pointer; }",
     ".rt-bar.over { border-top-color: var(--done); } .rt-bar.over .rt-t { color: var(--done); }",
@@ -230,10 +236,13 @@
   var CLIP_CSS = [
     ".tc-btn { display: inline-block; margin-top: 6px; min-height: 44px; background: rgba(77,186,255,.08); border: 1px solid var(--ice); color: var(--ice); font: 700 12px var(--body); letter-spacing: .02em; padding: 6px 14px; border-radius: 999px; cursor: pointer; }",
     ".tc-btn.on { background: var(--ice); color: #03050b; }",
+    ".tc-btn { margin-right: 6px; }",
     ".tc-player { grid-column: 2 / 4; display: grid; gap: 6px; margin-top: 2px; }",
     ".tc-player[hidden] { display: none !important; }",
     ".tc-player video { width: 100%; max-height: 60vh; background: #000; border: 1px solid var(--frame-dim); }",
     ".tc-player .tc-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 500 12px var(--mono); color: var(--muted); }",
+    // A note about the demos (25 Dec 2026): calm information, not an error.
+    ".tc-info { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid var(--ice); font: 400 13px/1.45 var(--body); color: var(--muted); }",
     ".tc-player .tc-note { margin: 0; padding: 8px 10px; border-left: 3px solid var(--warn, #ffb86b); font: 500 13px/1.45 var(--body); color: var(--text); }",
     ".tc-player .tc-note[hidden] { display: none; }",
     ".tc-player .tc-close { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 12px var(--body); padding: 6px 10px; min-height: 44px; cursor: pointer; }",
@@ -445,6 +454,9 @@
       box.appendChild(lbl); box.appendChild(t);
       snd = btn(soundOn() ? "🔔" : "🔕", "Sound on or off", function () {
         try { localStorage.setItem("hmf-rest-sound", soundOn() ? "off" : "on"); } catch (e) {} snd.textContent = soundOn() ? "🔔" : "🔕"; });
+      snd.className = "rt-snd";
+      // Taps on the bar mustn't take the focus from the box being typed in (that would close the keyboard).
+      bar.addEventListener("mousedown", function (e) { if (bar.classList.contains("kb")) e.preventDefault(); });
       [box, btn("−15", "15 seconds less", function () { end -= 15000; renotify(); draw(); }), btn("+15", "15 seconds more", function () { end += 15000; renotify(); draw(); }), snd,
         btn("Skip", "Stop the rest timer", stop)].forEach(function (c) { bar.appendChild(c); });
       document.body.appendChild(bar);
@@ -469,6 +481,7 @@
       phases = list.slice(); done = then || null; hideAt = 0; next(); bar.classList.remove("over");
       noteTitle = then ? "Time's up" : "Rest over"; noteBody = then ? "Hold done. Log it and keep going." : "Time for your next set."; renotify();
       bar.hidden = false; document.body.style.paddingBottom = document.querySelector("nav.tabs") ? "74px" : "84px"; awake(); clearInterval(tick); tick = setInterval(draw, 250); draw();
+      if (typeof replace === "function") replace();
     }
     function short(name) {  // "One arm straight arm planks" → "ONE ARM STRAIGHT" (names come without Tom's numbers)
       name = String(name || "").replace(/^[A-H]\d\s+/, "").replace(PRESCRIPTION, "");
@@ -480,7 +493,38 @@
     }
     function stop() { if (end > Date.now() + 500 || phases.length) unnotify(); clearInterval(tick); hideAt = 0; phases = []; done = null; sleepOk(); if (bar) { bar.hidden = true; document.body.style.paddingBottom = ""; } }
     document.addEventListener("visibilitychange", function () { if (bar && !bar.hidden && !document.hidden) { draw(); if (!bar.hidden && end > Date.now()) awake(); } });
-    return { start: start, work: work, stop: stop };
+    // Above the keyboard (25 Dec 2026). iOS doesn't shrink the page for the keyboard, so a bar fixed to the bottom ends up
+    // behind it: while a box has focus and the visual viewport says the keyboard covers > 120 px, the bar sits at the
+    // visible bottom (just above the keyboard and its toolbar), placed once per frame at most. The box being typed in is
+    // kept above the bar. Back to normal when the keyboard closes.
+    var placing = 0, fitFor = null;
+    function kbCover() {
+      var vv = window.visualViewport;
+      if (!vv || !document.body.classList.contains("typing")) return 0;
+      var cover = window.innerHeight - vv.height - vv.offsetTop;
+      return cover > 120 ? cover : 0;
+    }
+    function place() {
+      placing = 0;
+      if (!bar) return;
+      var cover = bar.hidden ? 0 : kbCover(), up = cover > 0, vv = window.visualViewport, was = bar.classList.contains("kb");
+      bar.classList.toggle("kb", up);
+      if (!up) { bar.style.top = ""; fitFor = null; if (was && !bar.hidden) document.body.style.paddingBottom = document.querySelector("nav.tabs") ? "74px" : "84px"; return; }
+      var top = vv.offsetTop + vv.height - bar.offsetHeight;
+      bar.style.top = Math.round(top) + "px";
+      document.body.style.paddingBottom = Math.round(cover + bar.offsetHeight + 24) + "px";  // room to scroll the box above the bar
+      var a = document.activeElement;
+      if (a && a !== fitFor && a.getBoundingClientRect) {  // once per box: a covered box scrolls up above the bar
+        fitFor = a;
+        var r = a.getBoundingClientRect();
+        if (r.bottom > top - 8) window.scrollBy(0, r.bottom - top + 16);
+      }
+    }
+    function replace() { if (!placing) placing = requestAnimationFrame(place); }
+    if (window.visualViewport) { visualViewport.addEventListener("resize", replace); visualViewport.addEventListener("scroll", replace); }
+    document.addEventListener("focusin", function () { setTimeout(replace, 50); });
+    document.addEventListener("focusout", function () { setTimeout(replace, 50); });
+    return { start: start, work: work, stop: stop, place: replace };
   })();
 
   // Which plan days are unfolded (Luke, 25 Dec 2026, doing Tuesday's workout on Friday: "It keeps forcing me to open
@@ -533,6 +577,13 @@
   function pickHold() { pickingAt = Date.now(); pickHeld = true; }
   window.addEventListener("focus", pickBack);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) pickBack(); });
+  // Each plan day's badge refresher (by its log key), from the latest page drawn (25 Dec 2026).
+  var dayRefresh = {};
+  function touchDay(key) {
+    try { localStorage.setItem(key + "t", String(Date.now())); } catch (e) {}
+    if (dayRefresh[key]) setTimeout(dayRefresh[key], 0);
+  }
+  function refreshDays() { Object.keys(dayRefresh).forEach(function (k) { try { dayRefresh[k](); } catch (e) {} }); }
   // A video's answer (added, or why not), kept by plan week + day + exercise, so whichever page is on screen shows it.
   var fvErrs = {};
 
@@ -552,20 +603,68 @@
       }
       var today = new Date().getDay();
       return [head, when].filter(Boolean).concat(days.map(function (d, i) {
-        var st = dayState(key && key + i + ":");
-        if (st !== "done" && !preview && reportedThisWeek(d.lines)) st = "done";  // sent from another phone or the browser
-        // Tom likes the reports (Luke, 24 Dec 2026): a past day with ticks but no report says so the next day.
-        if (st === "going" && d.dow >= 0 && (d.dow + 6) % 7 < (today + 6) % 7) st = "unsent";
-        var dk = key ? key + i : "", mem = dayOpenMap();
-        var box = h("details", { class: "tp-day" + (st === "done" ? " is-done" : "") }, [h("summary", { onclick: function () { if (dk) rememberDay(dk, !box.open); } }, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null,
-            st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" })
-              : st === "unsent" ? h("span", { class: "tp-state going", text: "SEND REPORT" }) : null,
-            d.sub ? h("span", { class: "tp-focus", text: d.sub }) : null]),
-          d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null].concat(exerciseList(d.lines, key && key + i + ":", d.dow >= 0 ? d.name : "")));
+        var k = key && key + i + ":", reported = !preview && reportedThisWeek(d.lines);
+        function status() { var x = dayStatus(k, d.lines, d.dow, today); if (reported && x.st !== "done" && x.st !== "sending") x = { st: "done", at: m0(reported) }; return x; }
+        var st = status(), dk = key ? key + i : "", mem = dayOpenMap();
+        var badge = dayBadge(st), sentLine = h("p", { class: "tp-sent", hidden: true }), summary;
+        var box = h("details", { class: "tp-day" + (st.st === "done" ? " is-done" : "") }, [summary = h("summary", { onclick: function () { if (dk) rememberDay(dk, !box.open); } }, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null,
+            badge, d.sub ? h("span", { class: "tp-focus", text: d.sub }) : null]),
+          d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null, sentLine].concat(exerciseList(d.lines, k, d.dow >= 0 ? d.name : "")));
+        // The badge and the "Report sent" line follow ticks, saves and the videos without a redraw (25 Dec 2026).
+        function refresh() {
+          var x = status(), nb = dayBadge(x);
+          if (badge && nb) summary.replaceChild(nb, badge); else if (badge) badge.remove(); else if (nb) summary.insertBefore(nb, summary.querySelector(".tp-focus"));
+          badge = nb; box.classList.toggle("is-done", x.st === "done"); sentText(sentLine, x);
+        }
+        sentText(sentLine, st);
+        if (k) dayRefresh[k] = refresh;
         if (dk && dk in mem) box.open = !!mem[dk];  // what they chose this session (25 Dec 2026)
         else if (d.dow === today || (preview && i === 0)) box.open = true;
         return box;
       }));
+    }
+    // The day's badge (Luke, 25 Dec 2026, doing Tuesday's workout on Friday: it said SEND REPORT from the start):
+    //   nothing logged: none · IN PROGRESS: some ticked, not all, and touched today · SEND REPORT: every exercise ticked
+    //   and no report yet (any day), or a past day with ticks not touched today (the next-day nudge Tom likes; a day
+    //   with no stamp yet goes by the old rule) · SENDING: sent, waiting in the outbox (for its form videos) · ✓ DONE:
+    //   the report went. Free members (no reports): ✓ DONE once every exercise is ticked.
+    function dayStatus(k, lines, dow, today) {
+      if (!k) return { st: "" };
+      var fb; try { fb = JSON.parse(localStorage.getItem(k + "fb") || "{}") || {}; } catch (e) { fb = {}; }
+      var reports = !!opts.send;
+      if (reports && fb.queued && opts.queued) {
+        var q = opts.queued(fb.queued);
+        if (q === "waiting") {
+          var vids = []; Object.keys(fb.ex || {}).forEach(function (j) { (fb.ex[j].vids || []).forEach(function (v) { if (opts.video && opts.video.meta(v)) vids.push(v); }); });
+          var vp = vids.length && opts.video && opts.video.pending(vids) ? opts.video.progress(vids) : null;
+          return { st: "sending", text: vp && vp.n ? "SENDING · VIDEOS " + vp.done + " OF " + vp.n : "SENDING…" };
+        }
+        if (q) return { st: "done", at: q };
+      }
+      if (reports && fb.sent_at) return { st: "done", at: fb.sent_at };
+      var idx = [], gl = groups(lines).lines;
+      gl.forEach(function (l, j) { if (!(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) idx.push(j); });
+      var ticked = idx.filter(function (j) { try { return localStorage.getItem(k + j) === "1"; } catch (e) { return false; } }).length;
+      var sets = Object.keys(fb.ex || {}).some(function (j) { return (fb.ex[j].sets || []).some(function (r) { return r && r.done; }); });
+      if (!ticked && !sets) return { st: "" };
+      var all = idx.length > 0 && ticked >= idx.length;
+      if (!reports) return { st: all ? "done" : "going" };
+      if (all) return { st: "unsent" };
+      var t = 0; try { t = +localStorage.getItem(k + "t") || 0; } catch (e) {}
+      if (t && new Date(t).toDateString() === new Date().toDateString()) return { st: "going" };
+      return dow >= 0 && (dow + 6) % 7 < (today + 6) % 7 ? { st: "unsent" } : { st: "going" };
+    }
+    function m0(at) { return /^\d{4}-/.test(String(at || "")) ? at : ""; }  // a pending outbox item's id isn't a time
+    function dayBadge(x) {
+      return x.st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : x.st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" })
+        : x.st === "unsent" ? h("span", { class: "tp-state going", text: "SEND REPORT" }) : x.st === "sending" ? h("span", { class: "tp-state going", text: x.text || "SENDING…" }) : null;
+    }
+    function sentText(el, x) {  // one quiet line inside the open day, so it's clear Tom got it
+      var d = x.at ? new Date(x.at) : null;
+      if (x.st === "done" && d && !isNaN(d) && opts.send) {
+        el.hidden = false; el.textContent = "Report sent to " + CO.title + " · " + d.toLocaleDateString([], { weekday: "short" }) + " " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      } else if (x.st === "sending") { el.hidden = false; el.textContent = "Sending your report to " + CO.title + "… it goes once its form videos are up."; }
+      else el.hidden = true;
     }
     // A workout report sent since this Monday that covers at least half of this day's exercises (any device).
     function reportedThisWeek(lines) {
@@ -573,12 +672,14 @@
       var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
       var since = d.toISOString(), want = (lines || []).filter(function (l) { return exKey(l).length >= 3; });
       if (!want.length) return false;
-      return (opts.history() || []).some(function (m) {
-        if (!m || m.from !== "client" || m.at < since || !/^📋 WORKOUT REPORT/.test(m.text || "")) return false;
+      var at = "";  // the latest such report's time (25 Dec 2026: for the "Report sent" line); "" when none
+      (opts.history() || []).forEach(function (m) {
+        if (!m || m.from !== "client" || m.at < since || !/^📋 WORKOUT REPORT/.test(m.text || "")) return;
         var items = reportItems(m.text).filter(function (x) { return x.did && x.did !== "not done"; });
         var hit = want.filter(function (l) { return items.some(function (x) { return sameEx(x.name, l); }); }).length;
-        return hit >= Math.max(1, Math.ceil(want.length / 2));
+        if (hit >= Math.max(1, Math.ceil(want.length / 2)) && m.at > at) at = m.at;
       });
+      return at;
     }
     // A day's state this week (Luke, 24 Dec 2026: "an indicator by the day when the workout is complete"): "done" once its
     // workout report was sent (or is waiting in the offline outbox), "going" once a set or exercise is ticked, else "".
@@ -666,7 +767,9 @@
       var fb = key && opts.send ? loadFb(key) : null;
       var count = h("p", { class: "tp-count" });
       function tally() { var n = done.filter(Boolean).length; count.textContent = n ? n + " of " + lines.length + " done" : ""; count.style.display = n ? "" : "none"; }
-      var names = [], allRest = 0, plainNo = 0;
+      var names = [], allRest = 0, plainNo = 0, lastEx = -1;
+      // The day's last exercise (25 Dec 2026): its final set ends the workout, so no rest timer after it.
+      lines.forEach(function (l, j) { if (!(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) lastEx = j; });
       lines.forEach(function (l) { if (/^\s*(?:rest|take)\b/i.test(l) && restOf(l)) allRest = restOf(l); });  // a "Rest 90 sec between sets" line
       var items = lines.map(function (l, i) {
         var line = l.replace(LEAD, "");
@@ -687,17 +790,22 @@
         // The client can change the rest (Luke, 22 Dec 2026): their own time, kept per exercise, wins over Tom's.
         var restNow = function () { return (fb && fb.ex && fb.ex[i] && fb.ex[i].rest) || restS || 90; };
         var pid = key ? key + i + ":" : "";  // which player this is, for a redraw to open it again (25 Dec 2026)
-        var clip = isRest ? null : clipFor(nm), clipBox = clip ? clipPlayer(clip, pid && pid + "tc") : null;
+        var clip = isRest ? null : clipFor(nm), stand = !isRest && privateOn() ? standFor(nm) : null;
+        // Both (25 Dec 2026, "Tactical zercher squat"): a stand-in marked also shows beside Tom's clip, each button named.
+        if (clip && stand && !stand.also) stand = null;
+        var both = !!(clip && stand), clipBox = clip ? clipPlayer(clip, pid && pid + "tc", both) : null;
         // Luke-only (24 Dec 2026): no clip of Tom's → a chosen YouTube stand-in, else a YouTube search link.
-        var stand = !clip && !isRest && privateOn() ? standFor(nm) : null, standBox = stand ? standPlayer(stand, pid && pid + "yt") : null;
+        var standBox = stand ? standPlayer(stand, pid && pid + "yt", both) : null;
+        var demoNote = (stand && stand.note) || (clip && clip.note) || "", noteEl = demoNote ? h("p", { class: "tc-info", text: demoNote }) : null;
         var yt = !clip && !stand && !isRest && privateOn() ? ytLink(nm) : null;
-        var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }) : null;
+        var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : "") }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
           "aria-label": "Mark exercise " + (i + 1) + " done", text: "✓", onclick: function () {
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
-            if (key) try { if (done[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); } catch (e) {}
+            if (done[i] && i === lastEx && !log) timer.stop();  // the last exercise ticked (no set rows): the workout is over
+            if (key) { try { if (done[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); } catch (e) {} touchDay(key); }
             if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
             tally(); } });
         var restTag = log && !midSS ? restEditor(fb, key, i, restS, ss ? " after the superset" : "")
@@ -706,7 +814,7 @@
         if (!ss) plainNo++;
         [h("div", { class: "n", text: tag || String(plainNo) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? (restTag.tagName === "DIV" ? [restTag] : [h("br"), restTag]) : [],
           clipBox ? [restTag && restTag.tagName === "DIV" ? null : h("br"), clipBox.btn] : [],
-          standBox ? [restTag && restTag.tagName === "DIV" ? null : h("br"), standBox.btn] : [],
+          standBox ? [restTag && restTag.tagName === "DIV" || both ? null : h("br"), standBox.btn] : [], noteEl ? [noteEl] : [],
           yt ? [restTag && restTag.tagName === "DIV" ? null : h("br"), yt] : [])), btn, clipBox, standBox, opener, log]
           .forEach(function (c) { if (c) li.appendChild(c); });
         if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
@@ -726,7 +834,8 @@
       return fb;
     }
     function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
-    function saveFb(key, fb) { try { localStorage.setItem(key + "fb", JSON.stringify(fb)); } catch (e) {} }
+    // A save that changes the log stamps the day as touched now (25 Dec 2026, for the badge); a redraw's re-save doesn't.
+    function saveFb(key, fb) { try { var j = JSON.stringify(fb), was = localStorage.getItem(key + "fb"); localStorage.setItem(key + "fb", j); if (j !== was) touchDay(key); } catch (e) {} }
     function clean(v, n) { return String(v || "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").replace(/^["“”\s]+|["“”\s]+$/g, "").slice(0, n); }
     // A row of choices; tapping the chosen one again clears it.
     function seg(fb, key, path, choices, label, after) {
@@ -776,7 +885,7 @@
       draw();
       return wrap;
     }
-    function exerciseLog(fb, key, i, line, restS, name, markDone) {
+    function exerciseLog(fb, key, i, line, restS, name, markDone, lastEx) {
       var ex = (fb.ex = fb.ex || {})[i] = fb.ex[i] || {};
       var plan = /(\d+)\s*[x×]\s*(\d+(?:\s*[-–]\s*\d+)?)/i.exec(line || "") || /(\d+)\s+sets?\s+of\s+(\d+(?:\s*[-–]\s*\d+)?)(\s*(?:seconds?|secs?|minutes?|mins?)\b)?/i.exec(line || "");
       var planned = plan ? plan[1] + "×" + plan[2].replace(/\s+/g, "") + (plan[3] ? " " + plan[3].trim().replace(/^(sec|min)[a-z]*$/i, "$1") : "") : "";
@@ -877,7 +986,11 @@
             if (r.done && now && now.j === j && (!was || was.j !== j || was.kind !== now.kind))
               toast(now.kind === "first" ? "🆕 First time logged · " + String(name).slice(0, 40) : "🏆 New PR · " + String(name).slice(0, 40) + " · " + now.text);
             if (r.done) {
-              if (rows.every(function (x) { return x.done; })) { markDone(); if (restS === -1) timer.stop(); else timer.start(restS(), name); }
+              // Luke, 25 Dec 2026: the final set row (as it stands now) of the day's last exercise ends the workout: no
+              // rest timer, and one still running stops. An extra row added with "+ Add set" moves which row that is.
+              var final = lastEx && j === rows.length - 1;
+              if (rows.every(function (x) { return x.done; })) { markDone(); if (restS === -1 || final) timer.stop(); else timer.start(restS(), name); }
+              else if (final) timer.stop();
               else if (restS !== -1) timer.start(restS(), name);
             }
           } });
@@ -923,6 +1036,7 @@
       if (fvHooked || !opts.video) return; fvHooked = true;
       opts.video.onChange(function (m) {
         if (m.state === "error" && m.wk) fvErrs[m.wk + ":" + m.ex] = m.error;  // kept for the next redraw too
+        if (m.state === "done" || m.state === "error" || m.state === "removed") setTimeout(refreshDays, 0);  // SENDING · VIDEOS 1 OF 3
         Array.prototype.forEach.call(document.querySelectorAll('[data-fv="' + m.vid + '"]'), function (el) {
           if (m.state === "removed") { el.remove(); return; }
           var st = el.querySelector(".fv-st"), lb = fvLabel(m);
@@ -1129,7 +1243,7 @@
     // Button under the exercise, player under the card. The iframe is made only on the tap and removed on Close, so
     // nothing loads from YouTube before. The page sends no referrer, but YouTube's player refuses to play without one:
     // this iframe alone sends the site's origin (strict-origin-when-cross-origin), never the page address or its #t= link.
-    function standPlayer(y, pid) {
+    function standPlayer(y, pid, both) {
       clipCss();
       var box = h("div", { class: "tc-player yt-player", hidden: true }), frame = h("div", { class: "yt-frame" }), btn;
       function close() {
@@ -1138,7 +1252,7 @@
         if (tcOpen === close) tcOpen = null;
         playerShut(pid);
       }
-      btn = h("button", { type: "button", class: "tc-btn yt-btn", "aria-expanded": "false", text: "▶ Watch a demo" + (y.channel ? " · " + y.channel : ""), onclick: function () {
+      btn = h("button", { type: "button", class: "tc-btn yt-btn", "aria-expanded": "false", text: "▶ Watch a demo" + (y.channel ? " · " + y.channel : "") + (both ? " · " + (y.label || y.name.split(" (")[0]) : ""), onclick: function () {
         if (!box.hidden) return close();
         if (tcOpen) tcOpen();
         tcOpen = close; box.hidden = false; btn.classList.add("on"); btn.setAttribute("aria-expanded", "true");
@@ -1154,7 +1268,7 @@
       if (pid && openClip && openClip.id === pid) setTimeout(function () { if (box.isConnected && box.hidden) btn.click(); }, 0);  // open before the redraw
       return box;
     }
-    function clipPlayer(clip, pid) {
+    function clipPlayer(clip, pid, both) {
       clipCss();
       var v = h("video", { controls: true, playsinline: true, "webkit-playsinline": true, preload: "none", "aria-label": CO.title + " showing " + clip.name });
       var box = h("div", { class: "tc-player", hidden: true }), btn, from = 0;
@@ -1165,7 +1279,7 @@
         if (tcOpen === close) tcOpen = null;
         playerShut(pid, keep === true);
       }
-      btn = h("button", { type: "button", class: "tc-btn", "aria-expanded": "false", text: "▶ Watch " + CO.title, onclick: function () {
+      btn = h("button", { type: "button", class: "tc-btn", "aria-expanded": "false", text: "▶ Watch " + CO.title + (both ? " · " + clip.name : ""), onclick: function () {
         if (!box.hidden) return close();
         if (tcOpen) tcOpen();
         tcOpen = close; box.hidden = false; btn.classList.add("on"); btn.setAttribute("aria-expanded", "true");

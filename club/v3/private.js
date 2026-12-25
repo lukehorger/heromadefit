@@ -84,14 +84,18 @@
   var MAX_TRIES = 10, tries = 0, live = false, busy = false, retryTimer = 0, doneFn = null;
   function useClips(list) {
     window.HMF_CLIPS = (Array.isArray(list) ? list : []).filter(function (c) { return c && c.name && /^[a-z0-9][a-z0-9-]*\.mp4$/.test(c.file || ""); }).map(function (c) {
-      return { name: String(c.name), aliases: Array.isArray(c.aliases) ? c.aliases.map(String) : [], kind: c.kind || "exercise", url: BASE + encodeURIComponent(c.file) }; });
+      return { name: String(c.name), aliases: Array.isArray(c.aliases) ? c.aliases.map(String) : [], kind: c.kind || "exercise", url: BASE + encodeURIComponent(c.file),
+        note: c.note ? String(c.note).slice(0, 400) : "" }; });
     P.on = true; P.clips = true;
   }
-  // Stand-in YouTube videos (Luke, 24 Dec 2026): [{exercise, aliases, video_id, title, channel, start}].
+  // Stand-in YouTube videos (Luke, 24 Dec 2026): [{exercise, aliases, video_id, title, channel, start}]. 25 Dec 2026:
+  // also: true shows it beside a matching Tom clip (not instead of it); label: the short name on its button when both
+  // show (else the name up to any "("); note: one calm line under the buttons.
   function useYt(list) {
     window.HMF_YT = (Array.isArray(list) ? list : []).filter(function (y) { return y && y.exercise && /^[A-Za-z0-9_-]{11}$/.test(y.video_id || ""); }).map(function (y) {
       return { name: String(y.exercise), aliases: Array.isArray(y.aliases) ? y.aliases.map(String) : [], id: y.video_id, title: String(y.title || ""),
-        channel: String(y.channel || ""), start: y.start > 0 ? Math.floor(y.start) : 0 }; });
+        channel: String(y.channel || ""), start: y.start > 0 ? Math.floor(y.start) : 0, also: y.also === true,
+        label: String(y.label || "").slice(0, 40), note: y.note ? String(y.note).slice(0, 400) : "" }; });
   }
   function go(done) {
     doneFn = done;
