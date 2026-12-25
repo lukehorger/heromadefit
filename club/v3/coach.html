@@ -656,7 +656,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         if (i >= v.parts) {
           var url = URL.createObjectURL(new Blob([joinPieces(pieces)], { type: /quicktime|m4v/.test(v.mime) ? "video/mp4" : (v.mime || "video/mp4") }));
           el._url = url; el._busy = false;
-          var vd = h("video", { src: url, controls: true, playsinline: true, preload: "auto", "aria-label": "Form video: " + v.name });
+          var vd = h("video", { src: url, controls: true, playsinline: true, preload: "auto", controlslist: "nodownload", disablepictureinpicture: true, "aria-label": "Form video: " + v.name });  // no download button
           vd.addEventListener("play", function () {
             if (watched(v)) return;
             r.watched[v.vid] = new Date().toISOString(); sync(); quietRender();
