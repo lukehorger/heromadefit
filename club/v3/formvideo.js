@@ -38,6 +38,22 @@
       t.onerror = t.onabort = function () { no(t.error || new Error("storage")); };
     }); });
   }
+  // This visit's own copies of the videos (25 Dec 2026), so an upload never depends on reading them back.
+  var held = {};
+  // The picked file's bytes, read now in 8 MB pieces, as a Blob of our own.
+  function copyBytes(file, mime) {
+    var STEP = 8388608, parts = [], i = 0;
+    function piece(b) {
+      if (b.arrayBuffer) return b.arrayBuffer();
+      return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = function () { no(r.error); }; r.readAsArrayBuffer(b); });
+    }
+    function next() {
+      if (i >= file.size) return Promise.resolve(new Blob(parts, { type: mime }));
+      var end = Math.min(file.size, i + STEP);
+      return piece(file.slice(i, end)).then(function (buf) { parts.push(buf); i = end; return next(); });
+    }
+    return next();
+  }
   function getRec(vid) { return store("readonly", function (s) { return s.get(vid); }); }
   function putRec(rec) { return store("readwrite", function (s) { s.put(rec); }); }
   function delRec(vid) { return store("readwrite", function (s) { s["delete"](vid); }); }
@@ -122,10 +138,15 @@
       if (!file.size) return Promise.reject(new Error("That video is empty. Try another."));
       return probe(file).then(function (p) {
         if (p.dur > MAX_S + 0.5) throw new Error("That video is " + Math.round(p.dur) + " seconds; " + MAX_S + " at most. Trim it in your Photos app, then add it again.");
-        var rec = { vid: newVid(), link: cfg.link, ex: info.ex, name: String(info.name || "").slice(0, 60), wk: info.wk || "", size: file.size, mime: mime,
-          dur: isFinite(p.dur) ? Math.round(p.dur * 10) / 10 : "", thumb: p.thumb, blob: file, have: 0, state: "wait", at: new Date().toISOString() };
+        // Copy the bytes now (Luke, 25 Dec 2026: "! Failed · The object can not be found here."): on an iPhone the picked
+        // video is a temporary file that iOS can drop soon after, and a stored reference to it then can't be read.
+        return copyBytes(file, mime).then(function (blob) {
+        var rec = { vid: newVid(), link: cfg.link, ex: info.ex, name: String(info.name || "").slice(0, 60), wk: info.wk || "", size: blob.size, mime: mime,
+          dur: isFinite(p.dur) ? Math.round(p.dur * 10) / 10 : "", thumb: p.thumb, blob: blob, have: 0, state: "wait", at: new Date().toISOString() };
+        held[rec.vid] = blob;
         return putRec(rec).then(function () { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); setTimeout(kick, 0); return metas[rec.vid]; },
           function () { throw new Error("This phone has no room to keep that video. Free some space and try again."); });
+        }, function () { throw new Error("Couldn't read that video from your phone. Try adding it again, or save it to Photos first."); });
       });
     }
     function remove(vid) {
@@ -135,7 +156,7 @@
       return getRec(vid).then(function (rec) {
         if (!rec) return;
         if (rec.state === "wait" && !rec.have) return delRec(vid);  // Google never saw it
-        rec.state = "cancel"; rec.blob = null;  // tell the script (now, or once back online), then forget it
+        rec.state = "cancel"; rec.blob = null; delete held[rec.vid];  // tell the script (now, or once back online), then forget it
         return putRec(rec).then(kick);
       }).catch(function () {});
     }
@@ -171,6 +192,7 @@
     }
     function bad(reply, fallback) { var e = new Error((reply && reply.error) || fallback); e.permanent = true; return e; }
     function uploadOne(rec) {
+      if (held[rec.vid]) rec.blob = held[rec.vid];
       if (!rec.blob) return Promise.reject(bad(null, "This video isn't on this phone any more. Add it again."));
       var tries = 0;
       return cfg.post({ action: "video_start", vid: rec.vid, ex: rec.ex, name: rec.name, size: rec.size, mime: rec.mime, dur: rec.dur }).then(function (r) {
@@ -181,7 +203,7 @@
           if (!metas[rec.vid]) return Promise.resolve();  // taken off while uploading: remove() tells the script
           if (rec.have >= parts) return cfg.post({ action: "video_done", vid: rec.vid }).then(function (d) {
             if (!d || !d.ok) throw bad(d, "That video didn't upload.");
-            rec.state = "done"; rec.blob = null; rec.error = ""; return save(rec);  // up: the phone keeps only the picture
+            rec.state = "done"; rec.blob = null; delete held[rec.vid]; rec.error = ""; return save(rec);  // up: the phone keeps only the picture
           });
           var i = rec.have;
           return readB64(rec.blob.slice(i * chunk, Math.min(rec.size, (i + 1) * chunk))).then(function (data) {

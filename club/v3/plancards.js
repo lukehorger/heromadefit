@@ -948,7 +948,7 @@
         row.replaceChildren.apply(row, mine.map(tile).concat([addBtn]));
         if (note) note.hidden = !mine.length;
       }
-      note = h("p", { class: "fv-hint", text: "Up to " + L.maxS + " seconds each. Only " + CO.title + " sees them. They're deleted after " + (L.keepDays || 30) + " days unless he keeps one to track your progress." });
+      note = h("p", { class: "fv-hint", text: "Up to " + (L.maxS >= 120 && L.maxS % 60 === 0 ? L.maxS / 60 + " minutes" : L.maxS + " seconds") + " each. Only " + CO.title + " sees them. They're deleted after " + (L.keepDays || 30) + " days unless he keeps one to track your progress." });
       [hint, row, err].forEach(function (c) { if (c) box.appendChild(c); });
       box.appendChild(note);
       draw(); showErr();
