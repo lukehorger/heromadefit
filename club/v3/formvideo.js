@@ -89,7 +89,14 @@
   }
 
   window.HMFVideo = function (cfg) {
-    var L = cfg.limits || {}, CHUNK = L.chunk || 4194304, MAX_BYTES = L.max_bytes || 104857600, MAX_S = L.max_seconds || 60;
+    var L, CHUNK, MAX_BYTES, MAX_S, LIM = {};
+    // The limits can change after the page loaded (a saved copy's, then the script's): setLimits keeps them current, and
+    // the page's limits object (LIM) is updated in place (25 Dec 2026: a 108 MB clip met the old 100 MB limit).
+    function setLimits(l) {
+      L = l || {}; CHUNK = L.chunk || 4194304; MAX_BYTES = L.max_bytes || 104857600; MAX_S = L.max_seconds || 60;
+      LIM.perEx = L.per_exercise || 3; LIM.perReport = L.per_report || 6; LIM.maxS = MAX_S; LIM.maxMb = mb(MAX_BYTES); LIM.keepDays = L.keep_days || 30;
+    }
+    setLimits(cfg.limits);
     var metas = {}, subs = [], busy = false, retryTimer = 0, ready = null;
     function emit(m) { subs.forEach(function (f) { try { f(m); } catch (e) {} }); }
     function pub(rec) {  // what the page sees: never the video itself
@@ -192,7 +199,7 @@
     if (cfg.online) setInterval(function () { if (!busy && cfg.online()) kick(); }, 60000);  // the page marks itself online again on any answer
     setTimeout(kick, 0);
     return { add: add, remove: remove, meta: function (vid) { return metas[vid] || null; }, pending: pending, progress: progress,
-      onChange: function (f) { subs.push(f); }, kick: kick, ready: ready, limits: { perEx: L.per_exercise || 3, perReport: L.per_report || 6, maxS: MAX_S, maxMb: mb(MAX_BYTES), keepDays: L.keep_days || 30 } };
+      onChange: function (f) { subs.push(f); }, kick: kick, ready: ready, limits: LIM, setLimits: setLimits };
   };
   // The account was deleted (or the link closed): forget every video this phone kept for that link.
   window.HMFVideo.wipe = function (link) {

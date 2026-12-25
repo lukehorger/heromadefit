@@ -479,6 +479,40 @@
     return { start: start, work: work, stop: stop };
   })();
 
+  // Which plan days are unfolded (Luke, 25 Dec 2026, doing Tuesday's workout on Friday: "It keeps forcing me to open
+  // Friday"). The page redraws often (messages, the outbox, private.js), and each redraw opened only today's day. Now a
+  // day the person opened or closed stays that way for this session (kept per plan week + day, also in sessionStorage);
+  // today starts open only while nothing is remembered.
+  var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
+  function dayOpenMap() {
+    if (!dayOpenMem) { try { dayOpenMem = JSON.parse(sessionStorage.getItem(DAY_OPEN_KEY) || "{}") || {}; } catch (e) { dayOpenMem = {}; } }
+    return dayOpenMem;
+  }
+  function rememberDay(k, open) {
+    var m = dayOpenMap(); m[k] = open ? 1 : 0;
+    try { sessionStorage.setItem(DAY_OPEN_KEY, JSON.stringify(m)); } catch (e) {}
+  }
+  // The phone's video picker is open (Luke, 25 Dec 2026: "I loaded it into the Tuesday video but it didn't take"). A redraw
+  // while it's open left the picker's answer going to the old, detached page. index.html holds its redraws while this is
+  // set (HMFPlan.picking()); it clears when a video comes back, the picker is cancelled, the page is back in front, or
+  // after 2 minutes.
+  var pickingAt = 0, pickWaiters = [];
+  function picking() { if (pickingAt && Date.now() - pickingAt > 120000) pickDone(); return !!pickingAt; }
+  function pickStart() { pickingAt = Date.now(); setTimeout(picking, 120500); }
+  function pickDone() {
+    pickHeld = false; if (!pickingAt) return; pickingAt = 0;
+    var w = pickWaiters; pickWaiters = []; w.forEach(function (f) { try { f(); } catch (e) {} });
+  }
+  // Back in front: the picker has closed. Its change event (if a video was picked) comes just after, so wait a moment.
+  function pickBack() { if (pickingAt) setTimeout(function () { if (pickingAt && !pickHeld && Date.now() - pickingAt > 1500) pickDone(); }, 1500); }
+  // A video came back: redraws stay held while it's checked and kept, so its answer lands on the page on screen.
+  var pickHeld = false;
+  function pickHold() { pickingAt = Date.now(); pickHeld = true; }
+  window.addEventListener("focus", pickBack);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) pickBack(); });
+  // A video's answer (added, or why not), kept by plan week + day + exercise, so whichever page is on screen shows it.
+  var fvErrs = {};
+
   window.HMFPlan = function (h, opts) {
     opts = opts || {};
     function training(title, p, preview) {
@@ -499,12 +533,14 @@
         if (st !== "done" && !preview && reportedThisWeek(d.lines)) st = "done";  // sent from another phone or the browser
         // Tom likes the reports (Luke, 24 Dec 2026): a past day with ticks but no report says so the next day.
         if (st === "going" && d.dow >= 0 && (d.dow + 6) % 7 < (today + 6) % 7) st = "unsent";
-        var box = h("details", { class: "tp-day" + (st === "done" ? " is-done" : "") }, [h("summary", {}, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null,
+        var dk = key ? key + i : "", mem = dayOpenMap();
+        var box = h("details", { class: "tp-day" + (st === "done" ? " is-done" : "") }, [h("summary", { onclick: function () { if (dk) rememberDay(dk, !box.open); } }, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null,
             st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" })
               : st === "unsent" ? h("span", { class: "tp-state going", text: "SEND REPORT" }) : null,
             d.sub ? h("span", { class: "tp-focus", text: d.sub }) : null]),
           d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null].concat(exerciseList(d.lines, key && key + i + ":", d.dow >= 0 ? d.name : "")));
-        if (d.dow === today || (preview && i === 0)) box.open = true;
+        if (dk && dk in mem) box.open = !!mem[dk];  // what they chose this session (25 Dec 2026)
+        else if (d.dow === today || (preview && i === 0)) box.open = true;
         return box;
       }));
     }
@@ -853,6 +889,7 @@
     function fvHook() {
       if (fvHooked || !opts.video) return; fvHooked = true;
       opts.video.onChange(function (m) {
+        if (m.state === "error" && m.wk) fvErrs[m.wk + ":" + m.ex] = m.error;  // kept for the next redraw too
         Array.prototype.forEach.call(document.querySelectorAll('[data-fv="' + m.vid + '"]'), function (el) {
           if (m.state === "removed") { el.remove(); return; }
           var st = el.querySelector(".fv-st"), lb = fvLabel(m);
@@ -865,30 +902,42 @@
     function videoRow(fb, key, i, name) {
       if (!opts.video || opts.track) return null;
       fvHook();
-      var ex = fb.ex[i], L = opts.video.limits, box = h("div", { class: "fv-box" }), err = h("p", { class: "fv-err", hidden: true, role: "status" });
+      // L is the live limits object (formvideo.js keeps it up to date with the script's latest answer).
+      var ex = fb.ex[i], L = opts.video.limits, spot = key + ":" + i, box = h("div", { class: "fv-box" }), err = h("p", { class: "fv-err", hidden: true, role: "status" });
       function live() { return (ex.vids || []).filter(function (v) { return opts.video.meta(v); }); }  // ex.vids kept as is
+      function showErr() { var t = fvErrs[spot] || ""; err.hidden = !t; err.textContent = t; }
       var hint = fvFirst && !fvUsed() ? h("p", { class: "fv-hint", text: "Want " + CO.title + " to check your form? Add a short video (optional)." }) : null;
       fvFirst = false;
       var row = h("div", { class: "fv-row" }), note = null;
       // A label round the file box: the surest way to open the phone's picker (gallery or camera) in a web view.
-      var input = h("input", { type: "file", accept: "video/*", class: "fv-file", onchange: function () {
+      // 25 Dec 2026: the page may have redrawn while the picker was open (this input is then off the page), so the answer
+      // is saved to the log kept on the phone and shown by a fresh redraw, never only in these nodes.
+      var input = h("input", { type: "file", accept: "video/*", class: "fv-file", oncancel: pickDone, onchange: function () {
         var f = input.files && input.files[0]; input.value = "";
-        if (!f) return;
-        err.hidden = true; input.disabled = true; addBtn.firstChild.textContent = "Checking the video…";
+        if (!f) { pickDone(); return; }
+        pickHold();
+        delete fvErrs[spot]; showErr(); input.disabled = true; addBtn.firstChild.textContent = "Checking the video…";
+        var here = function () { return input.isConnected; };
         opts.video.add(f, { ex: i, name: name, wk: key }).then(function (m) {
-          ex.vids = (ex.vids || []).concat([m.vid]); saveFb(key, fb);
           try { localStorage.setItem("hmf-fv-used", "1"); } catch (e) {}
-          if (hint) hint.hidden = true;
-          draw();
-        }, function (e) { err.hidden = false; err.textContent = (e && e.message) || "That video couldn't be added."; draw(); });
+          if (here()) { ex.vids = (ex.vids || []).concat([m.vid]); saveFb(key, fb); if (hint) hint.hidden = true; draw(); pickDone(); return; }
+          pickDone();
+          var cur = loadFb(key); cur.ex = cur.ex || {}; cur.ex[i] = cur.ex[i] || {};  // this page was redrawn meanwhile
+          cur.ex[i].vids = (cur.ex[i].vids || []).concat([m.vid]); saveFb(key, cur);
+          if (opts.redraw) opts.redraw();
+        }, function (e) {
+          fvErrs[spot] = (e && e.message) || "That video couldn't be added.";
+          pickDone();
+          if (here()) { showErr(); draw(); } else if (opts.redraw) opts.redraw();
+        });
       } });
-      var addBtn = h("label", { class: "fv-add" }, [h("span", { text: "🎥 Add form video" }), h("small", { text: "OPTIONAL" }), input]);
+      var addBtn = h("label", { class: "fv-add", onclick: function () { if (!input.disabled) pickStart(); } }, [h("span", { text: "🎥 Add form video" }), h("small", { text: "OPTIONAL" }), input]);
       function tile(v) {
         var m = opts.video.meta(v), lb = fvLabel(m);
         var t = h("div", { class: "fv-tile", "data-fv": v, role: "img", "aria-label": "Form video" + (m && m.dur ? ", " + Math.round(m.dur) + " seconds" : "") + ", " + lb[0] }, [
           h("span", { class: "fv-st " + lb[1], text: lb[0] }),
           h("button", { type: "button", class: "fv-x", "aria-label": "Remove this form video", onclick: function () {
-            opts.video.remove(v); ex.vids = (ex.vids || []).filter(function (x) { return x !== v; }); saveFb(key, fb); err.hidden = true; draw(); } }, [h("span", { text: "✕" })])]);
+            opts.video.remove(v); ex.vids = (ex.vids || []).filter(function (x) { return x !== v; }); saveFb(key, fb); delete fvErrs[spot]; showErr(); draw(); } }, [h("span", { text: "✕" })])]);
         if (m && m.thumb) t.style.backgroundImage = "url(" + m.thumb + ")";
         return t;
       }
@@ -902,7 +951,7 @@
       note = h("p", { class: "fv-hint", text: "Up to " + L.maxS + " seconds each. Only " + CO.title + " sees them. They're deleted after " + (L.keepDays || 30) + " days unless he keeps one to track your progress." });
       [hint, row, err].forEach(function (c) { if (c) box.appendChild(c); });
       box.appendChild(note);
-      draw();
+      draw(); showErr();
       return box;
     }
     function finish(fb, key, names, done, day) {
@@ -1646,4 +1695,7 @@
     return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus,
       workout: workout, weekKey: weekKey, state: dayState };
   };
+  // index.html: while the video picker is open, hold redraws; onPicked(fn) runs fn once it has closed (25 Dec 2026).
+  window.HMFPlan.picking = picking;
+  window.HMFPlan.onPicked = function (fn) { if (!picking()) fn(); else pickWaiters.push(fn); };
 })();
