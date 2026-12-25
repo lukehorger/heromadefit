@@ -290,6 +290,29 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .need-when { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .need-ok { font: 700 12px var(--body); color: var(--done); border: 1px solid var(--done); padding: 6px 9px; cursor: pointer; }
 .win.needs { border-color: var(--gold); }
+/* Form-check videos (25 Dec 2026): one calm blue badge, never the red of pain. */
+.fv-badge { display: inline-block; margin-top: 4px; padding: 2px 8px; border: 1px solid rgba(178,227,255,.6); border-radius: 999px; color: var(--ice); background: rgba(77,186,255,.08); font: 700 11px var(--mono); letter-spacing: .03em; white-space: nowrap; }
+.fv-badge.seen { border-color: var(--frame-dim); color: var(--muted); background: none; }
+.need-row.video .need-i { color: var(--ice); }
+.need-go { font: 700 12px var(--body); color: var(--ice); border: 1px solid rgba(178,227,255,.6); padding: 6px 9px; }
+.fv-chips { display: flex; gap: 8px; margin: 14px 0 0; }
+.fv-chip { background: none; border: 1px solid rgba(178,227,255,.6); color: var(--ice); font: 700 13px var(--body); padding: 0 14px; min-height: 40px; border-radius: 999px; cursor: pointer; }
+.fv-chip.on { background: rgba(77,186,255,.18); }
+.fv-list { display: grid; gap: 8px; margin-top: 6px; cursor: default; }
+.fv-item { border: 1px solid rgba(178,227,255,.35); background: rgba(3,5,11,.35); padding: 8px; display: grid; gap: 8px; }
+.fv-play { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px; background: none; border: 1px solid rgba(178,227,255,.6); color: var(--ice); font: 700 14px var(--body); padding: 0 12px; cursor: pointer; text-align: left; }
+.fv-play span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-play small { white-space: nowrap; flex: none; font: 700 10px var(--mono); letter-spacing: .08em; color: var(--ice); border: 1px solid rgba(178,227,255,.6); border-radius: 999px; padding: 1px 6px; }
+.fv-play small.seen { color: var(--done); border-color: var(--done); }
+.fv-item video { display: block; width: 100%; max-height: 70vh; background: #000; }
+.fv-load { font: 600 12px var(--mono); color: var(--muted); margin: 0; }
+.fv-load.err { color: var(--warn); }
+.fv-reply { justify-self: start; background: none; border: 1px solid var(--gold-dim); color: var(--gold); font: 700 13px var(--body); padding: 0 12px; min-height: 40px; cursor: pointer; }
+.fv-guard { border: 1px solid rgba(178,227,255,.6); background: rgba(77,186,255,.08); padding: 10px 12px; margin: 0 0 8px; font: 500 14px/1.45 var(--body); color: var(--text); }
+.fv-guard div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.fv-guard button { min-height: 40px; padding: 0 12px; font: 700 13px var(--body); cursor: pointer; background: none; border: 1px solid var(--frame-dim); color: var(--text); }
+.fv-guard button.go { border-color: rgba(178,227,255,.8); color: var(--ice); }
+.call-note { grid-column: 1 / -1; font: 600 12px var(--mono); color: var(--ice); }
 .pk { border: 1px dashed #3ddc84; padding: 10px 12px; margin: 10px 0 0; }
 .pk-h { font: 700 12px var(--mono); letter-spacing: .1em; color: #3ddc84; margin-bottom: 6px; }
 .pk-row { display: grid; grid-template-columns: 78px 1fr; gap: 8px; align-items: start; padding: 4px 0; }
@@ -339,7 +362,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261224a"></script>
 <script src="app.js?v=20261224n"></script>
-<script src="plancards.js?v=20261225x"></script>
+<script src="plancards.js?v=20261225fv"></script>
 <script>
 (function () {
   "use strict";
@@ -465,7 +488,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   var KEY = (new URLSearchParams(location.hash.slice(1))).get("k") || "";
   // 18 Nov 2026: a home-screen app or a notification opens the page without #k=, so this phone keeps its own copy.
   try { if (KEY) localStorage.setItem("hmf-coach-key", KEY); else KEY = localStorage.getItem("hmf-coach-key") || ""; } catch (e) {}
-  var r = { loading: true, error: "", items: [], open: null, avatars: {}, plans: {}, tplans: {}, ack: {}, busy: {}, err: {}, confirm: null, gone: [], drafts: {} };
+  var r = { loading: true, error: "", items: [], open: null, avatars: {}, plans: {}, tplans: {}, ack: {}, busy: {}, err: {}, confirm: null, gone: [], drafts: {},
+    watched: {}, vidEls: {}, fvGuard: {}, fvOnly: false };  // form videos (25 Dec 2026)
   var NAMES = { STR: "Strength", AGI: "Agility", END: "Endurance", SKL: "Skill" };
 
   // Every call is a form POST like the v2 club page, with Tom's key in the field "coach".
@@ -493,7 +517,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           earlier: Array.isArray(it.earlier) ? it.earlier : [], messages: Array.isArray(it.messages) ? it.messages : [],
           booking: it.booking && it.booking.start ? it.booking : null,  // their next booked call (23 Dec 2026)
           code: /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(it.code || "")) ? String(it.code) : "",  // their personal code (23 Dec 2026)
-          handled_at: String(it.handled_at || "") } : null;  // Needs a look → Handled (23 Dec 2026)
+          handled_at: String(it.handled_at || ""),  // Needs a look → Handled (23 Dec 2026)
+          videos: Array.isArray(it.videos) ? it.videos : [] } : null;  // form-check videos (25 Dec 2026)
       }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       if (r.open && !find(r.open)) r.open = null;
       if (r.open) seen(find(r.open));
@@ -592,23 +617,114 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     document.body.appendChild(a); a.click(); a.remove();
   }
 
+  // --- Form-check videos (25 Dec 2026) --------------------------------------------------------------------------------
+  // A client's optional videos come with their workout report (it.videos from the script: what they are, never a link).
+  // Tom plays one by fetching its pieces with his key and joining them into a video on this phone: the Drive files stay
+  // private. A report with videos stands out (a calm blue badge on the client and on the report), each video keeps
+  // whether he has played it (Tom-only), the client stays in Needs a look until they're all watched, and a one-tap reply
+  // asks first while some are unwatched (Luke, 25 Dec 2026: so he never replies "Great work" and misses them).
+  function sentVids(it) { return (it.videos || []).filter(function (v) { return v.msg_ids && v.msg_ids.length; }); }
+  function watched(v) { return !!(v.watched_at || r.watched[v.vid]); }
+  function toWatch(it) { return sentVids(it).filter(function (v) { return !watched(v); }); }
+  function msgVids(it, m) { return (it.videos || []).filter(function (v) { return v.msg_ids && v.msg_ids.indexOf(m.id) !== -1; }); }
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+  function fvBadge(it) {  // on the client's card in the list
+    var all = sentVids(it).filter(function (v) { return Date.now() - Date.parse(v.at) < 7 * 86400000 || !watched(v); }), left = toWatch(it).length;
+    if (!all.length) return null;
+    return h("span", { class: "fv-badge" + (left ? "" : " seen"), text: "🎥 Form check · " + (left ? plural(left, "video") + " to watch" : "watched") });
+  }
+  function joinPieces(list) {
+    var n = 0; list.forEach(function (a) { n += a.length; });
+    var out = new Uint8Array(n), at = 0; list.forEach(function (a) { out.set(a, at); at += a.length; });
+    return out;
+  }
+  function b64bytes(s) { var bin = atob(s), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
+  // The player for one video. Kept between redraws (r.vidEls), so the minute-by-minute refresh never stops it playing.
+  function fvItem(it, m, v, k, nm, dd) {
+    var key = v.vid + "|" + m.id, keep = r.vidEls[key];  // one player per report it was sent with (a report and its update)
+    if (keep) { keep.sync(); return keep.el; }
+    var el = h("div", { class: "fv-item", onclick: function (e) { e.stopPropagation(); } }), slot = h("div"), state = h("small");
+    var label = "▶ Video" + (k ? " " + k : "") + (v.dur ? " · " + Math.round(v.dur) + " s" : "");
+    var btn = h("button", { type: "button", class: "fv-play", onclick: function () { load(true); } }, [h("span", { text: label }), state]);
+    function sync() { var w = watched(v); state.textContent = w ? "WATCHED ✓" : "TO WATCH"; state.className = w ? "seen" : ""; }
+    function load(play) {
+      if (el._busy || el._url) { var vd = slot.querySelector("video"); if (vd && play) vd.play().catch(function () {}); return; }
+      el._busy = true; btn.hidden = true;
+      var note = h("p", { class: "fv-load", text: "Loading the video…" }); slot.replaceChildren(note);
+      var pieces = [];
+      (function next(i, tries) {
+        if (i >= v.parts) {
+          var url = URL.createObjectURL(new Blob([joinPieces(pieces)], { type: /quicktime|m4v/.test(v.mime) ? "video/mp4" : (v.mime || "video/mp4") }));
+          el._url = url; el._busy = false;
+          var vd = h("video", { src: url, controls: true, playsinline: true, preload: "auto", "aria-label": "Form video: " + v.name });
+          vd.addEventListener("play", function () {
+            if (watched(v)) return;
+            r.watched[v.vid] = new Date().toISOString(); sync(); quietRender();
+            call({ action: "coach_video_watched", token: it.token, vid: v.vid }).then(function (reply) { if (reply && reply.ok) v.watched_at = reply.watched_at; }).catch(function () {});
+          });
+          slot.replaceChildren(vd, h("button", { type: "button", class: "fv-reply", text: "Reply about this lift", onclick: function () { replyAbout(it, m, nm, dd); } }));
+          if (play) vd.play().catch(function () {});
+          return;
+        }
+        note.textContent = v.parts > 1 ? "Loading the video · " + Math.round(i * 100 / v.parts) + "%" : "Loading the video…";
+        call({ action: "coach_video", token: it.token, vid: v.vid, i: i }).then(function (reply) {
+          if (reply && reply.ok && typeof reply.data === "string") { pieces.push(b64bytes(reply.data)); next(i + 1, 0); return; }
+          var e = new Error((reply && reply.error) || ""); e.gone = !!(reply && reply.gone); throw e;
+        }).catch(function (e) {  // a lost connection or a busy script: twice more; a video that's gone: say so
+          if (!(e && e.gone) && tries < 2) { setTimeout(function () { next(i, tries + 1); }, 2000); return; }
+          el._busy = false; btn.hidden = false;
+          note.className = "fv-load err"; note.textContent = e && e.gone && e.message ? e.message : "That video didn't load. Check your connection and tap Play again.";
+        });
+      })(0, 0);
+    }
+    sync();
+    el.appendChild(btn); el.appendChild(slot);
+    r.vidEls[key] = { el: el, sync: sync, load: load };
+    return el;
+  }
+  function fvReport(it, m) {  // the report card's hooks: the badge at the top, the players under each lift
+    var list = msgVids(it, m);
+    return {
+      formBadge: function (said) {
+        var left = list.filter(function (v) { return !watched(v); }).length;
+        if (!list.length) return h("span", { class: "fv-badge seen", text: "🎥 " + plural(said, "form video") + " · no longer kept (" + (window.HMF_VIDEO_DAYS || 30) + " days)" });
+        return h("span", { class: "fv-badge" + (left ? "" : " seen"), style: "margin:0 0 8px", text: "🎥 Form check · " + plural(list.length, "video") + " · " + (left ? left + " to watch" : "watched") });
+      },
+      videoBox: function (n, said, nm, dd) {
+        var mine = list.filter(function (v) { return v.ex === n - 1; });
+        if (!mine.length) return null;
+        return h("div", { class: "fv-list" }, mine.map(function (v, k) { return fvItem(it, m, v, mine.length > 1 ? k + 1 : 0, nm, dd); }));
+      } };
+  }
+  // "Watch them first": opens the oldest unwatched video and scrolls to it.
+  function watchFirst(it) {
+    var v = toWatch(it)[0];
+    if (!v) return;
+    var go = function () {
+      var k = Object.keys(r.vidEls).filter(function (x) { return x.indexOf(v.vid + "|") === 0 && document.body.contains(r.vidEls[x].el); }).map(function (x) { return r.vidEls[x]; })[0];
+      if (k) { k.el.scrollIntoView({ block: "center" }); k.load(true); } };
+    renderReal(); setTimeout(go, 0);
+  }
   // Needs a look (Tom, 23 Dec 2026): who to message first, from their reports. Pain first, then below plan, quiet, above.
+  // Form videos (25 Dec 2026) come right after pain, and stay until he has watched them: Handled can't clear them.
   function needsBox() {
     if (!window.HMFPlan || !HMFPlan(h).signals) return null;
-    var order = { pain: 0, below: 1, quiet: 2, above: 3 }, icon = { pain: "⚠", below: "⬇", quiet: "❚❚", above: "⬆" }, rows = [];
+    var order = { pain: 0, video: 1, below: 2, quiet: 3, above: 4 }, icon = { pain: "⚠", video: "🎥", below: "⬇", quiet: "❚❚", above: "⬆" }, rows = [];
     r.items.forEach(function (it) {
       var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).sort(function (a, b) { return order[a.kind] - order[b.kind]; })[0];
+      var tw = toWatch(it);
+      if (tw.length && !(sg && sg.kind === "pain")) sg = { kind: "video", text: "Form check · " + plural(tw.length, "video") + " to watch", at: tw[tw.length - 1].at };
       if (sg) rows.push({ it: it, sg: sg });
     });
     if (!rows.length) return null;
     rows.sort(function (a, b) { return order[a.sg.kind] - order[b.sg.kind] || (a.sg.at < b.sg.at ? 1 : -1); });
     var ago = function (iso) { var d = Math.floor((Date.now() - Date.parse(iso)) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; };
     return h("div", { class: "win needs" }, [h("h2", { text: "NEEDS A LOOK · " + rows.length }),
-      h("p", { class: "note", style: "margin:0 0 6px", text: "Who to message first, from their workout reports. Tap ✓ Handled once you've dealt with it; a new plan clears it too." }),
+      h("p", { class: "note", style: "margin:0 0 6px", text: "Who to message first, from their workout reports. Tap ✓ Handled once you've dealt with it; a new plan clears it too. Form videos stay here until you've watched them." }),
       h("div", {}, rows.slice(0, 8).map(function (x) {
         return h("button", { type: "button", class: "need-row " + x.sg.kind, onclick: function () { r.open = x.it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[x.it.token] = lastSeen(x.it); seen(x.it); renderReal(); window.scrollTo(0, 0); } }, [
           h("span", { class: "need-i", text: icon[x.sg.kind] }), h("span", { class: "need-t" }, [h("b", { text: name(x.it) }), " · " + x.sg.text]),
-          h("span", { class: "need-when" }, [x.sg.kind === "quiet" ? "" : ago(x.sg.at), h("span", { class: "need-ok", role: "button", tabindex: "0", text: "✓ Handled", onclick: function (e) {
+          h("span", { class: "need-when" }, [x.sg.kind === "quiet" ? "" : ago(x.sg.at), x.sg.kind === "video" ? h("span", { class: "need-go", text: "Watch" }) : h("span", { class: "need-ok", role: "button", tabindex: "0", text: "✓ Handled", onclick: function (e) {
             e.stopPropagation(); var el = e.target; el.textContent = "…";
             call({ action: "coach_handled", token: x.it.token }).then(function (reply) {
               if (reply && reply.ok) { x.it.handled_at = reply.handled_at || new Date().toISOString(); renderReal(); } else el.textContent = "✓ Handled";
@@ -639,12 +755,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         return h("div", { class: "call-row" + (live ? " soon" : "") }, [
           h("div", { class: "call-when" }, [h("b", { text: dayOf(b.start) }), h("span", { text: st.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })]),
           h("button", { type: "button", class: "call-who", text: name(it), onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }),
-          b.link && /^https:\/\//.test(b.link) ? h("a", { class: "call-join", href: b.link, target: "_blank", rel: "noopener", text: live ? "Join now" : "Call link" }) : h("span", { class: "note", text: "Link in your calendar" })]);
+          b.link && /^https:\/\//.test(b.link) ? h("a", { class: "call-join", href: b.link, target: "_blank", rel: "noopener", text: live ? "Join now" : "Call link" }) : h("span", { class: "note", text: "Link in your calendar" }),
+          fvCallNote(it) ? h("span", { class: "call-note", text: fvCallNote(it) }) : null]);
       })),
       h("p", { class: "note", style: "margin:8px 0 0", text: "Times are in your time zone. Tap a name to open that client before the call." }),
       window.HMFPlan && HMFPlan(h).calendar ? HMFPlan(h).calendar(calls.map(function (it) {
-        return { start: it.booking.start, title: name(it), link: it.booking.link, open: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } };
+        return { start: it.booking.start, title: name(it), link: it.booking.link, note: fvCallNote(it), open: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } };
       }), "coach-calls") : null]);
+  }
+  // "Form videos to watch before your call on Tue" on a call within 3 days (25 Dec 2026).
+  function fvCallNote(it) {
+    var b = it.booking, n = toWatch(it).length;
+    if (!b || !n || Date.parse(b.start) - Date.now() > 3 * 86400000) return "";
+    return "🎥 " + (n === 1 ? "Form video" : n + " form videos") + " to watch before your call on " + new Date(b.start).toLocaleDateString([], { weekday: "short" });
   }
   function realList() {
     var out = [h("div", {}, [h("div", { class: "area", text: CO.title }), h("h1", { text: "Your clients" }),
@@ -666,8 +789,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       oninput: function (e) { r.q = e.target.value; var pos = e.target.selectionStart; renderReal(); var el = document.querySelector(".csearch"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (err) {} } } });
     if (r.items.length > 3) out.push(search);
     var last = function (it) { var m = it.messages.filter(function (x) { return x.from === "client"; }).pop(); return m ? m.at : (it.card.received_at || ""); };
-    var rank = function (it) { if (unread(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).length ? 1 : 2; };
-    var shown = r.items.filter(function (it) { return !q || name(it).toLowerCase().indexOf(q) !== -1; })
+    var rank = function (it) { if (toWatch(it).length) return -1; if (unread(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).length ? 1 : 2; };
+    // Form checks first (25 Dec 2026), and a chip to show only them.
+    var fvN = r.items.filter(function (it) { return toWatch(it).length; }).length;
+    if (!fvN) r.fvOnly = false;
+    if (fvN) out.push(h("div", { class: "fv-chips" }, [h("button", { type: "button", class: "fv-chip" + (r.fvOnly ? " on" : ""), "aria-pressed": r.fvOnly ? "true" : "false",
+      text: "🎥 Form checks · " + fvN, onclick: function () { r.fvOnly = !r.fvOnly; renderReal(); } })]));
+    var shown = r.items.filter(function (it) { return (!q || name(it).toLowerCase().indexOf(q) !== -1) && (!r.fvOnly || toWatch(it).length); })
       .map(function (it, k) { return { it: it, k: k, g: rank(it), t: last(it) }; })
       .sort(function (a, b) { return a.g - b.g || (a.t < b.t ? 1 : a.t > b.t ? -1 : a.k - b.k); }).map(function (x) { return x.it; });
     if (q && !shown.length) out.push(h("p", { class: "note", text: "No client called \"" + r.q + "\"." }));
@@ -678,7 +806,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         h("div", { class: "who" }, [h("b", { text: name(it) }), h("span", { text: line(it) }),
           (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })(),
           (function () { if (!it.training || !window.HMFPlan || !HMFPlan(h).weekStatus) return null; var w = HMFPlan(h).weekStatus(it.training.plan, it.messages);
-            return h("span", { class: "wk-pill", text: "This week " + w.done + (w.total ? " of " + w.total : "") + (w.pain ? " · pain noted" : "") }); })()]),
+            return h("span", { class: "wk-pill", text: "This week " + w.done + (w.total ? " of " + w.total : "") + (w.pain ? " · pain noted" : "") }); })(),
+          fvBadge(it)]),
         h("span", { class: "status" + st[1], text: st[0] }),
         flagTags(it.card)]);
     })));
@@ -840,7 +969,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       reps.length ? h("div", { class: "thread reports" }, reps.map(function (m) {
         var fresh = m.at > s0;
         return h("div", { class: "bubble report" + (fresh ? " fresh" : "") }, [fresh ? h("span", { class: "newtag", text: "NEW" }) : null,
-          HMFPlan(h).report(m.text, { at: m.at, history: it.messages, onPick: function (nm, dd) { replyAbout(it, m, nm, dd); } }) || m.text,
+          HMFPlan(h).report(m.text, Object.assign({ at: m.at, history: it.messages, onPick: function (nm, dd) { replyAbout(it, m, nm, dd); } }, fvReport(it, m))) || m.text,
           h("div", { class: "rep-foot" }, [h("small", { text: name(it) + " · " + when(m.at) }), h("button", { type: "button", class: "rep-reply", text: "Reply", onclick: function () { replyAbout(it, m); } })])]);
       })) : h("p", { class: "note", style: "margin:0", text: "No workout reports yet. When " + name(it) + " finishes a workout from your plan and taps Send, the report shows here." })]);
   }
@@ -870,9 +999,17 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var quick = h("div", { class: "quick" }, [["💪 Great work", "💪 Great work, " + name(it) + "! Keep it up."],
       ["Let's adjust", "Thanks for the report, " + name(it) + ". Let's adjust a few things for next time: "],
       ["Call me", "Thanks, " + name(it) + ". Let's talk this through on a call. Book a time on your page when it suits you."]].map(function (q) {
-        return h("button", { type: "button", class: "quick-b", text: q[0], onclick: function () { r.drafts[t] = q[1]; area.value = q[1]; growBox(area); btn.disabled = !!busy; area.focus(); area.setSelectionRange(q[1].length, q[1].length); } });
+        return h("button", { type: "button", class: "quick-b", text: q[0], onclick: function () {
+          if (toWatch(it).length && !r.fvGuard[t]) { r.fvGuard[t] = q; renderReal(); return; }  // unwatched form videos: ask first (25 Dec 2026)
+          r.drafts[t] = q[1]; area.value = q[1]; growBox(area); btn.disabled = !!busy; area.focus(); area.setSelectionRange(q[1].length, q[1].length); } });
       }));
-    return h("div", { class: "win" }, [h("h2", { text: "MESSAGES" }), list, h("p", { class: "note", style: "margin:4px 0 6px", text: "One-tap reply: tap one to start your message, then edit and send." }), quick, area,
+    var gq = r.fvGuard[t], gn = toWatch(it).length;
+    if (gq && !gn) { delete r.fvGuard[t]; gq = null; }
+    var guard = gq ? h("div", { class: "fv-guard", role: "status" }, [(gn === 1 ? "This report has a form video" : "This report has " + gn + " form videos") + " you haven't watched.",
+      h("div", {}, [h("button", { type: "button", class: "go", text: "Watch " + (gn === 1 ? "it" : "them") + " first", onclick: function () { delete r.fvGuard[t]; watchFirst(it); } }),
+        h("button", { type: "button", text: "Send anyway", onclick: function () { delete r.fvGuard[t]; r.drafts[t] = gq[1]; renderReal();
+          var ta = document.querySelector("textarea.msg"); if (ta) { growBox(ta); ta.focus(); try { ta.setSelectionRange(gq[1].length, gq[1].length); } catch (e) {} } } })])]) : null;
+    return h("div", { class: "win" }, [h("h2", { text: "MESSAGES" }), list, h("p", { class: "note", style: "margin:4px 0 6px", text: "One-tap reply: tap one to start your message, then edit and send." }), guard, quick, area,
       r.err["m" + t] ? h("div", { class: "err", style: "margin-top:8px", text: r.err["m" + t] }) : null,
       h("div", { style: "margin-top:8px" }, [btn])]);
   }
