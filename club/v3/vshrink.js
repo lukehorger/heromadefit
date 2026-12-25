@@ -5,6 +5,8 @@
 //   HMFShrink.can()                       → { codecs, recorder }   which ways this phone has (quick, no work)
 //   HMFShrink.need(file, {w, h})          → true for a video worth shrinking (over 25 MB, or bigger than 1080p)
 //   HMFShrink.shrink(file, {dur, onProgress(pct), signal}) → Promise<{ blob, mime, w, h, path, audio }>
+//                                         file: a File/Blob, or anything with size, type, slice(a, b).arrayBuffer() and
+//                                         toBlob() (formvideo.js's IndexedDB pieces, 25 Dec 2026)
 //
 // What it makes: an MP4 (H.264, at most 1280 × 720, portrait or landscape as filmed, ~2.5 Mbps, at most 30 frames a
 // second) that Safari on Tom's iPhone or Mac and Chrome both play. About 19-21 MB for 60 seconds.
@@ -374,10 +376,11 @@
     for (var i = 0; i < list.length; i++) { try { if (MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) {} }
     return "";
   }
-  function viaRecorder(file, st) {
+  function viaRecorder(src, st) {
     var type = recorderType();
     if (!type) return Promise.reject(fail("unsupported", "no H.264 recorder"));
-    return new Promise(function (ok, no) {
+    // A video kept as IndexedDB pieces (formvideo.js) becomes a real Blob only here: the <video> element needs one.
+    return Promise.resolve(src instanceof Blob ? src : src.toBlob()).then(function (file) { return new Promise(function (ok, no) {
       var url = URL.createObjectURL(file), v = document.createElement("video"), done = false, rec = null, chunks = [], dims, ctx, canvas;
       function end(e, out) {
         if (done) return; done = true; clearInterval(watch);
@@ -410,7 +413,7 @@
         if (pl && pl.then) pl.then(loop, function () { end(fail("unsupported", "couldn't play")); }); else loop();
       };
       v.src = url;
-    });
+    }); });
   }
 
   // --- The front door ---------------------------------------------------------------------------------------------------

@@ -30,39 +30,96 @@
   var DB_NAME = "hmf-form-videos", STORE = "videos", KEEP_DAYS = 35;
   var EXT = { mp4: "video/mp4", m4v: "video/x-m4v", mov: "video/quicktime", qt: "video/quicktime", webm: "video/webm", "3gp": "video/3gpp" };
   var OK_TYPES = ["video/mp4", "video/quicktime", "video/webm", "video/x-m4v", "video/3gpp"];
-  var dbp = null;
+  // The video's bytes live in IndexedDB as ArrayBuffer pieces of PIECE bytes (25 Dec 2026, Luke's iPhone: "! Failed · The
+  // object can not be found here."): a Blob kept in IndexedDB can't be read back after the iPhone app's web view
+  // reloads (iOS does that under memory pressure), while ArrayBuffers come back fine. Pieces are keyed
+  // "<vid>/<gen>/<i>"; a prepared (smaller) copy is written as the next gen, the record switched to it, then the old gen
+  // deleted, so an app closed half-way never mixes them. The record itself is small (no video in it).
+  var PIECES = "pieces", PIECE = 4194304, dbp = null;
   function db() {
     if (!dbp) dbp = new Promise(function (ok, no) {
       if (!window.indexedDB) return no(new Error("This phone can't keep videos for later."));
-      var rq = indexedDB.open(DB_NAME, 1);
-      rq.onupgradeneeded = function () { rq.result.createObjectStore(STORE, { keyPath: "vid" }); };
+      var rq = indexedDB.open(DB_NAME, 2);
+      rq.onupgradeneeded = function () {  // 1 → 2 keeps the records (an old one's blob is read once, below)
+        var d = rq.result;
+        if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: "vid" });
+        if (!d.objectStoreNames.contains(PIECES)) d.createObjectStore(PIECES);
+      };
       rq.onsuccess = function () { ok(rq.result); };
       rq.onerror = function () { no(rq.error || new Error("no database")); };
     });
     return dbp;
   }
-  function store(mode, fn) {
+  function store(mode, fn, name) {
     return db().then(function (d) { return new Promise(function (ok, no) {
-      var t = d.transaction(STORE, mode), s = t.objectStore(STORE), out = fn(s);
+      var t = d.transaction(name || STORE, mode), s = t.objectStore(name || STORE), out = fn(s);
       t.oncomplete = function () { ok(out && "result" in out ? out.result : out); };
       t.onerror = t.onabort = function () { no(t.error || new Error("storage")); };
     }); });
   }
-  // This visit's own copies of the videos (25 Dec 2026), so an upload never depends on reading them back.
-  var held = {};
-  // The picked file's bytes, read now in 8 MB pieces, as a Blob of our own.
-  function copyBytes(file, mime) {
-    var STEP = 8388608, parts = [], i = 0;
-    function piece(b) {
-      if (b.arrayBuffer) return b.arrayBuffer();
-      return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = function () { no(r.error); }; r.readAsArrayBuffer(b); });
-    }
+  function pkey(vid, gen, i) { return vid + "/" + (gen || 0) + "/" + i; }
+  function putPiece(vid, gen, i, buf) { return store("readwrite", function (s) { s.put(buf, pkey(vid, gen, i)); }, PIECES); }
+  function getPiece(vid, gen, i) { return store("readonly", function (s) { return s.get(pkey(vid, gen, i)); }, PIECES); }
+  function delPieces(vid, gen) {  // one gen, or (gen undefined) every gen of that video
+    var lo = gen == null ? vid + "/" : vid + "/" + gen + "/";
+    return store("readwrite", function (s) { s["delete"](IDBKeyRange.bound(lo, lo + "\uffff")); }, PIECES).catch(function () {});
+  }
+  // What the person reads when an upload stops for good: never a raw storage error ("The object can not be found here.").
+  function upErr(e) {
+    if (!e) return "That video didn't upload.";
+    if (e.lost || /^(NotFoundError|NotReadableError|UnknownError|InvalidStateError|DataError)$/.test(e.name || "") || /can ?not be found|could not be read|not readable/i.test(e.message || "")) return lost().message;
+    return e.message || "That video didn't upload.";
+  }
+  function lost() { var e = new Error("This phone lost that video. Tap ✕ and add it again."); e.permanent = true; e.lost = true; return e; }
+  function readBuf(b) {
+    if (b.arrayBuffer) return b.arrayBuffer();
+    return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = function () { no(r.error); }; r.readAsArrayBuffer(b); });
+  }
+  // A file or Blob into pieces, one PIECE at a time (never the whole video in memory). → the byte count.
+  function writePieces(vid, gen, src) {
+    var i = 0, n = Math.max(1, Math.ceil(src.size / PIECE));
     function next() {
-      if (i >= file.size) return Promise.resolve(new Blob(parts, { type: mime }));
-      var end = Math.min(file.size, i + STEP);
-      return piece(file.slice(i, end)).then(function (buf) { parts.push(buf); i = end; return next(); });
+      if (i >= n) return Promise.resolve(src.size);
+      var k = i++;
+      return readBuf(src.slice(k * PIECE, Math.min(src.size, (k + 1) * PIECE))).then(function (buf) { return putPiece(vid, gen, k, buf); }).then(next);
     }
     return next();
+  }
+  // Bytes [a, b) of a stored video, from its pieces. A missing piece: lost().
+  function readRange(rec, a, b) {
+    var first = Math.floor(a / PIECE), last = Math.floor(Math.max(a, b - 1) / PIECE), got = [], k = first;
+    function next() {
+      if (k > last) {
+        var out = new Uint8Array(b - a), o = 0;
+        got.forEach(function (buf, j) {
+          var base = (first + j) * PIECE, from = Math.max(a, base) - base, to = Math.min(b, base + buf.byteLength) - base;
+          if (to > from) { out.set(new Uint8Array(buf, from, to - from), o); o += to - from; }
+        });
+        if (o !== b - a) throw lost();
+        return out;
+      }
+      var j = k++;
+      return getPiece(rec.vid, rec.gen, j).then(function (buf) { if (!buf || !buf.byteLength) throw lost(); got.push(buf); return next(); });
+    }
+    return next();
+  }
+  // What the shrinker reads: size, type, slice(a, b).arrayBuffer(), straight from the pieces; toBlob() makes a real Blob
+  // (all of it in memory) only for the slower MediaRecorder way, which needs one.
+  function pieceFile(rec) {
+    return { size: rec.size, type: rec.mime, slice: function (a, b) {
+      a = Math.max(0, a || 0); b = Math.min(rec.size, b == null ? rec.size : b);
+      return { arrayBuffer: function () { return readRange(rec, a, b).then(function (u) { return u.buffer; }); } };
+    }, toBlob: function () {
+      var n = Math.max(1, Math.ceil(rec.size / PIECE)), parts = [], k = 0;
+      function next() { if (k >= n) return new Blob(parts, { type: rec.mime }); var j = k++; return getPiece(rec.vid, rec.gen, j).then(function (buf) { if (!buf) throw lost(); parts.push(buf); return next(); }); }
+      return Promise.resolve().then(next);
+    } };
+  }
+  // A record from before pieces (it still holds a blob): copy it into pieces once, if it can still be read.
+  function ensurePieces(rec) {
+    if (rec.gen != null || !rec.blob) return rec.gen != null ? Promise.resolve(rec) : Promise.reject(lost());
+    var blob = rec.blob;
+    return writePieces(rec.vid, 0, blob).then(function () { rec.gen = 0; delete rec.blob; return putRec(rec); }, function () { throw lost(); }).then(function () { return rec; });
   }
   function getRec(vid) { return store("readonly", function (s) { return s.get(vid); }); }
   function putRec(rec) { return store("readwrite", function (s) { s.put(rec); }); }
@@ -141,7 +198,8 @@
       var cut = Date.now() - KEEP_DAYS * 86400000;
       (list || []).forEach(function (rec) {
         if (rec.link !== cfg.link) return;
-        if (rec.state === "done" && Date.parse(rec.at) < cut) { delRec(rec.vid); return; }
+        if (rec.state === "done" && Date.parse(rec.at) < cut) { delRec(rec.vid); delPieces(rec.vid); return; }
+        if ((rec.state === "done" || rec.state === "error") && (rec.blob || rec.gen != null)) { delPieces(rec.vid); if (rec.blob) { delete rec.blob; putRec(rec); } }  // nothing left to send
         metas[rec.vid] = pub(rec);
       });
     }).catch(function () {});
@@ -158,14 +216,18 @@
         var shrink = canShrink && S.need(file, p);
         // Copy the bytes now (Luke, 25 Dec 2026: "! Failed · The object can not be found here."): on an iPhone the picked
         // video is a temporary file that iOS can drop soon after, and a stored reference to it then can't be read.
-        return copyBytes(file, mime).then(function (blob) {
-          var rec = { vid: newVid(), link: cfg.link, ex: info.ex, name: String(info.name || "").slice(0, 60), wk: info.wk || "", size: blob.size, mime: mime,
-            dur: isFinite(p.dur) ? Math.round(p.dur * 10) / 10 : "", thumb: p.thumb, blob: blob, have: 0, state: shrink ? "shrink" : "wait",
+        // 25 Dec 2026: the bytes go straight into IndexedDB pieces, one at a time (no copy of the whole video in memory).
+        var vid = newVid();
+        return writePieces(vid, 0, file).then(function (size) {
+          var rec = { vid: vid, link: cfg.link, ex: info.ex, name: String(info.name || "").slice(0, 60), wk: info.wk || "", size: size, mime: mime, gen: 0,
+            dur: isFinite(p.dur) ? Math.round(p.dur * 10) / 10 : "", thumb: p.thumb, have: 0, state: shrink ? "shrink" : "wait",
             tries: 0, at: new Date().toISOString() };
-          held[rec.vid] = blob;
-          return putRec(rec).then(function () { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); setTimeout(shrink ? kickShrink : kick, 0); return metas[rec.vid]; },
-            function () { throw new Error("This phone has no room to keep that video. Free some space and try again."); });
-        }, function () { throw new Error("Couldn't read that video from your phone. Try adding it again, or save it to Photos first."); });
+          return putRec(rec).then(function () { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); setTimeout(shrink ? kickShrink : kick, 0); return metas[rec.vid]; });
+        }).catch(function (e) {
+          delPieces(vid);
+          if (e && e.name === "QuotaExceededError") throw new Error("This phone has no room to keep that video. Free some space and try again.");
+          throw new Error("Couldn't read that video from your phone. Try adding it again, or save it to Photos first.");
+        });
       });
     }
 
@@ -184,8 +246,8 @@
         var ctl = window.AbortController ? new AbortController() : { signal: { aborted: false }, abort: function () { this.signal.aborted = true; } };
         shrinking = { vid: rec.vid, ctl: ctl };
         shrinkPct[rec.vid] = 0;
-        putRec(rec).then(function () {
-          return S.shrink(held[rec.vid] || rec.blob, { dur: rec.dur || 60, signal: ctl.signal, onProgress: function (p) {
+        putRec(rec).then(function () { return ensurePieces(rec); }).then(function () {
+          return S.shrink(pieceFile(rec), { dur: rec.dur || 60, signal: ctl.signal, onProgress: function (p) {
             shrinkPct[rec.vid] = p; if (metas[rec.vid]) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); }
           } });
         }).then(function (out) { shrunk(rec, out, null); }, function (e) { shrunk(rec, null, e || new Error("shrink")); });
@@ -202,15 +264,20 @@
           return putRec(cur).then(function () { metas[cur.vid] = pub(cur); emit(metas[cur.vid]); });
         }
         if (err && window.console) console.warn("[form video] shrink failed, sending the original:", err.code || "", err.message);
-        if (out && out.blob && out.blob.size && out.blob.size < cur.size * 0.85) {
+        var smaller = out && out.blob && out.blob.size && out.blob.size < cur.size * 0.85, oldGen = cur.gen || 0;
+        // The smaller copy goes in as the next gen of pieces; the record switches to it; then the original's pieces go.
+        return (smaller ? writePieces(cur.vid, oldGen + 1, out.blob).then(function () { return true; }, function () { delPieces(cur.vid, oldGen + 1); return false; }) : Promise.resolve(false)).then(function (wrote) {
+        if (wrote) {
           cur.shrunk = { from: cur.size, to: out.blob.size, path: out.path, audio: !!out.audio, w: out.w, h: out.h };
-          cur.blob = out.blob; cur.size = out.blob.size; cur.mime = "video/mp4"; held[cur.vid] = out.blob;
+          cur.size = out.blob.size; cur.mime = "video/mp4"; cur.gen = oldGen + 1;
         }
+        out = null;  // the smaller copy is in IndexedDB now: let it go
         if (cur.size > MAX_BYTES) {
-          cur.state = "error"; cur.blob = null; delete held[cur.vid];
+          cur.state = "error"; delPieces(cur.vid);
           cur.error = "That video is " + mb(cur.size) + " MB and this phone couldn't make it smaller; " + mb(MAX_BYTES) + " MB at most. Trim it, or film in 1080p, then add it again.";
         } else cur.state = "wait";
-        return save(cur).then(function () { setTimeout(kick, 0); });
+        return save(cur).then(function () { if (wrote) delPieces(cur.vid, oldGen); setTimeout(kick, 0); });
+        });
       }).catch(function () {}).then(function () { setTimeout(kickShrink, 50); });
     }
     function full(vid) {  // "Send full size instead": stop shrinking this one and send it as it is
@@ -229,9 +296,9 @@
       if (shrinking && shrinking.vid === vid) { try { shrinking.ctl.abort(); } catch (e) {} }
       return getRec(vid).then(function (rec) {
         if (!rec) return;
-        delete held[vid];
+        delPieces(vid);
         if (rec.state === "shrink" || (rec.state === "wait" && !rec.have)) return delRec(vid);  // Google never saw it
-        rec.state = "cancel"; rec.blob = null;  // tell the script (now, or once back online), then forget it
+        rec.state = "cancel"; delete rec.blob;  // tell the script (now, or once back online), then forget it
         return putRec(rec).then(kick);
       }).catch(function () {});
     }
@@ -259,7 +326,7 @@
           (rec.state === "cancel" ? cancelOne(rec) : uploadOne(rec)).then(function () { busy = false; kick(); }, function (e) {
             busy = false;
             if (e && e.network) { lanes = 1; quick = 0; return later(); }  // no connection: carry on when it's back (or in 20 s)
-            if (rec.state !== "cancel") { rec.state = "error"; rec.error = (e && e.message) || "That video didn't upload."; rec.blob = null; save(rec); }
+            if (rec.state !== "cancel") { rec.state = "error"; rec.error = upErr(e); delete rec.blob; save(rec); delPieces(rec.vid); }
             else delRec(rec.vid);
             kick();
           });
@@ -277,8 +344,9 @@
     }
     function count(got) { var n = 0; for (var k in got) if (got[k]) n++; return n; }
     function uploadOne(rec) {
-      if (held[rec.vid]) rec.blob = held[rec.vid];
-      if (!rec.blob) return Promise.reject(bad(null, "This video isn't on this phone any more. Add it again."));
+      return ensurePieces(rec).then(function () { return uploadPieces(rec); });
+    }
+    function uploadPieces(rec) {
       return cfg.post({ action: "video_start", vid: rec.vid, ex: rec.ex, name: rec.name, size: rec.size, mime: rec.mime, dur: rec.dur }).then(function (r) {
         if (!r || !r.ok) throw bad(r, "That video didn't upload.");
         var chunk = r.chunk || CHUNK, parts = Math.max(1, Math.ceil(rec.size / chunk)), got = {}, tries = {};
@@ -294,7 +362,7 @@
             if (failed) return no(failed);
             if (!metas[rec.vid]) return ok();  // taken off while uploading: remove() tells the script
             cfg.post({ action: "video_done", vid: rec.vid }).then(function (d) {
-              if (d && d.ok) { rec.state = "done"; rec.blob = null; delete held[rec.vid]; rec.error = ""; return save(rec).then(ok); }  // up: the phone keeps only the picture
+              if (d && d.ok) { rec.state = "done"; rec.error = ""; return save(rec).then(function () { delPieces(rec.vid); ok(); }); }  // up: the phone keeps only the picture
               // The script is missing a piece (a reply lost on the way): send what it lacks, then ask again.
               if (d && (Array.isArray(d.got) || d.have != null) && !d.gone && (tries.done = (tries.done || 0) + 1) <= 3) {
                 got = {}; gotFrom(d, got); want = [];
@@ -313,7 +381,7 @@
             active++;
             var t0 = Date.now(), slot = { abort: null };
             inflight.push(slot);
-            readB64(rec.blob.slice(i * chunk, Math.min(rec.size, (i + 1) * chunk))).then(function (data) {
+            readRange(rec, i * chunk, Math.min(rec.size, (i + 1) * chunk)).then(function (u) { return readB64(new Blob([u])); }).then(function (data) {
               if (failed) throw failed;
               var ctl = window.AbortController ? new AbortController() : null; slot.abort = ctl ? function () { ctl.abort(); } : null;
               return cfg.post({ action: "video_chunk", vid: rec.vid, i: i, data: webSafe(data) }, 120000, ctl ? ctl.signal : undefined);
@@ -358,6 +426,6 @@
   };
   // The account was deleted (or the link closed): forget every video this phone kept for that link.
   window.HMFVideo.wipe = function (link) {
-    allRecs().then(function (list) { (list || []).forEach(function (r) { if (r.link === link) delRec(r.vid); }); }).catch(function () {});
+    allRecs().then(function (list) { (list || []).forEach(function (r) { if (r.link === link) { delRec(r.vid); delPieces(r.vid); } }); }).catch(function () {});
   };
 })();
