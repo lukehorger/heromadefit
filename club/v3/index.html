@@ -1532,7 +1532,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var mon = new Date(now); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
     training.sent_at = new Date(mon.getTime() - 2 * 86400000 + 10 * 3600000).toISOString();
     // Reports from the five weeks before this one (none this week, so no day shows as done already).
-    var press = kg ? [20, 22.5, 25, 27.5, 30, 32.5] : [45, 50, 55, 60, 65, 70], squat = kg ? [52.5, 57.5, 60, 62.5, 65, 70] : [115, 125, 135, 140, 145, 155];
+    var press = kg ? [22.5, 25, 25, 25, 30, 32.5] : [50, 55, 55, 55, 65, 70], squat = kg ? [52.5, 57.5, 57.5, 62.5, 65, 65] : [115, 125, 125, 135, 145, 145];  // Luke 25 Dec: a real-looking line (plateaus, then a jump), not a straight diagonal
     var pull = kg ? 5 : 10, split = kg ? 10 : 25, rdl = kg ? 50 : 110, push = ["5, 5, 5, 4", "6, 5, 5, 5", "6, 6, 6, 5", "7, 6, 6, 6", "7, 7, 7, 6", "8, 7, 7, 7"];
     var messages = [];
     function rep(at, lines, sleep) {
