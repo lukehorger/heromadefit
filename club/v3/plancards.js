@@ -21,6 +21,13 @@
 // [{name, aliases, url}], which only the Mac's preview server (tools/preview/server.py) does. An exercise whose name
 // matches a clip exactly (exKey, so "push ups" never attaches to "decline push ups") gets "▶ Watch Coach Tom", which
 // opens a player under the card (plays on the tap, with sound; Close stops it). With no HMF_CLIPS nothing changes.
+// LUKE-ONLY UNTIL TOM AGREES (24 Dec 2026, Luke: "Go ahead with both"): private.js may set HMF_CLIPS after this file has
+// loaded, when Luke's own device reaches his Mac over his tailnet; the player's styles are then added on first use
+// (clipCss). The same gate (HMFPrivate.on) gives exercises with no clip of Tom's a chosen YouTube stand-in when private.js
+// loaded one (window.HMF_YT; a privacy-enhanced youtube-nocookie embed, nothing from YouTube loads until the tap), else a
+// quieter "Search YouTube" link,
+// and opts.track (a free-member workout track, private.js) words the report as saved on the phone, not sent to Tom.
+// For everyone else HMFPrivate.on is false and HMF_CLIPS undefined: nothing here changes.
 (function () {
   var CO = window.HMF_COACH;  // coach.js: the coach's name in the cards' wording (Release C part 2)
   var st = document.createElement("style");
@@ -171,16 +178,33 @@
     ".wr-ex.wr-skip { opacity: .55; }",
     ".wr-tag { font: 700 11px var(--mono); letter-spacing: .08em; padding: 3px 6px; border: 1px solid var(--frame-dim); align-self: start; white-space: nowrap; }",
     ".wr-tag.easy { color: var(--ice); border-color: var(--ice); } .wr-tag.right, .wr-tag.normal { color: var(--done); border-color: var(--done); } .wr-tag.hard { color: var(--gold); border-color: var(--gold); }"
-  ].concat(window.HMF_CLIPS ? [  // Watch Coach Tom: styles only where the preview defines clips
-    ".tc-btn { display: inline-block; margin-top: 6px; background: rgba(77,186,255,.08); border: 1px solid var(--ice); color: var(--ice); font: 700 12px var(--body); letter-spacing: .02em; padding: 6px 11px; border-radius: 999px; cursor: pointer; }",
+  ].join("\n");
+  document.head.appendChild(st);
+  // Watch Coach Tom (and, Luke-only, the YouTube search link): styles only once there are clips (the preview, or
+  // private.js on Luke's devices). 44 px targets (24 Dec 2026).
+  var CLIP_CSS = [
+    ".tc-btn { display: inline-block; margin-top: 6px; min-height: 44px; background: rgba(77,186,255,.08); border: 1px solid var(--ice); color: var(--ice); font: 700 12px var(--body); letter-spacing: .02em; padding: 6px 14px; border-radius: 999px; cursor: pointer; }",
     ".tc-btn.on { background: var(--ice); color: #03050b; }",
     ".tc-player { grid-column: 2 / 4; display: grid; gap: 6px; margin-top: 2px; }",
     ".tc-player[hidden] { display: none !important; }",
     ".tc-player video { width: 100%; max-height: 60vh; background: #000; border: 1px solid var(--frame-dim); }",
     ".tc-player .tc-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 500 12px var(--mono); color: var(--muted); }",
-    ".tc-player .tc-close { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 12px var(--body); padding: 6px 10px; cursor: pointer; }"
-  ] : []).join("\n");
-  document.head.appendChild(st);
+    ".tc-player .tc-close { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 12px var(--body); padding: 6px 10px; min-height: 44px; cursor: pointer; }",
+    ".tc-btn.yt-btn { border-color: var(--frame-dim); color: var(--text); background: rgba(255,255,255,.04); }",
+    ".tc-btn.yt-btn.on { background: var(--text); color: #03050b; }",
+    ".yt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--frame-dim); }",
+    ".yt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }",
+    ".yt-tag { margin: 0; justify-self: start; padding: 2px 7px; border: 1px solid var(--gold); color: var(--gold); font: 700 10px var(--mono); letter-spacing: .08em; }",
+    ".yt-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 2px; padding: 0 2px; color: var(--muted); font: 500 12px var(--body); text-decoration: underline; text-underline-offset: 3px; }",
+    ".yt-link:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }"
+  ];
+  var clipCssOn = false;
+  function clipCss() {
+    if (clipCssOn) return; clipCssOn = true;
+    var c = document.createElement("style"); c.textContent = CLIP_CSS.join("\n"); document.head.appendChild(c);
+  }
+  if (window.HMF_CLIPS) clipCss();
+  function privateOn() { return !!(window.HMFPrivate && window.HMFPrivate.on); }  // Luke's own devices only (private.js)
 
   // One rest timer per page (22 Dec 2026): a bar at the bottom with the time left, −15 / +15, sound on/off and Skip.
   // It counts from an end time, so a phone that sleeps the page catches up when it wakes. The ping is a short beep
@@ -423,6 +447,9 @@
         // The client can change the rest (Luke, 22 Dec 2026): their own time, kept per exercise, wins over Tom's.
         var restNow = function () { return (fb && fb.ex && fb.ex[i] && fb.ex[i].rest) || restS || 90; };
         var clip = isRest ? null : clipFor(nm), clipBox = clip ? clipPlayer(clip) : null;
+        // Luke-only (24 Dec 2026): no clip of Tom's → a chosen YouTube stand-in, else a YouTube search link.
+        var stand = !clip && !isRest && privateOn() ? standFor(nm) : null, standBox = stand ? standPlayer(stand) : null;
+        var yt = !clip && !stand && !isRest && privateOn() ? ytLink(nm) : null;
         var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
@@ -437,7 +464,9 @@
         if (midSS) restTag = h("span", { class: "tp-rest", text: "→ straight into " + ss.g.id + (ss.pos + 1) });
         if (!ss) plainNo++;
         [h("div", { class: "n", text: tag || String(plainNo) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? (restTag.tagName === "DIV" ? [restTag] : [h("br"), restTag]) : [],
-          clipBox ? [restTag && restTag.tagName === "DIV" ? null : h("br"), clipBox.btn] : [])), btn, clipBox, opener, log]
+          clipBox ? [restTag && restTag.tagName === "DIV" ? null : h("br"), clipBox.btn] : [],
+          standBox ? [restTag && restTag.tagName === "DIV" ? null : h("br"), standBox.btn] : [],
+          yt ? [restTag && restTag.tagName === "DIV" ? null : h("br"), yt] : [])), btn, clipBox, standBox, opener, log]
           .forEach(function (c) { if (c) li.appendChild(c); });
         if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
         return ss && ss.pos === 1 ? [h("li", { class: "tp-ss-h", text: (ss.g.size === 3 ? "TRI-SET " : ss.g.size > 3 ? "GIANT SET " : "SUPERSET ") + ss.g.id + " · back to back, then rest" }), li] : [li];
@@ -484,7 +513,7 @@
       return h("div", { class: "fb-box" }, [h("p", { class: "fb-h" }, ["BEFORE YOU START ", h("small", { text: "· optional" })]),
         h("div", { class: "fb-row" }, ["Sleep last night", seg(fb, key, ["sleep"], ["Poor", "OK", "Good"], "Sleep last night")]),
         h("div", { class: "fb-row" }, ["Energy today", seg(fb, key, ["energy"], ["Low", "Normal", "High"], "Energy today")]),
-        field(fb, key, ["note"], "Anything " + CO.name + " should know? e.g. busy weekend, sore legs", 300, 2)]);
+        field(fb, key, ["note"], opts.track ? "Anything to remember? e.g. busy weekend, sore legs" : "Anything " + CO.name + " should know? e.g. busy weekend, sore legs", 300, 2)]);
     }
     // line: the plan's text for this exercise. Its "2×10" becomes a one-tap fill the client can edit ("2×8").
     // "⏱ Rest 2:00 · change" → −15 / time / +15 / "Tom's 2:00" (or "Reset" to 1:30 when Tom gave none).
@@ -513,7 +542,7 @@
       var pain = field(fb, key, ["ex", i, "pain"], "Where, and what kind of pain?", 300, 1);
       pain.hidden = !ex.painOn && !ex.pain;
       // A plain safety line whenever the pain box is open (23 Dec 2026, from the app review). Neutral, not medical advice.
-      var safe = h("p", { class: "fb-safe", hidden: pain.hidden, text: "Stop this exercise and tell " + CO.title + " here (only " + CO.he + " sees it). If you have chest pain, feel dizzy or faint, or can't catch your breath, stop now and get medical help." });
+      var safe = h("p", { class: "fb-safe", hidden: pain.hidden, text: (opts.track ? "Stop this exercise. " : "Stop this exercise and tell " + CO.title + " here (only " + CO.he + " sees it). ") + "If you have chest pain, feel dizzy or faint, or can't catch your breath, stop now and get medical help." });
       var pb = h("button", { type: "button", class: "fb-pain" + (pain.hidden ? "" : " on"), text: "⚠ Pain or discomfort", onclick: function () {
         pain.hidden = !pain.hidden; safe.hidden = pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
         pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (!pain.hidden) pain.focus(); } });
@@ -634,29 +663,33 @@
         if (q) fb.sent_at = q;  // it went: show it as sent; cancelled: as before
         delete fb.queued; saveFb(key, fb); return false;
       };
+      // A workout track (Luke-only for now, private.js): the report is saved on this phone (and Luke's Mac), never sent to
+      // Tom, so the button and the line under it say so.
+      var tk = !!opts.track, sendTxt = tk ? "Save workout report" : "Send workout report to " + CO.title, againTxt = tk ? "Save the changes" : "Send an update to " + CO.title;
       var sentLine = function () {
         if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false; msg.textContent = "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
+        if (tk) { msg.textContent = "Saved · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports on the Progress tab. Track workouts aren't sent to " + CO.title + "."; return; }
         msg.textContent = "Sent to " + CO.title + " · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports below; change anything and send an update."; };
-      var btn = h("button", { type: "button", class: "btn solid fb-send", text: fb.sent_at || fb.queued ? "Send an update to " + CO.title : "Send workout report to " + CO.title, onclick: function () {
+      var btn = h("button", { type: "button", class: "btn solid fb-send", text: fb.sent_at || fb.queued ? againTxt : sendTxt, onclick: function () {
         var text = reportText(fb, names, done, day);
         if (text.length > 2000) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
-        btn.disabled = true; btn.textContent = "Sending…";
+        btn.disabled = true; btn.textContent = tk ? "Saving…" : "Sending…";
         opts.send(text).then(function (reply) {
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
           if (reply.queued) fb.queued = reply.cid; else { fb.sent_at = new Date().toISOString(); delete fb.queued; }
           saveFb(key, fb);
           if (opts.sent) opts.sent(reply);
-          btn.disabled = false; btn.textContent = "Send an update to " + CO.title; sentLine();
+          btn.disabled = false; btn.textContent = againTxt; sentLine();
         }).catch(function (e) {
-          btn.disabled = false; btn.textContent = fb.sent_at || fb.queued ? "Send an update to " + CO.title : "Send workout report to " + CO.title;
+          btn.disabled = false; btn.textContent = fb.sent_at || fb.queued ? againTxt : sendTxt;
           msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't send. Check your connection and try again.";
         });
       } });
       sentLine();
       return h("div", { class: "fb-box" }, [h("p", { class: "fb-h", text: "HOW DID IT GO?" }),
         seg(fb, key, ["overall"], ["Too easy", "Just right", "Too hard"], "How did the workout go"),
-        h("div", { style: "height:8px" }), field(fb, key, ["after"], "Anything else for " + CO.name + "? What felt good, what didn't", 300, 2),
+        h("div", { style: "height:8px" }), field(fb, key, ["after"], tk ? "Anything else to remember? What felt good, what didn't" : "Anything else for " + CO.name + "? What felt good, what didn't", 300, 2),
         h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), btn, msg]);  // Preview/Copy removed (Luke, 22 Dec 2026: confusing for clients)
     }
     // Outside Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"; and below it too), for reps
@@ -672,7 +705,8 @@
     }
     // The message Tom gets. Plain text, so it reads fine anywhere; report() draws it as a card.
     function reportText(fb, names, done, day) {
-      var now = new Date(), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (day ? " · " + day + "'s plan" : "")];
+      var now = new Date(), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (day ? " · " + day + "'s plan" : "")
+        + (opts.track ? " · Track: " + clean(opts.track, 80).replace(/·/g, "-") : "")];  // a track's report says so (Tom could tell them apart later)
       var ready = [fb.sleep && "Sleep: " + fb.sleep, fb.energy && "Energy: " + fb.energy].filter(Boolean);
       if (ready.length) out.push(ready.join(" · "));
       if (clean(fb.note, 300)) out.push("Before: \"" + clean(fb.note, 300) + "\"");
@@ -705,8 +739,9 @@
     // Watch Coach Tom (preview only, see the top). Exact exKey match, not sameEx: sameEx's "one name inside the other"
     // would put the plain push-ups clip on "decline push ups". "Finish with hanging knee raises" and "Warm up with 2x10
     // scap pull ups" count as the lift.
+    function liftName(name) { return String(name || "").replace(/^(?:(?:warm[\s-]?up|cool[\s-]?down)\s*(?:with\s+)?[:,\-]?\s*|(?:finish|start|begin|end)\s+with\s+)/i, "").replace(PRESCRIPTION, ""); }
     function clipFor(name) {
-      var list = window.HMF_CLIPS, k = exKey(String(name || "").replace(/^(?:(?:warm[\s-]?up|cool[\s-]?down)\s*(?:with\s+)?[:,\-]?\s*|(?:finish|start|begin|end)\s+with\s+)/i, "").replace(PRESCRIPTION, ""));
+      var list = window.HMF_CLIPS, k = exKey(liftName(name));
       if (!k || !Array.isArray(list)) return null;
       for (var i = 0; i < list.length; i++) {
         var c = list[i];
@@ -716,7 +751,52 @@
     }
     // The button (clipBox.btn, under the exercise name) and the player under the card. Nothing loads until the tap; one
     // player open at a time; Close (or opening another) stops it and drops the video.
+    // Luke-only (24 Dec 2026): no clip of Tom's → a quiet link to a YouTube search, opened outside the page (the app hands
+    // other sites to the phone's browser or the YouTube app, like the Skool link on the Me tab).
+    function ytLink(name) {
+      var q = liftName(name).replace(/\s+/g, " ").trim();
+      if (!/[a-z]{3}/i.test(q)) return null;
+      clipCss();
+      return h("a", { class: "yt-link", href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(q + " exercise form"),
+        target: "_blank", rel: "noopener noreferrer", text: "Search YouTube for this ↗", "aria-label": "Search YouTube for " + q + " (opens outside the app)" });
+    }
+    // A stand-in from YouTube (Luke-only, 24 Dec 2026), matched like Tom's clips (exact exKey on the name or an alias).
+    function standFor(name) {
+      var list = window.HMF_YT, k = exKey(liftName(name));
+      if (!k || !Array.isArray(list)) return null;
+      for (var i = 0; i < list.length; i++) {
+        var y = list[i];
+        if (y && y.id && [y.name].concat(y.aliases || []).some(function (a) { return exKey(a) === k; })) return y;
+      }
+      return null;
+    }
+    // Button under the exercise, player under the card. The iframe is made only on the tap and removed on Close, so
+    // nothing loads from YouTube before. The page sends no referrer, but YouTube's player refuses to play without one:
+    // this iframe alone sends the site's origin (strict-origin-when-cross-origin), never the page address or its #t= link.
+    function standPlayer(y) {
+      clipCss();
+      var box = h("div", { class: "tc-player yt-player", hidden: true }), frame = h("div", { class: "yt-frame" }), btn;
+      function close() {
+        frame.replaceChildren();
+        box.hidden = true; btn.classList.remove("on"); btn.setAttribute("aria-expanded", "false");
+        if (tcOpen === close) tcOpen = null;
+      }
+      btn = h("button", { type: "button", class: "tc-btn yt-btn", "aria-expanded": "false", text: "▶ Watch a demo" + (y.channel ? " · " + y.channel : ""), onclick: function () {
+        if (!box.hidden) return close();
+        if (tcOpen) tcOpen();
+        tcOpen = close; box.hidden = false; btn.classList.add("on"); btn.setAttribute("aria-expanded", "true");
+        frame.replaceChildren(h("iframe", { src: "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(y.id) + "?playsinline=1&rel=0&autoplay=1" + (y.start ? "&start=" + y.start : ""),
+          title: (y.title || y.name) + (y.channel ? " · " + y.channel : ""), allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: true,
+          referrerpolicy: "strict-origin-when-cross-origin", loading: "eager" }));
+      } });
+      box.appendChild(h("p", { class: "yt-tag", text: "Stand-in until " + CO.title + " records it" }));
+      box.appendChild(frame);
+      box.appendChild(h("div", { class: "tc-bar" }, [h("span", { text: (y.channel || "YouTube") + (y.title ? " · " + y.title : "") }), h("button", { type: "button", class: "tc-close", text: "✕ Close", onclick: close })]));
+      box.btn = btn;
+      return box;
+    }
     function clipPlayer(clip) {
+      clipCss();
       var v = h("video", { controls: true, playsinline: true, "webkit-playsinline": true, preload: "none", "aria-label": CO.title + " showing " + clip.name });
       var box = h("div", { class: "tc-player", hidden: true }), btn;
       function close() {
@@ -1201,6 +1281,12 @@
         return first.charAt(0).toUpperCase() + first.slice(1);
       });
     }
-    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus };
+    // Workout tracks (Luke-only until Tom agrees, private.js): one workout's cards with the same logger, rest timer and
+    // report, kept under key (weekKey gives this week's), and its done / in-progress state.
+    function workout(lines, key) { return exerciseList(planLines((lines || []).join("\n")), key, ""); }
+    function weekKey(prefix) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      return prefix + "w" + d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2) + ":"; }
+    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus,
+      workout: workout, weekKey: weekKey, state: dayState };
   };
 })();

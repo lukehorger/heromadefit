@@ -1,0 +1,172 @@
+// LUKE-ONLY UNTIL COACH TOM AGREES (24 Dec 2026, Luke: "Go ahead with both"). Tom's videos and his course tracks are
+// private until he says yes, so none of them is in this public site. They live on Luke's Mac and are reachable only
+// inside Luke's own tailnet (Tailscale Serve, tailnet only, never Funnel; tools/private-clips/server.py). Only Luke's
+// phone, iPad and Macs are on it. Everyone else's device can't even resolve the address, so the one request below
+// fails at once (or after WAIT_MS) and nothing on the page changes: no button, no tracks, no message.
+//   HMFPrivate.start(done)  index.html, once, on a results page (never ?preview, friend links or Google's test phones).
+//                           If the clip list loads: window.HMF_CLIPS (so plancards.js shows "▶ Watch Coach Tom" under
+//                           matching exercises), then window.HMF_YT (a chosen YouTube stand-in, embedded on tap, where Tom
+//                           has no clip yet; a quiet "Search YouTube" link under the rest), then the workout tracks,
+//                           then done() redraws. The clips themselves stream from the Mac on tap: never saved by the
+//                           page or the service worker (sw.js leaves other hosts alone).
+//   HMFPrivate.section(h, ctx)    Plan tab: "Workout tracks" (free-member tracks from Tom's courses), or null.
+//   HMFPrivate.reportsBox(h)      Progress tab: the track workouts saved on this phone, or null.
+//   HMFPrivate.reports()          those reports as messages, for the progress charts, "last time" and PRs.
+// Track workouts use plancards.js as Tom's plans do (cards, set logger, rest timer, report), but a track's report is
+// saved on this phone and copied to Luke's Mac. It never goes to the Apps Script, so it never reaches Tom's dashboard.
+// The tracks (not the clips) are kept on this device after a live load, so a workout still opens offline at the gym.
+(function () {
+  "use strict";
+  var BASE = "https://lukes-mac-studio.tailb6f889.ts.net/hmf-clips/";
+  var WAIT_MS = 4000;
+  var TRACKS_KEY = "hmf-private-tracks", REPORTS_KEY = "hmf-track-reports", PICK_KEY = "hmf-track-pick";
+  var P = window.HMFPrivate = { on: false, clips: false, tracks: null, start: start, section: section, reportsBox: reportsBox, reports: reports };
+  var started = false;
+
+  function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function stored(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
+  function get(path) {
+    var ctl = typeof AbortController === "function" ? new AbortController() : null, t;
+    return Promise.race([
+      fetch(BASE + path, { mode: "cors", credentials: "omit", cache: "no-store", redirect: "error", signal: ctl ? ctl.signal : undefined }),
+      new Promise(function (_, no) { t = setTimeout(function () { if (ctl) ctl.abort(); no(new Error("slow")); }, WAIT_MS); })
+    ]).then(function (r) { clearTimeout(t); if (!r.ok) { var e = new Error("http"); e.status = r.status; throw e; } return r.json(); },
+      function (e) { clearTimeout(t); throw e; });
+  }
+  function goodTracks(t) {
+    return t && Array.isArray(t.tracks) && t.tracks.length && t.tracks.every(function (k) {
+      return k && k.id && k.name && Array.isArray(k.workouts) && k.workouts.every(function (w) { return w && w.id && w.name && Array.isArray(w.lines); }); }) ? t : null;
+  }
+
+  function start(done) {
+    if (started || !window.fetch || !window.Promise) return;
+    started = true;
+    get("clips.json").then(function (list) {
+      if (!Array.isArray(list)) throw new Error("list");
+      window.HMF_CLIPS = list.filter(function (c) { return c && c.name && /^[a-z0-9][a-z0-9-]*\.mp4$/.test(c.file || ""); }).map(function (c) {
+        return { name: String(c.name), aliases: Array.isArray(c.aliases) ? c.aliases.map(String) : [], kind: c.kind || "exercise", url: BASE + encodeURIComponent(c.file) }; });
+      P.on = true; P.clips = true;
+      // Stand-in YouTube videos (Luke, 24 Dec 2026): [{exercise, aliases, video_id, title, channel, start}].
+      var yt = get("youtube.json").then(function (list) {
+        window.HMF_YT = (Array.isArray(list) ? list : []).filter(function (y) { return y && y.exercise && /^[A-Za-z0-9_-]{11}$/.test(y.video_id || ""); }).map(function (y) {
+          return { name: String(y.exercise), aliases: Array.isArray(y.aliases) ? y.aliases.map(String) : [], id: y.video_id, title: String(y.title || ""),
+            channel: String(y.channel || ""), start: y.start > 0 ? Math.floor(y.start) : 0 }; });
+      }, function () {});
+      return yt.then(function () { return get("tracks.json"); }).then(function (t) {
+        P.tracks = goodTracks(t); store(TRACKS_KEY, P.tracks);
+      }, function (e) {
+        if (e && e.status === 404) store(TRACKS_KEY, null);  // taken down on the Mac: forget the copy too
+        else P.tracks = goodTracks(stored(TRACKS_KEY));
+      });
+    }, function () {
+      // Not on Luke's tailnet: every client, Tom, and Luke's own phone offline. Only a device that loaded the tracks live
+      // before has a copy (Luke's); there the tracks still open, without Tom's clips.
+      var t = goodTracks(stored(TRACKS_KEY));
+      if (t) { P.tracks = t; P.on = true; }
+    }).then(function () {
+      if (!P.on) return;
+      if (P.clips) flush();
+      if (done) done();
+    }).catch(function () {});
+  }
+
+  // --- Track reports: on this phone, copied to Luke's Mac (data/private/tom-tracks/reports.jsonl) ---------------------
+  function reportList() { var l = stored(REPORTS_KEY); return Array.isArray(l) ? l : []; }
+  function reports() {
+    if (!P.on) return [];
+    return reportList().map(function (r) { return { id: r.id, from: "client", text: r.text, at: r.at, track: true }; });
+  }
+  function save(text, track, workout) {
+    var l = reportList(), at = new Date().toISOString();
+    var item = { id: "tk-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: at, track: track, workout: workout, text: text, synced: false };
+    // An update to the same workout today replaces the earlier copy (as "Send an update" does for Tom's plans).
+    l = l.filter(function (r) { return !(r.track === track && r.workout === workout && String(r.at).slice(0, 10) === at.slice(0, 10)); });
+    l.push(item); store(REPORTS_KEY, l.slice(-200));
+    push(item);
+    return { ok: true };
+  }
+  function push(item) {
+    if (!P.clips) return;
+    fetch(BASE + "track-report", { method: "POST", mode: "cors", credentials: "omit", headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({ id: item.id, at: item.at, track: item.track, workout: item.workout, text: item.text }) })
+      .then(function (r) { if (!r.ok) return; var l = reportList(); l.forEach(function (x) { if (x.id === item.id) x.synced = true; }); store(REPORTS_KEY, l); })
+      .catch(function () {});
+  }
+  function flush() { reportList().filter(function (r) { return !r.synced; }).forEach(push); }
+
+  // --- The Plan tab section -------------------------------------------------------------------------------------------
+  var cssDone = false;
+  function css() {
+    if (cssDone) return; cssDone = true;
+    var st = document.createElement("style");
+    st.textContent = [
+      ".tk-flag { display: inline-block; margin: 0 0 10px; padding: 3px 8px; border: 1px solid var(--ice); color: var(--ice); font: 700 10px var(--mono); letter-spacing: .1em; }",
+      ".tk-list { display: grid; gap: 8px; }",
+      ".tk-pick { display: grid; gap: 3px; width: 100%; min-height: 44px; text-align: left; padding: 12px; background: rgba(3,5,11,.35); border: 1px solid var(--frame-dim); color: var(--text); font: 400 14px/1.45 var(--body); cursor: pointer; }",
+      ".tk-pick b { font: 700 16px/1.3 var(--body); } .tk-pick small { color: var(--muted); font: 500 12px var(--mono); }",
+      ".tk-pick:focus-visible, .tk-change:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
+      ".tk-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 6px; }",
+      ".tk-head h3 { margin: 0; font: 700 13px/1.3 var(--body); letter-spacing: .12em; color: var(--gold); }",
+      ".tk-change { min-height: 44px; background: none; border: 1px solid var(--frame-dim); color: var(--ice); font: 600 13px var(--body); padding: 0 12px; cursor: pointer; }",
+      ".tk-about { font: 400 14px/1.5 var(--body); color: var(--muted); margin: 0 0 8px; }",
+      ".tk-next { margin: 10px 0 4px; padding: 8px 10px; border-left: 3px solid var(--gold); font: 500 13px/1.45 var(--body); color: var(--text); }",
+      ".tk-ph { font: 500 12px/1.45 var(--body); color: var(--warn, #ffb86b); margin: 0 0 8px; }"
+    ].join("\n");
+    document.head.appendChild(st);
+  }
+  function pick() { var p = stored(PICK_KEY); return p && typeof p === "object" ? p : { t: "", open: {} }; }
+  function history(ctx) {
+    var own = reports(), base = ctx.history ? ctx.history() || [] : [];
+    return own.length ? base.concat(own).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }) : base;
+  }
+  // ctx: {history() → the page's messages, assessed() → the assessment result, render(), hasPlan}
+  function section(h, ctx) {
+    if (!P.on || !P.tracks || !window.HMFPlan || !HMFPlan(h).workout) return null;
+    css();
+    var co = window.HMF_COACH || { title: "Coach Tom", name: "Tom", poss: function (n) { return n + "'s"; } };
+    var data = P.tracks, pk = pick(), track = data.tracks.filter(function (t) { return t.id === pk.t; })[0];
+    var kids = [h("h2", { text: "WORKOUT TRACKS" }), h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" })];
+    if (!track) {
+      kids.push(h("p", { class: "note", style: "margin:0 0 10px", text: (ctx.hasPlan ? "Extra training from " : "Train with ") + co.poss(co.title) + " course tracks: pick one, log each set and save a report. Your progress charts grow with every workout." }),
+        h("div", { class: "tk-list" }, data.tracks.map(function (t) {
+          return h("button", { type: "button", class: "tk-pick", onclick: function () { var p = pick(); p.t = t.id; store(PICK_KEY, p); ctx.render(); } },
+            [h("b", { text: t.name }), h("span", { text: t.about || "" }), h("small", { text: t.workouts.length + (t.workouts.length === 1 ? " workout" : " workouts") + (t.placeholder ? " · some numbers are placeholders" : "") })]);
+        })));
+      return h("div", { class: "win tk-win" }, kids);
+    }
+    var openId = (pk.open || {})[track.id] || track.workouts[0].id, ver = String(data.version || "1");
+    kids.push(h("div", { class: "tk-head" }, [h("h3", { text: track.name.toUpperCase() }),
+      h("button", { type: "button", class: "tk-change", text: "Change track", onclick: function () { var p = pick(); p.t = ""; store(PICK_KEY, p); ctx.render(); } })]));
+    if (track.about) kids.push(h("p", { class: "tk-about", text: track.about }));
+    if (track.placeholder) kids.push(h("p", { class: "tk-ph", text: "Numbers that say \"placeholder\" are our best guess until " + co.title + " confirms them." }));
+    track.workouts.forEach(function (w) {
+      var prefix = "hmf-tk:" + ver + ":" + track.id + ":" + w.id + ":", plan = HMFPlan(h, {
+        send: function (text) { return Promise.resolve(save(text, track.id, w.id)); },
+        sent: function () { setTimeout(ctx.render, 0); },
+        history: function () { return history(ctx); },
+        assessed: ctx.assessed,
+        track: (track.short || track.name) + " " + w.name });
+      var key = plan.weekKey(prefix), st = plan.state(key);
+      var box = h("details", { class: "tp-day" + (st === "done" ? " is-done" : ""), ontoggle: function () {
+        if (!box.open) return; var p = pick(); p.open = p.open || {}; p.open[track.id] = w.id; store(PICK_KEY, p); } },
+        [h("summary", {}, [w.name, st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" }) : null,
+          w.focus ? h("span", { class: "tp-focus", text: w.focus }) : null]),
+          w.focus ? h("p", { class: "tp-sub", text: w.focus + (w.about ? " · " + w.about : "") }) : w.about ? h("p", { class: "tp-sub", text: w.about }) : null]
+          .concat(plan.workout(w.lines, key), w.next ? [h("p", { class: "tk-next", text: w.next })] : []));
+      if (w.id === openId) box.open = true;
+      kids.push(box);
+    });
+    if (data.source) kids.push(h("p", { class: "note", style: "margin:10px 0 0", text: data.source }));
+    return h("div", { class: "win tk-win" }, kids);
+  }
+  // Progress tab: the track workouts saved on this phone, newest first (Tom's reports have their own window).
+  function reportsBox(h) {
+    var list = reports().slice(-30).reverse();
+    if (!list.length || !window.HMFPlan) return null;
+    var stamp = function (at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+    return h("div", { class: "win" }, [h("h2", { text: "YOUR TRACK WORKOUTS" }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: "Saved on this phone, newest first. Not sent to " + ((window.HMF_COACH && HMF_COACH.title) || "your coach") + "." }),
+      h("div", { class: "thread reports" }, list.map(function (m) {
+        return h("div", { class: "bubble me report" }, [HMFPlan(h).report(m.text, { at: m.at, history: reports() }) || m.text, h("small", { text: "Saved " + stamp(m.at) })]); }))]);
+  }
+})();
