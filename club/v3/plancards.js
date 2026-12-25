@@ -147,9 +147,26 @@
     ".cal-ev b { display: block; font: 700 14px var(--body); color: var(--text); }",
     ".cal-ev span { font: 500 12px var(--mono); color: var(--muted); }",
     ".cal-join { font: 700 13px var(--body); color: #03050b; background: var(--gold); padding: 7px 12px; text-decoration: none; border: none; cursor: pointer; white-space: nowrap; }",
-    ".pg-chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }",
-    ".pg-chip { border: 1px solid var(--frame-dim); background: none; color: var(--text); font: 600 13px var(--body); padding: 7px 11px; border-radius: 999px; cursor: pointer; min-height: 36px; }",
-    ".pg-chip.on { background: var(--gold); color: #03050b; border-color: var(--gold); }",
+    // Progress v2 rows (25 Dec 2026): Hevy-style, one per exercise, under Push / Pull / Legs / Core / Conditioning / Other.
+    ".pg-gh { display: flex; align-items: baseline; gap: 2px; margin: 16px 0 6px; font: 800 12px var(--mono); letter-spacing: .14em; color: var(--gold); }",
+    ".pg-gh small { font: 600 12px var(--mono); letter-spacing: .04em; color: var(--muted); }",
+    ".sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }",
+    ".pg-rows { display: grid; border-top: 1px solid var(--frame-dim); }",
+    ".pg-item { border-bottom: 1px solid var(--frame-dim); }",
+    ".pg-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 16px; grid-template-areas: 'nm sp ch' 'mt sp ch'; column-gap: 10px; row-gap: 2px; align-items: center; width: 100%; min-height: 56px; padding: 9px 2px; background: none; border: 0; color: var(--text); text-align: left; cursor: pointer; font: inherit; }",
+    "div.pg-row { cursor: default; }",
+    ".pg-row:focus-visible { outline: 2px solid var(--ice); outline-offset: -2px; }",
+    ".pg-row:active { background: rgba(255,202,87,.06); }",
+    ".pg-nm { grid-area: nm; display: block; min-width: 0; font: 700 15px/1.3 var(--body); }",
+    ".pg-pr { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--gold); color: #03050b; font: 800 10px/1.5 var(--mono); letter-spacing: .06em; vertical-align: 2px; white-space: nowrap; }",
+    ".pg-meta { grid-area: mt; min-width: 0; font: 500 13px/1.3 var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".pg-meta b { color: var(--text); font-weight: 700; }",
+    ".pg-spark { grid-area: sp; display: block; width: 64px; height: 24px; overflow: visible; }",
+    ".pg-chev { grid-area: ch; font: 700 20px/1 var(--body); color: var(--muted); text-align: center; transition: transform .15s ease; }",
+    ".pg-item.open .pg-chev { transform: rotate(90deg); color: var(--gold); }",
+    "@media (prefers-reduced-motion: reduce) { .pg-chev { transition: none; } }",
+    ".pg-more { padding: 0 2px 12px; }",
+    ".pg-more .pg-h { margin-top: 2px; }",
     ".pg-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px; }",
     ".pg-tile { border: 1px solid var(--frame-dim); padding: 8px 10px; }",
     ".pg-tile b { display: block; font: 800 20px/1.2 var(--body); color: var(--text); }",
@@ -215,6 +232,144 @@
   // Tom's numbers at the start of a line ("3 sets of 30 second", "2x10", "2 sets of"), left out of exercise names.
   var tcOpen = null;  // Watch Coach Tom: closes the one open player (preview only)
   var PRESCRIPTION = /^(?:\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?|\d+(?:\s*[-–]\s*\d+)?\s+sets?\s+of(?:\s+\d+(?:\s*[-–]\s*\d+)?(?:\s*(?:seconds?|secs?|minutes?|mins?|reps?))?)?)\s*/i;
+
+  // --- One name per exercise (Luke, 25 Dec 2026: "instead of saying 5 sets till failure perfect pull-ups, it knows to
+  // match that to pull-ups… grouped by muscle category… Hevy organizes in a cooler way") ---------------------------------
+  // canon(name) → {key, name, group}: the plan's wording without its prescription ("5 sets till failure", "3x8", "- 3x8",
+  // "A1", "to complete", "warm up"), spelling made one ("pullups" → pull-ups, "dumbell" → dumbbell, "tricep" → triceps),
+  // then the built-in list below (made from the names of Tom's clips and the common lifts; names only, nothing of his
+  // media). On Luke's devices Tom's clip names and aliases (window.HMF_CLIPS) count too. Anything not listed keeps its own
+  // cleaned name, in sentence case. group: push, pull, legs, core, cond (runs, judo, other training) or other.
+  // [display name, group, aliases…]; aliases are compared after the same clean-up, plural or not.
+  var CANON = [
+    ["Push-ups", "push", "standard push ups", "regular push ups", "military push ups", "military style push ups", "classic push ups", "shoulder width push ups", "bodyweight push ups"],
+    ["Kneeling push-ups", "push", "knee push ups", "push ups on knees", "push ups from knees"],
+    ["Decline push-ups", "push", "feet elevated push ups"], ["Incline push-ups", "push"],
+    ["Diamond push-ups", "push", "triangle push ups"], ["Wide push-ups", "push", "wide grip push ups"],
+    ["Pike push-ups", "push"], ["Archer push-ups", "push"], ["Fingertip push-ups", "push"], ["Knuckle push-ups", "push", "fist push ups"],
+    ["Scapular push-ups", "push", "scap push ups", "scapula push ups"], ["Downward dog to upward dog", "push", "downward to upward dog", "down dog to up dog"], ["Handstand push-ups", "push"],
+    ["Overhead press", "push", "standing overhead barbell press", "standing barbell overhead press", "standing overhead press", "barbell overhead press",
+      "overhead barbell press", "military press", "ohp", "strict press", "barbell shoulder press"],
+    ["Dumbbell shoulder press", "push", "dumbbell overhead press", "seated dumbbell press", "seated dumbbell shoulder press", "shoulder press"],
+    ["Bench press", "push", "barbell bench press", "flat bench press", "flat barbell bench press"],
+    ["Dumbbell bench press", "push", "dumbbell press", "flat dumbbell press", "flat dumbbell bench press"],
+    ["Incline dumbbell press", "push", "incline dumbbell bench press", "incline dumbbell at 30 degrees", "incline dumbbell"],
+    ["Incline bench press", "push", "incline barbell bench press", "incline barbell press"],
+    ["Dips", "push", "parallel bar dips", "bar dips", "dip"], ["Chair dips", "push", "bench dips"],
+    ["Overhead triceps extension", "push", "overhead dumbbell triceps extension", "french press", "dumbbell french press"],
+    ["Triceps extension", "push", "superset triceps extension", "dumbbell triceps extension"], ["Triceps pushdown", "push", "cable pushdown", "rope pushdown"],
+    ["Skull crushers", "push", "lying triceps extension"], ["Lateral raises", "push", "dumbbell lateral raises", "side raises", "side lateral raises"],
+    ["Front raises", "push"], ["Chest fly", "push", "dumbbell fly", "dumbbell flyes", "pec fly"],
+    ["Pull-ups", "pull", "bodyweight pull ups"], ["Weighted pull-ups", "pull"], ["Chin-ups", "pull"],
+    ["Wide-grip pull-ups", "pull", "wide pull ups"], ["Neutral-grip pull-ups", "pull", "parallel grip pull ups", "hammer grip pull ups"],
+    ["Narrow-grip pull-ups", "pull", "close grip pull ups"], ["L-sit pull-ups", "pull"], ["Muscle-ups", "pull", "bar muscle ups"],
+    ["Scapular pull-ups", "pull", "scap pull ups", "scapula pull ups", "active hang"],
+    ["Australian pull-ups", "pull", "australian pull ups bodyweight rows", "bodyweight rows", "inverted rows", "australian rows"],
+    ["Assisted pull-ups", "pull", "band assisted pull ups"], ["Negative pull-ups", "pull", "pull up negatives", "slow negatives"],
+    ["Dead hang", "pull", "passive hang"], ["Lat pulldown", "pull", "pulldown", "cable pulldown"],
+    ["Dumbbell row", "pull", "one arm dumbbell row", "single arm dumbbell row", "bent over dumbbell row"],
+    ["Head-supported dumbbell row", "pull", "chest supported dumbbell row", "chest supported row", "incline dumbbell row"],
+    ["Barbell row", "pull", "bent over row", "bent over barbell row", "pendlay row"], ["Cable row", "pull", "seated row", "seated cable row"],
+    ["Upright row", "pull", "dumbbell upright row", "barbell upright row"], ["Dumbbell pullover", "pull", "pullover"],
+    ["Biceps curl", "pull", "dumbbell curl", "dumbbell biceps curl", "curl", "standing dumbbell curl", "barbell curl"],
+    ["Hammer curl", "pull"], ["Face pulls", "pull"], ["Shrugs", "pull", "dumbbell shrugs", "barbell shrugs"], ["Rear delt fly", "pull", "reverse fly"],
+    ["Back squat", "legs", "barbell back squat", "barbell squat"], ["Front squat", "legs", "barbell front squat"],
+    ["Bodyweight squat", "legs", "air squat", "squat", "deep squat"], ["Wall squat", "legs", "wall squat facing the wall", "wall facing squat"],
+    ["Goblet squat", "legs", "weighted squat", "weighted squats goblet suitcase", "kettlebell squat", "dumbbell squat"],
+    ["Tactical squat", "legs", "tactical zercher squat"], ["Hindu squat", "legs"], ["Zercher squat", "legs"],
+    ["Bulgarian split squat", "legs", "rear foot elevated split squat", "split squat"], ["Walking lunges", "legs", "dumbbell walking lunges", "walking lunge"],
+    ["Lunges", "legs", "front lunge", "forward lunge", "lunge"], ["Reverse lunges", "legs", "reverse lunge", "back lunge", "backward lunge"],
+    ["Side lunges", "legs", "side lunge", "lateral lunge"], ["Step-ups", "legs", "weighted step up", "step up", "dumbbell step ups", "box step ups"],
+    ["Pistol squat", "legs", "one leg squat", "single leg squat"], ["Box pistol squat", "legs", "box pistol squat to a bench", "bench pistol squat", "assisted pistol squat"],
+    ["Single-leg RDL", "legs", "one leg rdl", "one legged rdl", "single leg romanian deadlift", "one leg romanian deadlift", "single leg deadlift"],
+    ["Dumbbell single-leg RDL", "legs", "dumbbell one leg rdl", "weighted single leg rdl", "single leg dumbbell rdl"],
+    ["Romanian deadlift", "legs", "rdl", "barbell rdl", "dumbbell rdl"], ["Deadlift", "legs", "conventional deadlift", "barbell deadlift"],
+    ["Sumo deadlift", "legs"], ["Jefferson deadlift", "legs"], ["Hack deadlift", "legs"], ["Crossbody suitcase deadlift", "legs"], ["Suitcase deadlift", "legs"],
+    ["Calf raises", "legs", "calf raises on a step", "standing calf raises", "single leg calf raises", "one leg calf raises", "step calf raises"],
+    ["Hip thrust", "legs", "barbell hip thrust"], ["Glute bridge", "legs"], ["Leg press", "legs"], ["Leg curl", "legs", "hamstring curl"],
+    ["Leg extension", "legs"], ["Nordic curl", "legs", "nordic hamstring curl"], ["Wall sit", "legs"], ["Box jumps", "legs"], ["Pogo jumps", "legs", "pogo hops"],
+    ["Kettlebell swing", "legs", "kettlebell swings", "kb swing"], ["Good morning", "legs"],
+    ["Plank", "core", "front plank", "forearm plank"], ["Side plank", "core"],
+    ["Single-arm plank", "core", "one arm plank", "one arm straight arm plank", "single arm straight arm plank", "straight arm plank one arm"],
+    ["Plank shoulder taps", "core", "shoulder taps"], ["Hanging knee raises", "core", "hanging knee tucks"],
+    ["Hanging leg raises", "core", "toes to bar"], ["Tuck L-sit", "core", "tuck l sit"], ["L-sit", "core", "hanging l sit"],
+    ["Hollow hold", "core", "hollow body hold"], ["Ab wheel rollout", "core", "ab rollout", "ab wheel"],
+    ["Sit-ups", "core"], ["Crunches", "core"], ["Dead bug", "core"], ["Russian twist", "core"], ["Leg raises", "core", "lying leg raises"],
+    ["Foot and ankle walks", "legs", "foot walks", "ankle walks", "heel walks", "toe walks"], ["Farmer's carry", "other", "farmers walk", "farmer carry", "farmers carry"]
+  ];
+  // Groups by keyword when the name isn't listed; checked in this order (so "leg raise" is core, "leg press" legs, "rowing" a run).
+  var GROUP_RULES = [
+    ["other", /\b(neck|wrist|grip|finger|fingertip|forearm|rice bucket|qi gong|water jar)\b/],
+    ["cond", /\b(run|running|jog|jogging|sprints?|walk|hike|bike|cycling|swim|swimming|rowing|erg|judo|jiu jitsu|bjj|wrestling|boxing|muay thai|kickboxing|sparring|randori|burpees?|jump rope|skipping|cardio|conditioning|circuit|surf|surfing|yoga|sport|game|match|class|lift)\b/],
+    ["core", /\b(plank|hollow|l sit|leg raise|knee raise|knee tuck|crunch|sit up|ab|abs|rollout|dead bug|russian twist|v up|toes to bar|pallof|oblique|core|bird dog|flutter)\b/],
+    ["legs", /\b(squat|lunge|deadlift|rdl|split squat|step up|calf|hip thrust|glute|bridge|leg press|leg curl|leg extension|pistol|jump|hop|landing|wall sit|good morning|nordic|swing|hamstring|quad|ankle|foot|back extension|hyperextension)\b/],
+    ["pull", /\b(pull up|chin up|row|pulldown|pullover|curl|face pull|hang|shrug|rear delt|muscle up|lat|skin the cat|reverse fly)\b/],
+    ["push", /\b(push up|press|dip|tricep|triceps|extension|fly|flye|raise|handstand|pike|skull|pushdown|chest|shoulder)\b/]
+  ];
+  var GROUPS = [["push", "PUSH"], ["pull", "PULL"], ["legs", "LEGS"], ["core", "CORE"], ["cond", "CONDITIONING"], ["other", "OTHER"]];
+  // Spelling made one, on lower-case text.
+  function spell(s) {
+    return s.replace(/[’']/g, "").replace(/\bdumb+el+s?\b/g, "dumbbell").replace(/\bdb\b/g, "dumbbell").replace(/\bbb\b/g, "barbell").replace(/\bkb\b/g, "kettlebell")
+      .replace(/\btri(?:cep|ceps)\b/g, "triceps").replace(/\bbi(?:cep|ceps)\b/g, "biceps").replace(/\bscap\b/g, "scapular")
+      .replace(/\b(pull|chin|push|sit|step|muscle)[\s-]*ups?\b/g, "$1 ups").replace(/\bpull[\s-]*overs?\b/g, "pullover").replace(/\bl[\s-]+sits?\b/g, "l sit")
+      .replace(/\b(single|one)[\s-]+(leg|legged|arm|armed)\b/g, "$1 $2").replace(/\bromanian dead[\s-]*lifts?\b/g, "romanian deadlift").replace(/\bdead[\s-]+lifts?\b/g, "deadlift");
+  }
+  // The plan's prescription, wherever Tom wrote it. Repeated until nothing more comes off.
+  var RX = [
+    /^\s*[a-h]\d{1,2}\s*[.:)\-]?\s+/i,                                                       // superset labels "A1 ", "B2) "
+    /^\s*(?:superset|super set|tri[\s-]?set|giant set|circuit)\s*[:\-]?\s+(?=\S)/i,
+    /^\s*(?:warm[\s-]?ups?|cool[\s-]?downs?|finisher)\s*(?:with\s+)?[:,\-–]?\s*/i, /\s*[,(\-–:]?\s*(?:warm[\s-]?ups?|cool[\s-]?downs?)\s*\)?\s*$/i,
+    /^\s*(?:finish|start|begin|end)\s+with\s+/i,
+    /^\s*\d+\s*(?:x\s*)?(?:sets?\s*|rounds?\s*)?(?:(?:till|til|until|will|to|of)\s+)?(?:complete\s+)?(?:failure|fail|max|amrap)\s*(?:(?:on\s+)?(?:each|per)\s+(?:side|leg|arm))?\s*(?:of\s+)?/i,
+    PRESCRIPTION,
+    /^\s*\d+\s*(?:sets?|rounds?)\s+(?=[a-z])/i,
+    /^\s*(?:perfect|strict|proper|clean|good|slow|controlled|full)\s+(?:form\s+)?(?=[a-z])/i,
+    /\s+(?:to|till|until)\s+(?:complete\s+)?(?:failure|fail)\b.*$/i, /\s+to\s+complete\s*$/i,
+    /\s*[-–:,]?\s*\d+(?:\.\d+)?\s*[x×]\s*(?:\d+(?:\s*[-–]\s*\d+)?|amrap|max|failure)\b.*$/i,     // "3x15-20 reps (superset)", "- 2x20 with barbell…"
+    /\s*[-–:,]?\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?)?\s*$/i,                               // "x10"
+    /\s*[-–:,]\s*\d.*$/,                                                                          // "- 3 sets of 8"
+    /\s+\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?|secs?|seconds?|mins?|minutes?|sets?|rounds?)\b.*$/i,    // "Upright row 15 reps"
+    /\s*\((?:superset|each side|each leg|each arm|per side)\)\s*$/i, /\s*(?:on\s+)?(?:each|per)\s+(?:side|leg|arm)\s*$/i, /\s*(?:…|\.\.\.)\s*$/
+  ];
+  function stripRx(s) {
+    var prev, n = 0;
+    s = String(s || "").replace(/\s+/g, " ").trim();
+    do { prev = s; RX.forEach(function (r) { s = s.replace(r, "").trim(); }); } while (s !== prev && ++n < 6);
+    return s;
+  }
+  function ckey(s) { return spell(String(s || "").toLowerCase()).replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9 ]/g, " ").replace(/\b(\w+?)s\b/g, "$1").replace(/\s+/g, " ").trim(); }
+  var ALIAS = null, clipSeen = null;
+  function aliasMap() {
+    if (!ALIAS) { ALIAS = {}; CANON.forEach(function (c) { [c[0]].concat(c.slice(2)).forEach(function (a) { var k = ckey(a); if (k && !ALIAS[k]) ALIAS[k] = { name: c[0], group: c[1] }; }); }); }
+    var list = window.HMF_CLIPS;  // Luke's devices: Tom's clip names and aliases too (never added for anyone else)
+    if (Array.isArray(list) && list !== clipSeen) {
+      clipSeen = list; CANON_CACHE = {};
+      list.forEach(function (c) {
+        if (!c || !c.name || c.kind === "stretch") return;
+        var nm = String(c.name).replace(/\s*\([^)]*\)\s*$/, ""), hit = ALIAS[ckey(nm)] || ALIAS[ckey(c.name)];
+        var to = hit || { name: nm, group: groupOf(ckey(nm)) };
+        [c.name, nm].concat(c.aliases || []).forEach(function (a) { var k = ckey(stripRx(a)); if (k && !ALIAS[k]) ALIAS[k] = to; });
+      });
+    }
+    return ALIAS;
+  }
+  function groupOf(k) { for (var i = 0; i < GROUP_RULES.length; i++) if (GROUP_RULES[i][1].test(k)) return GROUP_RULES[i][0]; return "other"; }
+  function sentence(s) {
+    s = spell(String(s).toLowerCase()).replace(/\b(pull|chin|push|sit|step|muscle) ups\b/g, "$1-ups").replace(/\b(single|one) (leg|arm)\b/g, "$1-$2")
+      .replace(/\bl sit\b/g, "L-sit").replace(/\b(rdl|ohp|amrap|emom|bjj)\b/g, function (m) { return m.toUpperCase(); }).replace(/\s+/g, " ").trim();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  var CANON_CACHE = {};
+  function canon(raw) {
+    var map = aliasMap(), c = CANON_CACHE[raw];
+    if (c) return c;
+    var bare = stripRx(raw) || String(raw || "").trim(), k = ckey(bare);
+    var hit = map[k] || map[k.replace(/\b(barbell|standing|strict|bodyweight|regular|standard|full|perfect)\b/g, " ").replace(/\s+/g, " ").trim()];
+    c = hit ? { key: ckey(hit.name), name: hit.name, group: hit.group } : { key: k, name: sentence(bare), group: groupOf(k) };
+    CANON_CACHE[raw] = c;
+    return c;
+  }
+  window.HMFCanon = canon;  // for tests and Tom's dashboard
   var timer = (function () {
     var bar = null, t = null, lbl = null, snd = null, end = 0, tick = 0, ctx = null, hideAt = 0, lock = null;
     // Keep the screen awake while resting (iPhone home-screen apps allow this), so it doesn't lock and miss the ping.
@@ -737,7 +892,12 @@
       return String(n || "").toLowerCase().replace(/^warm\s*-?\s*up\s*[:,\-]?\s*/, "").replace(/\([^)]*\)/g, " ").replace(/[^a-z ]/g, " ")
         .replace(/\b(\w+?)s\b/g, "$1").replace(/\s+/g, " ").trim();
     }
-    function sameEx(a, b) { a = exKey(a); b = exKey(b); return !!a && !!b && (a === b || (a.length >= 6 && b.length >= 6 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0))); }
+    function sameEx(a, b) {
+      var ka = exKey(a), kb = exKey(b);
+      if (!ka || !kb) return false;
+      if (ka === kb || (ka.length >= 6 && kb.length >= 6 && (ka.indexOf(kb) >= 0 || kb.indexOf(ka) >= 0))) return true;
+      return canon(a).key === canon(b).key;  // "5 sets till failure perfect pull ups" and "Pull-ups" (25 Dec 2026)
+    }
     // Watch Coach Tom (preview only, see the top). Exact exKey match, not sameEx: sameEx's "one name inside the other"
     // would put the plain push-ups clip on "decline push ups". "Finish with hanging knee raises" and "Warm up with 2x10
     // scap pull ups" count as the lift.
@@ -932,7 +1092,7 @@
       var by = {};
       ws.forEach(function (w) { liftItems(w).forEach(function (x) {
         var top = Math.max.apply(null, setList(x.did).map(function (s) { return s.w; }).concat([0]));
-        if (top > 0) { var k = exKey(x.name); (by[k] = by[k] || { name: x.name, pts: [] }).pts.push({ at: w.at, top: Math.round(top * 2) / 2 }); }
+        if (top > 0) { var c = canon(x.name); (by[c.key] = by[c.key] || { name: c.name, pts: [] }).pts.push({ at: w.at, top: Math.round(top * 2) / 2 }); }
       }); });
       var best = null; Object.keys(by).forEach(function (k) { if (!best || by[k].pts.length > best.pts.length) best = by[k]; });
       return best && best.pts.length >= 2 ? best : null;
@@ -982,55 +1142,125 @@
       return h("div", { class: "pg-chart" }, [svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": bars.map(function (b) { return "week of " + b.label + " " + Math.round(b.v) + " " + u; }).join(", ") }, kids)]);
     }
     // title: "PROGRESS · Sam" (Tom) or "YOUR PROGRESS" (client). Returns null until there's at least one workout report.
-    // Release B (23 Dec 2026, app review): every logged exercise gets a chip. Weighted lifts chart their top set, bodyweight
-    // moves their best reps, holds their best seconds; weights and volume follow the LB/KG switch.
+    // Progress v2 (Luke, 25 Dec 2026: "Hevy organizes in a cooler way"): one row per exercise, history merged across every
+    // spelling (canon), grouped Push / Pull / Legs / Core / Conditioning / Other. A row: the name, its best set, the day it
+    // was last done, a small trend line, PR when the newest session beat every earlier one. Tap a row for its full chart.
+    // Weighted lifts chart their top set, bodyweight moves their best reps, holds their best seconds, runs and other
+    // training (the "Log other training" box) their minutes; weights follow the LB/KG switch.
     function metricOf(did) {
       var t = String(did || "");
       var sets = setList(t), top = Math.max.apply(null, sets.map(function (s) { return s.w; }).concat([0]));
-      if (top > 0) return { kind: "w", v: top };
+      if (top > 0) {
+        var bs = null; sets.forEach(function (x) { if (x.w > 0 && (!bs || setScore(x.w, x.r) > setScore(bs.w, bs.r))) bs = x; });
+        return { kind: "w", v: top, score: setScore(bs.w, bs.r), set: bs };
+      }
       var nums = (t.split(" · RIR")[0].match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(function (n) { return n > 0; });
       if (!nums.length) return null;
-      return { kind: /\bsec/.test(t) ? "sec" : "reps", v: Math.max.apply(null, nums) };
+      var v = Math.max.apply(null, nums);
+      return { kind: /\bsec/.test(t) ? "sec" : /\bmin/.test(t) ? "min" : "reps", v: v, score: v };
     }
-    function allSeries(ws) {
+    var MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    function trainingLogs(msgs) {  // "✅ TRAINING LOG · Tue, Dec 22\nJudo · 90 min · Hard": the day it says, else when it was sent
+      return (msgs || []).filter(function (m) { return m && m.from === "client" && /^✅ TRAINING LOG/.test(m.text || ""); }).map(function (m) {
+        var lines = String(m.text).split("\n"), what = (lines[1] || "").split(" · "), mins = /(\d+)\s*min/.exec(lines[1] || ""), at = m.at;
+        var d = /([A-Za-z]{3})\w*\.? (\d{1,2})\s*$/.exec(lines[0] || ""), sent = new Date(m.at), mi = d ? MON.indexOf(d[1].toLowerCase()) : -1;
+        if (mi >= 0 && !isNaN(sent)) { var day = new Date(sent.getFullYear(), mi, +d[2], 12); if (day - sent > 2 * 86400000) day.setFullYear(day.getFullYear() - 1); at = day.toISOString(); }
+        return { at: at, type: String(what[0] || "").trim(), min: mins ? parseInt(mins[1], 10) : 0 };
+      }).filter(function (l) { return l.type; });
+    }
+    function allSeries(ws, msgs) {
       var by = {}, order = [];
+      function add(c, at, m, group) {
+        var s = by[c.key];
+        if (!s) { s = by[c.key] = { key: c.key, name: c.name, group: group || c.group, entries: [] }; order.push(c.key); }
+        s.entries.push({ at: at, m: m });
+      }
       ws.forEach(function (w) { liftItems(w).forEach(function (x) {
-        var m = metricOf(x.did); if (!m) return;
-        var k = exKey(x.name); if (!by[k]) { by[k] = { key: k, name: x.name, kind: m.kind, pts: [] }; order.push(k); }
-        if (by[k].kind !== m.kind) return;
-        by[k].pts.push({ at: w.at, v: m.v });
+        if (!x.did || x.did === "not done") return;
+        add(canon(x.name), w.at, metricOf(x.did));
       }); });
-      return order.map(function (k) { return by[k]; }).sort(function (a, b) { return b.pts.length - a.pts.length; });
+      trainingLogs(msgs).forEach(function (l) { add(canon(l.type), l.at, l.min > 0 ? { kind: "min", v: l.min, score: l.min } : null, "cond"); });
+      return order.map(function (k) {
+        var s = by[k], count = {}, last = "";
+        s.entries.forEach(function (e) { if (e.at > last) last = e.at; if (e.m) count[e.m.kind] = (count[e.m.kind] || 0) + 1; });
+        s.last = last;
+        s.kind = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; })[0] || "";
+        var day = {};  // one point per session: its best
+        s.entries.forEach(function (e) { if (!e.m || e.m.kind !== s.kind) return; var p = day[e.at]; if (!p || e.m.score > p.score) day[e.at] = { at: e.at, v: Math.max(e.m.v, p ? p.v : 0), score: e.m.score, set: e.m.set }; });
+        s.pts = Object.keys(day).sort().map(function (a) { return day[a]; });
+        s.sessions = Object.keys(s.entries.reduce(function (o, e) { o[e.at] = 1; return o; }, {})).length;
+        s.best = s.pts.reduce(function (b, p) { return !b || p.score > b.score ? p : b; }, null);
+        var lp = s.pts[s.pts.length - 1], before = s.pts.slice(0, -1);
+        s.pr = !!(s.kind !== "min" && lp && before.length && lp.at === s.last && lp.score > Math.max.apply(null, before.map(function (p) { return p.score; })));
+        return s;
+      });
+    }
+    // A PR within the last 30 days, per exercise and session (for the summary tile).
+    function prCount(series) {
+      var since = new Date(Date.now() - 30 * 86400000).toISOString(), n = 0;
+      series.forEach(function (s) { var top = 0; if (s.kind !== "min") s.pts.forEach(function (p, i) { if (i && p.score > top && p.at >= since) n++; top = Math.max(top, p.score); }); });
+      return n;
+    }
+    function spark(vals) {  // decoration only: the row's label says it in words
+      var W = 64, H = 24, lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+      if (hi === lo) { hi += 1; lo -= 1; }
+      var x = function (i) { return vals.length === 1 ? W / 2 : 2 + i * (W - 4) / (vals.length - 1); }, y = function (v) { return 3 + (hi - v) / (hi - lo) * (H - 6); };
+      var kids = vals.length > 1 ? [svgEl("polyline", { points: vals.map(function (v, i) { return x(i) + "," + y(v); }).join(" "), fill: "none", stroke: "#ffca57", "stroke-width": 1.8, "stroke-linejoin": "round", "stroke-linecap": "round" })] : [];
+      kids.push(svgEl("circle", { cx: x(vals.length - 1), cy: y(vals[vals.length - 1]), r: 2.6, fill: "#ffca57" }));
+      return svgEl("svg", { class: "pg-spark", viewBox: "0 0 " + W + " " + H, width: W, height: H, "aria-hidden": "true", focusable: "false" }, kids);
     }
     var PG = {};
-    function progress(msgs, title) {
+    // opts.openFirst: the first row starts open (the first-time tour's example shows a chart).
+    function progress(msgs, title, popts) {
       var ws = workouts(msgs);
       if (!ws.length) return null;
-      var root = h("div", { class: "win" }), st = PG[title] = PG[title] || {};
+      popts = popts || {};
+      var root = h("div", { class: "win pg-win" }), st = PG[title] = PG[title] || {};
       function draw() {
         var u = unit(), conv = function (lb) { return u === "kg" ? Math.round(lb * 0.45359 * 2) / 2 : Math.round(lb * 2) / 2; };
         var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
         var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain; }).length; }, 0);
-        var series = allSeries(ws), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
-        var sel = series.filter(function (x) { return x.key === st.sel; })[0] || series[0];
-        var short = function (n) { return cap(n.replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "")).slice(0, 22); };
-        var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : "reps"; };
+        var series = allSeries(ws, msgs), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
+        var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : "reps"; };
         var val = function (x, v) { return x.kind === "w" ? conv(v) : v; };
-        var tiles = [[String(month), month === 1 ? "workout this month" : "workouts this month"]];
-        if (sel && sel.pts.length > 1) { var d = val(sel, sel.pts[sel.pts.length - 1].v) - val(sel, sel.pts[0].v); d = Math.round(d * 2) / 2;
-          tiles.push([(d > 0 ? "+" : "") + d + " " + unitOf(sel), short(sel.name).toLowerCase() + (sel.kind === "w" ? " top set" : " best")]); }
-        tiles.push([String(pains), pains === 1 ? "pain flag · 30 days" : "pain flags · 30 days"]);
+        var bestTxt = function (x) {
+          var b = x.best; if (!b) return x.sessions === 1 ? "Done once" : "Done " + x.sessions + " times";
+          return x.kind === "w" && b.set ? conv(b.set.w) + " " + u + " × " + b.set.r : b.v + " " + unitOf(x);
+        };
+        var prs = prCount(series);
+        var tiles = [[String(month), month === 1 ? "workout this month" : "workouts this month"], [String(prs), prs === 1 ? "PR · 30 days" : "PRs · 30 days"],
+          [String(pains), pains === 1 ? "pain flag · 30 days" : "pain flags · 30 days"]];
         var kids = [h("h2", { text: title }), h("div", { class: "pg-tiles" }, tiles.map(function (t) { return h("div", { class: "pg-tile" }, [h("b", { text: t[0] }), h("span", { text: t[1] })]); }))];
-        if (series.length > 1) kids.push(h("div", { class: "pg-chips" }, series.map(function (x) {
-          return h("button", { type: "button", class: "pg-chip" + (x === sel ? " on" : ""), "aria-pressed": x === sel ? "true" : "false", text: short(x.name), onclick: function () { st.sel = x.key; draw(); } }); })));
-        if (sel) kids.push(h("p", { class: "pg-h", text: cap(sel.name) + " · " + (sel.kind === "w" ? "top set (" + u + ")" : sel.kind === "sec" ? "best hold (sec)" : "best set (reps)") }),
-          lineChart(sel.pts.slice(-8).map(function (p) { return { v: val(sel, p.v), label: md(p.at), short: md(p.at) }; }), unitOf(sel)));
+        var firstKey = null, seq = 0, tag = String(title).replace(/[^A-Za-z0-9]+/g, "-").toLowerCase();
+        GROUPS.forEach(function (g) {
+          var rows = series.filter(function (x) { return x.group === g[0]; }).sort(function (a, b) { return a.last < b.last ? 1 : a.last > b.last ? -1 : b.sessions - a.sessions; });
+          if (!rows.length) return;
+          if (!firstKey) firstKey = rows[0].key;
+          var open = popts.openFirst ? firstKey : st.open;
+          kids.push(h("h3", { class: "pg-gh" }, [g[1], h("small", { text: " · " + rows.length }), h("span", { class: "sr", text: rows.length === 1 ? " exercise" : " exercises" })]),
+            h("div", { class: "pg-rows" }, rows.map(function (x) {
+              var isOpen = x.key === open, id = "pg-" + tag + "-" + (++seq), vals = x.pts.slice(-8).map(function (p) { return val(x, p.v); });
+              var say = x.name + ". " + (x.best ? "Best " + bestTxt(x) : bestTxt(x)) + ". Last done " + md(x.last) + "." + (x.pr ? " New personal record last time." : "") + (x.pts.length ? (isOpen ? " Hide chart." : " Show chart.") : "");
+              var row = h(x.pts.length ? "button" : "div", { type: x.pts.length ? "button" : null, class: "pg-row", "aria-expanded": x.pts.length ? (isOpen ? "true" : "false") : null, "aria-controls": x.pts.length ? id : null, "aria-label": x.pts.length ? say : null,
+                onclick: function () { if (!x.pts.length) return; st.open = isOpen ? null : x.key; popts.openFirst = false; draw(); var b = document.querySelector('[aria-controls="' + id + '"]'); if (b) b.focus(); } }, [
+                h("span", { class: "pg-nm" }, [x.name, x.pr ? h("span", { class: "pg-pr", text: "PR" }) : null]),
+                h("span", { class: "pg-meta" }, [h("b", { text: bestTxt(x) }), " · " + md(x.last)]),
+                vals.length ? spark(vals) : h("span", { class: "pg-spark" }),
+                h("span", { class: "pg-chev", "aria-hidden": "true", text: x.pts.length ? "›" : "" })]);
+              var item = h("div", { class: "pg-item" + (isOpen ? " open" : "") }, [row]);
+              if (isOpen) item.appendChild(h("div", { class: "pg-more", id: id }, [
+                h("p", { class: "pg-h", text: (x.kind === "w" ? "Top set (" + u + ")" : x.kind === "sec" ? "Best hold (sec)" : x.kind === "min" ? "Minutes" : "Best set (reps)") + " · last " + Math.min(8, x.pts.length) + (x.pts.length === 1 ? " session" : " sessions") }),
+                lineChart(x.pts.slice(-8).map(function (p) { return { v: val(x, p.v), label: md(p.at), short: md(p.at) }; }), unitOf(x)),
+                h("p", { class: "pg-hl", text: "Best: " + bestTxt(x) + (x.best ? " (" + md(x.best.at) + ")" : "") + " · " + x.sessions + (x.sessions === 1 ? " session" : " sessions") })]));
+              return item;
+            })));
+        });
         var start = weekStart(now), weeks = [];
         for (var k = 5; k >= 0; k--) { var a = new Date(start.getTime() - k * 7 * 86400000); weeks.push({ a: a, b: new Date(a.getTime() + 7 * 86400000), v: 0 }); }
         ws.forEach(function (w) { var t = Date.parse(w.at); weeks.forEach(function (wk) { if (t >= wk.a && t < wk.b) liftItems(w).forEach(function (x) { setList(x.did).forEach(function (s) { wk.v += s.w * s.r; }); }); }); });
         if (weeks.some(function (wk) { return wk.v > 0; }))
           kids.push(h("p", { class: "pg-h", text: "Weekly volume (weight × reps, " + u + ")" }), barChart(weeks.map(function (wk) { return { v: u === "kg" ? wk.v * 0.45359 : wk.v, label: md(wk.a.toISOString()), short: md(wk.a.toISOString()) }; }), u));
-        kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "From " + (title === "YOUR PROGRESS" ? "your" : "their") + " workout reports. Tap a lift above, or a point or bar for its value." }));
+        kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "From " + (title === "YOUR PROGRESS" ? "your" : "their") + " workout reports. Tap an exercise for its chart, and a point or bar for its value." }));
         root.replaceChildren.apply(root, kids);
       }
       draw();
