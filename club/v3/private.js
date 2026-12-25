@@ -24,6 +24,16 @@
 // Track workouts use plancards.js as Tom's plans do (cards, set logger, rest timer, report), but a track's report is
 // saved on this phone and copied to Luke's Mac. It never goes to the Apps Script, so it never reaches Tom's dashboard.
 // The tracks (not the clips) are kept on this device after a live load, so a workout still opens offline at the gym.
+// Custom workouts (25 Dec 2026, Luke: his own Saturday "Power + grip" and Sunday "Judo intervals", written by his training
+// thread; Coach Tom has NOT seen or approved them). custom.json comes from the same Mac, after the tracks, and is kept on
+// the phone like them. They show only in My week, on their days, in a purple card under a bold "CUSTOM WORKOUT · made by
+// Luke, not part of Coach Tom's plan" banner, plus one line under Tom's plan on those days ("Your own workout today: …").
+// Logs live under their own keys (hmf-cw:<id>:w<Monday>:, never the plan's hmf-tp: keys), so a new plan from Tom leaves
+// them alone, and nothing of Tom's plan counts them. Optional each week: an undone one shows nothing. A finished one
+// ends with "Send to Coach Tom" (CUSTOM_SEND_DEFAULT, Luke 25 Dec 2026: primary) and "Save for me" (kept on this phone
+// for Progress, sends nothing). A sent one always starts with CUSTOM_LINE (checked here and again by the page).
+//   HMFPrivate.customToday(h, render)  the line under Tom's plan, or null.  HMFPrivate.customBox(h)  Progress list.
+//   HMFPrivate.customReports()   those reports as messages (custom: true), for the charts, "last time" and PRs.
 (function () {
   "use strict";
   // Only Luke's own link opens this (25 Dec 2026): CHECK is SHA-256("hmf-private-check:" + link), and the Mac's address
@@ -35,8 +45,14 @@
   var TRACKS_KEY = "hmf-private-tracks", REPORTS_KEY = "hmf-track-reports", PICK_KEY = "hmf-track-pick";
   var CLIPS_KEY = "hmf-private-clips", YT_KEY = "hmf-private-yt";  // the lists only, never the videos (25 Dec 2026)
   var WEEK_KEY = "hmf-my-week", VIEW_KEY = "hmf-week-view";
-  var P = window.HMFPrivate = { on: false, clips: false, tracks: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
-    weekBox: weekBox, viewToggle: viewToggle, view: view, mine: mine };
+  var CUSTOM_KEY = "hmf-private-custom", CUSTOM_REPORTS_KEY = "hmf-custom-reports";
+  // Which button leads when a custom workout is finished: "send" (Send to Coach Tom) or "save" (Save for me).
+  var CUSTOM_SEND_DEFAULT = "send";  // Luke, 25 Dec 2026
+  var CUSTOM_LINE = "\u26A0\uFE0F CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan";  // first line of every custom report
+  var CUSTOM_BANNER = "CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan";
+  var P = window.HMFPrivate = { on: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
+    weekBox: weekBox, viewToggle: viewToggle, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports,
+    customLine: CUSTOM_LINE, labelled: labelled };
   var started = false;
 
   function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -54,6 +70,16 @@
       return k && k.id && k.name && Array.isArray(k.workouts) && k.workouts.every(function (w) { return w && w.id && w.name && Array.isArray(w.lines); }); }) ? t : null;
   }
 
+  // custom.json: {version, workouts: [{id, day 0-6 (0 = Sunday), name, minutes, kind "sets" (lines) | "cardio" (segments), …}]}
+  function goodCustom(c) {
+    if (!c || !Array.isArray(c.workouts)) return null;
+    var list = c.workouts.filter(function (w) {
+      return w && /^[a-z0-9-]{1,40}$/.test(w.id || "") && w.name && typeof w.day === "number" && w.day >= 0 && w.day <= 6 &&
+        ((w.kind === "sets" && Array.isArray(w.lines) && w.lines.length && w.lines.every(function (l) { return typeof l === "string"; })) ||
+         (w.kind === "cardio" && Array.isArray(w.segments) && w.segments.length));
+    });
+    return list.length ? { version: String(c.version || "1"), workouts: list } : null;
+  }
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   function sha(text) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); }
   // Is this Luke's own link? The same CHECK, on the phone, with no request (25 Dec 2026: form-check videos are Luke-only
@@ -121,6 +147,11 @@
       }, function (e) {
         if (e && e.status === 404) store(TRACKS_KEY, null);  // taken down on the Mac: forget the copy too
         else P.tracks = goodTracks(stored(TRACKS_KEY));
+      }).then(function () { return get("custom.json"); }).then(function (c) {  // Luke's own workouts (25 Dec 2026)
+        P.custom = goodCustom(c); store(CUSTOM_KEY, P.custom);
+      }, function (e) {
+        if (e && e.status === 404) { P.custom = null; store(CUSTOM_KEY, null); }
+        else P.custom = goodCustom(stored(CUSTOM_KEY));
       }).then(function () { return true; });
     }, function () {
       // Not on Luke's tailnet: every client, Tom, and Luke's own phone offline (or Tailscale paused). Only a device that
@@ -129,6 +160,7 @@
       var c = stored(CLIPS_KEY), t = goodTracks(stored(TRACKS_KEY));
       if (Array.isArray(c) && c.length) { useClips(c); useYt(stored(YT_KEY)); }
       if (t) { P.tracks = t; P.on = true; }
+      if (P.on) P.custom = goodCustom(stored(CUSTOM_KEY));
       return P.on;
     }).then(function (changed) {
       busy = false;
@@ -208,7 +240,23 @@
       ".wk-view { display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin: 0 0 12px; border: 1.5px solid var(--gold); border-radius: 999px; overflow: hidden; }",
       ".wk-view button { min-height: 44px; background: none; border: 0; color: var(--gold); font: 700 14px var(--body); cursor: pointer; }",
       ".wk-view button.on { background: var(--gold); color: #03050b; }",
-      ".wk-btn:focus-visible, .wk-chip:focus-visible, .wk-tools button:focus-visible, .wk-view button:focus-visible, .wk-skool:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }"
+      ".wk-btn:focus-visible, .wk-chip:focus-visible, .wk-tools button:focus-visible, .wk-view button:focus-visible, .wk-skool:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
+      // Custom workouts (25 Dec 2026): purple, so they never look like Tom's plan (gold / blue).
+      ".cw-card { margin: 8px 0 6px; padding: 0 10px 10px; border: 2px solid #c58bff; background: rgba(197,139,255,.06); scroll-margin-top: 70px; }",
+      ".cw-banner { margin: 0 -10px 10px; padding: 9px 10px; background: #c58bff; color: #12051f; font: 800 13px/1.35 var(--body); letter-spacing: .03em; }",
+      ".cw-ih b { display: block; font: 700 16px/1.35 var(--body); color: #e6ccff; } .cw-ih span { display: block; font: 500 13px/1.4 var(--body); color: var(--muted); }",
+      ".cw-about { margin: 6px 0 8px; font: 400 14px/1.5 var(--body); color: var(--text); }",
+      ".cw-note { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid #c58bff; font: 600 14px/1.45 var(--body); color: #e6ccff; }",
+      ".cw-segs { display: grid; gap: 6px; margin: 0 0 10px; padding: 0; list-style: none; counter-reset: cw; }",
+      ".cw-segs li { padding: 10px; border: 1px solid var(--frame-dim); background: rgba(3,5,11,.35); font: 500 15px/1.45 var(--body); color: var(--text); }",
+      ".cw-segs li b { color: #e6ccff; } .cw-segs li small { display: block; color: var(--muted); font: 500 13px/1.4 var(--body); }",
+      ".cw-step { display: grid; grid-template-columns: 44px 1fr 44px; gap: 6px; align-items: center; }",
+      ".cw-step button { min-height: 44px; background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 18px var(--body); cursor: pointer; }",
+      ".cw-step output { text-align: center; font: 700 15px var(--body); color: var(--text); }",
+      ".cw-pair { display: grid; grid-template-columns: 1fr 96px; gap: 6px; }",
+      ".cw-today { display: block; width: 100%; min-height: 44px; margin: 0 0 12px; padding: 10px 12px; text-align: left; border: 1.5px dashed #c58bff; background: rgba(197,139,255,.08); color: #e6ccff; font: 500 14px/1.4 var(--body); cursor: pointer; }",
+      ".cw-today b { font-weight: 800; } .cw-today small { color: var(--muted); font: 500 13px var(--body); }",
+      ".cw-step button:focus-visible, .cw-today:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }"
     ].join("\n");
     document.head.appendChild(st);
   }
@@ -338,16 +386,22 @@
     css();
     var co = window.HMF_COACH || { title: "Coach Tom" }, w = week(), today = new Date().getDay(), ver = String(P.tracks.version || "1");
     var kids = [h("h2", { text: "MY WEEK" }), h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" })];
-    var days = ORDER.filter(function (d) { return (w.days[d] || []).length; });
-    if (!days.length) {
+    var anyTrack = ORDER.some(function (d) { return (w.days[d] || []).length; });
+    var days = ORDER.filter(function (d) { return (w.days[d] || []).length || customOn(d).length; });
+    if (!anyTrack) {
       kids.push(h("p", { class: "wk-empty" }, ["Pick workouts from the tracks below and add them to your week.",
         h("small", { text: "Mix levels as you like: an easier day, a harder one. Each workout says which days it's on." })]));
-      return h("div", { class: "win wk-win" }, kids);
-    }
-    kids.push(h("p", { class: "note", style: "margin:0 0 6px", text: "Built from " + ((co.poss && co.poss(co.title)) || "Coach Tom's") + " tracks. Saved workouts stay on this phone; they aren't sent to " + co.title + "." }));
+      if (!days.length) return h("div", { class: "win wk-win" }, kids);
+    } else kids.push(h("p", { class: "note", style: "margin:0 0 6px", text: "Built from " + ((co.poss && co.poss(co.title)) || "Coach Tom's") + " tracks. Saved workouts stay on this phone; they aren't sent to " + co.title + "." }));
     days.forEach(function (d) {
-      var states = [], focus = [], body = [];
-      w.days[d].forEach(function (it, idx) {
+      var states = [], focus = [], body = [], cdone = false, jumpHere = false;
+      // Custom workouts first (25 Dec 2026). They don't feed the day's IN PROGRESS / SAVE WORKOUT badge: optional, no nag.
+      customOn(d).forEach(function (cw) {
+        body.push(customCard(h, ctx, cw, d)); focus.push("Custom: " + cw.name);
+        if (HMFPlan(h).state(customKey(h, cw)) === "done") cdone = true;
+        if (jump === cw.id) jumpHere = true;
+      });
+      (w.days[d] || []).forEach(function (it, idx) {
         var f = find(it.t, it.w), mid = "wk-mv-" + d + "-" + idx, me = d + ":" + it.t + ":" + it.w;
         if (!f) {  // a workout the tracks no longer have
           body.push(h("div", { class: "wk-item" }, [h("p", { class: "wk-gone", text: "A workout here isn't in the tracks any more." }),
@@ -374,17 +428,190 @@
         item.push(lessonLink(h, f.track, f.w));
         body.push(h("div", { class: "wk-item" }, item.concat(plan.workout(f.w.lines, key, DAYN[d]), f.w.next ? [h("p", { class: "tk-next", text: f.w.next })] : [])));
       });
-      var st = !states.length ? "" : states.every(function (x) { return x === "done"; }) ? "done" : states.some(function (x) { return x === "done" || x === "going"; }) ? "going" : "";
+      var st = !states.length ? (cdone ? "done" : "") : states.every(function (x) { return x === "done"; }) ? "done" : states.some(function (x) { return x === "done" || x === "going"; }) ? "going" : "";
       if (st === "going" && (d + 6) % 7 < (today + 6) % 7) st = "unsent";  // a past day this week with sets ticked but not saved
       var box = h("details", { class: "tp-day" + (st === "done" ? " is-done" : "") }, [h("summary", {}, [DAYN[d], d === today ? h("small", { text: "TODAY" }) : null,
         st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" })
           : st === "unsent" ? h("span", { class: "tp-state going", text: "SAVE WORKOUT" }) : null,
         focus.length ? h("span", { class: "tp-focus", text: focus.join(" + ") }) : null])].concat(body));
-      if (d === today || moveOpen.indexOf(d + ":") === 0) box.open = true;
+      if (d === today || moveOpen.indexOf(d + ":") === 0 || jumpHere) box.open = true;
       kids.push(box);
     });
-    kids.push(h("p", { class: "note", style: "margin:10px 0 0", text: "Add more from the tracks below, or move a workout to another day." }));
+    if (anyTrack) kids.push(h("p", { class: "note", style: "margin:10px 0 0", text: "Add more from the tracks below, or move a workout to another day." }));
     return h("div", { class: "win wk-win" }, kids);
+  }
+
+  // --- Custom workouts (25 Dec 2026) ----------------------------------------------------------------------------------
+  var jump = "";  // a custom workout to scroll to after "Your own workout today" switched to My week
+  function customOn(d) { return ((P.custom && P.custom.workouts) || []).filter(function (cw) { return cw.day === d; }); }
+  function customKey(h, cw) { return HMFPlan(h).weekKey("hmf-cw:" + cw.id + ":"); }  // its own keys, fresh each Monday
+  // The label always comes first; an older or edited label line is replaced, never doubled.
+  function labelled(text) {
+    var l = String(text || "").split("\n");
+    if (l[0] !== CUSTOM_LINE) { if (/^\u26A0\uFE0F?\s*CUSTOM WORKOUT\b/.test(l[0])) l.shift(); l.unshift(CUSTOM_LINE); }
+    return l.join("\n");
+  }
+  function customList() { var l = stored(CUSTOM_REPORTS_KEY); return Array.isArray(l) ? l : []; }
+  // Kept on this phone only (sends nothing). Today's earlier copy of the same workout is replaced.
+  function saveCustom(text, cw, sent) {
+    var l = customList(), at = new Date().toISOString(), was = false;
+    l = l.filter(function (r) { var same = r.w === cw.id && String(r.at).slice(0, 10) === at.slice(0, 10); if (same && r.sent) was = true; return !same; });
+    l.push({ id: "cw-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: at, w: cw.id, name: cw.name, text: labelled(text), sent: !!sent || was });
+    store(CUSTOM_REPORTS_KEY, l.slice(-200));
+    return { ok: true };
+  }
+  function sendCustom(text, cw, ctx) {
+    var t = labelled(text);
+    return ctx.coach(t).then(function (reply) { if (reply && reply.ok) saveCustom(t, cw, true); return reply; });
+  }
+  function customReports() {
+    if (!P.on) return [];
+    return customList().map(function (r) {
+      return { id: r.id, from: "client", text: String(r.text).split("\n").slice(1).join("\n"), at: r.at, custom: true }; });
+  }
+  function customHistory(ctx) {
+    return history(ctx).concat(customReports()).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+  }
+  function customOpts(ctx, cw) {
+    return { label: CUSTOM_LINE, name: cw.name, primary: CUSTOM_SEND_DEFAULT,
+      save: function (t) { return saveCustom(t, cw, false); },
+      coach: ctx.coach ? function (t) { return sendCustom(t, cw, ctx); } : null,
+      queued: ctx.queued, sent: function (reply) { if (ctx.coachSent) ctx.coachSent(reply); else setTimeout(ctx.render, 0); },
+      saved: function () { setTimeout(ctx.render, 0); } };
+  }
+  function dayMonth(iso) { var p = String(iso || "").split("-"); return p.length === 3 ? new Date(+p[0], p[1] - 1, +p[2]).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : ""; }
+  function todayIso() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function customCard(h, ctx, cw, d) {
+    var key = customKey(h, cw);
+    var kids = [h("p", { class: "cw-banner", role: "note", text: CUSTOM_BANNER }),
+      h("div", { class: "cw-ih" }, [h("b", { text: cw.name }), h("span", { text: [cw.minutes ? "About " + cw.minutes + " min" : "", cw.activity || "", "your own workout"].filter(Boolean).join(" · ") })])];
+    if (cw.about) kids.push(h("p", { class: "cw-about", text: cw.about }));
+    if (cw.note) kids.push(h("p", { class: "cw-note", text: cw.note }));
+    if (cw.kind === "sets") {
+      var plan = HMFPlan(h, { send: function (t) { return Promise.resolve(saveCustom(t, cw, false)); }, custom: customOpts(ctx, cw),
+        history: function () { return customHistory(ctx); }, assessed: ctx.assessed });
+      kids = kids.concat(plan.workout(cw.lines, key, DAYN[d]));
+    } else kids = kids.concat(cardio(h, ctx, cw, key));
+    return h("div", { class: "cw-card", id: "cw-" + cw.id, "data-custom": "1" }, kids);
+  }
+  // Cardio (Sunday's intervals): the plan as phases, then rounds, minutes, distance, heart rate, feel and a note instead of
+  // sets × reps. cw.segments ([{kind "steady", label, min} | {kind "intervals", rounds, rounds_goal, work_min, work,
+  // rest_min, rest}]) is what an interval timer can run later; it would fill fb.rounds and fb.mins here.
+  function segText(sg) {
+    if (sg.kind === "intervals") return { b: sg.work_min + " min " + (sg.work || "hard") + " / " + sg.rest_min + " min " + (sg.rest || "easy") + " × " + sg.rounds + " rounds",
+      small: sg.rounds_goal && sg.rounds_goal > sg.rounds ? "Build to " + sg.rounds_goal + " rounds over time" : "" };
+    return { b: (sg.label || "Easy") + " · " + sg.min + " min", small: "" };
+  }
+  function roundsOf(cw) { var s = cw.segments.filter(function (x) { return x.kind === "intervals"; })[0]; return s ? s : null; }
+  function cardio(h, ctx, cw, key) {
+    var fb; try { fb = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { fb = {}; }
+    function keep() { try { localStorage.setItem(key + "fb", JSON.stringify(fb)); } catch (e) {} }
+    var iv = roundsOf(cw), goal = iv ? iv.rounds : 0;
+    var segs = h("ol", { class: "cw-segs", "data-segments": JSON.stringify(cw.segments) }, cw.segments.map(function (sg) {
+      var t = segText(sg); return h("li", {}, [h("b", { text: t.b }), t.small ? h("small", { text: t.small }) : null]); }));
+    var out = h("output", { "aria-live": "polite" });
+    function showRounds() { out.textContent = fb.rounds == null || fb.rounds === "" ? "– of " + goal + " rounds" : fb.rounds + " of " + goal + " rounds"; }
+    function step(n) { var v = (+fb.rounds || 0) + n; fb.rounds = Math.max(0, Math.min(20, v)); keep(); showRounds(); }
+    showRounds();
+    function num(k, place, label, max) {
+      var el = h("input", { class: "fb-in", type: "number", inputmode: k === "dist" ? "decimal" : "numeric", min: "0", max: String(max), step: k === "dist" ? "0.01" : "1",
+        placeholder: place, "aria-label": label, oninput: function (e) { fb[k] = e.target.value; keep(); } });
+      el.value = fb[k] || ""; return el;
+    }
+    function seg(k, choices, label) {
+      var btns = choices.map(function (c) { return h("button", { type: "button", class: fb[k] === c ? "on" : null, "aria-pressed": fb[k] === c ? "true" : "false", text: c, onclick: function () {
+        fb[k] = fb[k] === c && k !== "unit" ? "" : c; keep();
+        btns.forEach(function (b) { var on = b.textContent === fb[k]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }); } }); });
+      return h("div", { class: "fb-seg", role: "group", "aria-label": label }, btns);
+    }
+    if (!fb.unit) fb.unit = (stored("hmf-cw-unit") === "mi") ? "mi" : "km";
+    var note = h("textarea", { class: "fb-in", rows: "2", maxlength: "300", placeholder: "Anything to remember? How the legs felt, the weather", "aria-label": "Note",
+      oninput: function (e) { fb.note = e.target.value; keep(); } });
+    note.value = fb.note || "";
+    var msg = h("div", { class: "fb-msg", hidden: true }), sendBtn, saveBtn;
+    var at = function (iso) { var d = new Date(iso); return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+    var co = (window.HMF_COACH && HMF_COACH.title) || "Coach Tom";
+    function waiting() {
+      if (!fb.queued || !ctx.queued) return false;
+      var q = ctx.queued(fb.queued); if (q === "waiting") return true;
+      if (q) fb.sent_at = q; delete fb.queued; keep(); return false;
+    }
+    function line() {
+      var said = [];
+      if (waiting()) said.push("Waiting to send to " + co + " — it goes when you're back online.");
+      else if (fb.sent_at) said.push("Sent to " + co + " · " + at(fb.sent_at) + ", marked as your own workout.");
+      if (fb.saved_at && !fb.sent_at && !fb.queued) said.push("Saved for you · " + at(fb.saved_at) + ". It's on the Progress tab; nothing was sent.");
+      msg.className = "fb-msg ok"; msg.hidden = !said.length; msg.textContent = said.join(" ");
+      saveBtn.textContent = fb.saved_at ? "Save the changes for me" : "Save for me";
+      if (sendBtn) sendBtn.textContent = fb.sent_at || fb.queued ? "Send an update to " + co : "Send to " + co;
+    }
+    function clean(v, n) { return String(v || "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").replace(/^["“”\s]+|["“”\s]+$/g, "").slice(0, n); }
+    function text() {
+      var mins = parseInt(fb.mins, 10), dist = parseFloat(String(fb.dist || "").replace(",", ".")), hr = parseInt(fb.hr, 10), r = fb.rounds;
+      if (!(mins > 0) && !(r > 0)) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "Add the rounds you did or the total minutes first."; return ""; }
+      var d = new Date(), head = "✅ TRAINING LOG · " + d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + " · Custom: " + cw.name.replace(/·/g, "-");
+      var main = [cw.name.replace(/·/g, "-")].concat(mins > 0 && mins <= 600 ? [mins + " min"] : [], fb.felt ? [fb.felt] : []).join(" · ");
+      var extra = [r != null && r !== "" ? "Rounds: " + r + " of " + goal + (iv ? " (" + iv.work_min + " min " + (iv.work || "hard") + " / " + iv.rest_min + " min " + (iv.rest || "easy") + ")" : "") : "",
+        dist > 0 && dist < 1000 ? "Distance: " + (Math.round(dist * 100) / 100) + " " + fb.unit : "", hr > 30 && hr < 250 ? "Avg HR: " + hr + " bpm" : ""].filter(Boolean).join(" · ");
+      var t = [CUSTOM_LINE, head, main].concat(extra ? [extra] : [], clean(fb.note, 300) ? ["\"" + clean(fb.note, 300) + "\""] : []);
+      return t.join("\n");
+    }
+    function fail(btn, e) { btn.disabled = false; line(); msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't go through. Try again."; }
+    saveBtn = h("button", { type: "button", class: "cw-btn" + (CUSTOM_SEND_DEFAULT === "save" || !ctx.coach ? " main" : ""), onclick: function () {
+      var t = text(); if (!t) return;
+      saveCustom(t, cw, false); fb.saved_at = new Date().toISOString(); keep(); line(); setTimeout(ctx.render, 0);
+    } });
+    sendBtn = ctx.coach ? h("button", { type: "button", class: "cw-btn" + (CUSTOM_SEND_DEFAULT === "save" ? "" : " main"), onclick: function () {
+      var t = text(); if (!t) return;
+      sendBtn.disabled = true; sendBtn.textContent = "Sending…";
+      sendCustom(t, cw, ctx).then(function (reply) {
+        if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
+        if (reply.queued) fb.queued = reply.cid; else { fb.sent_at = new Date().toISOString(); delete fb.queued; }
+        keep(); sendBtn.disabled = false; line();
+        if (ctx.coachSent) ctx.coachSent(reply); else setTimeout(ctx.render, 0);
+      }).catch(function (e) { fail(sendBtn, e); });
+    } }) : null;
+    line();
+    var unitSeg = seg("unit", ["km", "mi"], "Distance unit");
+    unitSeg.addEventListener("click", function () { store("hmf-cw-unit", fb.unit); });
+    var btns = CUSTOM_SEND_DEFAULT === "save" ? [saveBtn, sendBtn] : [sendBtn, saveBtn];
+    return [segs, h("div", { class: "fb-box cw-log" }, [h("p", { class: "fb-h" }, ["LOG YOUR RUN ", h("small", { text: "· all optional" })]),
+      h("div", { class: "fb-row" }, ["Rounds done", h("div", { class: "cw-step" }, [
+        h("button", { type: "button", "aria-label": "One round less", text: "−", onclick: function () { step(-1); } }), out,
+        h("button", { type: "button", "aria-label": "One round more", text: "+", onclick: function () { step(1); } })])]),
+      h("div", { class: "fb-row" }, ["Total minutes", num("mins", "e.g. " + (cw.minutes || 35), "Total minutes", 600)]),
+      h("div", { class: "fb-row" }, ["Distance", h("div", { class: "cw-pair" }, [num("dist", "optional", "Distance (optional)", 999), unitSeg])]),
+      h("div", { class: "fb-row" }, ["Avg heart rate", num("hr", "optional, bpm", "Average heart rate (optional)", 250)]),
+      h("div", { class: "fb-row" }, ["How it felt", seg("felt", ["Easy", "Normal", "Hard"], "How it felt")]),
+      note,
+      h("p", { class: "note", style: "margin:8px 0" }, ["Your own workout: it never counts toward " + co + "'s plan. Skip it any week and nothing nags you."]),
+      h("div", { class: "cw-btns" }, btns.filter(Boolean)), msg])];
+  }
+  // Under Tom's plan on a custom workout's day: one line that opens it in My week.
+  function customToday(h, render) {
+    if (!P.on || !P.tracks || !P.custom || !window.HMFPlan) return null;
+    var cw = customOn(new Date().getDay())[0];
+    if (!cw) return null;
+    css();
+    var later = cw.from && todayIso() < cw.from;
+    return h("button", { type: "button", class: "cw-today", "aria-label": "Your own workout today: " + cw.name + ". Opens it in My week.", onclick: function () {
+      store(VIEW_KEY, "mine"); jump = cw.id; render();
+      var el = document.getElementById("cw-" + cw.id); if (el) el.scrollIntoView({ block: "start" });
+      jump = "";
+    } }, ["Your own workout today: ", h("b", { text: cw.name }), later ? h("small", { text: " · from the week of " + dayMonth(cw.from) }) : null, " ›"]);
+  }
+  // Progress tab: the custom workouts kept on this phone, newest first, each under its banner.
+  function customBox(h) {
+    if (!P.on || !window.HMFPlan) return null;
+    var list = customList().slice(-30).reverse();
+    if (!list.length) return null;
+    var stamp = function (at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+    var co = (window.HMF_COACH && HMF_COACH.title) || "Coach Tom";
+    return h("div", { class: "win" }, [h("h2", { text: "YOUR CUSTOM WORKOUTS" }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: "Your own workouts, kept on this phone, newest first. Not part of " + co + "'s plan." }),
+      h("div", { class: "thread reports" }, list.map(function (r) {
+        return h("div", { class: "bubble me report" }, [HMFPlan(h).report(r.text, { at: r.at, history: customReports() }) || r.text,
+          h("small", { text: (r.sent ? "Sent to " + co + " · " : "Saved for you · ") + stamp(r.at) })]); }))]);
   }
 
   // Progress tab: the track workouts saved on this phone, newest first (Tom's reports have their own window).

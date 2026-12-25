@@ -34,6 +34,12 @@
 // videos' ids with it, and the page sends the report once they're up. Reports with no video are sent exactly as before.
 // report(text, ctx) shows a calm blue "🎥 Form check" badge; on Tom's dashboard ctx.formBadge / ctx.videoBox(n) put his
 // badge and the players in (coach.html). calendar() events can carry a note line (e.g. videos to watch before a call).
+// Custom workouts (Luke, 25 Dec 2026; Luke-only, private.js): opts.custom {label, name, primary "send"|"save", save(text),
+// coach(text) or null, sent(reply)} words the log as the person's own and ends with two buttons, "Send to Coach Tom" and
+// "Save for me". Every such report starts with the label line ("⚠️ CUSTOM WORKOUT · made by Luke, not part of Coach Tom's
+// plan"), then the usual report. report() draws that line as a purple banner over the card (both pages), and nothing
+// that counts Tom's plan (day badges, "this week", Needs a look, the client list) reads it, since its first line isn't
+// "📋". Progress marks exercises that only ever came from custom workouts (messages with m.custom) "CUSTOM".
 (function () {
   var CO = window.HMF_COACH;  // coach.js: the coach's name in the cards' wording (Release C part 2)
   var st = document.createElement("style");
@@ -228,7 +234,14 @@
     ".wr-ex .pain { display: block; color: var(--warn); font-size: 13px; }",
     ".wr-ex.wr-skip { opacity: .55; }",
     ".wr-tag { font: 700 11px var(--mono); letter-spacing: .08em; padding: 3px 6px; border: 1px solid var(--frame-dim); align-self: start; white-space: nowrap; }",
-    ".wr-tag.easy { color: var(--ice); border-color: var(--ice); } .wr-tag.right, .wr-tag.normal { color: var(--done); border-color: var(--done); } .wr-tag.hard { color: var(--gold); border-color: var(--gold); }"
+    ".wr-tag.easy { color: var(--ice); border-color: var(--ice); } .wr-tag.right, .wr-tag.normal { color: var(--done); border-color: var(--done); } .wr-tag.hard { color: var(--gold); border-color: var(--gold); }",
+    // Custom workouts (25 Dec 2026, Luke-only): purple, never Tom's gold or blue.
+    ".wr-custom { margin: 0 0 8px; padding: 8px 10px; border: 2px solid #c58bff; background: rgba(197,139,255,.16); color: #e6ccff; font: 800 13px/1.4 var(--body); letter-spacing: .02em; }",
+    ".pg-cu { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; border: 1px solid #c58bff; color: #e6ccff; font: 800 10px/1.5 var(--mono); letter-spacing: .06em; vertical-align: 2px; white-space: nowrap; }",
+    ".cw-btns { display: grid; gap: 8px; margin-top: 4px; }",
+    ".cw-btn { display: block; width: 100%; min-height: 48px; padding: 12px; text-align: center; font: 700 16px var(--body); cursor: pointer; border: 2px solid #c58bff; background: none; color: #e6ccff; }",
+    ".cw-btn.main { background: #c58bff; color: #12051f; } .cw-btn:disabled { opacity: .5; cursor: default; }",
+    ".cw-btn:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }"
   ].join("\n");
   document.head.appendChild(st);
   // Watch Coach Tom (and, Luke-only, the YouTube search link): styles only once there are clips (the preview, or
@@ -531,6 +544,9 @@
   // Friday"). The page redraws often (messages, the outbox, private.js), and each redraw opened only today's day. Now a
   // day the person opened or closed stays that way for this session (kept per plan week + day, also in sessionStorage);
   // today starts open only while nothing is remembered.
+  // Custom workouts (25 Dec 2026): the label line that starts every custom report, and how it's recognised.
+  var CUSTOM_RX = /^\u26A0\uFE0F?\s*CUSTOM WORKOUT\b/;
+  function customLabel(l) { return CUSTOM_RX.test(String(l || "")) ? String(l) : "\u26A0\uFE0F CUSTOM WORKOUT · not part of " + CO.poss(CO.title) + " plan"; }
   var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
   function dayOpenMap() {
     if (!dayOpenMem) { try { dayOpenMem = JSON.parse(sessionStorage.getItem(DAY_OPEN_KEY) || "{}") || {}; } catch (e) { dayOpenMem = {}; } }
@@ -686,7 +702,7 @@
     function dayState(k) {
       if (!k) return "";
       var fb; try { fb = JSON.parse(localStorage.getItem(k + "fb") || "{}") || {}; } catch (e) { fb = {}; }
-      if (fb.sent_at || fb.queued) return "done";
+      if (fb.sent_at || fb.queued || fb.saved_at) return "done";  // saved_at: a custom workout kept on the phone (25 Dec 2026)
       var ex = fb.ex || {}, going = Object.keys(ex).some(function (j) { return (ex[j].sets || []).some(function (r) { return r && r.done; }); });
       for (var j = 0; !going && j < 40; j++) { try { if (localStorage.getItem(k + j) === "1") going = true; } catch (e) { break; } }
       return going ? "going" : "";
@@ -863,7 +879,7 @@
       return h("div", { class: "fb-box" }, [h("p", { class: "fb-h" }, ["BEFORE YOU START ", h("small", { text: "· optional" })]),
         h("div", { class: "fb-row" }, ["Sleep last night", seg(fb, key, ["sleep"], ["Poor", "OK", "Good"], "Sleep last night")]),
         h("div", { class: "fb-row" }, ["Energy today", seg(fb, key, ["energy"], ["Low", "Normal", "High"], "Energy today")]),
-        field(fb, key, ["note"], opts.track ? "Anything to remember? e.g. busy weekend, sore legs" : "Anything " + CO.name + " should know? e.g. busy weekend, sore legs", 300, 2)]);
+        field(fb, key, ["note"], opts.track || opts.custom ? "Anything to remember? e.g. busy weekend, sore legs" : "Anything " + CO.name + " should know? e.g. busy weekend, sore legs", 300, 2)]);
     }
     // line: the plan's text for this exercise. Its "2×10" becomes a one-tap fill the client can edit ("2×8").
     // "⏱ Rest 2:00 · change" → −15 / time / +15 / "Tom's 2:00" (or "Reset" to 1:30 when Tom gave none).
@@ -892,7 +908,7 @@
       var pain = field(fb, key, ["ex", i, "pain"], "Where, and what kind of pain?", 300, 1);
       pain.hidden = !ex.painOn && !ex.pain;
       // A plain safety line whenever the pain box is open (23 Dec 2026, from the app review). Neutral, not medical advice.
-      var safe = h("p", { class: "fb-safe", hidden: pain.hidden, text: (opts.track ? "Stop this exercise. " : "Stop this exercise and tell " + CO.title + " here (only " + CO.he + " sees it). ") + "If you have chest pain, feel dizzy or faint, or can't catch your breath, stop now and get medical help." });
+      var safe = h("p", { class: "fb-safe", hidden: pain.hidden, text: (opts.track || opts.custom ? "Stop this exercise. " : "Stop this exercise and tell " + CO.title + " here (only " + CO.he + " sees it). ") + "If you have chest pain, feel dizzy or faint, or can't catch your breath, stop now and get medical help." });
       var pb = h("button", { type: "button", class: "fb-pain" + (pain.hidden ? "" : " on"), text: "⚠ Pain or discomfort", onclick: function () {
         pain.hidden = !pain.hidden; safe.hidden = pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
         pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (!pain.hidden) pain.focus(); } });
@@ -1141,6 +1157,7 @@
       return box;
     }
     function finish(fb, key, names, done, day) {
+      if (opts.custom) return customFinish(fb, key, names, done, day);
       var msg = h("div", { class: "fb-msg", hidden: true });
       msg._fvRefresh = function () { sentLine(); };  // form-video upload progress, updated in place (index.html)
       // Offline (23 Dec 2026): the page keeps a report it couldn't send (reply.queued) and says so until it goes.
@@ -1184,6 +1201,59 @@
         h("div", { style: "height:8px" }), field(fb, key, ["after"], tk ? "Anything else to remember? What felt good, what didn't" : "Anything else for " + CO.name + "? What felt good, what didn't", 300, 2),
         h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), btn, msg]);  // Preview/Copy removed (Luke, 22 Dec 2026: confusing for clients)
     }
+    // A custom workout's end (25 Dec 2026): "Send to Coach Tom" and "Save for me", which one leads set by opts.custom.primary.
+    // Both keep it on the phone (opts.custom.save) for Progress; Send also sends it to Tom through the page's outbox.
+    function customFinish(fb, key, names, done, day) {
+      var c = opts.custom, msg = h("div", { class: "fb-msg", hidden: true }), saveBtn, sendBtn;
+      var at = function (iso) { var d = new Date(iso); return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+      function waiting() {
+        if (!fb.queued || !c.queued) return false;
+        var q = c.queued(fb.queued);
+        if (q === "waiting") return true;
+        if (q) fb.sent_at = q;
+        delete fb.queued; saveFb(key, fb); return false;
+      }
+      function line() {
+        var said = [];
+        if (waiting()) said.push("Waiting to send to " + CO.title + " — it goes when you're back online.");
+        else if (fb.sent_at) said.push("Sent to " + CO.title + " · " + at(fb.sent_at) + ", marked as your own workout.");
+        if (fb.saved_at && !fb.sent_at && !fb.queued) said.push("Saved for you · " + at(fb.saved_at) + ". It's on the Progress tab; nothing was sent.");
+        msg.className = "fb-msg ok"; msg.hidden = !said.length; msg.textContent = said.join(" ");
+        if (saveBtn) saveBtn.textContent = fb.saved_at ? "Save the changes for me" : "Save for me";
+        if (sendBtn) sendBtn.textContent = fb.sent_at || fb.queued ? "Send an update to " + CO.title : "Send to " + CO.title;
+      }
+      function text() {
+        var t = reportText(fb, names, done, day);
+        if (t.length > 2000) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and try again."; return ""; }
+        return t;
+      }
+      function fail(btn, e) { btn.disabled = false; line(); msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't go through. Try again."; }
+      saveBtn = h("button", { type: "button", class: "cw-btn" + (c.primary === "save" || !c.coach ? " main" : ""), onclick: function () {
+        var t = text(); if (!t) return;
+        saveBtn.disabled = true; saveBtn.textContent = "Saving…";
+        Promise.resolve(c.save(t, false)).then(function (r) {
+          if (!r || !r.ok) throw new Error("");
+          fb.saved_at = new Date().toISOString(); saveFb(key, fb); saveBtn.disabled = false; line(); if (c.saved) c.saved();
+        }).catch(function (e) { fail(saveBtn, e); });
+      } });
+      sendBtn = c.coach ? h("button", { type: "button", class: "cw-btn" + (c.primary === "save" ? "" : " main"), onclick: function () {
+        var t = text(); if (!t) return;
+        sendBtn.disabled = true; sendBtn.textContent = "Sending…";
+        c.coach(t).then(function (reply) {
+          if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
+          if (reply.queued) fb.queued = reply.cid; else { fb.sent_at = new Date().toISOString(); delete fb.queued; }
+          saveFb(key, fb); sendBtn.disabled = false; line();
+          if (c.sent) c.sent(reply);
+        }).catch(function (e) { fail(sendBtn, e); });
+      } }) : null;
+      line();
+      var btns = c.primary === "save" ? [saveBtn, sendBtn] : [sendBtn, saveBtn];
+      return h("div", { class: "fb-box" }, [h("p", { class: "fb-h" }, ["HOW DID IT GO? ", h("small", { text: "· optional" })]),
+        seg(fb, key, ["overall"], ["Too easy", "Just right", "Too hard"], "How did the workout go"),
+        h("div", { style: "height:8px" }), field(fb, key, ["after"], "Anything else to remember? What felt good, what didn't", 300, 2),
+        h("p", { class: "note", style: "margin:8px 0" }, ["Your own workout: it never counts toward " + CO.poss(CO.title) + " plan. Skip it any week and nothing nags you."]),
+        h("div", { class: "cw-btns" }, btns.filter(Boolean)), msg]);
+    }
     // Outside Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"; and below it too), for reps
     // and seconds: {above: "did 10–12, plan 6–8 reps", below: "did 4–5, plan 6–8 reps"}, each only when it happened.
     function rangeFlags(ex) {
@@ -1197,8 +1267,10 @@
     }
     // The message Tom gets. Plain text, so it reads fine anywhere; report() draws it as a card.
     function reportText(fb, names, done, day) {
-      var now = new Date(), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (day ? " · " + day + "'s plan" : "")
-        + (opts.track ? " · Track: " + clean(opts.track, 80).replace(/·/g, "-") : "")];  // a track's report says so (Tom could tell them apart later)
+      var now = new Date(), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+        + (opts.custom ? " · Custom: " + clean(opts.custom.name, 60).replace(/·/g, "-") : (day ? " · " + day + "'s plan" : "")
+        + (opts.track ? " · Track: " + clean(opts.track, 80).replace(/·/g, "-") : ""))];  // a track's report says so (Tom could tell them apart later)
+      if (opts.custom) out.unshift(customLabel(opts.custom.label));  // the very first line, before anything else (25 Dec 2026)
       var ready = [fb.sleep && "Sleep: " + fb.sleep, fb.energy && "Energy: " + fb.energy].filter(Boolean);
       if (ready.length) out.push(ready.join(" · "));
       if (clean(fb.note, 300)) out.push("Before: \"" + clean(fb.note, 300) + "\"");
@@ -1424,7 +1496,7 @@
     }
     function workouts(msgs) {
       return (msgs || []).filter(function (m) { return m && m.from === "client" && /^📋 WORKOUT REPORT/.test(m.text || ""); })
-        .map(function (m) { return { at: m.at, items: reportItems(m.text), stretch: !!m.stretch }; });
+        .map(function (m) { return { at: m.at, items: reportItems(m.text), stretch: !!m.stretch, custom: !!m.custom }; });
     }
     // Charts track lifts and skills (Luke, 25 Dec 2026): warm-ups, mobility drills and cool-down stretches stay in the plan,
     // the logging and the reports, but not in the progress charts, the lift chips or the weekly volume. Warm-up / cool-down
@@ -1516,25 +1588,26 @@
         var lines = String(m.text).split("\n"), what = (lines[1] || "").split(" · "), mins = /(\d+)\s*min/.exec(lines[1] || ""), at = m.at;
         var d = /([A-Za-z]{3})\w*\.? (\d{1,2})\s*$/.exec(lines[0] || ""), sent = new Date(m.at), mi = d ? MON.indexOf(d[1].toLowerCase()) : -1;
         if (mi >= 0 && !isNaN(sent)) { var day = new Date(sent.getFullYear(), mi, +d[2], 12); if (day - sent > 2 * 86400000) day.setFullYear(day.getFullYear() - 1); at = day.toISOString(); }
-        return { at: at, type: String(what[0] || "").trim(), min: mins ? parseInt(mins[1], 10) : 0 };
+        return { at: at, type: String(what[0] || "").trim(), min: mins ? parseInt(mins[1], 10) : 0, custom: !!m.custom };
       }).filter(function (l) { return l.type; });
     }
     function allSeries(ws, msgs) {
       var by = {}, order = [];
-      function add(c, at, m, group) {
+      function add(c, at, m, group, custom) {
         var s = by[c.key];
         if (!s) { s = by[c.key] = { key: c.key, name: c.name, group: group || c.group, entries: [] }; order.push(c.key); }
         s.entries.push({ at: at, m: m });
+        if (!custom) s.notCustom = true;  // "CUSTOM" only on exercises that never came from anything else (25 Dec 2026)
       }
       ws.forEach(function (w) { liftItems(w).forEach(function (x) {
         if (!x.did || x.did === "not done") return;
-        add(canon(x.name), w.at, metricOf(x.did));
+        add(canon(x.name), w.at, metricOf(x.did), null, w.custom);
       }); });
-      trainingLogs(msgs).forEach(function (l) { add(canon(l.type), l.at, l.min > 0 ? { kind: "min", v: l.min, score: l.min } : null, "cond"); });
+      trainingLogs(msgs).forEach(function (l) { add(canon(l.type), l.at, l.min > 0 ? { kind: "min", v: l.min, score: l.min } : null, "cond", l.custom); });
       return order.map(function (k) {
         var s = by[k], count = {}, last = "";
         s.entries.forEach(function (e) { if (e.at > last) last = e.at; if (e.m) count[e.m.kind] = (count[e.m.kind] || 0) + 1; });
-        s.last = last;
+        s.last = last; s.custom = !s.notCustom;
         s.kind = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; })[0] || "";
         var day = {};  // one point per session: its best
         s.entries.forEach(function (e) { if (!e.m || e.m.kind !== s.kind) return; var p = day[e.at]; if (!p || e.m.score > p.score) day[e.at] = { at: e.at, v: Math.max(e.m.v, p ? p.v : 0), score: e.m.score, set: e.m.set }; });
@@ -1591,10 +1664,10 @@
           kids.push(h("h3", { class: "pg-gh" }, [g[1], h("small", { text: " · " + rows.length }), h("span", { class: "sr", text: rows.length === 1 ? " exercise" : " exercises" })]),
             h("div", { class: "pg-rows" }, rows.map(function (x) {
               var isOpen = x.key === open, id = "pg-" + tag + "-" + (++seq), vals = x.pts.slice(-8).map(function (p) { return val(x, p.v); });
-              var say = x.name + ". " + (x.best ? "Best " + bestTxt(x) : bestTxt(x)) + ". Last done " + md(x.last) + "." + (x.pr ? " New personal record last time." : "") + (x.pts.length ? (isOpen ? " Hide chart." : " Show chart.") : "");
+              var say = x.name + (x.custom ? " (custom workout)" : "") + ". " + (x.best ? "Best " + bestTxt(x) : bestTxt(x)) + ". Last done " + md(x.last) + "." + (x.pr ? " New personal record last time." : "") + (x.pts.length ? (isOpen ? " Hide chart." : " Show chart.") : "");
               var row = h(x.pts.length ? "button" : "div", { type: x.pts.length ? "button" : null, class: "pg-row", "aria-expanded": x.pts.length ? (isOpen ? "true" : "false") : null, "aria-controls": x.pts.length ? id : null, "aria-label": x.pts.length ? say : null,
                 onclick: function () { if (!x.pts.length) return; st.open = isOpen ? null : x.key; popts.openFirst = false; draw(); var b = document.querySelector('[aria-controls="' + id + '"]'); if (b) b.focus(); } }, [
-                h("span", { class: "pg-nm" }, [x.name, x.pr ? h("span", { class: "pg-pr", text: "PR" }) : null]),
+                h("span", { class: "pg-nm" }, [x.name, x.pr ? h("span", { class: "pg-pr", text: "PR" }) : null, x.custom ? h("span", { class: "pg-cu", text: "CUSTOM" }) : null]),
                 h("span", { class: "pg-meta" }, [h("b", { text: bestTxt(x) }), " · " + md(x.last)]),
                 vals.length ? spark(vals) : h("span", { class: "pg-spark" }),
                 h("span", { class: "pg-chev", "aria-hidden": "true", text: x.pts.length ? "›" : "" })]);
@@ -1682,6 +1755,11 @@
     function report(text, ctx) {
       ctx = ctx || {};
       var lines = String(text || "").split("\n");
+      // A custom workout (25 Dec 2026): its first line becomes a banner over the usual card.
+      if (CUSTOM_RX.test(lines[0]) && lines.length > 1) {
+        var inner = report(lines.slice(1).join("\n"), ctx);
+        return inner ? h("div", { class: "wr-cw" }, [h("p", { class: "wr-custom", role: "note", text: lines[0] }), inner]) : null;
+      }
       if (/^✅ TRAINING LOG/.test(lines[0])) {
         var lk = [h("p", { class: "wr-h", text: lines[0].replace(/^✅\s*/, "") })];
         lines.slice(1).forEach(function (l) {
@@ -1899,6 +1977,7 @@
   // index.html: while the video picker or a clip player is open, hold redraws; onFree(fn) runs fn once neither is
   // (25 Dec 2026). picking/onPicked are the older names.
   window.HMFPlan.busy = busy;
+  window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
   window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };
   window.HMFPlan.picking = busy;
   window.HMFPlan.onPicked = window.HMFPlan.onFree;

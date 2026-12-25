@@ -316,8 +316,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="vshrink.js?v=20261225trim4"></script>
 <script src="vtrim.js?v=20261225c"></script>
 <script src="formvideo.js?v=20261225trim4"></script>
-<script src="plancards.js?v=20261225pause"></script>
-<script src="private.js?v=20261225also"></script>
+<script src="plancards.js?v=20261225custom"></script>
+<script src="private.js?v=20261225custom"></script>
 <script src="sharecard.js?v=20261224c"></script>
 <script src="tour.js?v=20261225a"></script>
 <script>
@@ -1404,16 +1404,26 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var pg = HMFPlan(h).progress && HMFPlan(h).progress(progressMsgs(), "YOUR PROGRESS", { openFirst: !!s.ex }), rb = reportsBox();
     // Workout tracks (LUKE-ONLY UNTIL TOM AGREES, private.js): only on Luke's own devices; null for everyone else. With no
     // plan from Tom yet the tracks come first (the free-member view); after Tom's plan otherwise.
-    var hasPlan = !!(r.training && r.training.text), tkCtx = { history: allMsgs, assessed: function () { return s.result; }, render: render, hasPlan: hasPlan };
+    var hasPlan = !!(r.training && r.training.text), tkCtx = { history: allMsgs, assessed: function () { return s.result; }, render: render, hasPlan: hasPlan,
+      // Luke's custom workouts (private.js, 25 Dec 2026): "Send to Coach Tom" goes through the outbox like a report, but
+      // only with the "⚠️ CUSTOM WORKOUT" first line; anything without it is refused here.
+      coach: preview || !token ? null : function (text) {
+        if (!HMFPlan.isCustom || !HMFPlan.isCustom(text)) return Promise.reject(new Error("That report isn't marked as your own workout, so it wasn't sent."));
+        return sendOrQueue(text, "report"); },
+      coachSent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
+      queued: queuedState };
     var tracksWin = privateOn() && !s.ex ? HMFPrivate.section(h, tkCtx) : null;
     var trackReps = privateOn() && !s.ex ? HMFPrivate.reportsBox(h) : null;
     // My week (25 Dec 2026, same gate): with no plan from Tom it's the main view; with his plan, only when they pick it
     // ("Tom's plan / My week"), so Tom's plan stays the default for clients.
     var mine = tracksWin && HMFPrivate.weekBox && (!hasPlan || HMFPrivate.view() === "mine");
     var weekWin = mine ? HMFPrivate.weekBox(h, tkCtx) : null, viewPick = tracksWin && hasPlan && HMFPrivate.viewToggle ? HMFPrivate.viewToggle(h, render) : null;
+    // On a custom workout's day, one line under Tom's plan opens it in My week (Luke-only, 25 Dec 2026).
+    var cwLine = viewPick && !weekWin && HMFPrivate.customToday ? HMFPrivate.customToday(h, render) : null;
+    var cwReps = privateOn() && !s.ex && HMFPrivate.customBox ? HMFPrivate.customBox(h) : null;
     var groups = {
-      plan: tracksWin ? (hasPlan ? [viewPick].concat(weekWin ? [weekWin, tracksWin] : [planWin, tracksWin]) : [weekWin, tracksWin, planWin]).filter(Boolean) : [planWin],
-      progress: [pg, rb, trackReps].filter(Boolean),
+      plan: tracksWin ? (hasPlan ? [viewPick].concat(weekWin ? [weekWin, tracksWin] : [planWin, cwLine, tracksWin]) : [weekWin, tracksWin, planWin]).filter(Boolean) : [planWin],
+      progress: [pg, rb, cwReps, trackReps].filter(Boolean),
       // Notifications: on the web as before; in the app only in builds with its own push (24 Dec 2026; HMFApp.native).
       coach: [callBox(), messageBox()].concat(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native())) ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
       me: withShare(heroFirst(out), r).concat([linkBox(), dataBox(), tourLink(r), feedbackBox()])
@@ -1769,7 +1779,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
 
   // --- Workout reports and training logs, apart from messages (Tom, 23 Dec 2026) --------------------------------
-  function isReport(m) { return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); }
+  function isReport(m) { return m.from === "client" && (/^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") || !!(window.HMFPlan && HMFPlan.isCustom && HMFPlan.isCustom(m.text))); }  // + Luke's custom ones (25 Dec 2026)
   function stamp(at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
   function reportsBox() {
     var reps = (s.messages || []).filter(isReport).slice(-30).reverse();  // newest first
@@ -1906,7 +1916,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function privateOn() { return !!(window.HMFPrivate && HMFPrivate.on); }
   function progressMsgs() {
     if (s.ex) return allMsgs();  // the tour's example: only its own made-up reports
-    var tr = privateOn() ? HMFPrivate.reports() : [];
+    var tr = privateOn() ? HMFPrivate.reports().concat(HMFPrivate.customReports ? HMFPrivate.customReports() : []) : [];
     return tr.length ? allMsgs().concat(tr).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }) : allMsgs();
   }
   // Messages plus reports still waiting, so "this week", the charts and "last time" count a workout logged offline.

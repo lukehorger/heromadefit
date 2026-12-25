@@ -376,7 +376,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261224a"></script>
 <script src="app.js?v=20261224n"></script>
-<script src="plancards.js?v=20261225pause"></script>
+<script src="plancards.js?v=20261225custom"></script>
 <script>
 (function () {
   "use strict";
@@ -595,7 +595,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function status(it) {
     var n = unread(it);
     var news = it.messages.filter(function (m) { return m.from === "client" && m.at > lastSeen(it); });
-    var tag = news.some(function (m) { return /^📋 WORKOUT REPORT/.test(m.text); }) ? "WORKOUT REPORT"
+    var tag = news.some(function (m) { return !!(window.HMFPlan && HMFPlan.isCustom && HMFPlan.isCustom(m.text)); }) ? "CUSTOM WORKOUT"  // Luke's own, not your plan (25 Dec 2026)
+      : news.some(function (m) { return /^📋 WORKOUT REPORT/.test(m.text); }) ? "WORKOUT REPORT"
       : news.some(function (m) { return /^✅ TRAINING LOG/.test(m.text); }) ? "TRAINING LOG" : "";  // other training (22 Dec 2026)
     if (n && tag) return [n === 1 ? tag : tag + " + " + (n - 1) + " MORE", " msg"];
     if (n) return [n === 1 ? "NEW MESSAGE" : n + " NEW MESSAGES", " msg"];
@@ -1070,7 +1071,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // The message box grows with the text (Luke, 7 Dec 2026: pasting a long message left a tiny box to edit in).
   function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
   // Workout reports and training logs (Tom, 23 Dec 2026: apart from messages), newest first, as cards.
-  function isReport(m) { return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); }
+  // A custom workout (Luke-only, 25 Dec 2026: "⚠️ CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan" on its first
+  // line) goes with the reports too; plancards.js draws that line as a purple banner over the card.
+  function isReport(m) { return m.from === "client" && (/^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") || !!(window.HMFPlan && HMFPlan.isCustom && HMFPlan.isCustom(m.text))); }
   function reportsBox(it) {
     var reps = it.messages.filter(isReport).slice(-30).reverse(), s0 = (r.prevSeen || {})[it.token] != null ? r.prevSeen[it.token] : lastSeen(it);  // NEW = unread when he opened this client
     return h("div", { class: "win" }, [h("h2", { text: "WORKOUT REPORTS" }),
@@ -1084,7 +1087,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // Reply about a report, or one lift on it (Release B, 23 Dec 2026): starts the message with what it's about, then
   // puts Tom in the message box. It goes out as a normal message.
   function replyAbout(it, m, nm, dd) {
-    var head = String(m.text || "").split("\n")[0].replace(/^📋\s*WORKOUT REPORT\s*·\s*/, "").replace(/^✅\s*TRAINING LOG\s*·\s*/, "").split(" · ")[0];
+    var head = String(m.text || "").split("\n").filter(function (l) { return !/^\u26A0\uFE0F?\s*CUSTOM WORKOUT/.test(l); })[0].replace(/^📋\s*WORKOUT REPORT\s*·\s*/, "").replace(/^✅\s*TRAINING LOG\s*·\s*/, "").split(" · ")[0];
     var short = function (x) { return String(x || "").replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").slice(0, 40); };
     var pre = "Re: " + head + (nm ? " · " + short(nm) + (dd && dd !== "not done" ? " (" + String(dd).split(" · RIR")[0].slice(0, 40) + ")" : "") : "") + " — ";
     r.drafts[it.token] = pre; renderReal();
