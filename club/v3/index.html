@@ -326,6 +326,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="tomfeat.js?v=20261225t1"></script>
 <script src="seenreply.js?v=20261225t1"></script>
 <script src="checkin.js?v=20261225t1"></script>
+<script src="ideas.js?v=20261225t1"></script>
 <script>
 (function () {
   "use strict";
@@ -1767,29 +1768,34 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // feedback, 24 Oct 2026), which the Mac takes every 2 minutes; Luke gets a daily round-up. Coach Tom doesn't see it.
   function feedbackBox() {
     var f = s.fb || (s.fb = { open: false, text: "", busy: false, sent: false, error: "" });
-    if (f.sent) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "promise", style: "margin:0", text: "Thanks! Luke reads every note and uses them to make this page better." })]);
-    if (!f.open) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below." }),
+    var kinds = ideasOn();  // "Something's broken" / "Idea for a workout or the app" (25 Dec 2026, ideas.js; flag ideas)
+    if (f.sent) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "promise", style: "margin:0", text: f.sentKind ? HMFIdeas.thanks(f.sentKind, CO) : "Thanks! Luke reads every note and uses them to make this page better." })]);
+    if (!f.open) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "note", style: "margin:0 0 10px", text: kinds ? HMFIdeas.intro(CO) : "Have feedback about how this page could be better? Share it below." }),
       h("button", { type: "button", class: "btn", text: "Share feedback", onclick: function () { f.open = true; render(); setTimeout(function () { var a = document.getElementById("fb-text"); if (a) a.focus(); }, 0); } })]);
-    var area = h("textarea", { class: "msg", id: "fb-text", maxlength: "1000", "aria-label": "Feedback about this page",
-      oninput: function (e) { growBox(e.target); f.text = e.target.value; btn.disabled = !e.target.value.trim() || f.busy || s.offline; },
+    var area = h("textarea", { class: "msg", id: "fb-text", maxlength: "1000", "aria-label": "Feedback about this page", placeholder: kinds ? HMFIdeas.placeholder(f.kind) : "",
+      oninput: function (e) { growBox(e.target); f.text = e.target.value; btn.disabled = !e.target.value.trim() || f.busy || s.offline || (kinds && !f.kind); },
       onblur: function () { if (s.renderLater) { s.renderLater = false; setTimeout(render, 0); } } });
     area.value = f.text;
     var btn = h("button", { type: "button", class: "btn", text: f.busy ? "Sending…" : "Send feedback", onclick: sendFeedback });
-    btn.disabled = !f.text.trim() || f.busy || s.offline;
+    btn.disabled = !f.text.trim() || f.busy || s.offline || (kinds && !f.kind);
     setTimeout(function () { if (area.value) growBox(area); }, 0);
     var mine = !preview && token && s.result && s.result.v3 === true && s.result.friend !== true;
     return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }),
-      h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below. It goes to Luke, who builds this page" + (mine ? ". For your training, message " + CO.title + " above." : ".") }),
-      area, f.error ? h("div", { class: "err", style: "margin-top:8px", text: f.error }) : null, h("div", { style: "margin-top:8px" }, [btn, netNote()])]);
+      h("p", { class: "note", style: "margin:0 0 10px", text: kinds ? HMFIdeas.intro(CO) + (mine ? " For your training, message " + CO.title + " on Coach." : "") :
+        "Have feedback about how this page could be better? Share it below. It goes to Luke, who builds this page" + (mine ? ". For your training, message " + CO.title + " above." : ".") }),
+      kinds ? HMFIdeas.kindPick(h, f, render) : null, area, f.error ? h("div", { class: "err", style: "margin-top:8px", text: f.error }) : null, h("div", { style: "margin-top:8px" }, [btn, netNote()])]);
   }
+  function ideasOn() { return !!(window.HMFIdeas && window.HMFTom && HMFTom.on("ideas") && !preview && token); }
   function sendFeedback() {
     var f = s.fb, text = (f.text || "").trim();
     if (!text || f.busy) return;
     if (preview || !token) { f.sent = true; render(); return; }  // preview: nothing is sent
     f.busy = true; f.error = ""; render();
-    post({ action: "feedback", text: text }).then(function (reply) {
+    var kind = ideasOn() ? f.kind || "" : "";
+    if (ideasOn() && !kind) return;
+    post(kind ? { action: "feedback", text: text, kind: kind } : { action: "feedback", text: text }).then(function (reply) {
       f.busy = false;
-      if (reply && reply.ok) { f.sent = true; f.text = ""; } else f.error = (reply && reply.error) || "That didn't send. Please try again.";
+      if (reply && reply.ok) { f.sent = true; f.text = ""; f.sentKind = reply.kind || ""; } else f.error = (reply && reply.error) || "That didn't send. Please try again.";
       render();
     }).catch(function () { f.busy = false; f.error = "That didn't send. Check your connection and try again."; render(); });
   }
