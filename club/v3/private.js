@@ -17,7 +17,11 @@
 // The tracks (not the clips) are kept on this device after a live load, so a workout still opens offline at the gym.
 (function () {
   "use strict";
-  var BASE = "https://lukes-mac-studio.tailb6f889.ts.net/hmf-clips/";
+  // Only Luke's own link opens this (25 Dec 2026): CHECK is SHA-256("hmf-private-check:" + link), and the Mac's address
+  // is stored XOR-ed with SHA-256("hmf-private-key:" + link). Any other link makes no request at all and learns nothing.
+  var CHECK = "84c1766c44cc33bb1be9e4d3269d0ee56c5741e32e27e5e1cb629ed142c9a2ed";
+  var CIPHER = "626d328afd65913d10604173e98922ea61eec860420548dc8561be91d9c686ca32217fd4fa2c907c1961057ef7c262e86eaacb6718";
+  var BASE = "";
   var WAIT_MS = 4000;
   var TRACKS_KEY = "hmf-private-tracks", REPORTS_KEY = "hmf-track-reports", PICK_KEY = "hmf-track-pick";
   var P = window.HMFPrivate = { on: false, clips: false, tracks: null, start: start, section: section, reportsBox: reportsBox, reports: reports };
@@ -38,9 +42,23 @@
       return k && k.id && k.name && Array.isArray(k.workouts) && k.workouts.every(function (w) { return w && w.id && w.name && Array.isArray(w.lines); }); }) ? t : null;
   }
 
-  function start(done) {
-    if (started || !window.fetch || !window.Promise) return;
+  function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  function sha(text) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); }
+  function start(done, link) {
+    if (started || !window.fetch || !window.Promise || !link || !window.crypto || !crypto.subtle || !window.TextEncoder) return;
     started = true;
+    sha("hmf-private-check:" + link).then(function (h) {
+      if (hex(h) !== CHECK) throw new Error("not mine");
+      return sha("hmf-private-key:" + link).then(function (k) {
+        var key = new Uint8Array(k), out = "";
+        for (var i = 0; i < CIPHER.length / 2; i++) out += String.fromCharCode(parseInt(CIPHER.substr(i * 2, 2), 16) ^ key[i % key.length]);
+        BASE = out;
+        if (!/^https:\/\/[a-z0-9.-]+\/[a-z0-9-]+\/$/.test(BASE)) throw new Error("bad");
+        go(done);
+      });
+    }).catch(function () {});
+  }
+  function go(done) {
     get("clips.json").then(function (list) {
       if (!Array.isArray(list)) throw new Error("list");
       window.HMF_CLIPS = list.filter(function (c) { return c && c.name && /^[a-z0-9][a-z0-9-]*\.mp4$/.test(c.file || ""); }).map(function (c) {
