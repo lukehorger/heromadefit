@@ -308,6 +308,16 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .fv-load { font: 600 12px var(--mono); color: var(--muted); margin: 0; }
 .fv-load.err { color: var(--warn); }
 .fv-reply { justify-self: start; background: none; border: 1px solid var(--gold-dim); color: var(--gold); font: 700 13px var(--body); padding: 0 12px; min-height: 40px; cursor: pointer; }
+/* Keep for progress (25 Dec 2026): a toggle next to Reply; a quiet delete-by date while a video isn't kept. */
+.fv-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.fv-acts .fv-reply, .fv-acts .fv-keep { padding: 0 10px; }
+.fv-del { flex-basis: 100%; }
+.fv-del:empty { display: none; }
+.fv-keep { background: none; border: 1px solid rgba(178,227,255,.6); color: var(--ice); font: 700 13px var(--body); padding: 0 12px; min-height: 40px; cursor: pointer; }
+.fv-keep.on { border-color: var(--done); color: var(--done); background: rgba(61,220,132,.08); }
+.fv-keep:disabled { opacity: .6; cursor: default; }
+.fv-del { font: 600 12px var(--mono); color: var(--muted); }
+.fv-del.warn { color: var(--warn); }
 .fv-guard { border: 1px solid rgba(178,227,255,.6); background: rgba(77,186,255,.08); padding: 10px 12px; margin: 0 0 8px; font: 500 14px/1.45 var(--body); color: var(--text); }
 .fv-guard div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .fv-guard button { min-height: 40px; padding: 0 12px; font: 700 13px var(--body); cursor: pointer; background: none; border: 1px solid var(--frame-dim); color: var(--text); }
@@ -362,7 +372,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261224a"></script>
 <script src="app.js?v=20261224n"></script>
-<script src="plancards.js?v=20261225fv"></script>
+<script src="plancards.js?v=20261225keep"></script>
 <script>
 (function () {
   "use strict";
@@ -489,7 +499,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // 18 Nov 2026: a home-screen app or a notification opens the page without #k=, so this phone keeps its own copy.
   try { if (KEY) localStorage.setItem("hmf-coach-key", KEY); else KEY = localStorage.getItem("hmf-coach-key") || ""; } catch (e) {}
   var r = { loading: true, error: "", items: [], open: null, avatars: {}, plans: {}, tplans: {}, ack: {}, busy: {}, err: {}, confirm: null, gone: [], drafts: {},
-    watched: {}, vidEls: {}, fvGuard: {}, fvOnly: false };  // form videos (25 Dec 2026)
+    watched: {}, vidEls: {}, fvGuard: {}, fvOnly: false, kept: {}, keepMax: 36 };  // form videos (25 Dec 2026)
   var NAMES = { STR: "Strength", AGI: "Agility", END: "Endurance", SKL: "Skill" };
 
   // Every call is a form POST like the v2 club page, with Tom's key in the field "coach".
@@ -507,6 +517,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     call({ action: "coach_list" }).then(function (reply) {
       r.loading = false;
       if (!reply || !reply.ok) { if (!quiet) { r.error = why(reply, "Your clients didn't load. Please try again."); renderReal(); } return; }
+      if (reply.video_keep_max > 0) r.keepMax = reply.video_keep_max;  // Keep for progress: the most kept per client
       r.items = (reply.items || []).map(function (it) {
         var card = it && it.card;
         if (typeof card === "string") { try { card = JSON.parse(card); } catch (e) { card = null; } } // stored as card_json
@@ -640,13 +651,48 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   function b64bytes(s) { var bin = atob(s), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
   // The player for one video. Kept between redraws (r.vidEls), so the minute-by-minute refresh never stops it playing.
+  // Keep for progress (25 Dec 2026, Luke): a video goes for good 30 days after it was sent unless Tom keeps it; a kept one
+  // stays while the person is his client. r.kept holds what he tapped since the last refresh, so a refresh that left
+  // before his tap landed never flips it back.
+  function kept(v) { return Object.prototype.hasOwnProperty.call(r.kept, v.vid) ? !!r.kept[v.vid] : !!v.kept_at; }
+  function deleteBy(v) { var d = Date.parse(v.delete_by || ""); return isNaN(d) ? Date.parse(v.at) + (window.HMF_VIDEO_DAYS || 30) * 86400000 : d; }
+  function keptCount(it) { return (it.videos || []).filter(kept).length; }
   function fvItem(it, m, v, k, nm, dd) {
     var key = v.vid + "|" + m.id, keep = r.vidEls[key];  // one player per report it was sent with (a report and its update)
-    if (keep) { keep.sync(); return keep.el; }
+    if (keep) { keep.sync(v, it); return keep.el; }
     var el = h("div", { class: "fv-item", onclick: function (e) { e.stopPropagation(); } }), slot = h("div"), state = h("small");
     var label = "▶ Video" + (k ? " " + k : "") + (v.dur ? " · " + Math.round(v.dur) + " s" : "");
     var btn = h("button", { type: "button", class: "fv-play", onclick: function () { load(true); } }, [h("span", { text: label }), state]);
-    function sync() { var w = watched(v); state.textContent = w ? "WATCHED ✓" : "TO WATCH"; state.className = w ? "seen" : ""; }
+    // Under the player: Reply about this lift (once it's loaded), Keep for progress, and the delete-by date.
+    var keepBtn = h("button", { type: "button", class: "fv-keep", onclick: function () { toggleKeep(); } }), del = h("span", { class: "fv-del" });
+    var acts = h("div", { class: "fv-acts" }, [keepBtn, del]), sure = false, keepErr = "";
+    function syncKeep() {
+      var on = kept(v), when = deleteBy(v), past = when <= Date.now();
+      keepBtn.textContent = keepBtn.disabled ? "…" : on ? (sure ? "Un-keep and delete" : "Kept for progress ✓") : "Keep for progress";
+      keepBtn.className = "fv-keep" + (on && !sure ? " on" : "");
+      keepBtn.setAttribute("aria-pressed", on ? "true" : "false");
+      var full = on && keptCount(it) >= r.keepMax;
+      del.className = "fv-del" + (keepErr || sure || full ? " warn" : "");
+      del.textContent = keepErr ? keepErr
+        : sure ? "It's over 30 days old, so un-keeping deletes it for good within minutes. Tap again to un-keep."
+        : full ? r.keepMax + " kept for " + name(it) + ", the most there's room for: they can't send new form videos until you un-keep some."
+        : on ? "" : past ? "Deleted within minutes" : "Deleted on " + new Date(when).toLocaleDateString([], { month: "short", day: "numeric" });
+    }
+    function toggleKeep() {
+      if (keepBtn.disabled) return;
+      var want = !kept(v);
+      keepErr = "";
+      if (!want && !sure && deleteBy(v) <= Date.now()) { sure = true; syncKeep(); return; }  // un-keeping deletes it: ask first
+      sure = false; keepBtn.disabled = true; syncKeep();
+      call({ action: "coach_video_keep", token: it.token, vid: v.vid, keep: want ? "1" : "0" }).then(function (reply) {
+        keepBtn.disabled = false;
+        if (reply && reply.ok) { r.kept[v.vid] = reply.kept_at || ""; v.kept_at = reply.kept_at || ""; if (reply.delete_by) v.delete_by = reply.delete_by; }
+        else keepErr = (reply && reply.error && reply.error !== "unknown action") ? reply.error : "That didn't save. Please try again.";
+        syncKeep();
+        Object.keys(r.vidEls).forEach(function (x) { if (x !== key && x.indexOf(v.vid + "|") === 0) r.vidEls[x].sync(); });  // its other player (a report's update)
+      }).catch(function () { keepBtn.disabled = false; keepErr = "That didn't save. Check your connection and try again."; syncKeep(); });
+    }
+    function sync(nv, nit) { if (nv) v = nv; if (nit) it = nit; var w = watched(v); state.textContent = w ? "WATCHED ✓" : "TO WATCH"; state.className = w ? "seen" : ""; syncKeep(); }
     function load(play) {
       if (el._busy || el._url) { var vd = slot.querySelector("video"); if (vd && play) vd.play().catch(function () {}); return; }
       el._busy = true; btn.hidden = true;
@@ -662,7 +708,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             r.watched[v.vid] = new Date().toISOString(); sync(); quietRender();
             call({ action: "coach_video_watched", token: it.token, vid: v.vid }).then(function (reply) { if (reply && reply.ok) v.watched_at = reply.watched_at; }).catch(function () {});
           });
-          slot.replaceChildren(vd, h("button", { type: "button", class: "fv-reply", text: "Reply about this lift", onclick: function () { replyAbout(it, m, nm, dd); } }));
+          slot.replaceChildren(vd);
+          acts.insertBefore(h("button", { type: "button", class: "fv-reply", text: "Reply about this lift", onclick: function () { replyAbout(it, m, nm, dd); } }), keepBtn);
           if (play) vd.play().catch(function () {});
           return;
         }
@@ -678,7 +725,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       })(0, 0);
     }
     sync();
-    el.appendChild(btn); el.appendChild(slot);
+    el.appendChild(btn); el.appendChild(slot); el.appendChild(acts);
     r.vidEls[key] = { el: el, sync: sync, load: load };
     return el;
   }
