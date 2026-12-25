@@ -313,8 +313,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="coach.js?v=20261224a"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261224n"></script>
-<script src="formvideo.js?v=20261225copy"></script>
-<script src="plancards.js?v=20261225clip"></script>
+<script src="vshrink.js?v=20261225a"></script>
+<script src="formvideo.js?v=20261225shrink"></script>
+<script src="plancards.js?v=20261225shrink"></script>
 <script src="private.js?v=20261225fv"></script>
 <script src="sharecard.js?v=20261224c"></script>
 <script src="tour.js?v=20261225a"></script>
@@ -1874,6 +1875,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function setOffline(off) {
     if (!!s.offline === off) return;
     s.offline = off;
+    if (!off && fvApi) setTimeout(function () { fvApi.kick(); }, 300);  // form videos carry on as soon as the connection is back (25 Dec 2026)
     var b = s.book; if (!off && b && b.checked && !b.slots && !b.booking) b.checked = false;  // look up a booked call again
     softRender();
   }
@@ -1929,7 +1931,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     return fvApi;
   }
   function fvWaiting(it) { return !!(it && it.videos && it.videos.length && fvApi && fvApi.pending(it.videos)); }
-  function fvText(it) { return "Uploading " + (it.videos.length === 1 ? "your form video" : it.videos.length + " form videos") + " · " + fvApi.progress(it.videos).pct + "%" + (s.offline ? " (waiting for a connection)" : ""); }
+  function fvText(it) {
+    var pr = fvApi.progress(it.videos), one = it.videos.length === 1;
+    if (pr.shrinking) return "Shrinking " + (one ? "your form video" : "your form videos") + " · " + pr.shrinkPct + "% (keep the app open; it uploads next)";  // vshrink.js (25 Dec 2026)
+    return "Uploading " + (one ? "your form video" : it.videos.length + " form videos") + " · " + pr.pct + "%" + (s.offline ? " (waiting for a connection)" : "");
+  }
   function fvProgress() {  // in place, so a long upload doesn't redraw the page
     Array.prototype.forEach.call(document.querySelectorAll("[data-fv-cid]"), function (el) {
       var it = outbox().filter(function (x) { return x.cid === el.getAttribute("data-fv-cid"); })[0];
@@ -2019,11 +2025,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // A network failure (no answer, or none within 45 s) rejects with .network and marks the page offline; any answer
   // marks it online again.
   var POST_WAIT_MS = 45000;
-  function post(fields, waitMs) {  // waitMs: a form-video piece may take longer than 45 s on a weak signal (25 Dec 2026)
+  function post(fields, waitMs, stop) {  // waitMs: a form-video piece may take longer than 45 s on a weak signal (25 Dec 2026)
+    // stop: a signal the caller may abort (formvideo.js resends a piece that was on its way while the phone slept); that
+    // isn't the connection failing, so it doesn't mark the page offline.
     var ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, waitMs || POST_WAIT_MS) : 0;
+    if (stop && ctl) { if (stop.aborted) ctl.abort(); else stop.addEventListener("abort", function () { ctl.abort(); }); }
     return fetch(ENDPOINT, { method: "POST", body: new URLSearchParams(Object.assign({ token: token }, fields)), signal: ctl ? ctl.signal : undefined }).then(function (r) {
       clearTimeout(timer); setOffline(false); return r.json();
-    }, function () { clearTimeout(timer); var e = new Error("network"); e.network = true; setOffline(true); throw e; });
+    }, function () { clearTimeout(timer); var e = new Error("network"); e.network = true; if (!(stop && stop.aborted)) setOffline(true); throw e; });
   }
   function send() {
     if (preview) { s.done = true; render(); window.scrollTo(0, 0); return; }

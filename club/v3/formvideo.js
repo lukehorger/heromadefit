@@ -5,17 +5,27 @@
 // Only for Tom's 1:1 clients: the page turns this on only when the script's result says form_videos (one of Tom's
 // listed clients with his training plan; never free members, friend links, test phones or held sign-ups).
 //
-//   var fv = HMFVideo({ post(fields, waitMs) → Promise<reply>, link, limits, online() → bool, onIdle() });
+//   var fv = HMFVideo({ post(fields, waitMs, signal) → Promise<reply>, link, limits, online() → bool, onIdle() });
 //   fv.add(file, {ex, name, wk}) → Promise<meta>       checks it (type, size, length), keeps it on this phone, uploads
 //   fv.remove(vid)                                    off the report, off this phone, and off Google (for good)
-//   fv.meta(vid) → {vid, state, have, parts, thumb, dur, size, error} or null      (state: wait, up, done, error)
-//   fv.pending(vids) → true while any of them still has to upload
-//   fv.progress(vids) → {pct, n, done}                fv.onChange(fn(meta))      fv.kick()  (start or carry on)
+//   fv.full(vid)                                      stop shrinking it and send it as it is (only if within the limit)
+//   fv.meta(vid) → {vid, state, have, parts, thumb, dur, size, error, shrink, canFull} or null
+//                                                     (state: shrink, wait, up, done, error; shrink: 0-100 while shrinking)
+//   fv.pending(vids) → true while any of them still has to shrink or upload
+//   fv.progress(vids) → {pct, n, done, shrinking, shrinkPct}    fv.onChange(fn(meta))    fv.kick()  (start or carry on)
 //
 // The phone keeps each video in IndexedDB (not localStorage: videos are far too big for it) until it has gone up, then
-// drops the video and keeps a small picture of it. Uploads go in pieces (the script's chunk, 4 MiB) one after another,
-// each retried; with no connection they wait and carry on from the last piece once it's back. No transcoding on the
-// phone: the limits (60 seconds, 100 MB) keep them small enough, and iPhones already shrink a video picked from Photos.
+// drops the video and keeps a small picture of it.
+// Shrinking (25 Dec 2026, vshrink.js; Luke: "Can we build a compressor into the app?"): a video over 25 MB or bigger
+// than 1080p is first made into a ~720p MP4 on the phone (about 20 MB a minute), and that goes up instead. The original
+// stays in IndexedDB while it shrinks, so if the app is closed mid-way it starts again next time (a second cut-short try
+// sends the original). If this phone can't shrink it, or shrinking fails, the original goes as before when it's within
+// the script's limit: nobody is ever stuck.
+// Uploads (25 Dec 2026, Luke: "anything we can do to speed up the video upload?") go in pieces (the script's chunk,
+// 4 MiB) 3 at a time (the script takes them in any order), each retried; after a failed or slow piece it drops to one at
+// a time and works back up. Pieces go as web-safe base64 (- and _ need no escaping in a form post: ~6% less to send
+// than plain base64 there). With no connection they wait and carry on with the missing pieces once it's back, and pick
+// up again as soon as the app is back in front.
 (function () {
   var DB_NAME = "hmf-form-videos", STORE = "videos", KEEP_DAYS = 35;
   var EXT = { mp4: "video/mp4", m4v: "video/x-m4v", mov: "video/quicktime", qt: "video/quicktime", webm: "video/webm", "3gp": "video/3gpp" };
@@ -76,7 +86,7 @@
   function probe(file) {
     return new Promise(function (ok) {
       var url = URL.createObjectURL(file), v = document.createElement("video"), done = false, dur = NaN;
-      function end(thumb) { if (done) return; done = true; clearTimeout(timer); try { v.removeAttribute("src"); v.load(); } catch (e) {} URL.revokeObjectURL(url); ok({ dur: dur, thumb: thumb || "" }); }
+      function end(thumb) { if (done) return; done = true; clearTimeout(timer); var w = v.videoWidth || 0, hh = v.videoHeight || 0; try { v.removeAttribute("src"); v.load(); } catch (e) {} URL.revokeObjectURL(url); ok({ dur: dur, thumb: thumb || "", w: w, h: hh }); }
       var timer = setTimeout(function () { end(""); }, 8000);
       v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "metadata";
       v.onloadedmetadata = function () {
@@ -103,6 +113,7 @@
       r.readAsDataURL(blob);
     });
   }
+  function webSafe(b64) { return b64.replace(/\+/g, "-").replace(/\//g, "_"); }
 
   window.HMFVideo = function (cfg) {
     var L, CHUNK, MAX_BYTES, MAX_S, LIM = {};
@@ -113,11 +124,16 @@
       LIM.perEx = L.per_exercise || 3; LIM.perReport = L.per_report || 6; LIM.maxS = MAX_S; LIM.maxMb = mb(MAX_BYTES); LIM.keepDays = L.keep_days || 30;
     }
     setLimits(cfg.limits);
-    var metas = {}, subs = [], busy = false, retryTimer = 0, ready = null;
+    var LANES = 3;  // pieces at once at most; lanes drops to 1 after a failed or slow piece, and climbs back after quick ones
+    var metas = {}, subs = [], busy = false, retryTimer = 0, ready = null, lanes = LANES, quick = 0;
+    var shrinkPct = {}, shrinking = null, shrinkTimer = 0, inflight = [];
     function emit(m) { subs.forEach(function (f) { try { f(m); } catch (e) {} }); }
+    function shrinker() { return window.HMFShrink || null; }
     function pub(rec) {  // what the page sees: never the video itself
       return { vid: rec.vid, ex: rec.ex, name: rec.name, wk: rec.wk, state: rec.state, have: rec.have || 0, size: rec.size, dur: rec.dur,
-        parts: Math.max(1, Math.ceil(rec.size / CHUNK)), thumb: rec.thumb || "", error: rec.error || "", at: rec.at };
+        parts: Math.max(1, Math.ceil(rec.size / CHUNK)), thumb: rec.thumb || "", error: rec.error || "", at: rec.at,
+        shrink: rec.state === "shrink" ? shrinkPct[rec.vid] || 0 : null, canFull: rec.state === "shrink" && rec.size <= MAX_BYTES,
+        shrunk: rec.shrunk || null };
     }
     function save(rec) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); return putRec(rec).catch(function () {}); }
     // What this phone still holds for this link. Old ones (sent and done long ago) are tidied away.
@@ -132,39 +148,102 @@
 
     function add(file, info) {
       if (!file) return Promise.reject(new Error("No video picked."));
-      var mime = mimeOf(file);
+      var mime = mimeOf(file), S = shrinker(), ways = S ? S.can() : {}, canShrink = !!(ways.codecs || ways.recorder);
       if (!mime) return Promise.reject(new Error("That file isn't a video this can take (MP4, MOV or WebM)."));
-      if (file.size > MAX_BYTES) return Promise.reject(new Error("That video is " + mb(file.size) + " MB; " + mb(MAX_BYTES) + " MB at most. Trim it, or film in 1080p rather than 4K, then add it again."));
+      // Too big to send as it is: fine if this phone can shrink it (checked again once it has).
+      if (file.size > MAX_BYTES && !canShrink) return Promise.reject(new Error("That video is " + mb(file.size) + " MB; " + mb(MAX_BYTES) + " MB at most. Trim it, or film in 1080p rather than 4K, then add it again."));
       if (!file.size) return Promise.reject(new Error("That video is empty. Try another."));
       return probe(file).then(function (p) {
         if (p.dur > MAX_S + 0.5) throw new Error("That video is " + Math.round(p.dur) + " seconds; " + MAX_S + " at most. Trim it in your Photos app, then add it again.");
+        var shrink = canShrink && S.need(file, p);
         // Copy the bytes now (Luke, 25 Dec 2026: "! Failed · The object can not be found here."): on an iPhone the picked
         // video is a temporary file that iOS can drop soon after, and a stored reference to it then can't be read.
         return copyBytes(file, mime).then(function (blob) {
-        var rec = { vid: newVid(), link: cfg.link, ex: info.ex, name: String(info.name || "").slice(0, 60), wk: info.wk || "", size: blob.size, mime: mime,
-          dur: isFinite(p.dur) ? Math.round(p.dur * 10) / 10 : "", thumb: p.thumb, blob: blob, have: 0, state: "wait", at: new Date().toISOString() };
-        held[rec.vid] = blob;
-        return putRec(rec).then(function () { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); setTimeout(kick, 0); return metas[rec.vid]; },
-          function () { throw new Error("This phone has no room to keep that video. Free some space and try again."); });
+          var rec = { vid: newVid(), link: cfg.link, ex: info.ex, name: String(info.name || "").slice(0, 60), wk: info.wk || "", size: blob.size, mime: mime,
+            dur: isFinite(p.dur) ? Math.round(p.dur * 10) / 10 : "", thumb: p.thumb, blob: blob, have: 0, state: shrink ? "shrink" : "wait",
+            tries: 0, at: new Date().toISOString() };
+          held[rec.vid] = blob;
+          return putRec(rec).then(function () { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); setTimeout(shrink ? kickShrink : kick, 0); return metas[rec.vid]; },
+            function () { throw new Error("This phone has no room to keep that video. Free some space and try again."); });
         }, function () { throw new Error("Couldn't read that video from your phone. Try adding it again, or save it to Photos first."); });
       });
     }
+
+    // --- Shrinking, one video at a time, while the app is in front (it needs the phone's video encoder) ----------------
+    function kickShrink() {
+      clearTimeout(shrinkTimer);
+      if (shrinking || document.hidden) return;
+      ready.then(allRecs).then(function (list) {
+        if (shrinking || document.hidden) return;
+        var rec = (list || []).filter(function (r) { return r.link === cfg.link && r.state === "shrink"; }).sort(function (a, b) { return a.at < b.at ? -1 : 1; })[0];
+        if (!rec) return;
+        var S = shrinker();
+        // Two tries cut short (the app closed mid-way), or nothing here can shrink: send the original.
+        if (!S || rec.tries >= 2) return shrunk(rec, null, null);
+        rec.tries = (rec.tries || 0) + 1;  // counted before it starts, so a try the app's closing cut short still counts
+        var ctl = window.AbortController ? new AbortController() : { signal: { aborted: false }, abort: function () { this.signal.aborted = true; } };
+        shrinking = { vid: rec.vid, ctl: ctl };
+        shrinkPct[rec.vid] = 0;
+        putRec(rec).then(function () {
+          return S.shrink(held[rec.vid] || rec.blob, { dur: rec.dur || 60, signal: ctl.signal, onProgress: function (p) {
+            shrinkPct[rec.vid] = p; if (metas[rec.vid]) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); }
+          } });
+        }).then(function (out) { shrunk(rec, out, null); }, function (e) { shrunk(rec, null, e || new Error("shrink")); });
+      }).catch(function () { shrinking = null; });
+    }
+    // The shrink finished (out), failed (err), or is skipped (neither): the smaller file, else the original, goes up.
+    function shrunk(rec, out, err) {
+      var was = shrinking && shrinking.vid === rec.vid; if (was) shrinking = null;
+      delete shrinkPct[rec.vid];
+      return getRec(rec.vid).then(function (cur) {
+        if (!cur || cur.state !== "shrink") return;  // taken off, or "send full size" meanwhile
+        if (err && (err.code === "cancel" || err.hidden)) {  // stopped on purpose, or the app went to the background
+          if (err.hidden) cur.tries = Math.max(0, (cur.tries || 1) - 1);  // that try doesn't count: start again in front
+          return putRec(cur).then(function () { metas[cur.vid] = pub(cur); emit(metas[cur.vid]); });
+        }
+        if (err && window.console) console.warn("[form video] shrink failed, sending the original:", err.code || "", err.message);
+        if (out && out.blob && out.blob.size && out.blob.size < cur.size * 0.85) {
+          cur.shrunk = { from: cur.size, to: out.blob.size, path: out.path, audio: !!out.audio, w: out.w, h: out.h };
+          cur.blob = out.blob; cur.size = out.blob.size; cur.mime = "video/mp4"; held[cur.vid] = out.blob;
+        }
+        if (cur.size > MAX_BYTES) {
+          cur.state = "error"; cur.blob = null; delete held[cur.vid];
+          cur.error = "That video is " + mb(cur.size) + " MB and this phone couldn't make it smaller; " + mb(MAX_BYTES) + " MB at most. Trim it, or film in 1080p, then add it again.";
+        } else cur.state = "wait";
+        return save(cur).then(function () { setTimeout(kick, 0); });
+      }).catch(function () {}).then(function () { setTimeout(kickShrink, 50); });
+    }
+    function full(vid) {  // "Send full size instead": stop shrinking this one and send it as it is
+      return getRec(vid).then(function (rec) {
+        if (!rec || rec.state !== "shrink" || rec.size > MAX_BYTES) return;
+        if (shrinking && shrinking.vid === vid) { try { shrinking.ctl.abort(); } catch (e) {} shrinking = null; }
+        delete shrinkPct[vid]; rec.state = "wait";
+        return save(rec).then(function () { setTimeout(kick, 0); setTimeout(kickShrink, 50); });
+      }).catch(function () {});
+    }
+
     function remove(vid) {
       var m = metas[vid];
       delete metas[vid];
       if (m) emit({ vid: vid, state: "removed" });
+      if (shrinking && shrinking.vid === vid) { try { shrinking.ctl.abort(); } catch (e) {} }
       return getRec(vid).then(function (rec) {
         if (!rec) return;
-        if (rec.state === "wait" && !rec.have) return delRec(vid);  // Google never saw it
-        rec.state = "cancel"; rec.blob = null; delete held[rec.vid];  // tell the script (now, or once back online), then forget it
+        delete held[vid];
+        if (rec.state === "shrink" || (rec.state === "wait" && !rec.have)) return delRec(vid);  // Google never saw it
+        rec.state = "cancel"; rec.blob = null;  // tell the script (now, or once back online), then forget it
         return putRec(rec).then(kick);
       }).catch(function () {});
     }
-    function pending(vids) { return (vids || []).some(function (v) { var m = metas[v]; return m && (m.state === "wait" || m.state === "up"); }); }
+    function pending(vids) { return (vids || []).some(function (v) { var m = metas[v]; return m && (m.state === "shrink" || m.state === "wait" || m.state === "up"); }); }
     function progress(vids) {
-      var tot = 0, got = 0, n = 0, done = 0;
-      (vids || []).forEach(function (v) { var m = metas[v]; if (!m || m.state === "error") return; n++; tot += m.parts; got += m.state === "done" ? m.parts : m.have; if (m.state === "done") done++; });
-      return { pct: tot ? Math.round(got * 100 / tot) : 100, n: n, done: done };
+      var tot = 0, got = 0, n = 0, done = 0, sh = 0, shSum = 0;
+      (vids || []).forEach(function (v) {
+        var m = metas[v]; if (!m || m.state === "error") return; n++;
+        if (m.state === "shrink") { sh++; shSum += m.shrink || 0; return; }
+        tot += m.parts; got += m.state === "done" ? m.parts : Math.min(m.have, m.parts); if (m.state === "done") done++;
+      });
+      return { pct: tot ? Math.round(got * 100 / tot) : sh ? 0 : 100, n: n, done: done, shrinking: sh, shrinkPct: sh ? Math.round(shSum / sh) : 0 };
     }
     function later() { clearTimeout(retryTimer); retryTimer = setTimeout(kick, 20000); }
     function kick() {
@@ -175,11 +254,11 @@
           list = (list || []).filter(function (r) { return r.link === cfg.link && (r.state === "cancel" || r.state === "wait" || r.state === "up"); })
             .sort(function (a, b) { return (a.state === "cancel" ? 0 : 1) - (b.state === "cancel" ? 0 : 1) || (a.at < b.at ? -1 : 1); });
           var rec = list[0];
-          if (!rec || busy) { if (!rec && cfg.onIdle) cfg.onIdle(); return; }
+          if (!rec || busy) { if (!rec && cfg.onIdle && !shrinking) cfg.onIdle(); return; }
           busy = true;
           (rec.state === "cancel" ? cancelOne(rec) : uploadOne(rec)).then(function () { busy = false; kick(); }, function (e) {
             busy = false;
-            if (e && e.network) return later();  // no connection: carry on when it's back (or in 20 s)
+            if (e && e.network) { lanes = 1; quick = 0; return later(); }  // no connection: carry on when it's back (or in 20 s)
             if (rec.state !== "cancel") { rec.state = "error"; rec.error = (e && e.message) || "That video didn't upload."; rec.blob = null; save(rec); }
             else delRec(rec.vid);
             kick();
@@ -191,37 +270,91 @@
       return cfg.post({ action: "video_cancel", vid: rec.vid }).then(function () { return delRec(rec.vid); });
     }
     function bad(reply, fallback) { var e = new Error((reply && reply.error) || fallback); e.permanent = true; return e; }
+    // The pieces the script has: got (any order, 25 Dec 2026), else the first `have` (an older script).
+    function gotFrom(reply, into) {
+      if (reply && Array.isArray(reply.got)) reply.got.forEach(function (i) { into[i] = 1; });
+      else if (reply && reply.have > 0) for (var i = 0; i < reply.have; i++) into[i] = 1;
+    }
+    function count(got) { var n = 0; for (var k in got) if (got[k]) n++; return n; }
     function uploadOne(rec) {
       if (held[rec.vid]) rec.blob = held[rec.vid];
       if (!rec.blob) return Promise.reject(bad(null, "This video isn't on this phone any more. Add it again."));
-      var tries = 0;
       return cfg.post({ action: "video_start", vid: rec.vid, ex: rec.ex, name: rec.name, size: rec.size, mime: rec.mime, dur: rec.dur }).then(function (r) {
         if (!r || !r.ok) throw bad(r, "That video didn't upload.");
-        var chunk = r.chunk || CHUNK, parts = Math.max(1, Math.ceil(rec.size / chunk));
-        rec.have = r.have || 0; rec.state = "up"; save(rec);
-        function next() {
-          if (!metas[rec.vid]) return Promise.resolve();  // taken off while uploading: remove() tells the script
-          if (rec.have >= parts) return cfg.post({ action: "video_done", vid: rec.vid }).then(function (d) {
-            if (!d || !d.ok) throw bad(d, "That video didn't upload.");
-            rec.state = "done"; rec.blob = null; delete held[rec.vid]; rec.error = ""; return save(rec);  // up: the phone keeps only the picture
-          });
-          var i = rec.have;
-          return readB64(rec.blob.slice(i * chunk, Math.min(rec.size, (i + 1) * chunk))).then(function (data) {
-            return cfg.post({ action: "video_chunk", vid: rec.vid, i: i, data: data }, 120000);
-          }).then(function (c) {
-            if (c && c.ok) { tries = 0; rec.have = c.have; save(rec); return next(); }
-            if (!c || c.gone || c.have == null || ++tries > 3) throw bad(c, "That video didn't upload.");
-            rec.have = c.have; return next();  // the script says where it is: carry on from there
-          });
-        }
-        return next();
+        var chunk = r.chunk || CHUNK, parts = Math.max(1, Math.ceil(rec.size / chunk)), got = {}, tries = {};
+        // A script that answers got takes pieces in any order; an older one (no got) wants them one after another.
+        var most = Array.isArray(r.got) ? LANES : 1;
+        if (lanes > most) lanes = most;
+        gotFrom(r, got);
+        rec.have = count(got); rec.state = "up"; save(rec);
+        return new Promise(function (ok, no) {
+          var active = 0, failed = null, want = [];
+          for (var i = 0; i < parts; i++) if (!got[i]) want.push(i);
+          function finish() {
+            if (failed) return no(failed);
+            if (!metas[rec.vid]) return ok();  // taken off while uploading: remove() tells the script
+            cfg.post({ action: "video_done", vid: rec.vid }).then(function (d) {
+              if (d && d.ok) { rec.state = "done"; rec.blob = null; delete held[rec.vid]; rec.error = ""; return save(rec).then(ok); }  // up: the phone keeps only the picture
+              // The script is missing a piece (a reply lost on the way): send what it lacks, then ask again.
+              if (d && (Array.isArray(d.got) || d.have != null) && !d.gone && (tries.done = (tries.done || 0) + 1) <= 3) {
+                got = {}; gotFrom(d, got); want = [];
+                for (var k = 0; k < parts; k++) if (!got[k]) want.push(k);
+                if (want.length) return pump();
+              }
+              throw bad(d, "That video didn't upload.");
+            }).catch(no);
+          }
+          function pump() {
+            if (failed || !metas[rec.vid]) { if (!active) finish(); return; }
+            if (!want.length) { if (!active) finish(); return; }
+            while (active < lanes && want.length && !failed) send(want.shift());
+          }
+          function send(i) {
+            active++;
+            var t0 = Date.now(), slot = { abort: null };
+            inflight.push(slot);
+            readB64(rec.blob.slice(i * chunk, Math.min(rec.size, (i + 1) * chunk))).then(function (data) {
+              if (failed) throw failed;
+              var ctl = window.AbortController ? new AbortController() : null; slot.abort = ctl ? function () { ctl.abort(); } : null;
+              return cfg.post({ action: "video_chunk", vid: rec.vid, i: i, data: webSafe(data) }, 120000, ctl ? ctl.signal : undefined);
+            }).then(function (c) {
+              active--; inflight.splice(inflight.indexOf(slot), 1);
+              if (c && c.ok) {
+                got[i] = 1; gotFrom(c, got); rec.have = count(got); if (metas[rec.vid]) save(rec);  // never over a ✕ meanwhile
+                var took = Date.now() - t0;
+                if (took > 45000) { lanes = 1; quick = 0; }  // a slow piece: one at a time
+                else if (took < 20000 && ++quick >= 2 && lanes < most) { lanes++; quick = 0; }  // quick ones: back up to 3
+                return pump();
+              }
+              if (!c || c.gone || ((tries[i] = (tries[i] || 0) + 1) > 3)) { failed = failed || bad(c, "That video didn't upload."); return pump(); }
+              lanes = 1; quick = 0;  // the script says that piece didn't come through: again, one at a time
+              gotFrom(c, got); if (!got[i]) { want.push(i); want.sort(function (a, b) { return a - b; }); }  // lowest first
+              return pump();
+            }, function (e) {
+              active--; var at = inflight.indexOf(slot); if (at >= 0) inflight.splice(at, 1);
+              failed = failed || e; pump();  // no connection (or read error): stop, the rest carry on next time
+            });
+          }
+          pump();
+        });
       });
     }
+    // Back in front (screen unlocked, app reopened): shrinking and uploads carry on at once, not after the next timer.
+    // A piece that was on its way while the phone slept for a while is sent again (its request may never answer).
+    var hiddenAt = 0;
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (hiddenAt && Date.now() - hiddenAt > 20000) inflight.slice().forEach(function (s) { if (s.abort) try { s.abort(); } catch (e) {} });
+      hiddenAt = 0;
+      setTimeout(kickShrink, 300);
+      setTimeout(kick, 1500);  // after the page's own check has marked it online again
+    });
     if (cfg.online) window.addEventListener("online", function () { setTimeout(kick, 1000); });
     if (cfg.online) setInterval(function () { if (!busy && cfg.online()) kick(); }, 60000);  // the page marks itself online again on any answer
     setTimeout(kick, 0);
-    return { add: add, remove: remove, meta: function (vid) { return metas[vid] || null; }, pending: pending, progress: progress,
-      onChange: function (f) { subs.push(f); }, kick: kick, ready: ready, limits: LIM, setLimits: setLimits };
+    setTimeout(kickShrink, 0);
+    return { add: add, remove: remove, full: full, meta: function (vid) { return metas[vid] || null; }, pending: pending, progress: progress,
+      onChange: function (f) { subs.push(f); }, kick: function () { kick(); kickShrink(); }, ready: ready, limits: LIM, setLimits: setLimits };
   };
   // The account was deleted (or the link closed): forget every video this phone kept for that link.
   window.HMFVideo.wipe = function (link) {

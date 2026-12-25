@@ -197,6 +197,10 @@
     ".fv-tile .fv-x { position: absolute; top: -10px; right: -10px; width: 44px; height: 44px; background: none; border: 0; padding: 0; cursor: pointer; }",
     ".fv-tile .fv-x span { display: block; width: 24px; height: 24px; margin: 10px; border-radius: 999px; background: #0b1224; border: 1px solid var(--frame-dim); color: var(--text); font: 700 12px/22px var(--body); text-align: center; }",
     ".fv-err { margin: 0; font: 500 13px/1.4 var(--body); color: var(--warn); }",
+    // Shrinking (25 Dec 2026): one calm line per video, with a quiet text button.
+    ".fv-shrink { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font: 500 13px/1.4 var(--body); color: var(--muted); }",
+    ".fv-shrink[hidden], .fv-shrink button[hidden] { display: none !important; }",
+    ".fv-shrink button { min-height: 44px; padding: 0 4px; background: none; border: 0; color: var(--ice); font: 600 13px var(--body); text-decoration: underline; cursor: pointer; }",
     ".fv-err[hidden], .fv-hint[hidden] { display: none !important; }",
     ".wr-fv { display: inline-block; margin: 0 0 8px; padding: 4px 10px; border: 1px solid var(--ice); border-radius: 999px; color: var(--ice); background: rgba(77,186,255,.08); font: 700 12px var(--mono); letter-spacing: .04em; }",
     ".wr-ex .vids { display: block; color: var(--ice); font: 600 12px var(--mono); margin-top: 2px; }",
@@ -901,8 +905,17 @@
       if (!m) return ["", ""];
       if (m.state === "done") return ["✓ Ready", "ok"];
       if (m.state === "error") return ["! Failed", "err"];
+      if (m.state === "shrink") return ["Shrink " + (m.shrink || 0) + "%", "wait"];  // vshrink.js (25 Dec 2026)
       if (m.state === "up") return ["↑ " + Math.round((m.have || 0) * 100 / (m.parts || 1)) + "%", ""];
       return [navigator.onLine === false ? "Waiting" : "↑ 0%", "wait"];
+    }
+    // "Shrinking video… 40%" under the tiles while one shrinks (25 Dec 2026), with a way to send it full size instead.
+    function fvShrinkLine(el, m) {
+      var on = !!(m && m.state === "shrink");
+      el.hidden = !on;
+      if (!on) return;
+      el.firstChild.textContent = "Shrinking video… " + (m.shrink || 0) + "% · then it uploads. Keep the app open.";
+      var b = el.querySelector("button"); if (b) b.hidden = !m.canFull;
     }
     // One listener for every tile on the page: progress updates the tiles in place (no redraw mid-workout).
     var fvHooked = false;
@@ -917,6 +930,7 @@
           if (m.thumb && !el.style.backgroundImage) el.style.backgroundImage = "url(" + m.thumb + ")";
           if (m.state === "error") { var er = el.parentNode && el.parentNode.parentNode && el.parentNode.parentNode.querySelector(".fv-err"); if (er) { er.hidden = false; er.textContent = m.error; } }
         });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-fv-shrink="' + m.vid + '"]'), function (el) { fvShrinkLine(el, m); });
       });
     }
     function videoRow(fb, key, i, name) {
@@ -961,15 +975,23 @@
         if (m && m.thumb) t.style.backgroundImage = "url(" + m.thumb + ")";
         return t;
       }
+      var shrinkBox = h("div", { class: "fv-shrinks" });
+      function shrinkLine(v) {
+        var el = h("p", { class: "fv-shrink", "data-fv-shrink": v, role: "status" }, [h("span", { text: "" }),
+          h("button", { type: "button", class: "fv-full", text: "Send full size instead", onclick: function () { opts.video.full(v); } })]);
+        fvShrinkLine(el, opts.video.meta(v));
+        return el;
+      }
       function draw() {
         var mine = live(), total = allVids(fb).length, full = mine.length >= L.perEx || total >= L.perReport;
+        shrinkBox.replaceChildren.apply(shrinkBox, mine.map(shrinkLine));
         input.disabled = full; addBtn.classList.toggle("off", full); addBtn.firstChild.textContent = mine.length ? "🎥 Add another" : "🎥 Add form video";
         addBtn.title = full ? (mine.length >= L.perEx ? L.perEx + " videos at most for one exercise" : L.perReport + " videos at most in one report") : "";
         row.replaceChildren.apply(row, mine.map(tile).concat([addBtn]));
         if (note) note.hidden = !mine.length;
       }
-      note = h("p", { class: "fv-hint", text: "Up to " + (L.maxS >= 120 && L.maxS % 60 === 0 ? L.maxS / 60 + " minutes" : L.maxS + " seconds") + " each. Only " + CO.title + " sees them. They're deleted after " + (L.keepDays || 30) + " days unless he keeps one to track your progress." });
-      [hint, row, err].forEach(function (c) { if (c) box.appendChild(c); });
+      note = h("p", { class: "fv-hint", text: "Up to " + (L.maxS >= 120 && L.maxS % 60 === 0 ? L.maxS / 60 + " minutes" : L.maxS + " seconds") + " each. Long or 4K videos are shrunk on your phone before sending. Only " + CO.title + " sees them. They're deleted after " + (L.keepDays || 30) + " days unless he keeps one to track your progress." });
+      [hint, row, shrinkBox, err].forEach(function (c) { if (c) box.appendChild(c); });
       box.appendChild(note);
       draw(); showErr();
       return box;
@@ -991,7 +1013,9 @@
       var sentLine = function () {
         if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false;
           var vq = opts.video && !opts.track ? allVids(fb) : [];
-          msg.textContent = vq.length && opts.video.pending(vq) && navigator.onLine !== false ? "Uploading your form videos (" + opts.video.progress(vq).pct + "%). The report sends by itself once they're up; you can leave this page."
+          var vp = vq.length && opts.video.pending(vq) ? opts.video.progress(vq) : null;
+          msg.textContent = vp && vp.shrinking ? "Shrinking your form video" + (vq.length > 1 ? "s" : "") + " (" + vp.shrinkPct + "%), then it uploads. Keep the app open; the report sends by itself once it's up."
+            : vp && navigator.onLine !== false ? "Uploading your form videos (" + vp.pct + "%). The report sends by itself once they're up; you can leave this page."
             : "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
         if (tk) { msg.textContent = "Saved · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports on the Progress tab. Track workouts aren't sent to " + CO.title + "."; return; }
