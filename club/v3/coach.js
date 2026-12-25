@@ -10,6 +10,7 @@
   var c = {
     id: "tom",
     name: "Tom",                     // in sentences: "So Tom can keep you safe."
+    fullName: "Tom Ashman",          // first-touch public pages, where people know him from Instagram/Skool (Luke, 24 Dec 2026)
     title: "Coach Tom",              // how clients address him: "Send to Coach Tom", "WEEKLY CALL WITH COACH TOM"
     he: "he", him: "him", his: "his",  // "the code he gave you", "helps him coach you", "his dashboard"
     club: "Body Improvement Club",   // the gold line at the top of both pages, and "his Body Improvement Club courses"

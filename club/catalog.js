@@ -681,7 +681,7 @@ window.HERO_CATALOG = {
    "pushups": 25
   },
   "skool_url": "https://www.skool.com/bodyimprovementclub",
-  "waitlist_url": "https://heromadefit.com/?ref=tom-club",
+  "waitlist_url": "https://heromadefit.com/club/v3/?ref=tom-club",
   "demos": {
    "pullups": {
     "what": "Hang from a bar, palms facing away, arms straight. Pull until your chin is over the bar, then lower all the way down. No kicking or swinging.",

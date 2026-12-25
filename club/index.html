@@ -855,7 +855,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var f = document.getElementById("foot");
     // Fit is 18+, so the waitlist link shows only once someone says they're 18 or older (Luke, 28 Oct 2026).
     if (s.teen || !s.adult) { f.replaceChildren(h("div", { text: "Made with Hero Made Fit" })); return; }
-    f.replaceChildren.apply(f, [h("div", {}, ["Made with Hero Made Fit · ", h("a", { href: club.waitlist_url || "https://heromadefit.com/", target: "_blank", rel: "noopener", text: "Join the Fit waitlist" })]),
+    f.replaceChildren.apply(f, [h("div", {}, ["Made with Hero Made Fit · ", h("a", { href: club.waitlist_url || "https://heromadefit.com/", target: "_blank", rel: "noopener", text: "Take the free assessment" })]),
       s.done ? h("div", {}, [h("a", { href: club.skool_url || "#", target: "_blank", rel: "noopener", text: "Tom's Body Improvement Club on Skool" })]) : null].filter(Boolean));
   }
 
