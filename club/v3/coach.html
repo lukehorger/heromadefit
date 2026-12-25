@@ -382,6 +382,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="checkin.js?v=20261225t1"></script>
 <script src="draftweek.js?v=20261225t1"></script>
 <script src="ideas.js?v=20261225t1"></script>
+<script src="fitshare.js?v=20261225t1"></script>
 <script>
 (function () {
   "use strict";
@@ -531,6 +532,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (window.HMFTom) HMFTom.coachTake(reply);  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
       r.checkin = reply.checkin && Array.isArray(reply.checkin.questions) ? reply.checkin : null;  // Tom's check-in questions (flag checkin)
       r.ideas = Array.isArray(reply.ideas) ? reply.ideas : [];  // ideas from clients (flag ideas)
+      r.shares = Array.isArray(reply.fitcall_shares) ? reply.fitcall_shares : [];  // fit-call shares (flag fitcall_share)
       r.items = (reply.items || []).map(function (it) {
         var card = it && it.card;
         if (typeof card === "string") { try { card = JSON.parse(card); } catch (e) { card = null; } } // stored as card_json
@@ -931,6 +933,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         flagTags(it.card)]);
     })));
     out.push(tools);
+    if (window.HMFFitShare && window.HMFTom && HMFTom.coachOn("fitcall_share")) {  // fit-call shares (25 Dec 2026, flag, off)
+      var fs = HMFFitShare.coachBox(h, r.shares, function (text, at) { return window.HMFPlan ? HMFPlan(h).report(text, { at: at, history: [] }) : null; });
+      if (fs) out.push(fs);
+    }
     if (window.HMFIdeas && window.HMFTom && HMFTom.coachOn("ideas")) out.push(HMFIdeas.coachBox(h, r.ideas));  // ideas from clients (25 Dec 2026, flag)
     if (ciOn()) out.push(HMFCheckin.editor(h, { config: r.checkin, may: true, previewNote: HMFTom.previewNote, render: renderReal,  // his check-in questions (25 Dec 2026, flag)
       save: function (day, qs) { return call({ action: "coach_checkin_questions", day: String(day), questions: JSON.stringify(qs) }).then(function (reply) { if (reply && reply.ok && reply.checkin) r.checkin = reply.checkin; return reply; }); } }));
