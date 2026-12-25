@@ -7,7 +7,9 @@
 //                           If the clip list loads: window.HMF_CLIPS (so plancards.js shows "▶ Watch Coach Tom" under
 //                           matching exercises), then window.HMF_YT (a chosen YouTube stand-in, embedded on tap, where Tom
 //                           has no clip yet; a quiet "Search YouTube" link under the rest), then the workout tracks,
-//                           then done() redraws. The clips themselves stream from the Mac on tap: never saved by the
+//                           then done() redraws. A failed first load is tried again (back on screen, every 60 s, up to 10
+//                           tries), and the lists kept from a live load show meanwhile (25 Dec 2026). The clips themselves
+//                           stream from the Mac on tap: never saved by the
 //                           page or the service worker (sw.js leaves other hosts alone).
 //   HMFPrivate.section(h, ctx)    Plan tab: "Workout tracks" (free-member tracks from Tom's courses), or null.
 //   HMFPrivate.reportsBox(h)      Progress tab: the track workouts saved on this phone, or null.
@@ -24,6 +26,7 @@
   var BASE = "";
   var WAIT_MS = 4000;
   var TRACKS_KEY = "hmf-private-tracks", REPORTS_KEY = "hmf-track-reports", PICK_KEY = "hmf-track-pick";
+  var CLIPS_KEY = "hmf-private-clips", YT_KEY = "hmf-private-yt";  // the lists only, never the videos (25 Dec 2026)
   var P = window.HMFPrivate = { on: false, clips: false, tracks: null, start: start, section: section, reportsBox: reportsBox, reports: reports };
   var started = false;
 
@@ -58,41 +61,74 @@
       });
     }).catch(function () {});
   }
+  // Clips and stand-ins (25 Dec 2026, Luke: the videos vanished on his iPhone one morning; iOS had paused Tailscale when the
+  // page opened, and the one try failed). Now: a failed first load is tried again when the page comes back on screen and
+  // every 60 s while it's on screen, up to 10 tries; once it loads it's kept for the visit. The lists (clips.json and
+  // youtube.json, never the videos) are kept on this device after a live load, like the tracks, so the buttons still show
+  // while the Mac is out of reach; a Tom clip that then can't load says so under the player (plancards.js).
+  var MAX_TRIES = 10, tries = 0, live = false, busy = false, retryTimer = 0, doneFn = null;
+  function useClips(list) {
+    window.HMF_CLIPS = (Array.isArray(list) ? list : []).filter(function (c) { return c && c.name && /^[a-z0-9][a-z0-9-]*\.mp4$/.test(c.file || ""); }).map(function (c) {
+      return { name: String(c.name), aliases: Array.isArray(c.aliases) ? c.aliases.map(String) : [], kind: c.kind || "exercise", url: BASE + encodeURIComponent(c.file) }; });
+    P.on = true; P.clips = true;
+  }
+  // Stand-in YouTube videos (Luke, 24 Dec 2026): [{exercise, aliases, video_id, title, channel, start}].
+  function useYt(list) {
+    window.HMF_YT = (Array.isArray(list) ? list : []).filter(function (y) { return y && y.exercise && /^[A-Za-z0-9_-]{11}$/.test(y.video_id || ""); }).map(function (y) {
+      return { name: String(y.exercise), aliases: Array.isArray(y.aliases) ? y.aliases.map(String) : [], id: y.video_id, title: String(y.title || ""),
+        channel: String(y.channel || ""), start: y.start > 0 ? Math.floor(y.start) : 0 }; });
+  }
   function go(done) {
+    doneFn = done;
+    attempt(true);
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") attempt(false); });
+    window.addEventListener("pageshow", function () { attempt(false); });  // the app or tab resumed (HMFApp.onRefresh has one slot: the page's)
+    retryTimer = setInterval(function () { if (document.visibilityState !== "hidden") attempt(false); }, 60000);
+  }
+  function attempt(first) {
+    if (live || busy) return;
+    if (tries >= MAX_TRIES) { clearInterval(retryTimer); return; }
+    tries++; busy = true;
+    var had = !!P.on;
     get("clips.json").then(function (list) {
       if (!Array.isArray(list)) throw new Error("list");
-      window.HMF_CLIPS = list.filter(function (c) { return c && c.name && /^[a-z0-9][a-z0-9-]*\.mp4$/.test(c.file || ""); }).map(function (c) {
-        return { name: String(c.name), aliases: Array.isArray(c.aliases) ? c.aliases.map(String) : [], kind: c.kind || "exercise", url: BASE + encodeURIComponent(c.file) }; });
-      P.on = true; P.clips = true;
-      // Stand-in YouTube videos (Luke, 24 Dec 2026): [{exercise, aliases, video_id, title, channel, start}].
-      var yt = get("youtube.json").then(function (list) {
-        window.HMF_YT = (Array.isArray(list) ? list : []).filter(function (y) { return y && y.exercise && /^[A-Za-z0-9_-]{11}$/.test(y.video_id || ""); }).map(function (y) {
-          return { name: String(y.exercise), aliases: Array.isArray(y.aliases) ? y.aliases.map(String) : [], id: y.video_id, title: String(y.title || ""),
-            channel: String(y.channel || ""), start: y.start > 0 ? Math.floor(y.start) : 0 }; });
-      }, function () {});
+      live = true; clearInterval(retryTimer);
+      useClips(list); store(CLIPS_KEY, list);
+      var yt = get("youtube.json").then(function (l) { if (Array.isArray(l)) { useYt(l); store(YT_KEY, l); } }, function () {
+        if (!window.HMF_YT) useYt(stored(YT_KEY));
+      });
       return yt.then(function () { return get("tracks.json"); }).then(function (t) {
         P.tracks = goodTracks(t); store(TRACKS_KEY, P.tracks);
       }, function (e) {
         if (e && e.status === 404) store(TRACKS_KEY, null);  // taken down on the Mac: forget the copy too
         else P.tracks = goodTracks(stored(TRACKS_KEY));
-      });
+      }).then(function () { return true; });
     }, function () {
-      // Not on Luke's tailnet: every client, Tom, and Luke's own phone offline. Only a device that loaded the tracks live
-      // before has a copy (Luke's); there the tracks still open, without Tom's clips.
-      var t = goodTracks(stored(TRACKS_KEY));
+      // Not on Luke's tailnet: every client, Tom, and Luke's own phone offline (or Tailscale paused). Only a device that
+      // loaded the lists live before has copies (Luke's); there the buttons and tracks still show, from the copies.
+      if (!first) return false;
+      var c = stored(CLIPS_KEY), t = goodTracks(stored(TRACKS_KEY));
+      if (Array.isArray(c) && c.length) { useClips(c); useYt(stored(YT_KEY)); }
       if (t) { P.tracks = t; P.on = true; }
-    }).then(function () {
+      return P.on;
+    }).then(function (changed) {
+      busy = false;
       if (!P.on) return;
-      if (P.clips) flush();
-      if (done) done();
-    }).catch(function () {});
+      if (live) flush();
+      if ((changed || !had) && doneFn) doneFn();
+    }).catch(function () { busy = false; });
   }
 
   // --- Track reports: on this phone, copied to Luke's Mac (data/private/tom-tracks/reports.jsonl) ---------------------
   function reportList() { var l = stored(REPORTS_KEY); return Array.isArray(l) ? l : []; }
   function reports() {
     if (!P.on) return [];
-    return reportList().map(function (r) { return { id: r.id, from: "client", text: r.text, at: r.at, track: true }; });
+    return reportList().map(function (r) { return { id: r.id, from: "client", text: r.text, at: r.at, track: true, stretch: stretchTrack(r.track) }; });
+  }
+  // A stretching, mobility or cool-down track (25 Dec 2026, Luke): its workouts stay in the reports but not in the charts.
+  function stretchTrack(id) {
+    var t = ((P.tracks && P.tracks.tracks) || []).filter(function (x) { return x.id === id; })[0];
+    return !!(t && t.kind === "stretch") || /stretch|mobility|cool[\s-]?down|warm[\s-]?up/i.test(String(id || "") + " " + (t ? t.name : ""));
   }
   function save(text, track, workout) {
     var l = reportList(), at = new Date().toISOString();

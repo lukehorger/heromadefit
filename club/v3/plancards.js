@@ -189,6 +189,8 @@
     ".tc-player[hidden] { display: none !important; }",
     ".tc-player video { width: 100%; max-height: 60vh; background: #000; border: 1px solid var(--frame-dim); }",
     ".tc-player .tc-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 500 12px var(--mono); color: var(--muted); }",
+    ".tc-player .tc-note { margin: 0; padding: 8px 10px; border-left: 3px solid var(--warn, #ffb86b); font: 500 13px/1.45 var(--body); color: var(--text); }",
+    ".tc-player .tc-note[hidden] { display: none; }",
     ".tc-player .tc-close { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 12px var(--body); padding: 6px 10px; min-height: 44px; cursor: pointer; }",
     ".tc-btn.yt-btn { border-color: var(--frame-dim); color: var(--text); background: rgba(255,255,255,.04); }",
     ".tc-btn.yt-btn.on { background: var(--text); color: #03050b; }",
@@ -752,7 +754,7 @@
     // The button (clipBox.btn, under the exercise name) and the player under the card. Nothing loads until the tap; one
     // player open at a time; Close (or opening another) stops it and drops the video.
     // Luke-only (24 Dec 2026): no clip of Tom's → a quiet link to a YouTube search, opened outside the page (the app hands
-    // other sites to the phone's browser or the YouTube app, like the Skool link on the Me tab).
+    // other sites to the phone's browser or the YouTube app, like the Skool link on the Profile tab).
     function ytLink(name) {
       var q = liftName(name).replace(/\s+/g, " ").trim();
       if (!/[a-z]{3}/i.test(q)) return null;
@@ -802,16 +804,20 @@
       function close() {
         try { v.pause(); } catch (e) {}
         v.removeAttribute("src"); try { v.load(); } catch (e) {}
-        box.hidden = true; btn.classList.remove("on"); btn.setAttribute("aria-expanded", "false");
+        note.hidden = true; box.hidden = true; btn.classList.remove("on"); btn.setAttribute("aria-expanded", "false");
         if (tcOpen === close) tcOpen = null;
       }
       btn = h("button", { type: "button", class: "tc-btn", "aria-expanded": "false", text: "▶ Watch " + CO.title, onclick: function () {
         if (!box.hidden) return close();
         if (tcOpen) tcOpen();
         tcOpen = close; box.hidden = false; btn.classList.add("on"); btn.setAttribute("aria-expanded", "true");
-        v.src = clip.url; var p = v.play(); if (p && p.catch) p.catch(function () {});  // the tap allows sound; if not, the controls are there
+        note.hidden = true; v.src = clip.url; var p = v.play(); if (p && p.catch) p.catch(function () {});  // the tap allows sound; if not, the controls are there
       } });
+      // Luke-only (25 Dec 2026): the clip list may be a kept copy while his Mac is out of reach (Tailscale paused): say so.
+      var note = h("p", { class: "tc-note", hidden: true, role: "status", text: "Couldn't reach Luke's Mac. Check that Tailscale is on, then try again." });
+      v.addEventListener("error", function () { if (!box.hidden && v.getAttribute("src")) note.hidden = false; });
       box.appendChild(v);
+      box.appendChild(note);
       box.appendChild(h("div", { class: "tc-bar" }, [h("span", { text: CO.title + " · " + clip.name }), h("button", { type: "button", class: "tc-close", text: "✕ Close", onclick: close })]));
       box.btn = btn;
       return box;
@@ -907,11 +913,24 @@
     }
     function workouts(msgs) {
       return (msgs || []).filter(function (m) { return m && m.from === "client" && /^📋 WORKOUT REPORT/.test(m.text || ""); })
-        .map(function (m) { return { at: m.at, items: reportItems(m.text) }; });
+        .map(function (m) { return { at: m.at, items: reportItems(m.text), stretch: !!m.stretch }; });
     }
+    // Charts track lifts and skills (Luke, 25 Dec 2026): warm-ups, mobility drills and cool-down stretches stay in the plan,
+    // the logging and the reports, but not in the progress charts, the lift chips or the weekly volume. Warm-up / cool-down
+    // lines by liftName()'s prefix, stretching words, Tom's clips of kind "stretch", and whole reports from a stretching
+    // track (private.js marks those m.stretch).
+    var WARMUP = /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i, LOOSEN = /\b(?:stretch(?:es|ing)?|mobility|foam[\s-]?roll(?:s|ing|er)?|cool[\s-]?down|warm[\s-]?up)\b/i;
+    function notLift(name) {
+      name = String(name || "");
+      if (WARMUP.test(name) || LOOSEN.test(name)) return true;
+      var list = window.HMF_CLIPS, k = exKey(liftName(name));
+      return !!(k && Array.isArray(list) && list.some(function (c) {
+        return c && c.kind === "stretch" && [c.name].concat(c.aliases || []).some(function (a) { return exKey(a) === k; }); }));
+    }
+    function liftItems(w) { return w.stretch ? [] : w.items.filter(function (x) { return !notLift(x.name); }); }
     function liftSeries(ws) {  // the lift with the most weighted entries: [{at, top}] oldest first
       var by = {};
-      ws.forEach(function (w) { w.items.forEach(function (x) {
+      ws.forEach(function (w) { liftItems(w).forEach(function (x) {
         var top = Math.max.apply(null, setList(x.did).map(function (s) { return s.w; }).concat([0]));
         if (top > 0) { var k = exKey(x.name); (by[k] = by[k] || { name: x.name, pts: [] }).pts.push({ at: w.at, top: Math.round(top * 2) / 2 }); }
       }); });
@@ -975,7 +994,7 @@
     }
     function allSeries(ws) {
       var by = {}, order = [];
-      ws.forEach(function (w) { w.items.forEach(function (x) {
+      ws.forEach(function (w) { liftItems(w).forEach(function (x) {
         var m = metricOf(x.did); if (!m) return;
         var k = exKey(x.name); if (!by[k]) { by[k] = { key: k, name: x.name, kind: m.kind, pts: [] }; order.push(k); }
         if (by[k].kind !== m.kind) return;
@@ -1008,7 +1027,7 @@
           lineChart(sel.pts.slice(-8).map(function (p) { return { v: val(sel, p.v), label: md(p.at), short: md(p.at) }; }), unitOf(sel)));
         var start = weekStart(now), weeks = [];
         for (var k = 5; k >= 0; k--) { var a = new Date(start.getTime() - k * 7 * 86400000); weeks.push({ a: a, b: new Date(a.getTime() + 7 * 86400000), v: 0 }); }
-        ws.forEach(function (w) { var t = Date.parse(w.at); weeks.forEach(function (wk) { if (t >= wk.a && t < wk.b) w.items.forEach(function (x) { setList(x.did).forEach(function (s) { wk.v += s.w * s.r; }); }); }); });
+        ws.forEach(function (w) { var t = Date.parse(w.at); weeks.forEach(function (wk) { if (t >= wk.a && t < wk.b) liftItems(w).forEach(function (x) { setList(x.did).forEach(function (s) { wk.v += s.w * s.r; }); }); }); });
         if (weeks.some(function (wk) { return wk.v > 0; }))
           kids.push(h("p", { class: "pg-h", text: "Weekly volume (weight × reps, " + u + ")" }), barChart(weeks.map(function (wk) { return { v: u === "kg" ? wk.v * 0.45359 : wk.v, label: md(wk.a.toISOString()), short: md(wk.a.toISOString()) }; }), u));
         kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "From " + (title === "YOUR PROGRESS" ? "your" : "their") + " workout reports. Tap a lift above, or a point or bar for its value." }));

@@ -313,10 +313,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="coach.js?v=20261224a"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261224n"></script>
-<script src="plancards.js?v=20261224k"></script>
-<script src="private.js?v=20261225a"></script>
+<script src="plancards.js?v=20261225a"></script>
+<script src="private.js?v=20261225b"></script>
 <script src="sharecard.js?v=20261224c"></script>
-<script src="tour.js?v=20261224d"></script>
+<script src="tour.js?v=20261225a"></script>
 <script>
 (function () {
   "use strict";
@@ -1366,7 +1366,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       sent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
       queued: queuedState,
       history: function () { return allMsgs(); },  // "last time" on each lift (23 Dec 2026)
-      assessed: function () { return s.result; } });  // PRs must beat the assessment answers too (24 Dec 2026)
+      assessed: function () { return s.ex ? null : s.result; } });  // PRs must beat the assessment answers too (24 Dec 2026); not in the tour's example
     var training = plan.training; // the cards: plancards.js (21 Dec 2026)
     // Earlier plans (18 Nov 2026): when Tom sends a new plan, the one before folds away under it. A plan he replaced
     // within the hour was a correction sent as new (21 Dec 2026), so it isn't listed.
@@ -1398,8 +1398,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var pg = HMFPlan(h).progress && HMFPlan(h).progress(progressMsgs(), "YOUR PROGRESS"), rb = reportsBox();
     // Workout tracks (LUKE-ONLY UNTIL TOM AGREES, private.js): only on Luke's own devices; null for everyone else. With no
     // plan from Tom yet the tracks come first (the free-member view); after Tom's plan otherwise.
-    var tracksWin = privateOn() ? HMFPrivate.section(h, { history: allMsgs, assessed: function () { return s.result; }, render: render, hasPlan: !!(r.training && r.training.text) }) : null;
-    var trackReps = privateOn() ? HMFPrivate.reportsBox(h) : null;
+    var tracksWin = privateOn() && !s.ex ? HMFPrivate.section(h, { history: allMsgs, assessed: function () { return s.result; }, render: render, hasPlan: !!(r.training && r.training.text) }) : null;
+    var trackReps = privateOn() && !s.ex ? HMFPrivate.reportsBox(h) : null;
     var groups = {
       plan: tracksWin ? (r.training && r.training.text ? [planWin, tracksWin] : [tracksWin, planWin]) : [planWin],
       progress: [pg, rb, trackReps].filter(Boolean),
@@ -1411,7 +1411,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       h("p", { class: "note", style: "margin:0", text: "Finish a workout from " + CO.poss(CO.title) + " plan and tap Send: your reports and charts show up here." })])];
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
-    tellDevice(); checkUpdate(); tourCheck(r);
+    if (!s.ex) { tellDevice(); checkUpdate(); tourCheck(r); }  // never under the tour's example
     return [updateBanner(), tabBar(tab)].filter(Boolean).concat(groups[tab]);
   }
   // First-time tour (24 Dec 2026, tour.js; Luke: skippable, and it "jumps around the app to show them where things
@@ -1438,32 +1438,121 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function startTour(r) {
     if (!window.HMFTour || HMFTour.active()) return;
     var home = s.tab, kind = tourKind(r), co = CO.title;
-    function vis(sel, test) { var all = document.querySelectorAll("#main " + sel);
+    function vis(sel, test, inside) { var all = (inside || document.getElementById("main")).querySelectorAll(sel);
       for (var i = 0; i < all.length; i++) if (all[i].offsetParent && all[i].getClientRects().length && (!test || test(all[i]))) return all[i]; return null; }
     function win(rx) { return vis(".win, .sheet", function (w) { var t = w.querySelector("h2"); return t && rx.test(t.textContent.trim()); }); }
+    // Tour v2 (25 Dec 2026): each step lights one exact thing. An exercise's head: its number, name, what to do and ✓,
+    // not the sets logged under it.
+    function titleRow(li) {
+      return { el: li, rect: function () {
+        var t = li.querySelector(".t"), tk = li.querySelector(".tick"), r = li.getBoundingClientRect();
+        var bot = Math.min(r.bottom, Math.max(t ? t.getBoundingClientRect().bottom : r.top + 30, tk ? tk.getBoundingClientRect().bottom : 0) + 6);
+        return { top: r.top, bottom: bot, left: r.left, right: r.right, width: r.width, height: bot - r.top }; } };
+    }
+    function openDay() { return vis("details.tp-day[open]"); }
+    var EX = "EXAMPLE", noStats = !(r.stats || []).some(function (x) { return x.in_rank && x.key !== "VIT"; });
     var steps = kind === "client" ? [
-      { tab: "plan", find: function () { return vis(".tp-ex") || win(/PLAN$/); }, text: "This is " + CO.poss(co) + " plan for you, ready to follow and log." },
-      { tab: "plan", find: function () { return vis(".st-grid") || vis(".tick"); }, text: "Log each set: weight and reps, then tick ✓. The rest timer starts on its own." },
-      { tab: "plan", find: function () { return vis(".fb-send", function (b) { return /^Send/.test(b.textContent); }); }, text: "Done training? Send your workout report. " + co + " sees it on " + CO.his + " dashboard." },
-      { tab: "progress", find: function () { return vis(".pg-chart") || win(/^YOUR PROGRESS/); }, text: "Your progress: these charts grow with every report you send." },
+      // Steps 1–4 show a made-up week and its reports (tourExample), never the person's own plan or progress.
+      { tab: "plan", ex: "client", tag: EX, find: function () {
+          var d = openDay(), li = d && vis(".tp-ex", null, d);
+          if (!li) { li = vis(".tp-ex"); return li ? titleRow(li) : win(/PLAN$/); }
+          return [[d.querySelector("summary"), vis(".tp-sub", null, d)].filter(Boolean), titleRow(li)]; },
+        text: "This is " + CO.poss(co) + " plan for you, ready to follow and log." },
+      { tab: "plan", ex: "client", tag: EX, pad: 4, find: function () {
+          var g = vis(".st-grid", null, openDay() || undefined) || vis(".st-grid");
+          if (!g) return vis(".tick");
+          var last = g.previousElementSibling && g.previousElementSibling.classList.contains("st-last") ? g.previousElementSibling : null;
+          return [[last, g].filter(Boolean)]; },
+        text: "Log each set: weight and reps, then tick ✓. The rest timer starts on its own." },
+      { tab: "plan", ex: "client", tag: EX, find: function () { return vis(".fb-send", function (b) { return /^Send/.test(b.textContent); }, openDay() || undefined) ||
+          vis(".fb-send", function (b) { return /^Send/.test(b.textContent); }); },
+        text: "Done training? Send your workout report. " + co + " sees it on " + CO.his + " dashboard." },
+      { tab: "progress", ex: "client", tag: EX, find: function () {
+          var c = vis(".pg-chart"); if (!c) return win(/^YOUR PROGRESS/);
+          var hd = c.previousElementSibling && c.previousElementSibling.classList.contains("pg-h") ? c.previousElementSibling : null;
+          return [[hd, c].filter(Boolean)]; },
+        text: "Your progress: these charts grow with every report you send." },
       { tab: "coach", find: function () { return win(/^WEEKLY CALL/); }, text: "Book or change your call with " + co + " here. Messages are just below." },
       { tab: "me", find: function () { return vis(".sheet", function (w) { return /Your app code/i.test(w.textContent); }) || win(/^YOUR HERO$/); },
-        text: function () { return (s.code ? "Your hero, rank and app code live on Me." : "Your hero and rank live on Me.") + " Show me around, at the bottom, replays this tour."; } }
+        text: function () { return (s.code ? "Your hero, rank and app code live on Profile." : "Your hero and rank live on Profile.") + " Show me around, at the bottom, replays this tour."; } }
     ] : [
       { tab: "me", find: function () { return win(/^YOUR HERO$/); }, text: function () { return s.avatar ? "This is your hero, with your rank from E up to S." : "Your hero shows here once it's drawn, with your rank from E up to S."; } },
       { tab: "me", find: function () { return win(/^SHARE YOUR HERO/); }, text: "Share your rank card and see who in your crew can beat it." },
-      { tab: "me", find: function () { return win(/SYSTEM · STATUS/); }, text: "Your stats, and what it takes to reach the next rank." },
+      // Their own stats unless they answered none ("No stats answered" would light an empty box): then made-up ones.
+      { tab: "me", ex: noStats ? "stats" : null, tag: noStats ? EX : null, find: function () { return win(/SYSTEM · STATUS/); }, text: "Your stats, and what it takes to reach the next rank." },
       { tab: "coach", find: function () { return win(/^WEEKLY CALL/); }, text: "Book a call with " + co + " here. Messages with " + CO.him + " are just below." },
-      { tab: "plan", find: function () { return win(/PLAN$/); }, text: "Train 1:1 with " + co + " and " + CO.his + " plan for you shows here. Show me around, on Me, replays this tour." }
+      { tab: "plan", find: function () { return win(/PLAN$/); }, text: "Train 1:1 with " + co + " and " + CO.his + " plan for you shows here. Show me around, on Profile, replays this tour." }
     ];
     // Luke-only until Tom agrees (private.js): one more step for the workout tracks, only where they show.
     if (kind === "new" && privateOn() && HMFPrivate.tracks) steps.splice(steps.length - 1, 0,
       { tab: "plan", find: function () { return win(/^WORKOUT TRACKS$/); }, text: "Follow one of " + CO.poss(co) + " workout tracks here: log each set and save a report." });
-    HMFTour.run({ kind: kind, steps: steps,
-      go: function (t) { if (s.tab !== t) { s.tab = t; render(); } },  // not saved as their tab: the tour only visits
-      end: function () { if (s.tab !== home) { s.tab = home; render(); } window.scrollTo(0, 0); } });
+    var ex = tourExample(kind === "client" || noStats);
+    HMFTour.run({ kind: kind, steps: steps, sandbox: true, seed: ex.seed,
+      go: function (t, st) {  // not saved as their tab: the tour only visits
+        var want = st && st.ex || null, was = s.ex ? s.ex.kind : null;
+        if (want !== was) { exampleOff(); if (want) exampleOn(want, ex); }
+        if (s.tab !== t || want !== was) { s.tab = t; render(); } },
+      end: function () { var was = !!s.ex; exampleOff(); if (s.tab !== home || was) { s.tab = home; render(); } window.scrollTo(0, 0); } });
   }
-  // "Share your hero" (24 Dec 2026, sharecard.js), right after the hero art on the Me tab. Only these fields go to the
+  // --- Tour v2's example (25 Dec 2026; Luke: "use hypothetical data instead of real to get better 'perfect' examples") --
+  // A made-up client's week (Sam's from the store screenshots: upper body, easy run, legs, long run, today first so it
+  // opens), six weeks of made-up reports with a rising overhead press, and today's first two press sets ticked. Weights in
+  // the unit this phone uses. While it's up, s.ex keeps their real result, messages and earlier plans; exampleOff puts the
+  // very same objects back. Nothing of it is ever kept or sent: the tour's sandbox holds storage writes in memory and
+  // every request until the tour ends (tour.js), and the outbox, private tracks and pending reports stay out of it.
+  function exampleOn(which, ex) {
+    if (s.ex) return;
+    s.ex = { kind: which, result: s.result, messages: s.messages, earlier: s.earlier };
+    if (which === "client") { s.result = Object.assign({}, s.result, { training: ex.training, plan: null }); s.messages = ex.messages; s.earlier = []; }
+    else s.result = Object.assign({}, s.result, ex.stats);
+  }
+  function exampleOff() {
+    if (!s.ex) return;
+    s.result = s.ex.result; s.messages = s.ex.messages; s.earlier = s.ex.earlier; s.ex = null;
+  }
+  function tourExample(want) {
+    if (!want) return { seed: {} };
+    var kg = false; try { kg = localStorage.getItem("hmf-unit") === "kg"; } catch (e) {}
+    var u = kg ? "kg" : "lb", DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], now = new Date(), d0 = now.getDay();
+    function day(k) { return DAYS[(d0 + k) % 7]; }
+    var training = { text: [day(0) + ": Upper body",
+      "Standing barbell overhead press, work up to a 5x5. Rest 2-3 minutes between sets.",
+      "Decline push ups, 4 sets of 6-8 slow reps", "Weighted pull ups, 4 sets of 5", "Hanging knee raises, 3 sets of 12",
+      day(1) + ": Easy run", "Easy run, 30 minutes at a talking pace",
+      day(3) + ": Legs", "Back squat, work up to a 5x5. Rest 2-3 minutes between sets.", "Bulgarian split squats, 3 sets of 8 each leg", "Romanian deadlift, 3 sets of 8",
+      day(5) + ": Long run", "Long run, 60 minutes easy"].join("\n") };
+    var mon = new Date(now); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    training.sent_at = new Date(mon.getTime() - 2 * 86400000 + 10 * 3600000).toISOString();
+    // Reports from the five weeks before this one (none this week, so no day shows as done already).
+    var press = kg ? [20, 22.5, 25, 27.5, 30, 32.5] : [45, 50, 55, 60, 65, 70], squat = kg ? [52.5, 57.5, 60, 62.5, 65, 70] : [115, 125, 135, 140, 145, 155];
+    var pull = kg ? 5 : 10, split = kg ? 10 : 25, rdl = kg ? 50 : 110, push = ["5, 5, 5, 4", "6, 5, 5, 5", "6, 6, 6, 5", "7, 6, 6, 6", "7, 7, 7, 6", "8, 7, 7, 7"];
+    var messages = [];
+    function rep(at, lines, sleep) {
+      var d = new Date(at);
+      messages.push({ id: "ex" + messages.length, from: "client", at: d.toISOString(), text: "📋 WORKOUT REPORT · " +
+        d.toLocaleDateString("en-US", { weekday: "short" }) + ", " + d.toLocaleDateString("en-US", { month: "short" }) + " " + d.getDate() +
+        "\nSleep: " + (sleep || "Good") + " · Energy: Normal\n" + lines.join("\n") + "\nOverall: Just right" });
+    }
+    for (var w = 6; w >= 1; w--) {
+      var k = 6 - w, wk = mon.getTime() - w * 7 * 86400000;
+      rep(wk + 18 * 3600000, ["1. Standing barbell overhead press | " + press[k] + " " + u + " × 5, 5, 5, 5, 5 · RIR 2, 2, 1, 1, 1 | Normal",
+        "2. Decline push ups | " + push[k] + " reps | Normal", "3. Weighted pull ups | " + pull + " " + u + " × 5, 5, 5, 4 | Hard", "4. Hanging knee raises | 12, 12, 10 reps | Normal"]);
+      rep(wk + 3 * 86400000 + 18 * 3600000, ["1. Back squat | " + squat[k] + " " + u + " × 5, 5, 5, 5, 5 · RIR 2, 2, 2, 1, 1 | Normal",
+        "2. Bulgarian split squats | " + split + " " + u + " × 8, 8, 8 | Hard", "3. Romanian deadlift | " + rdl + " " + u + " × 8, 8, 8 | Normal"], k % 3 ? "Good" : "OK");
+    }
+    // Today's log, as plancards.js keeps it (weekLogKey): the press with two sets done, in the made-up week only.
+    var ymd = mon.getFullYear() + "-" + ("0" + (mon.getMonth() + 1)).slice(-2) + "-" + ("0" + mon.getDate()).slice(-2);
+    var seed = {}, top = String(kg ? 35 : 75), base = "hmf-tp:" + training.sent_at + ":";
+    seed["hmf-tp-moved:" + training.sent_at] = ymd;
+    seed[base + "w" + ymd + ":0:fb"] = JSON.stringify({ sleep: "Good", energy: "High", ex: { 0: { open: true, sets: [
+      { w: top, r: "5", rir: "2", done: true }, { w: top, r: "5", rir: "2", done: true }, {}, {}, {}] } } });
+    var stats = { rank: "C", power: 41, top: null, next_rank: { rank: "B", power: 50 }, stats: [
+      { key: "STR", name: "Strength", value: 34, rank: "D", in_rank: true, parts: [{ name: "Push-ups", measured: "22 in a row" }, { name: "Pull-ups", measured: "6 strict" }], next: ["30 push-ups in one set"] },
+      { key: "AGI", name: "Agility", value: 41, rank: "C", in_rank: true, parts: [{ name: "Broad jump", measured: "6 ft 4 in" }], next: ["Broad jump 6 ft 7 in"] },
+      { key: "END", name: "Endurance", value: 47, rank: "C", in_rank: true, parts: [{ name: "Mile", measured: "Mile in 8:10" }], next: ["Mile in 7:50"] }] };
+    return { training: training, messages: messages, seed: seed, stats: stats };
+  }
+  // "Share your hero" (24 Dec 2026, sharecard.js), right after the hero art on the Profile tab. Only these fields go to the
   // card: never health or injury answers, age, weight, last name, coaching answers or messages (Tom, 7 Dec 2026).
   function withShare(list, r) {
     var st = (r.stats || []).filter(function (x) { return x.in_rank && x.key !== "VIT"; });
@@ -1474,13 +1563,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var i = 0; list.forEach(function (el, k) { var t = el && el.querySelector && el.querySelector("h2"); if (t && /^YOUR HERO$/.test(t.textContent)) i = k + 1; });
     return i ? list.slice(0, i).concat([box], list.slice(i)) : list;
   }
-  // Me tab (Release B, 23 Dec 2026): the hero art right under the title, then rank and stats.
+  // Profile tab (the Me tab until 25 Dec 2026; Release B, 23 Dec 2026): the hero art right under the title, then rank and stats.
   function heroFirst(list) {
     var hero = list.filter(function (el) { var t = el && el.querySelector && el.querySelector("h2"); return t && /YOUR HERO/.test(t.textContent); })[0];
     if (!hero) return list;
     return [list[0], hero].concat(list.slice(1).filter(function (el) { return el !== hero; }));
   }
-  var TABS = [["plan", "Plan"], ["progress", "Progress"], ["coach", "Coach"], ["me", "Me"]];
+  var TABS = [["plan", "Plan"], ["progress", "Progress"], ["coach", "Coach"], ["me", "Profile"]];
   function currentTab(r) {
     if (s.tab) return s.tab;
     var saved = ""; try { saved = localStorage.getItem("hmf-tab") || ""; } catch (e) {}
@@ -1671,7 +1760,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function stamp(at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
   function reportsBox() {
     var reps = (s.messages || []).filter(isReport).slice(-30).reverse();  // newest first
-    var waiting = outbox().filter(function (x) { return x.kind !== "message"; }).reverse();
+    var waiting = s.ex ? [] : outbox().filter(function (x) { return x.kind !== "message"; }).reverse();  // the tour's example: none of theirs
     if (!reps.length && !waiting.length) return null;
     return h("div", { class: "win" }, [h("h2", { text: "YOUR WORKOUT REPORTS" }),
       h("p", { class: "note", style: "margin:0 0 10px", text: "What you sent " + CO.title + ", newest first. " + CO.cap(CO.he) + " sees the same cards on " + CO.his + " dashboard." }),
@@ -1802,11 +1891,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // Luke-only (private.js): his track workouts join the progress charts. Everyone else: allMsgs(), unchanged.
   function privateOn() { return !!(window.HMFPrivate && HMFPrivate.on); }
   function progressMsgs() {
+    if (s.ex) return allMsgs();  // the tour's example: only its own made-up reports
     var tr = privateOn() ? HMFPrivate.reports() : [];
     return tr.length ? allMsgs().concat(tr).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }) : allMsgs();
   }
   // Messages plus reports still waiting, so "this week", the charts and "last time" count a workout logged offline.
   function allMsgs() {
+    if (s.ex) return s.messages || [];  // the tour's example (tour v2): never their reports still waiting to send
     return (s.messages || []).concat(outbox().filter(function (x) { return x.kind !== "message"; }).map(function (x) {
       return { id: x.cid, from: "client", text: x.text, at: x.at, pending: true }; }));
   }
@@ -1931,6 +2022,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function checkResult() {
     if (preview || !token) return;
     post({ action: "result" }).then(function (reply) { loaderDone(function () {
+      if (s.ex) { checkResult(); return; }  // an answer that was already on its way when the tour's example went up: ask again once it's down (tour.js holds the request)
       var was = s.checking; s.checking = false;
       if (reply && reply.error && !reply.ok) { s.closed = reply.error; lsDel(SAVE_KEY); render(); return; }
       if (!reply || !reply.ok) { if (was) render(); return; }
@@ -2073,6 +2165,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (token) HMFApp.refresh(function (sub) { return post({ action: "push_sub", sub: sub }); }); }
   // A notice tapped in the app (24 Dec 2026): Coach for a message, Plan for a plan. Tom's own notices open his dashboard.
   if (window.HMFApp && HMFApp.onTap) HMFApp.onTap(function (d) {
+    if (window.HMFTour && HMFTour.active()) HMFTour.stop("left");  // the real page first (the tour may be showing an example)
     if (d && d.who === "coach") { location.href = "coach.html"; return; }
     var tab = d && (d.tab === "coach" || d.tab === "plan") ? d.tab : "";
     if (tab) { s.tab = tab; try { localStorage.setItem("hmf-tab", tab); } catch (e) {} }
