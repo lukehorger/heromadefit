@@ -501,8 +501,27 @@
   function pickStart() { pickingAt = Date.now(); setTimeout(picking, 120500); }
   function pickDone() {
     pickHeld = false; if (!pickingAt) return; pickingAt = 0;
-    var w = pickWaiters; pickWaiters = []; w.forEach(function (f) { try { f(); } catch (e) {} });
+    freed();
   }
+  function freed() { var w = pickWaiters; pickWaiters = []; w.forEach(function (f) { try { f(); } catch (e) {} }); }
+  // A clip player is open (Luke, 25 Dec 2026, "▶ Watch Coach Tom": "it kicked me out before it started playing"): a redraw
+  // rebuilt the plan while the clip loaded, so the player vanished. Redraws wait while one is open, until it's closed, has
+  // ended, or has sat still for 3 minutes (a YouTube stand-in, which can't be watched from here: 10 minutes). Which clip is
+  // open is remembered (with where it was), so a redraw that does come opens the same one again.
+  var playing = null, openClip = null;  // playing: {id, last, idle}; openClip: {id, t, v}
+  function playerBusy() {
+    if (!playing) return false;
+    if (Date.now() - playing.last > playing.idle) { playing = null; setTimeout(freed, 0); return false; }
+    return true;
+  }
+  function playerOpen(id, v, idle) { playing = { id: id, last: Date.now(), idle: idle || 180000 }; openClip = id ? { id: id, t: 0, v: v || null } : null; }
+  function playerTick(id, t) { if (playing && playing.id === id) playing.last = Date.now(); if (openClip && openClip.id === id && t != null) openClip.t = t; }
+  function playerShut(id, keep) {
+    if (openClip && openClip.id === id && !keep) openClip = null;
+    if (playing && playing.id === id) { playing = null; freed(); }
+  }
+  setInterval(function () { if (playing) playerBusy(); }, 15000);
+  function busy() { return picking() || playerBusy(); }
   // Back in front: the picker has closed. Its change event (if a video was picked) comes just after, so wait a moment.
   function pickBack() { if (pickingAt) setTimeout(function () { if (pickingAt && !pickHeld && Date.now() - pickingAt > 1500) pickDone(); }, 1500); }
   // A video came back: redraws stay held while it's checked and kept, so its answer lands on the page on screen.
@@ -663,9 +682,10 @@
         var midSS = ss && ss.pos < ss.g.size;
         // The client can change the rest (Luke, 22 Dec 2026): their own time, kept per exercise, wins over Tom's.
         var restNow = function () { return (fb && fb.ex && fb.ex[i] && fb.ex[i].rest) || restS || 90; };
-        var clip = isRest ? null : clipFor(nm), clipBox = clip ? clipPlayer(clip) : null;
+        var pid = key ? key + i + ":" : "";  // which player this is, for a redraw to open it again (25 Dec 2026)
+        var clip = isRest ? null : clipFor(nm), clipBox = clip ? clipPlayer(clip, pid && pid + "tc") : null;
         // Luke-only (24 Dec 2026): no clip of Tom's → a chosen YouTube stand-in, else a YouTube search link.
-        var stand = !clip && !isRest && privateOn() ? standFor(nm) : null, standBox = stand ? standPlayer(stand) : null;
+        var stand = !clip && !isRest && privateOn() ? standFor(nm) : null, standBox = stand ? standPlayer(stand, pid && pid + "yt") : null;
         var yt = !clip && !stand && !isRest && privateOn() ? ytLink(nm) : null;
         var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: "Log sets ▸", onclick: function () {
@@ -1085,18 +1105,20 @@
     // Button under the exercise, player under the card. The iframe is made only on the tap and removed on Close, so
     // nothing loads from YouTube before. The page sends no referrer, but YouTube's player refuses to play without one:
     // this iframe alone sends the site's origin (strict-origin-when-cross-origin), never the page address or its #t= link.
-    function standPlayer(y) {
+    function standPlayer(y, pid) {
       clipCss();
       var box = h("div", { class: "tc-player yt-player", hidden: true }), frame = h("div", { class: "yt-frame" }), btn;
       function close() {
         frame.replaceChildren();
         box.hidden = true; btn.classList.remove("on"); btn.setAttribute("aria-expanded", "false");
         if (tcOpen === close) tcOpen = null;
+        playerShut(pid);
       }
       btn = h("button", { type: "button", class: "tc-btn yt-btn", "aria-expanded": "false", text: "▶ Watch a demo" + (y.channel ? " · " + y.channel : ""), onclick: function () {
         if (!box.hidden) return close();
         if (tcOpen) tcOpen();
         tcOpen = close; box.hidden = false; btn.classList.add("on"); btn.setAttribute("aria-expanded", "true");
+        playerOpen(pid, null, 600000);
         frame.replaceChildren(h("iframe", { src: "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(y.id) + "?playsinline=1&rel=0&autoplay=1" + (y.start ? "&start=" + y.start : ""),
           title: (y.title || y.name) + (y.channel ? " · " + y.channel : ""), allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: true,
           referrerpolicy: "strict-origin-when-cross-origin", loading: "eager" }));
@@ -1105,24 +1127,36 @@
       box.appendChild(frame);
       box.appendChild(h("div", { class: "tc-bar" }, [h("span", { text: (y.channel || "YouTube") + (y.title ? " · " + y.title : "") }), h("button", { type: "button", class: "tc-close", text: "✕ Close", onclick: close })]));
       box.btn = btn;
+      if (pid && openClip && openClip.id === pid) setTimeout(function () { if (box.isConnected && box.hidden) btn.click(); }, 0);  // open before the redraw
       return box;
     }
-    function clipPlayer(clip) {
+    function clipPlayer(clip, pid) {
       clipCss();
       var v = h("video", { controls: true, playsinline: true, "webkit-playsinline": true, preload: "none", "aria-label": CO.title + " showing " + clip.name });
-      var box = h("div", { class: "tc-player", hidden: true }), btn;
-      function close() {
+      var box = h("div", { class: "tc-player", hidden: true }), btn, from = 0;
+      function close(keep) {
         try { v.pause(); } catch (e) {}
         v.removeAttribute("src"); try { v.load(); } catch (e) {}
         note.hidden = true; box.hidden = true; btn.classList.remove("on"); btn.setAttribute("aria-expanded", "false");
         if (tcOpen === close) tcOpen = null;
+        playerShut(pid, keep === true);
       }
       btn = h("button", { type: "button", class: "tc-btn", "aria-expanded": "false", text: "▶ Watch " + CO.title, onclick: function () {
         if (!box.hidden) return close();
         if (tcOpen) tcOpen();
         tcOpen = close; box.hidden = false; btn.classList.add("on"); btn.setAttribute("aria-expanded", "true");
+        playerOpen(pid, v);
         note.hidden = true; v.src = clip.url; var p = v.play(); if (p && p.catch) p.catch(function () {});  // the tap allows sound; if not, the controls are there
       } });
+      ["play", "playing", "timeupdate", "seeking", "pause", "waiting"].forEach(function (ev) { v.addEventListener(ev, function () { if (!box.hidden) playerTick(pid, v.currentTime); }); });
+      v.addEventListener("ended", function () { playerShut(pid); });  // watched: a redraw may come now
+      v.addEventListener("loadedmetadata", function () { if (from > 0) { try { v.currentTime = from; } catch (e) {} from = 0; } });
+      // The same clip was open before a redraw (25 Dec 2026): open it again where it was; the old one stops.
+      if (pid && openClip && openClip.id === pid) {
+        var was = openClip; from = was.v && !isNaN(was.v.currentTime) ? was.v.currentTime : was.t || 0;
+        if (was.v && was.v !== v) { try { was.v.pause(); was.v.removeAttribute("src"); was.v.load(); } catch (e) {} }
+        setTimeout(function () { if (box.isConnected && box.hidden) btn.click(); }, 0);
+      }
       // Luke-only (25 Dec 2026): the clip list may be a kept copy while his Mac is out of reach (Tailscale paused): say so.
       var note = h("p", { class: "tc-note", hidden: true, role: "status", text: "Couldn't reach Luke's Mac. Check that Tailscale is on, then try again." });
       v.addEventListener("error", function () { if (!box.hidden && v.getAttribute("src")) note.hidden = false; });
@@ -1695,7 +1729,10 @@
     return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus,
       workout: workout, weekKey: weekKey, state: dayState };
   };
-  // index.html: while the video picker is open, hold redraws; onPicked(fn) runs fn once it has closed (25 Dec 2026).
-  window.HMFPlan.picking = picking;
-  window.HMFPlan.onPicked = function (fn) { if (!picking()) fn(); else pickWaiters.push(fn); };
+  // index.html: while the video picker or a clip player is open, hold redraws; onFree(fn) runs fn once neither is
+  // (25 Dec 2026). picking/onPicked are the older names.
+  window.HMFPlan.busy = busy;
+  window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };
+  window.HMFPlan.picking = busy;
+  window.HMFPlan.onPicked = window.HMFPlan.onFree;
 })();
