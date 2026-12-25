@@ -94,48 +94,8 @@
   window.HMFNativePick = { available: available, pick: pick, cancel: cancel };
 })();
 
-// --- Wiring it in (for Fit, once plancards.js / index.html are free) -------------------------------------------------
-// index.html, before plancards.js:   <script src="nativepick.js?v=20261225a"></script>
-// plancards.js videoRow(): move the body of the file box's onchange into got(f), and let the label's click try the app's
-// picker first, asking for as many clips as the exercise has room for. The file box stays for browsers, Android, older
-// app builds, and as the fallback:
-//
-//   var nativeOff = false;  // after a failure this visit, the file box only
-//   var input = h("input", { type: "file", accept: "video/*", class: "fv-file", oncancel: pickDone, onchange: function () {
-//     var f = input.files && input.files[0]; input.value = ""; got(f);
-//   } });
-//   function got(f) { if (!f) { pickDone(); return; } pickHold(); /* …the rest of today's onchange body, unchanged… */ }
-//   function gotAll(files) {  // several clips, in the order picked: one opts.video.add at a time, then one redraw
-//     if (!files.length) { pickDone(); draw(); return; }
-//     pickHold(); delete fvErrs[spot]; showErr(); input.disabled = true; addBtn.firstChild.textContent = "Checking the video…";
-//     var added = [], why = (files.failed || []).map(function (x) { return x.message; });
-//     files.reduce(function (p, f) {
-//       return p.then(function () { return opts.video.add(f, { ex: i, name: name, wk: key }).then(function (m) { added.push(m.vid); },
-//         function (e) { why.push((e && e.message) || "That video couldn't be added."); }); });
-//     }, Promise.resolve()).then(function () {
-//       if (added.length) try { localStorage.setItem("hmf-fv-used", "1"); } catch (e) {}
-//       if (why.length) fvErrs[spot] = why.join(" ");
-//       pickDone();
-//       if (input.isConnected) { ex.vids = (ex.vids || []).concat(added); saveFb(key, fb); if (added.length && hint) hint.hidden = true; showErr(); draw(); return; }
-//       var cur = loadFb(key); cur.ex = cur.ex || {}; cur.ex[i] = cur.ex[i] || {};  // this page was redrawn meanwhile
-//       cur.ex[i].vids = (cur.ex[i].vids || []).concat(added); saveFb(key, cur);
-//       if (opts.redraw) opts.redraw();
-//     });
-//   }
-//   var addBtn = h("label", { class: "fv-add", onclick: function (e) {
-//     if (input.disabled) return;
-//     pickStart();
-//     if (nativeOff || !window.HMFNativePick || !HMFNativePick.available()) return;  // the label opens the file box
-//     e.preventDefault();                                                              // the app's picker instead
-//     var room = Math.min(L.perEx - live().length, L.perReport - allVids(fb).length, 3), say = function (t) { addBtn.firstChild.textContent = t; };
-//     HMFNativePick.pick({ max: room, onState: function (s) { pickHold(); say(s === "loading" ? "Downloading from iCloud…" : "Getting the video…"); },
-//                          onProgress: function (p) { say("Downloading from iCloud " + Math.round(p * 100) + "%"); } })
-//       .then(gotAll, function () { nativeOff = true; fvErrs[spot] = "Tap Add form video again to choose it another way."; pickDone(); showErr(); draw(); });
-//   } }, [/* same children as today */]);
-//
-// pickHold() on the first state keeps redraws held while chosen clips are still coming (iCloud can take a while).
-// (A fallback can't open the file box by itself after an async failure: iOS only opens it from a tap, hence "tap again".)
-// The file box itself could take several too (input multiple + the same gotAll), but on iPhone that's the slow
-// converting picker again, so it's left at one.
-// Optional, formvideo.js add(): a File from here is already the page's own bytes (file.hmf is set), so copyBytes() can be
-// skipped for it to save one in-memory copy of a big clip:  (file.hmf ? Promise.resolve(file.slice(0, file.size, mime)) : copyBytes(file, mime))
+// --- Where it's used ------------------------------------------------------------------------------------------------
+// plancards.js videoRow(): nativePick() on the Add form video tap when available(); the picked Files go through took(),
+// the same path as the file box (checks, trim sheet, queue). After a failure the visit uses the file box (tap again).
+// Optional, formvideo.js add(): a File from here is already the page's own bytes (file.hmf is set), so the first copy
+// of its bytes could be skipped to save memory with a big clip.
