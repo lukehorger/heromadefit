@@ -1,0 +1,177 @@
+// "Draft next week" on Coach Tom's dashboard (Coach Tom features, 25 Dec 2026; flag draft_week, see tomfeat.js).
+// From a client's current training plan and their workout reports since he sent it, suggest next week's changes as an
+// editable draft. Rules only, no AI service:
+//   pain flagged on a lift            → go lighter (about 10% off) and stop if it hurts
+//   below plan two reports running    → a lighter week (about 10% off; bodyweight: one set fewer)
+//   below plan, or reps not all done  → stay at the same weight and get every rep
+//   every rep in a range (6-8) but not its top, not Hard → aim for the top of the range (same weight)
+//   every rep done with reps in the tank (RIR 2+, Easy, or above plan) → up: +5 lb / +2.5 kg, or a rep more each set
+//   every rep done but close to failure (RIR 0-1, or Hard) → same weight again
+// Each changed line keeps Tom's words and gets " — this week: …" added (a second draft replaces that part). Lines with
+// no report (or warm-ups, cool-downs, runs and timed holds) stay as they are. Nothing goes to the client until he taps
+// Send (coach_send with via 'draft'); "Put it in the plan box" moves it to his normal training plan box instead.
+(function (g) {
+  "use strict";
+  var REPORT = /^📋 WORKOUT REPORT/;
+  var SKIP = /\b(warm[\s-]?up|cool[\s-]?down|stretch|mobility|run|jog|walk|ride|bike|swim|row(?:ing)? machine|rest day)\b/i;
+  var TAG = /\s+—\s+this week:.*$/;
+  var FILLER = /\b(standing|seated|barbell|dumbbell|db|bb|kettlebell|kb|the|a|an|and|with|of|on)\b/g;
+
+  (function css() {
+    if (typeof document === "undefined") return;  // the rules' test runs in node
+    var st = document.createElement("style");
+    st.textContent =
+      ".dw-ch{margin:0 0 10px;padding:0;list-style:none;display:grid;gap:6px}" +
+      ".dw-ch li{font:400 14px/1.4 var(--body);color:var(--text);border-left:3px solid var(--frame-dim);padding-left:8px}" +
+      ".dw-ch li.up{border-color:var(--done)}.dw-ch li.hold{border-color:var(--gold)}.dw-ch li.down,.dw-ch li.pain{border-color:var(--warn)}" +
+      ".dw-ch li b{font-weight:700}.dw-ch li small{display:block;font:500 11px var(--mono);color:var(--muted)}" +
+      "textarea.dw-t{width:100%;min-height:220px;resize:vertical;background:rgba(3,5,11,.6);color:var(--text);border:1px solid var(--gold-dim);padding:10px;font:400 15px/1.5 var(--body)}" +
+      ".dw-acts{display:grid;gap:8px;margin-top:10px}.dw-err{color:var(--warn);font:600 13px var(--body)}.dw-ok{color:var(--done);font:600 14px var(--body)}";
+    document.head.appendChild(st);
+  })();
+
+  function words(s) {
+    return String(s || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(FILLER, " ").split(/\s+/)
+      .filter(function (w) { return w.length > 1; }).map(function (w) { return w.replace(/(?:es|s)$/, ""); });
+  }
+  // Does this plan line name this exercise? Every word of the exercise's name (minus barbell, standing …) in the line.
+  function names(line, ex) {
+    var lw = words(line), ew = words(ex);
+    if (!ew.length) return false;
+    var hit = ew.filter(function (w) { return lw.indexOf(w) !== -1; }).length;
+    return hit === ew.length || (ew.length >= 3 && hit >= ew.length - 1);
+  }
+  // Planned sets and reps on a line: "5x5", "3x8-10", "4 sets of 6-8", "work up to a 5x5".
+  function planned(line) {
+    var m = /(\d+)\s*[x×]\s*(\d+)(?:\s*[-–]\s*(\d+))?/i.exec(line) || /(\d+)\s*sets?\s*of\s*(\d+)(?:\s*[-–]\s*(\d+))?/i.exec(line);
+    if (!m) return null;
+    if (/^\s*\d+\s*[x×]\s*\d+\s*(sec|second|min)/i.test(line.slice(m.index))) return null;  // a timed hold
+    var lo = parseInt(m[2], 10), hi = m[3] ? parseInt(m[3], 10) : lo;
+    return { sets: parseInt(m[1], 10), lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
+  }
+  // One line of a report: "1. Squat | 100 lb × 5, 5, 5 · RIR 2, 2, 1 | Normal | ⚠ Pain: knee"
+  function items(text) {
+    var lines = String(text || "").split("\n");
+    if (!REPORT.test(lines[0])) return [];
+    return lines.slice(1).map(function (l) { return /^(\d+)\. (.*)$/.exec(l); }).filter(Boolean).map(function (m) {
+      var p = m[2].split(" | "), it = { name: p[0], did: p[1] || "", pain: "", below: "", above: "", eff: "" };
+      p.slice(2).forEach(function (x) {
+        if (/^⚠ Pain: /.test(x)) it.pain = x.replace(/^⚠ Pain: /, "");
+        else if (/^⬇ Below plan: /.test(x)) it.below = x.replace(/^⬇ Below plan: /, "");
+        else if (/^⬆ Above plan: /.test(x)) it.above = x.replace(/^⬆ Above plan: /, "");
+        else if (/^(Easy|Normal|Hard)$/.test(x)) it.eff = x;
+      });
+      return it;
+    });
+  }
+  // "70 lb × 5, 5, 5 · RIR 2, 1, 1" → {w 70, unit lb, reps [5,5,5], rir [2,1,1]}; "8, 7, 6 reps" → {w 0, reps}; null for timed.
+  function sets(did) {
+    var t = String(did || ""), parts = t.split(" · RIR"), main = parts[0].trim();
+    if (!main || /^(not done|done)$/i.test(main) || /\b(sec|min|km|mi)\b/i.test(main)) return null;
+    var rir = parts[1] ? (parts[1].match(/\d+/g) || []).map(Number) : [];
+    var groups = main.split(/;\s*/), last = groups[groups.length - 1], m = /^(\d+(?:\.\d+)?|bodyweight)\s*(lb|kg)?\s*×\s*(.+)$/.exec(last.trim());
+    var reps = [];
+    groups.forEach(function (gr) { var mm = /×\s*(.+)$/.exec(gr) || [null, gr]; (mm[1].match(/\d+/g) || []).forEach(function (n) { reps.push(parseInt(n, 10)); }); });
+    if (!reps.length) return null;
+    if (!m) return { w: 0, unit: "", reps: reps, rir: rir };
+    return { w: m[1] === "bodyweight" ? 0 : parseFloat(m[1]), unit: m[2] || "lb", reps: reps, rir: rir };
+  }
+  function round(w, unit) { var step = unit === "kg" ? 2.5 : 5; return Math.max(step, Math.round(w / step) * step); }
+  function fmt(w, unit) { return (Math.round(w * 10) / 10) + " " + unit; }
+  function short(n) { return String(n || "").replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").replace(/^./, function (c) { return c.toUpperCase(); }); }
+
+  // The draft: {text, changes: [{kind up|hold|down|pain|none, ex, why}], reports: n}.
+  function draft(plan, msgs, planAt) {
+    var reps = (msgs || []).filter(function (m) { return m && m.from === "client" && REPORT.test(m.text || ""); });
+    var since = reps.filter(function (m) { return !planAt || m.at > planAt; });
+    if (!since.length) since = reps.filter(function (m) { return Date.now() - Date.parse(m.at) < 10 * 86400000; });
+    var newest = since.slice().reverse(), older = reps.slice().reverse();
+    var changes = [], lines = String(plan || "").split("\n");
+    var out = lines.map(function (line) {
+      var bare = line.replace(TAG, ""), pl = planned(bare);
+      if (!pl || SKIP.test(bare)) return line;
+      var hit = null, prev = null;
+      newest.some(function (m) { var x = items(m.text).filter(function (i) { return names(bare, i.name); })[0]; if (x) { hit = { it: x, at: m.at }; return true; } return false; });
+      if (!hit) { var nm = bare.replace(/^\s*(?:[•\-*·–]|\d+[.)])\s*/, "").split(/[,.(]/)[0].trim().slice(0, 40); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return line; }
+      older.some(function (m) { if (m.at >= hit.at) return false; var x = items(m.text).filter(function (i) { return names(bare, i.name); })[0]; if (x) { prev = x; return true; } return false; });
+      var x = hit.it, s = sets(x.did), ex = short(x.name);
+      if (!s) { changes.push({ kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" }); return line; }
+      var did = s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : " reps") + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
+      var all = s.reps.length >= pl.sets && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; });
+      var top = all && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.hi; });
+      var avg = s.rir.length ? s.rir.reduce(function (a, b) { return a + b; }, 0) / s.rir.length : null;
+      var room = avg != null ? avg >= 2 : x.eff === "Easy" || (x.eff !== "Hard" && !!x.above);
+      if (avg == null && x.eff === "Normal" && top) room = true;
+      var prevBelow = prev && (prev.below || (function () { var ps = sets(prev.did); return ps && ps.reps.length >= pl.sets ? !ps.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; }) : !!ps; })());
+      var kind, say, why;
+      if (x.pain) {
+        kind = "pain";
+        say = s.w ? "go lighter (about " + fmt(round(s.w * 0.9, s.unit), s.unit) + ") and stop if it hurts; tell me how it feels" : "an easier version or fewer reps, and stop if it hurts; tell me how it feels";
+        why = "pain flagged: " + x.pain;
+      } else if (x.below || !all) {
+        if (prevBelow) {
+          kind = "down";
+          say = s.w ? "a lighter week, about " + fmt(round(s.w * 0.9, s.unit), s.unit) + ", every rep clean" : "one set fewer, every rep clean";
+          why = "below plan two reports running";
+        } else {
+          kind = "hold";
+          say = s.w ? "stay at " + fmt(s.w, s.unit) + " and get every rep" : "same again, aim for every rep";
+          why = "below plan" + (x.below ? " (" + x.below + ")" : "");
+        }
+      } else if (!top && pl.hi > pl.lo && x.eff !== "Hard" && !(avg != null && avg < 1)) {  // in a range, not at its top yet
+        kind = s.w ? "hold" : "up";
+        say = s.w ? "stay at " + fmt(s.w, s.unit) + " and aim for " + pl.hi + " reps each set" : "aim for " + pl.hi + " reps each set";
+        why = "every rep in the range; the top of it next";
+      } else if (room && top) {
+        kind = "up";
+        if (s.w) { var up = s.w + (s.unit === "kg" ? 2.5 : 5); say = fmt(up, s.unit) + " (up from " + (Math.round(s.w * 10) / 10) + ")"; }
+        else say = "one more rep each set";
+        why = "every rep done with reps to spare";
+      } else {
+        kind = "hold"; say = s.w ? "stay at " + fmt(s.w, s.unit) + ", same reps" : "same again"; why = "every rep done, but close to failure";
+      }
+      changes.push({ kind: kind, ex: ex, why: why + " · last: " + did });
+      return bare + " — this week: " + say;
+    });
+    return { text: out.join("\n"), changes: changes, reports: since.length };
+  }
+
+  // The window on his dashboard. o: {plan, planAt, msgs, name, may, previewNote, st (kept per client), render(),
+  //   send(text) → Promise<reply>, toBox(text)}
+  function box(h, o) {
+    var st = o.st, name = o.name;
+    var kids = [h("h2", { text: "DRAFT NEXT WEEK" })];
+    if (st.sentAt) kids.push(h("p", { class: "dw-ok", style: "margin:0 0 8px", text: "Sent to " + name + " ✓ It's their current plan now; last week's stays on their page." }));
+    if (!st.open) {
+      kids.push(h("p", { class: "note", style: "margin:0 0 10px", text: "Suggestions from " + name + "'s plan and the reports since you sent it. You edit; nothing goes to " + name + " until you tap Send." }),
+        h("button", { type: "button", class: "btn", text: "Draft next week", onclick: function () { var d = draft(o.plan, o.msgs, o.planAt); st.open = true; st.d = d; st.text = d.text; st.err = ""; st.sentAt = 0; o.render(); } }));
+      return h("div", { class: "win" }, kids);
+    }
+    var d = st.d, moved = d.changes.filter(function (c) { return c.kind !== "none"; });
+    kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: d.reports ? "From " + d.reports + " report" + (d.reports === 1 ? "" : "s") + " since your plan. " + (moved.length ? "Suggested changes (only you see these notes):" : "Nothing to change from the reports.") :
+      "No workout reports since your plan, so nothing changes yet." }));
+    if (d.changes.length) kids.push(h("ul", { class: "dw-ch" }, d.changes.map(function (c) {
+      var lab = { up: "▲ Up", hold: "■ Hold", down: "▼ Lighter week", pain: "⚠ Go lighter", none: "· Same" }[c.kind];
+      return h("li", { class: c.kind }, [h("b", { text: c.ex + " · " + lab }), h("small", { text: c.why })]);
+    })));
+    var ta = h("textarea", { class: "dw-t", maxlength: "10000", "aria-label": "Next week's plan for " + name, oninput: function (e) { st.text = e.target.value; sendB.disabled = !st.text.trim() || st.busy || !o.may; } });
+    ta.value = st.text;
+    var sendB = h("button", { type: "button", class: "btn solid", text: st.busy ? "Sending…" : "Send to " + name + " as next week's plan", onclick: function () {
+      if (!st.text.trim() || st.busy || !o.may) return;
+      st.busy = true; st.err = ""; o.render();
+      o.send(st.text.trim()).then(function (reply) {
+        st.busy = false;
+        if (reply && reply.ok) { st.open = false; st.sentAt = Date.now(); } else st.err = (reply && reply.error) || "That didn't send. Please try again.";
+        o.render();
+      }).catch(function () { st.busy = false; st.err = "That didn't send. Check your connection and try again."; o.render(); });
+    } });
+    sendB.disabled = !st.text.trim() || st.busy || !o.may;
+    kids.push(ta, h("div", { class: "dw-acts" }, [o.may ? null : h("p", { class: "note", style: "margin:0", text: o.previewNote }),
+      st.err ? h("div", { class: "dw-err", text: st.err }) : null, sendB,
+      h("button", { type: "button", class: "btn", text: "Put it in the plan box instead", onclick: function () { st.open = false; o.toBox(st.text); } }),
+      h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Close the draft", onclick: function () { st.open = false; o.render(); } })]));
+    return h("div", { class: "win" }, kids);
+  }
+
+  g.HMFDraft = { draft: draft, box: box, _planned: planned, _sets: sets, _names: names };
+})(typeof window !== "undefined" ? window : this);
