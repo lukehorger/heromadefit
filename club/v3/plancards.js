@@ -680,6 +680,7 @@
   function refreshDays() { Object.keys(dayRefresh).forEach(function (k) { try { dayRefresh[k](); } catch (e) {} }); }
   // A video's answer (added, or why not), kept by plan week + day + exercise, so whichever page is on screen shows it.
   var fvErrs = {};
+  var nativeOff = false;  // the iPhone app's own video picker failed this visit: the file box from now on (nativepick.js)
 
   window.HMFPlan = function (h, opts) {
     opts = opts || {};
@@ -1158,13 +1159,18 @@
       // goes through the same checks, copy, trim sheet, preparing and queue, one after another.
       var input = h("input", { type: "file", accept: "video/*", multiple: true, class: "fv-file", oncancel: pickDone, onchange: function () {
         var picked = Array.prototype.slice.call(input.files || []); input.value = "";
+        took(picked);
+      } });
+      function room() { return Math.max(0, Math.min(L.perEx - live().length, L.perReport - allVids(fb).length)); }
+      // The clips picked (from the file box, or the iPhone app's own picker), in order.
+      function took(picked, pre) {
         if (!picked.length) { pickDone(); return; }
         pickHold();
-        var room = Math.max(0, Math.min(L.perEx - live().length, L.perReport - allVids(fb).length)), files = picked.slice(0, room);
+        var files = picked.slice(0, room());
         var over = picked.length > files.length ? (L.perEx - live().length <= L.perReport - allVids(fb).length
           ? "One exercise takes " + L.perEx + " videos at most." : "One report takes " + L.perReport + " videos at most.") : "";
         delete fvErrs[spot]; showErr(); input.disabled = true;
-        var here = function () { return input.isConnected; }, added = 0, errs = [], asIs = false;
+        var here = function () { return input.isConnected; }, added = 0, errs = pre ? [pre] : [], asIs = false;
         function one(k) {
           if (k >= files.length) return finish();
           var many = files.length > 1;
@@ -1200,8 +1206,34 @@
           if (here()) { showErr(); draw(); } else if (opts.redraw) opts.redraw();
         }
         one(0);
-      } });
-      var addBtn = h("label", { class: "fv-add", onclick: function () { if (!input.disabled) pickStart(); } }, [h("span", { text: "🎥 Add form video" }), h("small", { text: "OPTIONAL" }), input]);
+      }
+      // In the iPhone app (build 9+, nativepick.js, 25 Dec 2026) a tap opens the app's own picker instead of the file box:
+      // it hands over the clip as stored, without iOS's slow HEVC → H.264 conversion (the spinner on a 4K clip). If it
+      // fails, this visit goes back to the file box (iOS opens that only from a tap, hence "tap again").
+      var say = function (t) { addBtn.firstChild.textContent = t; };
+      function nativePick() {
+        var n = Math.min(3, room());
+        if (!n) return;
+        delete fvErrs[spot]; showErr(); input.disabled = true;
+        HMFNativePick.pick({ max: n,
+          onState: function (st) { pickHold(); say(st === "loading" ? "Downloading from iCloud…" : st === "reading" ? "Reading the video…" : "Getting the video…"); },
+          onProgress: function (p) { say("Downloading from iCloud " + Math.round(p * 100) + "%"); } }).then(function (files) {
+          input.disabled = false;
+          var lost = (files.failed || []).map(function (x) { return "One video didn't come through (" + x.message + ")"; }).join(" ");
+          if (!files.length) { if (lost) fvErrs[spot] = lost; pickDone(); showErr(); draw(); return; }
+          took(files, lost);
+        }, function () {
+          input.disabled = false; nativeOff = true;
+          fvErrs[spot] = "Tap Add form video again to choose it another way.";
+          pickDone(); showErr(); draw();
+        });
+      }
+      var addBtn = h("label", { class: "fv-add", onclick: function (e) {
+        if (input.disabled) return;
+        pickStart();
+        if (nativeOff || !window.HMFNativePick || !HMFNativePick.available()) return;  // the label opens the file box
+        e.preventDefault(); nativePick();
+      } }, [h("span", { text: "🎥 Add form video" }), h("small", { text: "OPTIONAL" }), input]);
       function tile(v) {
         var m = opts.video.meta(v), lb = fvLabel(m);
         var t = h("div", { class: "fv-tile", "data-fv": v, role: "img", "aria-label": "Form video" + (m && m.dur ? ", " + Math.round(m.dur) + " seconds" : "") + ", " + lb[0].replace("\n", " · ") }, [
