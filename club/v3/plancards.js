@@ -1117,7 +1117,7 @@
         if (m && m.thumb) t.style.backgroundImage = "url(" + m.thumb + ")";
         return t;
       }
-      var shrinkBox = h("div", { class: "fv-shrinks" }), keepOpen = h("p", { class: "fv-shrink", text: "Keep the app open until it says Sent." });
+      var shrinkBox = h("div", { class: "fv-shrinks" }), keepOpen = h("p", { class: "fv-shrink", text: "Switching apps pauses this. It picks up where it left off when you come back." });  // Luke, 25 Dec 2026: "keep the app open" sounded too strict
       shrinkBox._upd = function () { keepOpen.hidden = !live().some(function (v) { return fvBusy(opts.video.meta(v)); }); };
       function shrinkLine(v) {
         var many = live().length > 1, k = live().indexOf(v) + 1;
@@ -1158,7 +1158,7 @@
         if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false;
           var vq = opts.video && !opts.track ? allVids(fb) : [];
           var vp = vq.length && opts.video.pending(vq) ? opts.video.progress(vq) : null;
-          msg.textContent = vp && navigator.onLine !== false ? (vp.shrinking ? "Preparing" : "Sending") + " your form video" + (vq.length > 1 ? "s" : "") + " · " + vp.pct + "%. Keep the app open until it says Sent; the report goes by itself once " + (vq.length > 1 ? "they're" : "it's") + " up."
+          msg.textContent = vp && navigator.onLine !== false ? (vp.shrinking ? "Preparing" : "Sending") + " your form video" + (vq.length > 1 ? "s" : "") + " · " + vp.pct + "%. Switching apps pauses it; it picks up when you come back, and the report goes by itself once " + (vq.length > 1 ? "they're" : "it's") + " up."
             : "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
         if (tk) { msg.textContent = "Saved · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports on the Progress tab. Track workouts aren't sent to " + CO.title + "."; return; }
