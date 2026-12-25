@@ -379,6 +379,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="plancards.js?v=20261225merge2"></script>
 <script src="tomfeat.js?v=20261225t1"></script>
 <script src="seenreply.js?v=20261225t1"></script>
+<script src="checkin.js?v=20261225t1"></script>
 <script>
 (function () {
   "use strict";
@@ -526,6 +527,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (!reply || !reply.ok) { if (!quiet) { r.error = why(reply, "Your clients didn't load. Please try again."); renderReal(); } return; }
       if (reply.video_keep_max > 0) r.keepMax = reply.video_keep_max;  // Keep for progress: the most kept per client
       if (window.HMFTom) HMFTom.coachTake(reply);  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
+      r.checkin = reply.checkin && Array.isArray(reply.checkin.questions) ? reply.checkin : null;  // Tom's check-in questions (flag checkin)
       r.items = (reply.items || []).map(function (it) {
         var card = it && it.card;
         if (typeof card === "string") { try { card = JSON.parse(card); } catch (e) { card = null; } } // stored as card_json
@@ -538,7 +540,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           code: /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(it.code || "")) ? String(it.code) : "",  // their personal code (23 Dec 2026)
           handled_at: String(it.handled_at || ""),  // Needs a look → Handled (23 Dec 2026)
           videos: Array.isArray(it.videos) ? it.videos : [],  // form-check videos (25 Dec 2026)
-          owner: !!it.owner } : null;  // Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
+          owner: !!it.owner, checkins: Array.isArray(it.checkins) ? it.checkins : [] } : null;  // Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
       }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       if (r.open && !find(r.open)) r.open = null;
       if (r.open) seen(find(r.open));
@@ -926,6 +928,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         flagTags(it.card)]);
     })));
     out.push(tools);
+    if (ciOn()) out.push(HMFCheckin.editor(h, { config: r.checkin, may: true, previewNote: HMFTom.previewNote, render: renderReal,  // his check-in questions (25 Dec 2026, flag)
+      save: function (day, qs) { return call({ action: "coach_checkin_questions", day: String(day), questions: JSON.stringify(qs) }).then(function (reply) { if (reply && reply.ok && reply.checkin) r.checkin = reply.checkin; return reply; }); } }));
     if (window.HMFApp) out.push(HMFApp.box(h, "coach", function (sub) { return call({ action: "coach_push_sub", sub: sub }); }, renderReal));
     return out;
   }
@@ -983,6 +987,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("div", { style: "display:grid;gap:18px" }, [
           reportsBox(it),
           messageBox(it),
+          ciOn() ? HMFCheckin.coachBox(h, { checkins: it.checkins, name: name(it), day: r.checkin.day }) : null,  // weekly check-in (25 Dec 2026, flag)
           trainingBox(it),
           window.HMFPlan && HMFPlan(h).progress ? HMFPlan(h).progress(it.messages, "PROGRESS · " + name(it).toUpperCase()) : null,
           h("div", { class: "win" }, [h("h2", { text: "NUTRITION DRAFT" }),
@@ -1081,6 +1086,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function isReport(m) { return m.from === "client" && (/^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") || !!(window.HMFPlan && HMFPlan.isCustom && HMFPlan.isCustom(m.text))); }
   // Seen + reply under each report (25 Dec 2026, seenreply.js; flag seen_replies). Opening a client marks their newer
   // reports seen; Reply opens a box under that report instead of starting a message.
+  // Weekly check-in (25 Dec 2026, checkin.js; flag checkin): his questions on the client list, answers and trend per client.
+  function ciOn() { return !!(window.HMFCheckin && window.HMFTom && HMFTom.coachOn("checkin") && r.checkin); }
   function srOn() { return !!(window.HMFSeen && window.HMFTom && HMFTom.coachOn("seen_replies")); }
   function srMark(it) {
     if (!HMFTom.coachMay("seen_replies", it)) return;
@@ -1244,7 +1251,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // A hero arriving mustn't redraw the page while Tom is typing a plan (it would close a phone's keyboard).
   function quietRender() {
     var a = document.activeElement;
-    if (a && a.tagName === "TEXTAREA") return; // the art shows on the next redraw (send, back, refresh)
+    if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type === "text"))) return; // the art shows on the next redraw (send, back, refresh); a text box: the check-in questions (25 Dec 2026)
     renderReal();
   }
   function renderReal() {

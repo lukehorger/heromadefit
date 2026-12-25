@@ -325,6 +325,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="tour.js?v=20261225a"></script>
 <script src="tomfeat.js?v=20261225t1"></script>
 <script src="seenreply.js?v=20261225t1"></script>
+<script src="checkin.js?v=20261225t1"></script>
 <script>
 (function () {
   "use strict";
@@ -1440,7 +1441,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
     if (!s.ex) { tellDevice(); checkUpdate(); tourCheck(r); }  // never under the tour's example
-    return [updateBanner(), tabBar(tab)].filter(Boolean).concat(groups[tab]);
+    var ciCard = tab === "plan" || tab === "coach" ? checkinCard() : null;  // the weekly check-in (25 Dec 2026, flag)
+    return [updateBanner(), tabBar(tab), ciCard].filter(Boolean).concat(groups[tab]);
   }
   // Free call with Coach Tom (queue 18, fitcall.js): never on friend links, test phones, the prototype, the tour's example
   // or a closed account. fitcall.js decides the rest (free member, the flag, once a week after a workout).
@@ -1795,6 +1797,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // --- Workout reports and training logs, apart from messages (Tom, 23 Dec 2026) --------------------------------
   function isReport(m) { return m.from === "client" && (/^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") || !!(window.HMFPlan && HMFPlan.isCustom && HMFPlan.isCustom(m.text))); }  // + Luke's custom ones (25 Dec 2026)
   function stamp(at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  // Weekly check-in with Tom's questions (25 Dec 2026, checkin.js; flag checkin): at the top of Plan and Coach from his
+  // check-in day until they answer. Never under the tour's example.
+  function checkinCard() {
+    if (!window.HMFCheckin || !window.HMFTom || !HMFTom.on("checkin") || s.ex) return null;
+    return HMFCheckin.clientCard(h, { ci: HMFTom.state.checkin, post: post, render: render, CO: CO, offline: s.offline,
+      done: function (ci) { HMFTom.take({ ok: true, features: HMFTom.state.features, checkin: ci }); } });
+  }
   function seenOn() { return !!(window.HMFSeen && window.HMFTom && HMFTom.on("seen_replies") && !s.ex); }  // flag seen_replies (25 Dec 2026)
   function reportsBox() {
     var reps = (s.messages || []).filter(isReport).slice(-30).reverse();  // newest first
