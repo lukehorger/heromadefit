@@ -315,6 +315,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="app.js?v=20261224n"></script>
 <script src="plancards.js?v=20261224i"></script>
 <script src="sharecard.js?v=20261224c"></script>
+<script src="tour.js?v=20261224b"></script>
 <script>
 (function () {
   "use strict";
@@ -1399,14 +1400,60 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       progress: [pg, rb].filter(Boolean),
       // Notifications: on the web as before; in the app only in builds with its own push (24 Dec 2026; HMFApp.native).
       coach: [callBox(), messageBox()].concat(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native())) ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
-      me: withShare(heroFirst(out), r).concat([linkBox(), dataBox(), feedbackBox()])
+      me: withShare(heroFirst(out), r).concat([linkBox(), dataBox(), tourLink(r), feedbackBox()])
     };
     if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
       h("p", { class: "note", style: "margin:0", text: "Finish a workout from " + CO.poss(CO.title) + " plan and tap Send: your reports and charts show up here." })])];
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
-    tellDevice(); checkUpdate();
+    tellDevice(); checkUpdate(); tourCheck(r);
     return [updateBanner(), tabBar(tab)].filter(Boolean).concat(groups[tab]);
+  }
+  // First-time tour (24 Dec 2026, tour.js; Luke: skippable, and it "jumps around the app to show them where things
+  // are"). Two kinds: "new" until the coach sends a plan, "client" after; each shows once per device. Never on friend
+  // links, test phones, store screenshots (HMF_NO_TOUR), the prototype, or while the account is being deleted.
+  function tourKind(r) { return r.training && r.training.text ? "client" : "new"; }
+  function tourOK(r) { return !!(window.HMFTour && !window.HMF_NO_TOUR && !TEST_PHONE && !FRIEND && r.friend !== true && !s.deleting && !s.closed && !preview && token && r.v3 === true); }
+  function tourCheck(r) {
+    if (s.tourAsked || !tourOK(r) || HMFTour.seen(tourKind(r))) return;
+    s.tourAsked = true;
+    var tries = 0;
+    setTimeout(function wait() {  // after the tabs are drawn, and never while they're typing or the page is hidden
+      if (HMFTour.active() || !tourOK(s.result || {})) return;
+      var a = document.activeElement, busy = document.body.classList.contains("typing") || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+      if (busy || document.hidden || !document.querySelector("nav.tabs")) { if (++tries < 30) setTimeout(wait, 2000); return; }
+      startTour(s.result);
+    }, 900);
+  }
+  function tourLink(r) {
+    if (!tourOK(r)) return null;
+    return h("button", { type: "button", class: "linkish", style: "display:block;margin:4px auto 0;min-height:44px;background:none;border:0;padding:0 8px;color:var(--ice);text-decoration:underline;font:15px var(--body);cursor:pointer",
+      text: "Show me around", onclick: function () { startTour(r); } });
+  }
+  function startTour(r) {
+    if (!window.HMFTour || HMFTour.active()) return;
+    var home = s.tab, kind = tourKind(r), co = CO.title;
+    function vis(sel, test) { var all = document.querySelectorAll("#main " + sel);
+      for (var i = 0; i < all.length; i++) if (all[i].offsetParent && all[i].getClientRects().length && (!test || test(all[i]))) return all[i]; return null; }
+    function win(rx) { return vis(".win, .sheet", function (w) { var t = w.querySelector("h2"); return t && rx.test(t.textContent.trim()); }); }
+    var steps = kind === "client" ? [
+      { tab: "plan", find: function () { return vis(".tp-ex") || win(/PLAN$/); }, text: "This is " + CO.poss(co) + " plan for you, ready to follow and log." },
+      { tab: "plan", find: function () { return vis(".st-grid") || vis(".tick"); }, text: "Log each set: weight and reps, then tick ✓. The rest timer starts on its own." },
+      { tab: "plan", find: function () { return vis(".fb-send", function (b) { return /^Send/.test(b.textContent); }); }, text: "Done training? Send your workout report. " + co + " sees it on " + CO.his + " dashboard." },
+      { tab: "progress", find: function () { return vis(".pg-chart") || win(/^YOUR PROGRESS/); }, text: "Your progress: these charts grow with every report you send." },
+      { tab: "coach", find: function () { return win(/^WEEKLY CALL/); }, text: "Book or change your call with " + co + " here. Messages are just below." },
+      { tab: "me", find: function () { return vis(".sheet", function (w) { return /Your app code/i.test(w.textContent); }) || win(/^YOUR HERO$/); },
+        text: function () { return (s.code ? "Your hero, rank and app code live on Me." : "Your hero and rank live on Me.") + " Show me around, at the bottom, replays this tour."; } }
+    ] : [
+      { tab: "me", find: function () { return win(/^YOUR HERO$/); }, text: function () { return s.avatar ? "This is your hero, with your rank from E up to S." : "Your hero shows here once it's drawn, with your rank from E up to S."; } },
+      { tab: "me", find: function () { return win(/^SHARE YOUR HERO/); }, text: "Share your rank card and see who in your crew can beat it." },
+      { tab: "me", find: function () { return win(/SYSTEM · STATUS/); }, text: "Your stats, and what it takes to reach the next rank." },
+      { tab: "coach", find: function () { return win(/^WEEKLY CALL/); }, text: "Book a call with " + co + " here. Messages with " + CO.him + " are just below." },
+      { tab: "plan", find: function () { return win(/PLAN$/); }, text: "Train 1:1 with " + co + " and " + CO.his + " plan for you shows here. Show me around, on Me, replays this tour." }
+    ];
+    HMFTour.run({ kind: kind, steps: steps,
+      go: function (t) { if (s.tab !== t) { s.tab = t; render(); } },  // not saved as their tab: the tour only visits
+      end: function () { if (s.tab !== home) { s.tab = home; render(); } window.scrollTo(0, 0); } });
   }
   // "Share your hero" (24 Dec 2026, sharecard.js), right after the hero art on the Me tab. Only these fields go to the
   // card: never health or injury answers, age, weight, last name, coaching answers or messages (Tom, 7 Dec 2026).
