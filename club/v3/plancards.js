@@ -1125,7 +1125,7 @@
       return ["Sending\n" + (m.pct || 30) + "%", m.state === "up" ? "" : "wait"];
     }
     // Under the tiles (25 Dec 2026): one quiet "Keep the app open until it says Sent." while any is preparing or sending,
-    // and "Send full size instead" for one being prepared (made smaller).
+    // and "Skip preparing · send the original" for one being prepared (made smaller); Luke 25 Dec: "full size" read like a trim option.
     function fvShrinkLine(el, m) { var on = !!(m && m.state === "shrink" && m.canFull); el.hidden = !on; }
     function fvBusy(m) { return !!(m && (m.state === "shrink" || m.state === "wait" || m.state === "up")); }
     // One listener for every tile on the page: progress updates the tiles in place (no redraw mid-workout).
@@ -1257,7 +1257,7 @@
       function shrinkLine(v) {
         var many = live().length > 1, k = live().indexOf(v) + 1;
         var el = h("p", { class: "fv-shrink", "data-fv-shrink": v }, [h("button", { type: "button", class: "fv-full",
-          text: many ? "Send video " + k + " full size instead" : "Send full size instead", onclick: function () { opts.video.full(v); } })]);
+          text: many ? "Skip preparing video " + k + " · send the original (slower to send)" : "Skip preparing · send the original (slower to send)", onclick: function () { opts.video.full(v); } })]);
         fvShrinkLine(el, opts.video.meta(v));
         return el;
       }
