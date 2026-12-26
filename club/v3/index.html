@@ -310,7 +310,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   <nav class="actions" id="nav"></nav>
   <footer id="foot">Made with Hero Made Fit</footer>
 </div>
-<script src="coach.js?v=20261224a"></script>
+<script src="coach.js?v=20261226a"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261224n"></script>
 <script src="vshrink.js?v=20261225trim4"></script>
@@ -320,6 +320,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="plancards.js?v=20261225merge4"></script>
 <script src="private.js?v=20261226lr"></script>
 <script src="fitcall.js?v=20261225a"></script>
+<script src="meettom.js?v=20261226a"></script>
 <script src="sharecard.js?v=20261225rankline"></script>
 <script src="workoutcard.js?v=20261225a"></script>
 <script src="tour.js?v=20261225a"></script>
@@ -1445,7 +1446,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       progress: [pg, rb, cwReps, garminWin, trackReps].filter(Boolean),
       // Notifications: on the web as before; in the app only in builds with its own push (24 Dec 2026; HMFApp.native).
       coach: [callBox(), messageBox()].concat(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native())) ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
-      me: withShare(heroFirst(out), r).concat([fc.profile, linkBox(), dataBox(), tourLink(r), feedbackBox()])
+      me: withShare(heroFirst(out), r).concat([fc.profile, meetTom(r, hasPlan), linkBox(), dataBox(), tourLink(r), feedbackBox()])
     };
     if (fc.after) { var pl = groups.plan, at = pl.indexOf(weekWin) !== -1 ? pl.indexOf(weekWin) : pl.indexOf(planWin); pl.splice(at + 1, 0, fc.after); }
     // Coach Tom's cooldown packs (25 Dec 2026, packs.js; flag packs): under the plan, for his 1:1 clients with a plan.
@@ -1481,6 +1482,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   // Free call with Coach Tom (queue 18, fitcall.js): never on friend links, test phones, the prototype, the tour's example
   // or a closed account. fitcall.js decides the rest (free member, the flag, once a week after a workout).
+  // "Meet Coach Tom" (meettom.js, 26 Dec 2026): free members only, Luke-only until Tom approves; same exclusions as fitCall.
+  function meetTom(r, hasPlan) {
+    if (!window.HMFMeetTom || preview || !token || s.ex || FRIEND || TEST_PHONE || r.friend === true || s.deleting || s.closed) return null;
+    return HMFMeetTom.card(h, { free: !hasPlan });
+  }
   function fitCall(r, hasPlan) {
     if (!window.HMFFitCall || preview || !token || s.ex || FRIEND || TEST_PHONE || r.friend === true || s.deleting || s.closed) return {};
     return HMFFitCall.cards(h, { free: !hasPlan, first: r.first_name, rank: (r.stats || []).some(function (x) { return x.in_rank && x.key !== "VIT"; }) ? r.rank : "",
@@ -2320,6 +2326,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (document.body.classList.contains("typing")) { setTimeout(redraw, 1500); return; }
     render();
   }, token);
+  if (window.HMFMeetTom && !preview && token && !FRIEND && !TEST_PHONE) HMFMeetTom.check(token, function () { if (s.done) softRender(); });  // 26 Dec 2026
   if (window.HMFFitCall && !preview && token && !FRIEND && !TEST_PHONE) HMFFitCall.check(token, function redraw() {
     if (!s.done) return;
     if (document.body.classList.contains("typing")) { setTimeout(redraw, 1500); return; }

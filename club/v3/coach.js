@@ -17,6 +17,11 @@
     site: "heromadefit.com/club/v3", // his assessment's address: share cards, the personal-code message
     fileSlug: "coach-tom",           // downloads: call-with-coach-tom.ics, coach-tom-clients-2026-12-23.csv
     calendarUid: "tommy",            // the .ics UID ends -tommy@heromadefit.com; kept, so a re-added call isn't a second event
+    // "Meet Coach Tom" (meettom.js, 26 Dec 2026, Luke-only until Tom approves): his public links, two lines in his own words
+    // (intro: empty until Tom writes them; the card says "DRAFT: Tom to write") and a photo he picks (photo: empty → initials).
+    skool: "https://www.skool.com/bodyimprovementclub",  // public on heromadefit.com
+    instagram: "https://www.instagram.com/tommyashman/",
+    intro: "", photo: "",
     // Stretching packs (Tom, 23 Dec 2026): from his own full body stretching routine on Skool. DRAFT until he marks the
     // Google Doc "Coach Tom - cooldown stretching packs"; then these lines and names follow his yay / nay / edits.
     // Warm-up packs go in warmups once he sends his routines (asked by email, 23 Dec 2026). Holds are written
