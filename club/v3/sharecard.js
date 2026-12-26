@@ -74,7 +74,7 @@
       ctx.fillStyle = "#03050b"; ctx.fillRect(0, 0, W, H);
 
       // Lay out from the bottom up: footer, stats (optional), rank block; the hero fills the rest.
-      var footerH = 150, statsH = stats ? d.stats.length * 84 + 20 : 0, rankH = 280;
+      var footerH = d.rankLine ? 190 : 150, statsH = stats ? d.stats.length * 84 + 20 : 0, rankH = 280;
       var footerY = H - bottomPad - footerH, statsY = footerY - statsH, rankY = statsY - rankH, heroBottom = rankY + 170;
 
       // Hero: cover the width, keep the face (top of the art).
@@ -123,9 +123,19 @@
       ctx.strokeStyle = "rgba(255,202,87,.45)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(70, footerY + 20); ctx.lineTo(W - 70, footerY + 20); ctx.stroke();
       ctx.textAlign = "center";
+      if (d.rankLine) {
+        // Luke, 25 Dec 2026 (option 1): the rank is the app's, the assessment carries Tom's name, and a rank raised from
+        // logged workouts says so. True for free members and 1:1 clients alike (Luke-only until Tom sees it on 28 Dec).
+        ctx.fillStyle = "#ffca57"; var hm = "HERO MADE FIT RANK"; fit(ctx, hm, 900, 42, ARCHIVO, W - 140); ctx.fillText(hm, W / 2, footerY + 80);
+        var sub = CO.title + "'s assessment" + (d.raised ? " · updated from logged workouts" : "");
+        ctx.fillStyle = "#c9d6ec"; fit(ctx, sub, 500, 30, INTER, W - 140); ctx.fillText(sub, W / 2, footerY + 124);
+        var cta2 = "What's yours?  " + SITE;
+        ctx.fillStyle = "#e1edff"; fit(ctx, cta2, 600, 34, INTER, W - 140); ctx.fillText(cta2, W / 2, footerY + 172);
+      } else {
       ctx.fillStyle = "#ffca57"; var by = ("Ranked by " + CO.title).toUpperCase(); fit(ctx, by, 900, 42, ARCHIVO, W - 140); ctx.fillText(by, W / 2, footerY + 85);
       var cta = "What's yours?  " + SITE;
       ctx.fillStyle = "#e1edff"; fit(ctx, cta, 600, 34, INTER, W - 140); ctx.fillText(cta, W / 2, footerY + 135);
+      }
       ctx.textAlign = "left";
       return c;
     });

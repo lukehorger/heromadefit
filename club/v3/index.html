@@ -320,7 +320,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="plancards.js?v=20261225merge4"></script>
 <script src="private.js?v=20261225rank4"></script>
 <script src="fitcall.js?v=20261225a"></script>
-<script src="sharecard.js?v=20261224c"></script>
+<script src="sharecard.js?v=20261225rankline"></script>
 <script src="workoutcard.js?v=20261225a"></script>
 <script src="tour.js?v=20261225a"></script>
 <script src="tomfeat.js?v=20261225t2"></script>
@@ -1614,11 +1614,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   // "Share your hero" (24 Dec 2026, sharecard.js), right after the hero art on the Profile tab. Only these fields go to the
   // card: never health or injury answers, age, weight, last name, coaching answers or messages (Tom, 7 Dec 2026).
+  // Rank card wording (Luke, 25 Dec 2026, option 1): "Hero Made Fit rank · Coach Tom's assessment"; Luke-only until Tom sees it.
+  var RANK_LINE_ALL = false;
   function withShare(list, r) {
     var st = (r.stats || []).filter(function (x) { return x.in_rank && x.key !== "VIT"; });
     var box = window.HMFShare && s.avatar && st.length && r.rank ? HMFShare.box(h, { avatar: s.avatar, first: (r.first_name || "").trim().split(/\s+/)[0],
       rank: r.rank, power: r.power, next: r.next_rank ? (r.next_rank.rank === "National Level" ? "Next: World class" : "Next: Rank " + r.next_rank.rank) : null,
-      stats: st.map(function (x) { return { name: x.name, rank: x.rank, value: x.value }; }) }) : null;
+      stats: st.map(function (x) { return { name: x.name, rank: x.rank, value: x.value }; }),
+      rankLine: RANK_LINE_ALL || privateOn(), raised: !!r.living }) : null;
     if (!box) return list;
     var i = 0; list.forEach(function (el, k) { var t = el && el.querySelector && el.querySelector("h2"); if (t && /^YOUR HERO$/.test(t.textContent)) i = k + 1; });
     return i ? list.slice(0, i).concat([box], list.slice(i)) : list;
