@@ -329,6 +329,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="ideas.js?v=20261225t1"></script>
 <script src="away.js?v=20261225t1"></script>
 <script src="skillq.js?v=20261225t1"></script>
+<script src="packs.js?v=20261225t1"></script>
 <script>
 (function () {
   "use strict";
@@ -1446,6 +1447,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       me: withShare(heroFirst(out), r).concat([fc.profile, linkBox(), dataBox(), tourLink(r), feedbackBox()])
     };
     if (fc.after) { var pl = groups.plan, at = pl.indexOf(weekWin) !== -1 ? pl.indexOf(weekWin) : pl.indexOf(planWin); pl.splice(at + 1, 0, fc.after); }
+    // Coach Tom's cooldown packs (25 Dec 2026, packs.js; flag packs): under the plan, for his 1:1 clients with a plan.
+    if (hasPlan && !s.ex && window.HMFPacks && window.HMFTom && HMFTom.on("packs") && !preview && token) {
+      var cdBox = HMFPacks.box(h, { CO: CO, render: render, send: function (text, vids) { return sendOrQueue(text, "report", vids); },
+        sent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
+        history: function () { return allMsgs(); }, assessed: function () { return s.result; } });
+      if (cdBox) groups.plan.push(cdBox);
+    }
     if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
       h("p", { class: "note", style: "margin:0", text: "Finish a workout from " + CO.poss(CO.title) + " plan and tap Send: your reports and charts show up here." })])];
     // Living rank (Luke-only, private.js, 25 Dec 2026): the LIVING RANK window first on Progress.
