@@ -153,17 +153,32 @@
         dur = isFinite(v.duration) ? v.duration : NaN;
         try { v.currentTime = at > 0 && isFinite(v.duration) ? Math.min(at, v.duration - 0.1) : Math.min(0.5, (isFinite(v.duration) ? v.duration : 1) / 2); } catch (e) { end(""); }
       };
+      // The picture once the seeked frame is really there (Luke, 25 Dec 2026: black tiles for clips from the app's own
+      // picker). WebKit fires "seeked" before that frame is decoded, so drawing at once gave black (simulator: every clip
+      // at 0.5 s, HEVC and H.264). Wait for the frame (requestVideoFrameCallback, else two animation frames; 1 s at most),
+      // and if it still comes out black, look again a few times (a clip that really starts dark keeps its dark picture).
       v.onseeked = function () {
-        try {
-          var w = 120, hh = Math.round(w * (v.videoHeight || 160) / (v.videoWidth || 120)), c = document.createElement("canvas");
-          c.width = w; c.height = Math.max(60, Math.min(240, hh));
-          c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
-          end(c.toDataURL("image/jpeg", 0.7));
-        } catch (e) { end(""); }
+        var went = false, tries = 0;
+        function snap() {
+          try {
+            var w = 120, hh = Math.round(w * (v.videoHeight || 160) / (v.videoWidth || 120)), c = document.createElement("canvas");
+            c.width = w; c.height = Math.max(60, Math.min(240, hh));
+            var x = c.getContext("2d"); x.drawImage(v, 0, 0, c.width, c.height);
+            if (tries++ < 6 && dark(x, c.width, c.height)) { setTimeout(snap, 150); return; }
+            end(c.toDataURL("image/jpeg", 0.7));
+          } catch (e) { end(""); }
+        }
+        function go() { if (went) return; went = true; snap(); }
+        if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(go);
+        else requestAnimationFrame(function () { requestAnimationFrame(go); });
+        setTimeout(go, 1000);  // a hidden page gets no animation frames
       };
       v.onerror = function () { end(""); };
       v.src = url;
     });
+  }
+  function dark(x, w, h) {  // every pixel near black (a frame not drawn yet)
+    try { var d = x.getImageData(0, 0, w, h).data; for (var i = 0; i < d.length; i += 4) if (d[i] > 12 || d[i + 1] > 12 || d[i + 2] > 12) return false; return true; } catch (e) { return false; }
   }
   function readB64(blob) {
     return new Promise(function (ok, no) {
