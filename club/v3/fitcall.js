@@ -17,28 +17,91 @@
 // free member. Luke's account has Tom's plan, so on his link ?preview=free shows it as a free member would see it
 // (both cards at once, the Plan one without waiting for a workout). ?preview=free does nothing on anyone else's link.
 //
-// Not built (needs Code.gs, owned by another helper): SHARE_TICK, "Share my app data with Coach Tom for this call".
-// It only adds "shared app data: yes/no" to the note until the script can actually share the person's app data, so it
-// stays false. Calendly fills a1 into the event's first custom question; check on Monday which question that is.
+// Share my app data (26 Dec 2026): "Share my app data with Coach Tom for this call" shows above the button only when the
+// script says the fitcall_share flag is on for this link (result.features.fitcall_share, kept by tomfeat.js; index.html
+// passes it as ctx.shareOn). Today the flag is 'off', so nobody sees it; 'luke' shows it on Luke's link only, 'all' for
+// every free member who sees the card. SHARE = false hides it whatever the script says. With the tick on, tapping
+// "See if it's a fit · free call" opens Calendly as always and, alongside, sends fitcall_share (share=1) with the last 10
+// workout reports and training logs on this phone (only texts starting "📋 WORKOUT REPORT" or "✅ TRAINING LOG"; never
+// health answers, weight or messages) and how many it holds. The script keeps them for 14 days for Coach Tom's
+// dashboard (fitshare.js). While a share runs, Profile shows "Sharing your app data with Coach Tom until <date> · Stop
+// sharing" (share=0). The script's result doesn't carry the share yet, so this device keeps its own copy after a send
+// (hmf-fitcall-share:<link number>: {shared_at, until}); if the result ever has fitcall_share, take() follows it.
+// The Calendly note says "shared app data: yes/no" whenever the tick is shown. Calendly fills a1 into the event's first
+// custom question; check on Monday which question that is.
 //   HMFFitCall.check(link, redraw)   once, at start: is this Luke's link? redraw() when the answer changes anything.
-//   HMFFitCall.cards(h, ctx)         {profile, after}: nodes or null. ctx = {free, first, rank, msgs, render}.
+//   HMFFitCall.cards(h, ctx)         {profile, after, sharing}: nodes or null. ctx = {free, first, rank, msgs, render,
+//                                    link (link number), shareOn (the script's flag for this link), send(fields) → Promise}.
+//   HMFFitCall.take(link, share)     the script's fitcall_share ({shared_at, until} or null), if a reply carries it.
+//   HMFFitCall.payload(msgs)         {workouts, count}: what a share sends (for tests).
 //   HMFFitCall.url(ctx, where)       the Calendly link with the prefill (for tests).
 (function () {
   "use strict";
   var ALL = false;          // ← the one switch: false = Luke only, true = every free member
-  var SHARE_TICK = false;   // needs a Code.gs action first (see above)
+  var SHARE = true;         // false hides "Share my app data" for everyone, whatever the script's flag says
   // Per coach (coach.js id), so a second coach is one more line. The link stays exactly as Tom's Instagram bot sends it.
   var CALLS = { tom: "https://calendly.com/thomas-ashmanathletics/30min" };
   var KEY = "hmf-fitcall";  // this device: {last, shown, until, no, pno, tap} (times in ms)
   var WEEK = 7 * 864e5, MONTH = 30 * 864e5, STAY = 3 * 36e5, FRESH = 2 * 36e5;
-  var F = window.HMFFitCall = { check: check, cards: cards, url: url, luke: false };
+  var SKEY = "hmf-fitcall-share:";  // + link number: {shared_at, until} while a share runs (this device's copy)
+  var REPORT = /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/;
+  var F = window.HMFFitCall = { check: check, cards: cards, url: url, take: take, payload: payload, luke: false };
   var CO = window.HMF_COACH || { id: "tom", name: "Tom", title: "Coach Tom", his: "his" };
   var previewFree = /[?&]preview=free(&|$)/.test(location.search);
   var hiddenNow = { profile: false, after: false };  // "Not now" under ?preview=free: for this visit only
+  var ticked = null;     // the tick, for this visit (null: not touched yet → on while a share runs)
+  var stop = { busy: false, err: "" };
 
   function load() { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } }
   function save(st) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
   function open() { return !!CALLS[CO.id] && (ALL || F.luke); }
+
+  // --- Share my app data ---
+  function shareOn(ctx) { return SHARE && ctx.shareOn === true && typeof ctx.send === "function" && !!ctx.link; }
+  function shareGet(link) {
+    var v = null; try { v = JSON.parse(localStorage.getItem(SKEY + link) || "null"); } catch (e) {}
+    return v && v.until && Date.parse(v.until) > Date.now() ? v : null;
+  }
+  function shareSet(link, v) {
+    try { if (v && v.until) localStorage.setItem(SKEY + link, JSON.stringify({ shared_at: String(v.shared_at || ""), until: String(v.until) })); else localStorage.removeItem(SKEY + link); } catch (e) {}
+  }
+  function take(link, v) { if (link && v !== undefined) shareSet(String(link).split(".")[0], v && typeof v === "object" ? v : null); }
+  function isTicked(ctx) { return shareOn(ctx) && (ticked == null ? !!shareGet(ctx.link) : ticked); }
+  // Only workout reports and training logs, oldest first; the last 10 go, with how many this phone holds.
+  function payload(msgs) {
+    var all = (msgs || []).filter(function (m) { return m && m.from === "client" && REPORT.test(String(m.text || "")) && !isNaN(Date.parse(m.at)); })
+      .sort(function (a, b) { return Date.parse(a.at) - Date.parse(b.at); });
+    return { workouts: all.slice(-10).map(function (m) { return { at: new Date(Date.parse(m.at)).toISOString(), text: String(m.text) }; }), count: all.length };
+  }
+  function startShare(ctx) {
+    var p = payload(ctx.msgs), link = ctx.link, render = ctx.render;
+    try {
+      ctx.send({ action: "fitcall_share", share: "1", workouts: JSON.stringify(p.workouts), count: String(p.count) }).then(function (reply) {
+        if (reply && reply.ok && reply.share && reply.share.until) { shareSet(link, reply.share); if (render) render(); }
+      }, function () {});
+    } catch (e) {}
+  }
+  function untilDay(v) { var d = new Date(v.until); return d.toLocaleDateString("en-US", { month: "short", day: "numeric" }); }
+  function sharingLine(h, ctx) {
+    var v = ctx.link ? shareGet(ctx.link) : null;
+    if (!v || typeof ctx.send !== "function") return null;
+    function stopNow() {
+      if (stop.busy) return;
+      stop.busy = true; stop.err = ""; if (ctx.render) ctx.render();
+      ctx.send({ action: "fitcall_share", share: "0" }).then(function (reply) {
+        stop.busy = false;
+        // off: the flag was switched off, and Coach Tom's dashboard shows no shares then, so it's gone from his view.
+        if (reply && (reply.ok || reply.off)) { shareSet(ctx.link, null); ticked = false; }
+        else stop.err = "That didn't go through. Please try again.";
+        if (ctx.render) ctx.render();
+      }, function () { stop.busy = false; stop.err = "Couldn't reach the server. Check your connection and try again."; if (ctx.render) ctx.render(); });
+    }
+    return h("div", { class: "win", "data-fitcall-sharing": "1", style: "padding-top:12px;padding-bottom:12px" }, [
+      h("p", { class: "note", style: "margin:0" }, ["Sharing your app data with " + CO.title + " until " + untilDay(v) + " · ",
+        h("button", { type: "button", disabled: stop.busy, style: "background:none;border:0;padding:0;min-height:32px;color:inherit;text-decoration:underline;font:inherit;cursor:pointer",
+          text: stop.busy ? "Stopping…" : "Stop sharing", onclick: stopNow })]),
+      stop.err ? h("p", { class: "note", role: "alert", style: "margin:6px 0 0;color:#ff8a80", text: stop.err }) : null]);
+  }
 
   function check(link, redraw) {
     if (ALL || !window.HMFPrivate || !HMFPrivate.mine) return;
@@ -55,7 +118,7 @@
   function note(ctx) {
     var n = workouts(ctx.msgs).length, rk = ctx.rank === "National Level" ? "world class" : /^[SABCDE]$/.test(ctx.rank || "") ? "rank " + ctx.rank : "";
     return ["From the Hero Made Fit app"].concat(rk ? [rk] : [], [n ? n + (n === 1 ? " workout" : " workouts") + " logged" : "no workouts logged yet"],
-      SHARE_TICK ? ["shared app data: " + (ctx.share ? "yes" : "no")] : []).join(" · ");
+      shareOn(ctx) ? ["shared app data: " + (isTicked(ctx) ? "yes" : "no")] : []).join(" · ");
   }
   function url(ctx, where) {
     var q = [], first = String(ctx.first || "").trim();
@@ -79,13 +142,18 @@
 
   function card(h, ctx, where, gone) {
     var c = CO.title, tick = null, box = null;
-    if (SHARE_TICK) {
-      box = h("input", { type: "checkbox", id: "fc-share-" + where, onchange: function () { ctx.share = box.checked; a.href = url(ctx, where); } });
-      tick = h("label", { for: "fc-share-" + where, style: "display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;font:400 15px/1.45 var(--body);cursor:pointer" },
-        [box, "Share my app data with " + c + " for this call"]);
+    if (shareOn(ctx)) {
+      box = h("input", { type: "checkbox", id: "fc-share-" + where, onchange: function () { ticked = box.checked; a.href = url(ctx, where); } });
+      box.checked = isTicked(ctx);
+      tick = h("div", { style: "margin:0 0 12px" }, [
+        h("label", { for: "fc-share-" + where, style: "display:flex;gap:10px;align-items:flex-start;font:400 15px/1.45 var(--body);cursor:pointer" },
+          [box, "Share my app data with " + c + " for this call"]),
+        h("p", { class: "note", style: "margin:4px 0 0 30px", text: "Your rank, scores and last 10 workouts, for 14 days. Stop anytime on Profile." })]);
     }
     var a = h("a", { class: "cta alt", href: url(ctx, where), target: "_blank", rel: "noopener", text: "See if it's a fit · free call",
-      onclick: function () { var st = load(); st.tap = Date.now(); st.until = 0; save(st); hiddenNow.after = true; setTimeout(function () { if (ctx.render) ctx.render(); }, 400); } });
+      onclick: function () {
+        if (isTicked(ctx)) startShare(ctx);  // alongside: Calendly opens in its own tab whatever the answer
+        var st = load(); st.tap = Date.now(); st.until = 0; save(st); hiddenNow.after = true; setTimeout(function () { if (ctx.render) ctx.render(); }, 400); } });
     return h("div", { class: "win", "data-fitcall": where }, [
       h("h2", { text: "1:1 COACHING WITH " + c.toUpperCase() }),
       h("p", { style: "margin:0 0 14px;font:400 15px/1.55 var(--body)", text: "45 minutes with " + c + " to talk about your goals and whether " + CO.his + " 1:1 coaching is right for you." }),
@@ -96,10 +164,11 @@
   }
 
   function cards(h, ctx) {
-    if (!open()) return {};
+    var line = sharingLine(h, ctx);  // while a share runs, whatever else shows (it can only start from the card)
+    if (!open()) return line ? { sharing: line } : {};
     var demo = previewFree && F.luke;
-    if (!ctx.free && !demo) return {};
-    var st = load(), now = Date.now(), out = {};
+    if (!ctx.free && !demo) return line ? { sharing: line } : {};
+    var st = load(), now = Date.now(), out = line ? { sharing: line } : {};
     var due = afterDue(ctx, st);
     save(st);
     if (demo ? !hiddenNow.profile : !(st.pno && now - st.pno < MONTH))
