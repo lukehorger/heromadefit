@@ -377,13 +377,14 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="coach.js?v=20261224a"></script>
 <script src="app.js?v=20261224n"></script>
 <script src="plancards.js?v=20261225merge2"></script>
-<script src="tomfeat.js?v=20261225t1"></script>
+<script src="tomfeat.js?v=20261225t2"></script>
 <script src="seenreply.js?v=20261225t1"></script>
 <script src="checkin.js?v=20261225t2"></script>
 <script src="draftweek.js?v=20261225t3"></script>
 <script src="ideas.js?v=20261225t1"></script>
 <script src="fitshare.js?v=20261225t1"></script>
 <script src="templates.js?v=20261225t1"></script>
+<script src="away.js?v=20261225t1"></script>
 <script>
 (function () {
   "use strict";
@@ -535,6 +536,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       r.ideas = Array.isArray(reply.ideas) ? reply.ideas : [];  // ideas from clients (flag ideas)
       r.shares = Array.isArray(reply.fitcall_shares) ? reply.fitcall_shares : [];  // fit-call shares (flag fitcall_share)
       r.templates = Array.isArray(reply.templates) ? reply.templates : [];  // plan templates (flag templates)
+      r.away = reply.away && reply.away.until ? reply.away : null;  // his away note (flag away)
       r.items = (reply.items || []).map(function (it) {
         var card = it && it.card;
         if (typeof card === "string") { try { card = JSON.parse(card); } catch (e) { card = null; } } // stored as card_json
@@ -940,6 +942,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (fs) out.push(fs);
     }
     if (window.HMFIdeas && window.HMFTom && HMFTom.coachOn("ideas")) out.push(HMFIdeas.coachBox(h, r.ideas));  // ideas from clients (25 Dec 2026, flag)
+    if (window.HMFAway && window.HMFTom && HMFTom.coachOn("away")) out.push(HMFAway.editor(h, { away: r.away, render: renderReal,  // away note (25 Dec 2026, flag)
+      save: function (text, until) { return call({ action: "coach_away", text: text, until: until }).then(function (reply) { if (reply && reply.ok) r.away = reply.away && reply.away.until ? reply.away : null; return reply; }); } }));
     if (tpOn()) out.push(HMFTemplates.listBox(h, { templates: r.templates, render: renderReal, del: function (id) {  // plan templates (25 Dec 2026, flag)
       return call({ action: "coach_template_delete", id: id }).then(function (reply) { if (reply && reply.ok && reply.templates) r.templates = reply.templates; return reply; }); } }));
     if (ciOn()) out.push(HMFCheckin.editor(h, { config: r.checkin, may: true, previewNote: HMFTom.previewNote, render: renderReal,  // his check-in questions (25 Dec 2026, flag)

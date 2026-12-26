@@ -10,25 +10,26 @@
 (function (g) {
   "use strict";
   var KEY = "hmf-tom:";
-  var T = { features: {}, checkin: null, link: "" };
+  var T = { features: {}, checkin: null, away: null, link: "" };
   function load(link) {
     T.link = String(link || "");
     if (!T.link) return;
-    try { var c = JSON.parse(localStorage.getItem(KEY + T.link) || "null"); if (c) { T.features = c.features || {}; T.checkin = c.checkin || null; } } catch (e) {}
+    try { var c = JSON.parse(localStorage.getItem(KEY + T.link) || "null"); if (c) { T.features = c.features || {}; T.checkin = c.checkin || null; T.away = c.away || null; } } catch (e) {}
   }
   // The script's answer to "result": returns true when something the page shows changed.
   function take(reply) {
     if (!reply || !reply.ok) return false;
     var f = reply.features && typeof reply.features === "object" ? reply.features : {};
     var ci = reply.checkin && typeof reply.checkin === "object" && Array.isArray(reply.checkin.questions) ? reply.checkin : null;
-    var was = JSON.stringify([T.features, T.checkin]);
-    T.features = f; T.checkin = ci;
-    var now = JSON.stringify([T.features, T.checkin]);
-    if (T.link) try { localStorage.setItem(KEY + T.link, JSON.stringify({ features: f, checkin: ci })); } catch (e) {}
+    var aw = reply.away && typeof reply.away === "object" && reply.away.until ? reply.away : null;  // Tom's away note (flag away)
+    var was = JSON.stringify([T.features, T.checkin, T.away]);
+    T.features = f; T.checkin = ci; T.away = aw;
+    var now = JSON.stringify([T.features, T.checkin, T.away]);
+    if (T.link) try { localStorage.setItem(KEY + T.link, JSON.stringify({ features: f, checkin: ci, away: aw })); } catch (e) {}
     return was !== now;
   }
   // Client page: is this feature on for this person?
-  function on(name) { return name === "checkin" ? !!T.checkin : T.features[name] === true; }
+  function on(name) { return name === "checkin" ? !!T.checkin : name === "away" ? !!T.away : T.features[name] === true; }
 
   // Tom's dashboard: shown when 'all', or 'luke' with &preview=1 (Luke looking, Tom never sees it).
   var PREVIEW = /(^|[#&?])preview=1(&|$)/.test(location.hash) || /(^|[?&])preview=1(&|$)/.test(location.search);

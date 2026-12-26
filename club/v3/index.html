@@ -323,10 +323,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="sharecard.js?v=20261224c"></script>
 <script src="workoutcard.js?v=20261225a"></script>
 <script src="tour.js?v=20261225a"></script>
-<script src="tomfeat.js?v=20261225t1"></script>
+<script src="tomfeat.js?v=20261225t2"></script>
 <script src="seenreply.js?v=20261225t1"></script>
 <script src="checkin.js?v=20261225t2"></script>
 <script src="ideas.js?v=20261225t1"></script>
+<script src="away.js?v=20261225t1"></script>
 <script>
 (function () {
   "use strict";
@@ -1444,7 +1445,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (tab === "coach") coachSeen();
     if (!s.ex) { tellDevice(); checkUpdate(); tourCheck(r); }  // never under the tour's example
     var ciCard = tab === "plan" || tab === "coach" ? checkinCard() : null;  // the weekly check-in (25 Dec 2026, flag)
-    return [updateBanner(), tabBar(tab), ciCard].filter(Boolean).concat(groups[tab]);
+    var awBar = tab === "coach" && awayOn() ? HMFAway.banner(h, HMFTom.state.away, CO) : null;  // Tom's away note (25 Dec 2026, flag)
+    return [updateBanner(), tabBar(tab), awBar, ciCard].filter(Boolean).concat(groups[tab]);
   }
   // Free call with Coach Tom (queue 18, fitcall.js): never on friend links, test phones, the prototype, the tour's example
   // or a closed account. fitcall.js decides the rest (free member, the flag, once a week after a workout).
@@ -1811,6 +1813,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     return HMFCheckin.clientCard(h, { ci: HMFTom.state.checkin, post: post, render: render, CO: CO, offline: s.offline,
       done: function (ci) { HMFTom.take({ ok: true, features: HMFTom.state.features, checkin: ci }); } });
   }
+  // Tom's away note (25 Dec 2026, away.js; flag away): a banner on Coach, a line above each Send report button.
+  function awayOn() { return !!(window.HMFAway && window.HMFTom && HMFTom.on("away") && !s.ex && !preview && token); }
   function seenOn() { return !!(window.HMFSeen && window.HMFTom && HMFTom.on("seen_replies") && !s.ex); }  // flag seen_replies (25 Dec 2026)
   function reportsBox() {
     var reps = (s.messages || []).filter(isReport).slice(-30).reverse();  // newest first
@@ -2240,6 +2244,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     kids.unshift(offlineBanner());
     m.replaceChildren.apply(m, kids.filter(Boolean));
     nav(); bar(); footer();
+    if (window.HMFAway && window.HMFTom) HMFAway.decorate(m, awayOn() ? HMFTom.state.away : null, CO);  // away note above Send report (25 Dec 2026)
     if (s.done && Math.abs((window.pageYOffset || 0) - y) > 1) window.scrollTo(0, y);
   }
   (function () { var m = document.getElementById("motes"); for (var i = 0; i < 46; i++) { var d = document.createElement("i");
