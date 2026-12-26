@@ -34,6 +34,10 @@
 // for Progress, sends nothing). A sent one always starts with CUSTOM_LINE (checked here and again by the page).
 //   HMFPrivate.customToday(h, render)  the line under Tom's plan, or null.  HMFPrivate.customBox(h)  Progress list.
 //   HMFPrivate.customReports()   those reports as messages (custom: true), for the charts, "last time" and PRs.
+// From your Garmin (25 Dec 2026): garmin.json (the Mac's fitcoach sync writes Luke's last 30 days of activities: type,
+// date, minutes, distance, average heart rate, name; no GPS) comes after custom.json and is kept on the phone the same
+// way. HMFPrivate.garminBox(h) lists it on Progress; the Sunday custom card offers that day's run ("Use these numbers"),
+// which fills its minutes, distance and heart rate. Luke-only like the rest: nobody else's page asks for it.
 (function () {
   "use strict";
   // Only Luke's own link opens this (25 Dec 2026): CHECK is SHA-256("hmf-private-check:" + link), and the Mac's address
@@ -45,13 +49,13 @@
   var TRACKS_KEY = "hmf-private-tracks", REPORTS_KEY = "hmf-track-reports", PICK_KEY = "hmf-track-pick";
   var CLIPS_KEY = "hmf-private-clips", YT_KEY = "hmf-private-yt";  // the lists only, never the videos (25 Dec 2026)
   var WEEK_KEY = "hmf-my-week", VIEW_KEY = "hmf-week-view";
-  var CUSTOM_KEY = "hmf-private-custom", CUSTOM_REPORTS_KEY = "hmf-custom-reports";
+  var CUSTOM_KEY = "hmf-private-custom", CUSTOM_REPORTS_KEY = "hmf-custom-reports", GARMIN_KEY = "hmf-private-garmin";
   // Which button leads when a custom workout is finished: "send" (Send to Coach Tom) or "save" (Save for me).
   var CUSTOM_SEND_DEFAULT = "send";  // Luke, 25 Dec 2026
   var CUSTOM_LINE = "\u26A0\uFE0F CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan";  // first line of every custom report
   var CUSTOM_BANNER = "CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan";
   var P = window.HMFPrivate = { on: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
-    weekBox: weekBox, viewToggle: viewToggle, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports,
+    weekBox: weekBox, viewToggle: viewToggle, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports, garmin: null, garminBox: garminBox,
     customLine: CUSTOM_LINE, labelled: labelled };
   var started = false;
 
@@ -79,6 +83,16 @@
          (w.kind === "cardio" && Array.isArray(w.segments) && w.segments.length));
     });
     return list.length ? { version: String(c.version || "1"), workouts: list } : null;
+  }
+  // garmin.json: {version, generated, days, activities: [{id, type, sport, name, date, start, minutes, distance_m, avg_hr}]}
+  function goodGarmin(g) {
+    if (!g || !Array.isArray(g.activities)) return null;
+    var list = g.activities.filter(function (a) { return a && /^\d{4}-\d{2}-\d{2}$/.test(a.date || "") && a.type; }).slice(0, 200).map(function (a) {
+      var num = function (v, lo, hi) { return typeof v === "number" && v > lo && v < hi ? v : null; };
+      return { id: String(a.id || "").slice(0, 20), type: String(a.type).slice(0, 30), sport: String(a.sport || "").slice(0, 40), name: String(a.name || "").slice(0, 80),
+        date: a.date, start: String(a.start || "").slice(0, 19), minutes: num(a.minutes, 0, 2000), distance_m: num(a.distance_m, 0, 1000000), avg_hr: num(a.avg_hr, 30, 250) };
+    });
+    return { generated: String(g.generated || ""), days: g.days || 30, activities: list };
   }
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   function sha(text) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); }
@@ -152,6 +166,11 @@
       }, function (e) {
         if (e && e.status === 404) { P.custom = null; store(CUSTOM_KEY, null); }
         else P.custom = goodCustom(stored(CUSTOM_KEY));
+      }).then(function () { return get("garmin.json"); }).then(function (g) {  // Luke's recent Garmin activities (25 Dec 2026)
+        P.garmin = goodGarmin(g); store(GARMIN_KEY, P.garmin);
+      }, function (e) {
+        if (e && e.status === 404) { P.garmin = null; store(GARMIN_KEY, null); }
+        else P.garmin = goodGarmin(stored(GARMIN_KEY));
       }).then(function () { return true; });
     }, function () {
       // Not on Luke's tailnet: every client, Tom, and Luke's own phone offline (or Tailscale paused). Only a device that
@@ -160,7 +179,7 @@
       var c = stored(CLIPS_KEY), t = goodTracks(stored(TRACKS_KEY));
       if (Array.isArray(c) && c.length) { useClips(c); useYt(stored(YT_KEY)); }
       if (t) { P.tracks = t; P.on = true; }
-      if (P.on) P.custom = goodCustom(stored(CUSTOM_KEY));
+      if (P.on) { P.custom = goodCustom(stored(CUSTOM_KEY)); P.garmin = goodGarmin(stored(GARMIN_KEY)); }
       return P.on;
     }).then(function (changed) {
       busy = false;
@@ -256,7 +275,16 @@
       ".cw-pair { display: grid; grid-template-columns: 1fr 96px; gap: 6px; }",
       ".cw-today { display: block; width: 100%; min-height: 44px; margin: 0 0 12px; padding: 10px 12px; text-align: left; border: 1.5px dashed #c58bff; background: rgba(197,139,255,.08); color: #e6ccff; font: 500 14px/1.4 var(--body); cursor: pointer; }",
       ".cw-today b { font-weight: 800; } .cw-today small { color: var(--muted); font: 500 13px var(--body); }",
-      ".cw-step button:focus-visible, .cw-today:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }"
+      ".cw-step button:focus-visible, .cw-today:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
+      // From your Garmin (25 Dec 2026)
+      ".cw-garmin { display: grid; gap: 6px; margin: 0 0 10px; padding: 10px; border: 1px dashed var(--ice); background: rgba(77,186,255,.06); }",
+      ".cw-garmin p { margin: 0; font: 500 14px/1.45 var(--body); color: var(--text); } .cw-garmin small { display: block; color: var(--muted); font: 500 12px/1.4 var(--body); }",
+      ".cw-garmin .wk-btn { justify-self: start; }",
+      ".cw-glist { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }",
+      ".cw-glist li { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--frame-dim); font: 400 14px/1.4 var(--body); }",
+      ".cw-glist b { display: block; font: 600 14px/1.4 var(--body); color: var(--text); } .cw-glist small { display: block; color: var(--muted); font: 500 12px/1.4 var(--body); }",
+      ".cw-gd { font: 600 12px/1.6 var(--mono); color: var(--ice); }",
+      ".cw-unit { grid-auto-columns: 44px; } .cw-unit button { min-height: 44px; }"
     ].join("\n");
     document.head.appendChild(st);
   }
@@ -491,7 +519,7 @@
       var plan = HMFPlan(h, { send: function (t) { return Promise.resolve(saveCustom(t, cw, false)); }, custom: customOpts(ctx, cw),
         history: function () { return customHistory(ctx); }, assessed: ctx.assessed });
       kids = kids.concat(plan.workout(cw.lines, key, DAYN[d]));
-    } else kids = kids.concat(cardio(h, ctx, cw, key));
+    } else kids = kids.concat(cardio(h, ctx, cw, key, d));
     return h("div", { class: "cw-card", id: "cw-" + cw.id, "data-custom": "1" }, kids);
   }
   // Cardio (Sunday's intervals): the plan as phases, then rounds, minutes, distance, heart rate, feel and a note instead of
@@ -539,7 +567,7 @@
     return { b: (sg.label || "Easy") + " · " + sg.min + " min", small: "" };
   }
   function roundsOf(cw) { var s = cw.segments.filter(function (x) { return x.kind === "intervals"; })[0]; return s ? s : null; }
-  function cardio(h, ctx, cw, key) {
+  function cardio(h, ctx, cw, key, d) {
     var fb; try { fb = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { fb = {}; }
     function keep() { try { localStorage.setItem(key + "fb", JSON.stringify(fb)); } catch (e) {} }
     var iv = roundsOf(cw), goal = iv ? iv.rounds : 0;
@@ -611,7 +639,7 @@
     var unitSeg = seg("unit", ["km", "mi"], "Distance unit");
     unitSeg.addEventListener("click", function () { store("hmf-cw-unit", fb.unit); });
     var btns = CUSTOM_SEND_DEFAULT === "save" ? [saveBtn, sendBtn] : [sendBtn, saveBtn];
-    return [segs, timerBox(h, ctx, cw, fb, key, goal), h("div", { class: "fb-box cw-log" }, [h("p", { class: "fb-h" }, ["LOG YOUR RUN ", h("small", { text: "· all optional" })]),
+    return [segs, timerBox(h, ctx, cw, fb, key, goal), h("div", { class: "fb-box cw-log" }, [garminOffer(h, ctx, cw, key, d),h("p", { class: "fb-h" }, ["LOG YOUR RUN ", h("small", { text: "· all optional" })]),
       h("div", { class: "fb-row" }, ["Rounds done", h("div", { class: "cw-step" }, [
         h("button", { type: "button", "aria-label": "One round less done", text: "−", onclick: function () { step(-1); } }), out,
         h("button", { type: "button", "aria-label": "One round more done", text: "+", onclick: function () { step(1); } })])]),
@@ -623,6 +651,56 @@
       h("p", { class: "note", style: "margin:8px 0" }, ["Your own workout: it never counts toward " + co + "'s plan. Skip it any week and nothing nags you."]),
       h("div", { class: "cw-btns" }, btns.filter(Boolean)), msg])];
   }
+  // --- From your Garmin (25 Dec 2026) ----------------------------------------------------------------------------------
+  function gUnit() { return stored("hmf-cw-unit") === "mi" ? "mi" : "km"; }
+  function gDist(m, u) { return m ? (Math.round(m / (u === "mi" ? 1609.344 : 1000) * 100) / 100) : null; }
+  function gLine(a, u) {
+    var dd = gDist(a.distance_m, u);
+    var t = a.minutes >= 60 ? Math.floor(a.minutes / 60) + " h" + (a.minutes % 60 ? " " + (a.minutes % 60) + " min" : "") : a.minutes + " min";
+    return [a.type].concat(a.minutes ? [t] : [], dd ? [(Math.round(dd * 10) / 10) + " " + u] : [], a.avg_hr ? ["avg HR " + a.avg_hr] : []).join(" · ");
+  }
+  function gDay(iso) { var p = iso.split("-"); return new Date(+p[0], p[1] - 1, +p[2]).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", ""); }
+  function isoOf(dt) { return dt.getFullYear() + "-" + ("0" + (dt.getMonth() + 1)).slice(-2) + "-" + ("0" + dt.getDate()).slice(-2); }
+  // This week's date for weekday d (weeks start on Monday, like My week).
+  function dateOfWeekday(d) { var t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 6) % 7) + ((d + 6) % 7)); return isoOf(t); }
+  function isRun(a) { return /run/i.test(a.type + " " + a.sport); }
+  // On a cardio card: that day's longest run from Garmin, with "Use these numbers" (minutes, distance, heart rate).
+  function garminOffer(h, ctx, cw, key, d) {
+    if (!P.garmin || d == null) return null;
+    var day = dateOfWeekday(d), runs = P.garmin.activities.filter(function (a) { return a.date === day && isRun(a); });
+    if (!runs.length) return null;
+    var a = runs.reduce(function (b, x) { return (x.minutes || 0) > (b.minutes || 0) ? x : b; }), u;
+    try { u = (JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}).unit || gUnit(); } catch (e) { u = gUnit(); }
+    var used = false; try { used = (JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}).garmin === a.id; } catch (e) {}
+    return h("div", { class: "cw-garmin" }, [h("p", {}, [h("b", { text: "Garmin: " }), gLine(a, u) + " (" + gDay(a.date) + ")", a.name ? h("small", { text: a.name }) : null]),
+      h("button", { type: "button", class: "wk-btn quiet", text: used ? "✓ Garmin numbers used · use again" : "Use these numbers", onclick: function () {
+        var f; try { f = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { f = {}; }
+        var uu = f.unit || gUnit();
+        if (a.minutes) f.mins = String(a.minutes);
+        if (a.distance_m) { f.unit = uu; f.dist = String(gDist(a.distance_m, uu)); }
+        if (a.avg_hr) f.hr = String(a.avg_hr);
+        f.garmin = a.id;
+        try { localStorage.setItem(key + "fb", JSON.stringify(f)); } catch (e) {}
+        ctx.render();
+      } })]);
+  }
+  // Progress tab: the last 30 days from Luke's watch, newest first.
+  function garminBox(h, render) {
+    if (!P.on || !P.garmin) return null;
+    css();
+    var list = P.garmin.activities, u = gUnit();
+    var unitBtns = ["km", "mi"].map(function (x) { return h("button", { type: "button", class: x === u ? "on" : null, "aria-pressed": x === u ? "true" : "false", text: x,
+      onclick: function () { store("hmf-cw-unit", x); if (render) render(); } }); });
+    var kids = [h("div", { class: "tk-head" }, [h("h2", { style: "margin:0", text: "FROM YOUR GARMIN" }), h("div", { class: "fb-seg cw-unit", role: "group", "aria-label": "Distance unit" }, unitBtns)]),
+      h("span", { class: "tk-flag", text: "ONLY YOUR DEVICES SEE THIS" })];
+    if (!list.length) kids.push(h("p", { class: "note", style: "margin:0", text: "No activities from your watch in the last " + (P.garmin.days || 30) + " days." }));
+    else kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: "Last " + (P.garmin.days || 30) + " days from your watch, newest first. Synced on your Mac" +
+        (P.garmin.generated ? " · " + new Date(P.garmin.generated).toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + new Date(P.garmin.generated).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "") + "." }),
+      h("ul", { class: "cw-glist" }, list.map(function (a) {
+        return h("li", {}, [h("span", { class: "cw-gd", text: gDay(a.date) }), h("span", {}, [h("b", { text: gLine(a, u) }), a.name ? h("small", { text: a.name }) : null])]); })));
+    return h("div", { class: "win cw-gwin" }, kids);
+  }
+
   // Under Tom's plan on a custom workout's day: one line that opens it in My week.
   function customToday(h, render) {
     if (!P.on || !P.tracks || !P.custom || !window.HMFPlan) return null;
