@@ -2089,8 +2089,16 @@
     function workout(lines, key, day) { return exerciseList(planLines((lines || []).join("\n")), key, day || ""); }
     function weekKey(prefix) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
       return prefix + "w" + d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2) + ":"; }
+    // The demo library (private.js, Luke-only, 25 Dec 2026): the very buttons and players shown under an exercise, for one
+    // of Tom's clips and/or a stand-in (both: side by side, each button named), plus the demo's note. pid: a redraw
+    // opens the same player again.
+    function demo(clip, stand, pid) {
+      var both = !!(clip && stand), cb = clip ? clipPlayer(clip, pid && pid + "tc", both) : null, sb = stand ? standPlayer(stand, pid && pid + "yt", both) : null;
+      var note = (stand && stand.note) || (clip && clip.note) || "";
+      return { btns: [cb && cb.btn, sb && sb.btn].filter(Boolean), boxes: [cb, sb].filter(Boolean), note: note ? h("p", { class: "tc-info", text: note }) : null };
+    }
     return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus,
-      workout: workout, weekKey: weekKey, state: dayState };
+      workout: workout, weekKey: weekKey, state: dayState, demo: demo };
   };
   // index.html: while the video picker or a clip player is open, hold redraws; onFree(fn) runs fn once neither is
   // (25 Dec 2026). picking/onPicked are the older names.
