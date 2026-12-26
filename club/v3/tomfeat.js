@@ -10,11 +10,11 @@
 (function (g) {
   "use strict";
   var KEY = "hmf-tom:";
-  var T = { features: {}, checkin: null, away: null, link: "" };
+  var T = { features: {}, checkin: null, away: null, living: null, link: "" };
   function load(link) {
     T.link = String(link || "");
     if (!T.link) return;
-    try { var c = JSON.parse(localStorage.getItem(KEY + T.link) || "null"); if (c) { T.features = c.features || {}; T.checkin = c.checkin || null; T.away = c.away || null; } } catch (e) {}
+    try { var c = JSON.parse(localStorage.getItem(KEY + T.link) || "null"); if (c) { T.features = c.features || {}; T.checkin = c.checkin || null; T.away = c.away || null; T.living = c.living || null; } } catch (e) {}
   }
   // The script's answer to "result": returns true when something the page shows changed.
   function take(reply) {
@@ -22,10 +22,11 @@
     var f = reply.features && typeof reply.features === "object" ? reply.features : {};
     var ci = reply.checkin && typeof reply.checkin === "object" && Array.isArray(reply.checkin.questions) ? reply.checkin : null;
     var aw = reply.away && typeof reply.away === "object" && reply.away.until ? reply.away : null;  // Tom's away note (flag away)
-    var was = JSON.stringify([T.features, T.checkin, T.away]);
-    T.features = f; T.checkin = ci; T.away = aw;
-    var now = JSON.stringify([T.features, T.checkin, T.away]);
-    if (T.link) try { localStorage.setItem(KEY + T.link, JSON.stringify({ features: f, checkin: ci, away: aw })); } catch (e) {}
+    var lr = reply.living_rank && typeof reply.living_rank === "object" && typeof reply.living_rank.power === "number" ? reply.living_rank : null;  // rankstore.js
+    var was = JSON.stringify([T.features, T.checkin, T.away, T.living]);
+    T.features = f; T.checkin = ci; T.away = aw; T.living = lr;
+    var now = JSON.stringify([T.features, T.checkin, T.away, T.living]);
+    if (T.link) try { localStorage.setItem(KEY + T.link, JSON.stringify({ features: f, checkin: ci, away: aw, living: lr })); } catch (e) {}
     return was !== now;
   }
   // Client page: is this feature on for this person?

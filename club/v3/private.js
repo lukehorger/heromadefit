@@ -43,6 +43,8 @@
 // grouped Push / Pull / Legs / Core / Mobility / Conditioning / Other (the Progress tab's groups, HMFCanon), with search
 // and the same inline players as under an exercise (two demos side by side where a stand-in is marked "also"). Entries
 // with "easier" / "harder" (an exercise name or a list) get "Too hard? Try…" / "Too easy? Try…"; empty shows nothing.
+// Across devices (26 Dec 2026, rankstore.js): claiming a rank-up calls HMFPrivate.onClaim(L) (index.html sends rank_up);
+// the script keeps it and every device shows it. Without rank.json, the result's own rank_inputs are used if present.
 // Living rank (25 Dec 2026, call card "rank-trials"; Luke: rank-ups are automatic, Tom doesn't confirm). Behind LIVING_RANK
 // and Luke-only: rank.json (the Mac's fitcoach sync: his assessment's parts, scores and, for the parts a log can raise,
 // the answer and the percentile anchors demo.score() used) comes after garmin.json. livingResult(r, msgs) recomputes the
@@ -878,6 +880,9 @@
   // The page's result with the living rank: rank, power, next rank, and each raised stat (its value, letter and parts).
   function livingResult(r, msgs) {
     if (!r || !r.rank) return r;
+    // 26 Dec 2026: rank.json not loaded here (first visit off the tailnet): the same inputs ride on the result (sync
+    // webform.result_card, RANK_INPUTS_IN_RESULT), so this device can still work it out.
+    if (LIVING_RANK && P.on && !P.rank && goodRank(r.rank_inputs)) P.rank = r.rank_inputs;
     var L = computeRank(msgs);
     if (!L || L.from !== r.rank || L.power0 !== r.power || !L.changes.length) return r;  // rank.json is for another assessment: leave it
     var by = {}; L.stats.forEach(function (s) { by[s.key] = s; });
@@ -903,7 +908,7 @@
   }
   function celebrate(h, seen, L, open) {
     var old = document.querySelector(".rk-cele"); if (old) old.remove();
-    var done = function () { store(RANK_SEEN_KEY, L.to); box.remove(); if (open) open(); };
+    var done = function () { store(RANK_SEEN_KEY, L.to); box.remove(); if (P.onClaim) try { P.onClaim(L); } catch (e) {} if (open) open(); };  // onClaim: rank_up (26 Dec 2026)
     try { if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 200]); } catch (e) {}
     var sparks = h("div", { class: "rk-sparks", "aria-hidden": "true" }, Array.apply(null, Array(18)).map(function (_, i) {
       var s = h("i"); s.style.setProperty("--a", (i * 20) + "deg"); s.style.setProperty("--d", (i % 3) * 0.08 + "s"); return s; }));
