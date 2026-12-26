@@ -1248,7 +1248,12 @@
         return t;
       }
       var shrinkBox = h("div", { class: "fv-shrinks" }), keepOpen = h("p", { class: "fv-shrink", text: "Switching apps pauses this. It picks up where it left off when you come back." });  // Luke, 25 Dec 2026: "keep the app open" sounded too strict
-      shrinkBox._upd = function () { keepOpen.hidden = !live().some(function (v) { return fvBusy(opts.video.meta(v)); }); };
+      shrinkBox._upd = function () {
+        keepOpen.hidden = !live().some(function (v) { return fvBusy(opts.video.meta(v)); });
+        // The phone app sending it (Luke-only for now, bgupload.js): leaving the app doesn't pause it.
+        var t = !keepOpen.hidden && opts.video.away && opts.video.away(live()) ? "This keeps sending if you leave the app or lock the screen." : "Switching apps pauses this. It picks up where it left off when you come back.";
+        if (keepOpen.textContent !== t) keepOpen.textContent = t;
+      };
       function shrinkLine(v) {
         var many = live().length > 1, k = live().indexOf(v) + 1;
         var el = h("p", { class: "fv-shrink", "data-fv-shrink": v }, [h("button", { type: "button", class: "fv-full",
@@ -1289,7 +1294,10 @@
         if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false;
           var vq = opts.video && !opts.track ? allVids(fb) : [];
           var vp = vq.length && opts.video.pending(vq) ? opts.video.progress(vq) : null;
-          msg.textContent = vp && navigator.onLine !== false ? (vp.shrinking ? "Preparing" : "Sending") + " your form video" + (vq.length > 1 ? "s" : "") + " · " + vp.pct + "%. Switching apps pauses it; it picks up when you come back, and the report goes by itself once " + (vq.length > 1 ? "they're" : "it's") + " up."
+          var vAway = vp && opts.video.away && opts.video.away(vq);  // the phone app sends them (Luke-only for now, bgupload.js)
+          msg.textContent = vp && navigator.onLine !== false ? (vp.shrinking ? "Preparing" : "Sending") + " your form video" + (vq.length > 1 ? "s" : "") + " · " + vp.pct + "%. " + (vAway
+            ? "It keeps sending if you leave the app or lock the screen, and the report goes by itself once " + (vq.length > 1 ? "they're" : "it's") + " up and the app is open."
+            : "Switching apps pauses it; it picks up when you come back, and the report goes by itself once " + (vq.length > 1 ? "they're" : "it's") + " up.")
             : "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
         if (tk) { msg.textContent = "Saved · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports on the Progress tab. Track workouts aren't sent to " + CO.title + "."; return; }

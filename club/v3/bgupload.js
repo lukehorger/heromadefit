@@ -1,47 +1,59 @@
-// Background uploads of form-video pieces in the iPhone app (25 Dec 2026, overnight queue item 26). PROTOTYPE: not
-// loaded by index.html yet. Native side: business/app/ios/App/App/HMFBgUpload.swift (app build 10+).
+// Background uploads of form-video pieces in the phone app (25 Dec 2026, overnight queue items 26 and 29).
+// LUKE-ONLY FOR NOW: used only inside the iPhone/Android app (with the HMFBgUpload plugin) AND on Luke's own link
+// (HMFPrivate.mine). Everyone else, and every browser, keeps today's path in formvideo.js exactly as it was.
+// Native side: business/app/ios/App/App/HMFBgUpload.swift (background URLSession) and
+// business/app/android/app/src/main/java/com/lukehorger/heromadefit/HMFBgUpload*.java (JobScheduler jobs).
 //
-// Today formvideo.js posts each piece (video_chunk) from the page, which stops when the app goes to the background or
-// the screen locks. With this, each piece's finished POST body goes to the app, which sends it with a background
-// URLSession: it keeps going in the background, with the screen locked, and after iOS closes the app (not after the
-// person swipes the app away). When all of a video's pieces are in, the app sends video_done itself.
+// From the page, form-video pieces (video_chunk) stop when the app goes to the background or the screen locks. With
+// this, formvideo.js still sends video_start itself (its answer says which pieces the script already has), then hands
+// each missing piece's finished POST body, and the closing video_done, to the app. The app keeps them as files and
+// sends them itself: in the background, with the screen locked, and after the phone closes the app (on an iPhone, not
+// after the person swipes the app away: iOS stops that app's transfers). video_done goes once every piece is in, so
+// the video is finished on Google's side without the app being opened again. The request bodies are exactly what the
+// page posts today (token, action, vid, i, data in web-safe base64), so the Apps Script sees no difference.
 //
-//   HMFBgSend.available()                         → true in the iPhone app with the plugin
-//   HMFBgSend.piece(vid, i, fields)               → Promise   fields = what formvideo.js posts today for video_chunk
-//                                                   (token is added here from cfg.body), queued in the app at once
-//   HMFBgSend.finish(vid, fields)                 → Promise   the video_done post, sent by the app after every piece
-//   HMFBgSend.status(vid)                         → Promise<{ got: {i: 1}, done: bool, failed: [i], sending: n }>
-//   HMFBgSend.cancel(vid) / HMFBgSend.forget(vid)
-//   HMFBgSend.on(fn)                              fn({ vid, i | "done", state }) while the page is open
+//   HMFBgSend.available()                  → true in the app with the plugin (any link)
+//   HMFBgSend.gate(link, done)             asks HMFPrivate.mine(link) once; done(active) when known
+//   HMFBgSend.active()                     → available() and the gate said yes: new videos go to the app
 //   HMFBgSend.setup({ url, body(fields) → urlencoded string })   index.html: ENDPOINT, and its token added
-//
-// How formvideo.js would use it (uploadPieces), once tested on a real iPhone:
-//   1. video_start from the page as today (it answers chunk and got).
-//   2. If HMFBgSend.available(): for each piece not in got, read it (readRange → base64 → webSafe, as today) and
-//      HMFBgSend.piece(vid, i, { action: "video_chunk", vid, i, data }); then HMFBgSend.finish(vid, { action:
-//      "video_done", vid }). Reading and queueing goes as fast as the phone reads (no waiting for the network), so the
-//      whole video is in the app's queue within seconds; then the page may sleep.
-//   3. Progress: HMFBgSend.on(...) events move rec.have; "done" for the final → rec.state = "done", delPieces.
-//   4. Back in front (visibilitychange), and on every page load: HMFBgSend.status(vid) for videos in state "up"; done →
-//      mark done; failed pieces → back to the page's own sending (today's path), which asks video_start for got first.
-//   5. ✕ on a video: HMFBgSend.cancel(vid) as well as video_cancel.
-// The app keeps each queued piece as a file (~5.6 MB per 4 MB piece) in Application Support until it's sent.
+//   HMFBgSend.piece(vid, i, fields)        → Promise   queued in the app at once (fields: what the page posts today)
+//   HMFBgSend.finish(vid, fields)          → Promise   the video_done post, sent by the app after every piece
+//   HMFBgSend.status(vid)                  → Promise<{ got: {i: 1}, done, failed: [i | "done"], sending, total }>
+//   HMFBgSend.cancel(vid) / HMFBgSend.forget(vid)
+//   HMFBgSend.listen(fn) → unlisten        fn({ vid, i | "done", state }) while the page is open
+// formvideo.js does the rest (handing over, progress, "✓ Sent", and falling back to the page's own sending when the
+// app gives up on a piece). The app keeps each queued piece as a file (~5.6 MB per 4 MB piece) until it's sent.
 (function () {
   "use strict";
-  var NAME = "HMFBgUpload", cfg = { url: "", body: null };
+  var NAME = "HMFBgUpload", cfg = { url: "", body: null }, gate = { asked: false, yes: false };
   function plugin() {
     var C = window.Capacitor;
-    if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform() || !C.getPlatform || C.getPlatform() !== "ios") return null;
+    if (!C || typeof C.isNativePlatform !== "function" || !C.isNativePlatform() || typeof C.getPlatform !== "function") return null;
+    var pf = C.getPlatform();
+    if (pf !== "ios" && pf !== "android") return null;
     var P = C.Plugins && C.Plugins[NAME];
-    return P && typeof P.enqueue === "function" ? P : null;
+    return P && typeof P.enqueue === "function" && typeof P.status === "function" ? P : null;
   }
   function form(fields) {
     if (cfg.body) return cfg.body(fields);
     return new URLSearchParams(fields).toString();
   }
-  function need() { var P = plugin(); if (!P) throw new Error("Background sending isn't in this app."); if (!cfg.url) throw new Error("HMFBgSend.setup first."); return P; }
+  function need() {
+    var P = plugin();
+    if (!P) throw new Error("Background sending isn't in this app.");
+    if (!cfg.url) throw new Error("HMFBgSend.setup first.");
+    return P;
+  }
   var api = {
     available: function () { return !!plugin(); },
+    active: function () { return gate.yes && !!plugin() && !!cfg.url; },
+    gate: function (link, done) {
+      function out() { if (done) try { done(api.active()); } catch (e) {} }
+      if (gate.asked) return out();
+      if (!plugin() || !link || !window.HMFPrivate || typeof window.HMFPrivate.mine !== "function") return out();
+      gate.asked = true;
+      window.HMFPrivate.mine(link, function (yes) { gate.yes = yes === true; out(); });
+    },
     setup: function (o) { cfg.url = o.url; cfg.body = o.body || null; },
     piece: function (vid, i, fields) {
       return Promise.resolve().then(function () { return need().enqueue({ group: vid, id: String(i), url: cfg.url, body: form(fields) }); });
@@ -51,22 +63,25 @@
     },
     status: function (vid) {
       return Promise.resolve().then(function () { return need().status({ group: vid }); }).then(function (r) {
-        var out = { got: {}, done: false, failed: [], sending: 0 };
-        (r.jobs || []).forEach(function (j) {
+        var out = { got: {}, done: false, failed: [], sending: 0, total: 0 };
+        (r && r.jobs || []).forEach(function (j) {
+          if (j.group !== vid) return;
+          out.total++;
           if (j.id === "done") { if (j.state === "done") out.done = true; else if (j.state === "failed") out.failed.push("done"); return; }
           if (j.state === "done") out.got[j.id] = 1;
           else if (j.state === "failed") out.failed.push(+j.id);
-          else out.sending++;
+          else if (j.state === "sending") out.sending++;
         });
         return out;
       });
     },
-    cancel: function (vid) { var P = plugin(); return P ? P.cancel({ group: vid }) : Promise.resolve(); },
-    forget: function (vid) { var P = plugin(); return P ? P.forget({ group: vid }) : Promise.resolve(); },
-    on: function (fn) {
-      var P = plugin(); if (!P) return function () {};
-      var h = P.addListener("bgUpload", function (e) { try { fn({ vid: e.group, i: e.id === "done" ? "done" : +e.id, state: e.state, reply: e.reply }); } catch (x) {} });
-      return function () { Promise.resolve(h).then(function (x) { if (x && x.remove) x.remove(); }); };
+    cancel: function (vid) { var P = plugin(); return P ? Promise.resolve(P.cancel({ group: vid })).catch(function () {}) : Promise.resolve(); },
+    forget: function (vid) { var P = plugin(); return P ? Promise.resolve(P.forget({ group: vid })).catch(function () {}) : Promise.resolve(); },
+    listen: function (fn) {
+      var P = plugin(); if (!P || typeof P.addListener !== "function") return function () {};
+      var h = null;
+      try { h = P.addListener("bgUpload", function (e) { try { fn({ vid: e.group, i: e.id === "done" ? "done" : +e.id, state: e.state }); } catch (x) {} }); } catch (x) { return function () {}; }
+      return function () { Promise.resolve(h).then(function (x) { if (x && x.remove) x.remove(); }).catch(function () {}); };
     }
   };
   window.HMFBgSend = api;
