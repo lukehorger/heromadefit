@@ -2089,6 +2089,24 @@
     function workout(lines, key, day) { return exerciseList(planLines((lines || []).join("\n")), key, day || ""); }
     function weekKey(prefix) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
       return prefix + "w" + d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2) + ":"; }
+    // Living rank (private.js, Luke-only, 25 Dec 2026): per exercise (its canon name), the best set in the workout reports:
+    // the most reps in one set (any weight), the most reps with no added weight, and the best estimated 1RM in lb (Epley,
+    // reps capped at 12, as the assessment scores a lift). Timed holds are left out.
+    function bests(msgs) {
+      var out = {};
+      workouts(msgs).forEach(function (w) { w.items.forEach(function (x) {
+        if (!x.did || x.did === "not done" || x.did === "done" || /\bsec\b/.test(x.did)) return;
+        var c = canon(x.name), b = out[c.name] = out[c.name] || { reps: 0, repsAt: "", e1rm: 0, e1rmAt: "", set: "" };
+        var sets = setList(x.did);
+        if (!sets.length) sets = (String(x.did).split(" · RIR")[0].match(/\d+/g) || []).map(function (n) { return { w: 0, r: parseInt(n, 10) }; });
+        sets.forEach(function (st) {
+          if (!(st.r > 0) || st.r > 500) return;
+          if (st.r > b.reps) { b.reps = st.r; b.repsAt = w.at; }
+          if (st.w > 0) { var e = st.r > 1 ? st.w * (1 + Math.min(st.r, 12) / 30) : st.w; if (e > b.e1rm) { b.e1rm = e; b.e1rmAt = w.at; b.set = (Math.round(st.w * 2) / 2) + " lb × " + st.r; } }
+        });
+      }); });
+      return out;
+    }
     // The demo library (private.js, Luke-only, 25 Dec 2026): the very buttons and players shown under an exercise, for one
     // of Tom's clips and/or a stand-in (both: side by side, each button named), plus the demo's note. pid: a redraw
     // opens the same player again.
@@ -2098,7 +2116,7 @@
       return { btns: [cb && cb.btn, sb && sb.btn].filter(Boolean), boxes: [cb, sb].filter(Boolean), note: note ? h("p", { class: "tc-info", text: note }) : null };
     }
     return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus,
-      workout: workout, weekKey: weekKey, state: dayState, demo: demo };
+      workout: workout, weekKey: weekKey, state: dayState, demo: demo, bests: bests };
   };
   // index.html: while the video picker or a clip player is open, hold redraws; onFree(fn) runs fn once neither is
   // (25 Dec 2026). picking/onPicked are the older names.

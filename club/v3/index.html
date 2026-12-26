@@ -317,8 +317,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="vtrim.js?v=20261225c"></script>
 <script src="formvideo.js?v=20261225trim4"></script>
 <script src="nativepick.js?v=20261225a"></script>
-<script src="plancards.js?v=20261225merge3"></script>
-<script src="private.js?v=20261225demos"></script>
+<script src="plancards.js?v=20261225merge4"></script>
+<script src="private.js?v=20261225rank4"></script>
 <script src="fitcall.js?v=20261225a"></script>
 <script src="sharecard.js?v=20261224c"></script>
 <script src="workoutcard.js?v=20261225a"></script>
@@ -1290,7 +1290,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   function doneScreen() {
     if (preview) return previewDone();
-    if (s.result) return resultScreen(s.result);
+    if (s.result) return resultScreen(livingR(s.result));
     var r = readyAt();
     return [head(null, "Your hero is being forged",
         r && !late() ? "Your stats: by " + clock(sentAt() + STATS_MIN * 60000) + ". Your hero art: by " + clock(r) + ". Both show up right here, by themselves, if you keep this page open." :
@@ -1337,6 +1337,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var top = r.rank === "National Level", sys = [h("h2", { text: "SYSTEM · STATUS" })];
     if (st.length) {
       sys.push(h("div", { class: "hex", text: top ? "W" : r.rank }), h("div", { class: "rankline", text: top ? "WORLD CLASS HERO" : r.rank + "-RANK HERO" }));
+      if (r.living && r.living.to !== r.living.from) sys.push(h("p", { class: "note", style: "text-align:center;margin:0 0 8px;color:var(--done)",  // Luke-only (private.js)
+        text: "▲ Raised from your logs: " + r.living.from + " → " + r.living.to + " (assessment " + r.living.from + ", power " + r.living.power0 + ")" }));
       // Tommy's "top X% of men/women aged X–X" line (18 Nov 2026), from the Mac; none below the median.
       if (r.top && r.top.line) sys.push(h("p", { class: "gold", style: "text-align:center;margin:2px 0 10px;font:700 17px var(--body)",
         text: r.top.line + (r.top.what === "overall" ? "" : " in " + r.top.what) }));
@@ -1441,10 +1443,20 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (fc.after) { var pl = groups.plan, at = pl.indexOf(weekWin) !== -1 ? pl.indexOf(weekWin) : pl.indexOf(planWin); pl.splice(at + 1, 0, fc.after); }
     if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
       h("p", { class: "note", style: "margin:0", text: "Finish a workout from " + CO.poss(CO.title) + " plan and tap Send: your reports and charts show up here." })])];
+    // Living rank (Luke-only, private.js, 25 Dec 2026): the LIVING RANK window first on Progress.
+    var rkOn = privateOn() && !s.ex && !preview && r.friend !== true && !!HMFPrivate.rankBanner;
+    var rkw = rkOn && HMFPrivate.rankBox ? HMFPrivate.rankBox(h, r, progressMsgs()) : null;
+    if (rkw) groups.progress = [rkw].concat(groups.progress);
     // Exercise demos (Luke-only, private.js, 25 Dec 2026): a button at the top of Plan and Progress; open, it is the whole tab.
     if (privateOn() && !s.ex && HMFPrivate.demosButton) {
       if (HMFPrivate.demosOpen()) { var dl = HMFPrivate.demosBox(h, render); if (dl) groups.plan = groups.progress = [dl]; }
       else { var db = HMFPrivate.demosButton(h, render); if (db) { groups.plan = [db].concat(groups.plan); groups.progress = [HMFPrivate.demosButton(h, render)].concat(groups.progress); } }
+    }
+    // "Rank-up ready" at the very top of Plan, Progress and Profile (not over the demo library). Tapping it celebrates,
+    // then opens Profile, where the card shows the new rank.
+    if (rkOn && !(HMFPrivate.demosOpen && HMFPrivate.demosOpen())) {
+      var rkOpen = function () { s.tab = "me"; try { localStorage.setItem("hmf-tab", "me"); } catch (e) {} render(); window.scrollTo(0, 0); };
+      ["plan", "progress", "me"].forEach(function (t) { var b = HMFPrivate.rankBanner(h, r, progressMsgs(), rkOpen); if (b) groups[t] = [b].concat(groups[t]); });
     }
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
@@ -1955,6 +1967,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   // Luke-only (private.js): his track workouts join the progress charts. Everyone else: allMsgs(), unchanged.
   function privateOn() { return !!(window.HMFPrivate && HMFPrivate.on); }
+  // Living rank (Luke-only, private.js, 25 Dec 2026): his result with the rank his logs have earned; everyone else's as is.
+  function livingR(r) { return privateOn() && !s.ex && !preview && HMFPrivate.livingResult ? HMFPrivate.livingResult(r, progressMsgs()) : r; }
   function progressMsgs() {
     if (s.ex) return allMsgs();  // the tour's example: only its own made-up reports
     var tr = privateOn() ? HMFPrivate.reports().concat(HMFPrivate.customReports ? HMFPrivate.customReports() : []) : [];
@@ -2204,7 +2218,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // Release B (23 Dec 2026): once a plan is in, the header shows this week instead of "Quest complete". After a pain flag
   // it never pushes for more sessions.
   function doneLine() {
-    var r = s.result || {}, t = r.training && r.training.text;
+    var r = s.result ? livingR(s.result) : {}, t = r.training && r.training.text;  // Luke-only: the living rank (private.js)
     if (!t || !window.HMFPlan || !HMFPlan(h).weekStatus) return r.rank && r.v3 ? r.rank + "-rank hero" : "Quest complete";
     var w = HMFPlan(h).weekStatus(t, allMsgs()), rk = r.rank ? r.rank + "-rank · " : "";
     if (w.pain) return rk + "Pain noted · " + CO.title + " will look";
