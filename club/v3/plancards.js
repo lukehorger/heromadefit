@@ -1082,6 +1082,7 @@
             timer.work(n, name, sides, function () { if (!String(r.r || "").trim()) r.r = String(n); if (!r.done) sd.click(); else { keep(); draw(); } });
           } });
           var sd = h("button", { type: "button", class: "sd" + (r.done ? " on" : ""), "aria-pressed": r.done ? "true" : "false", "aria-label": "Set " + (j + 1) + " done", text: "✓", onclick: function () {
+            pinScroll(sd);  // Luke, 26 Dec 2026: a set tick bounced him down the page; keep this exercise where it was on screen
             var was = prNow(); r.done = !r.done;
             if (r.done) {  // like Hevy: an empty box takes what it shows (the weight above, the planned reps)
               if (!String(r.w || "").trim() && weightAbove(j)) r.w = weightAbove(j);
@@ -1594,6 +1595,20 @@
       return reps ? setScore(0, parseInt(reps[1], 10), false) : null;
     }
     var prToast = null;
+    // Hold an exercise card at the same place on screen through whatever a tap redraws (the set grid, the exercise tick,
+    // the rest bar, a page redraw), for a moment after the tap. iPhone Safari has no scroll anchoring of its own.
+    function pinScroll(el) {
+      var card = el && el.closest ? el.closest("li.tp-ex") : null;
+      if (!card) return;
+      var top0 = card.getBoundingClientRect().top, until = Date.now() + 400;
+      function fix() {
+        if (!card.isConnected || Date.now() > until) return;
+        var d = card.getBoundingClientRect().top - top0;
+        if (Math.abs(d) > 2) window.scrollBy(0, d);
+      }
+      setTimeout(fix, 0); requestAnimationFrame(fix); setTimeout(fix, 120); setTimeout(fix, 300);
+      try { el.blur(); } catch (e) {}
+    }
     function toast(text) {
       try { if (prToast) prToast.remove(); } catch (e) {}
       prToast = document.createElement("div"); prToast.className = "pr-toast"; prToast.setAttribute("role", "status"); prToast.textContent = text;
