@@ -184,7 +184,7 @@
 <script>
   // Store links. Leave '' until each exists: the button then says "Coming soon" and goes nowhere.
   // iPhone: the TestFlight public link until Apple approves, then the App Store link. Android: the Play test link.
-  const APP_LINKS = { ios: '', android: '' };
+  const APP_LINKS = { ios: '', android: '/android/' };  // Android: Google approved the closed test (25 Dec 2026); the page gives the 3 steps
   // Skool: from catalog.js's skool_url today; move into coach.js (e.g. HMF_COACH.skool) when a second coach comes.
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -200,7 +200,7 @@
     }
     Object.entries(APP_LINKS).forEach(([id, url]) => {
       const a = document.getElementById(id);
-      if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener'; return; }
+      if (url) { a.href = url; if (!url.startsWith('/')) { a.target = '_blank'; a.rel = 'noopener'; } return; }  // our own pages open in place
       a.classList.add('soon'); a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true');
       a.querySelector('small').textContent = 'Coming soon';
     });

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Get the Hero Made Fit app on Android</title>
+<meta name="description" content="Hero Made Fit's Android app is in a Google Play test. Enter the Google account you use on Google Play and follow 3 quick steps.">
+<meta name="theme-color" content="#03050b">
+<link rel="apple-touch-icon" href="/club/v3/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,700;125,900&family=Cinzel:wght@800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<!-- Android tester sign-up (25 Dec 2026, overnight queue #9; Luke approved the self-serve plan 24 Dec). A person types the
+     Google account they use on Google Play; the Apps Script (business/demo-form/Code.gs, action android_signup) keeps it
+     in the "Android testers" tab and, once Luke switches ANDROID_EMAIL on, emails the same 3 steps. The steps show here
+     straight away, so nothing depends on the email. Same look as the front page. Not linked from the front page yet. -->
+<style>
+  :root {
+    --void: #03050b; --frame: #4dbaff; --ice: #b2e3ff; --text: #e1edff; --muted: #8796b3;
+    --gold: #ffca57; --gold-dim: rgba(255, 202, 87, .35); --ember: #ff6a3d; --done: #5fedbb; --bad: #ff8a7a;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--void); }
+  body {
+    margin: 0; color: var(--text); font: 16px/1.55 Inter, -apple-system, system-ui, sans-serif;
+    background: radial-gradient(ellipse 110% 55% at 50% 0%, rgba(77, 130, 255, .18), transparent 60%),
+                radial-gradient(ellipse 80% 40% at 80% 100%, rgba(255, 202, 87, .06), transparent 70%), var(--void);
+    min-height: 100vh;
+  }
+  .wrap { max-width: 34rem; margin: 0 auto;
+          padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0 18px; }
+  .logo { font: 900 15px Archivo, Inter, sans-serif; font-stretch: 125%; letter-spacing: .16em; color: var(--ice);
+          text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; }
+  .logo .fit { color: var(--ember); }
+  .area { font: 600 12px Inter, sans-serif; letter-spacing: .18em; color: var(--gold); text-transform: uppercase; margin: 6px 0 8px; }
+  h1 { font: 800 clamp(28px, 8vw, 40px)/1.1 Cinzel, Georgia, serif; letter-spacing: .01em; margin: 0 0 12px; color: #f4e7c8;
+       text-shadow: 0 0 18px rgba(255, 202, 87, .3); }
+  .sub { margin: 0 0 6px; color: var(--muted); font-size: 15px; }
+  section { margin: 24px 0 0; }
+  .sheet { position: relative; padding: 18px 16px; border: 1px solid var(--gold-dim); outline: 1px solid rgba(255, 202, 87, .12);
+           outline-offset: 3px; background: linear-gradient(rgba(14, 18, 34, .82), rgba(6, 9, 20, .9)); }
+  .sheet::before, .sheet::after { content: ""; position: absolute; width: 9px; height: 9px; background: var(--gold);
+                                  transform: rotate(45deg); top: -5px; }
+  .sheet::before { left: -5px; } .sheet::after { right: -5px; }
+  h2 { font: 800 14px Cinzel, Georgia, serif; letter-spacing: .18em; color: var(--gold); text-transform: uppercase; text-align: center;
+       margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid;
+       border-image: linear-gradient(90deg, transparent, var(--gold-dim), transparent) 1; }
+  h2:focus { outline: none; }
+
+  label.field { display: block; font-weight: 600; margin: 0 0 6px; }
+  .hint { display: block; font-weight: 400; font-size: 14px; color: var(--muted); }
+  input[type=email] { display: block; width: 100%; min-height: 48px; padding: 10px 12px; margin: 0 0 14px;
+                      font: 16px Inter, sans-serif; color: var(--text); background: rgba(3, 5, 11, .7);
+                      border: 1px solid var(--gold-dim); border-radius: 0; }
+  input[type=email]:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+  input[aria-invalid=true] { border-color: var(--bad); }
+  .check { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0 0 14px; cursor: pointer; }
+  .check input { width: 24px; height: 24px; flex: none; margin: 0; accent-color: var(--gold); }
+  .check input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .go { display: block; width: 100%; min-height: 52px; padding: 14px 12px; border: 0; cursor: pointer; text-align: center;
+        font: 900 16px Archivo, Inter, sans-serif; font-stretch: 125%; letter-spacing: .1em;
+        color: #1a1405; background: var(--gold); box-shadow: 0 0 24px rgba(255, 202, 87, .35); }
+  .go:hover, .go:focus-visible { box-shadow: 0 0 32px rgba(255, 202, 87, .6); outline: 2px solid #fff3d1; outline-offset: 2px; }
+  .go[disabled] { opacity: .6; cursor: default; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .msg { margin: 12px 0 0; font-size: 15px; min-height: 1.5em; }
+  .msg.bad { color: var(--bad); }
+  .fine { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+  .fine a { color: var(--ice); }
+
+  ol.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 14px; }
+  ol.steps li { counter-increment: s; position: relative; padding-left: 44px; min-height: 32px; }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 32px; height: 32px; display: grid; place-items: center;
+                        font: 900 16px Archivo, Inter, sans-serif; font-stretch: 125%; color: var(--gold); border: 1px solid var(--gold); }
+  .steps b { display: block; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 6px; padding: 10px 16px;
+         color: var(--text); text-decoration: none; font-weight: 700; border: 1px solid var(--gold); background: rgba(255, 202, 87, .08); }
+  .btn:hover, .btn:focus-visible { background: rgba(255, 202, 87, .16); outline: 2px solid var(--gold); outline-offset: 2px; }
+  .wait { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; }
+  .note { margin: 14px 0 0; font-size: 14px; color: var(--muted); }
+  .note b { color: var(--text); }
+  .done { color: var(--done); }
+  [hidden] { display: none !important; }
+
+  footer { margin: 36px 0 0; padding: 18px 0 calc(28px + env(safe-area-inset-bottom)); border-top: 1px solid var(--gold-dim);
+           font-size: 13px; color: var(--muted); }
+  footer nav { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 0 0 10px; }
+  footer nav a { display: inline-flex; align-items: center; min-height: 44px; }
+  footer a { color: var(--ice); }
+  footer p { margin: 0 0 6px; }
+  @media (prefers-reduced-motion: no-preference) { .sheet { transition: opacity .2s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="logo" href="/">HERO MADE <span class="fit">FIT</span></a>
+  </header>
+
+  <main>
+    <p class="area">Android · Google Play test</p>
+    <h1>Get the Hero Made Fit app on Android</h1>
+    <p class="sub">The Android app is in a Google Play test for now. It takes 3 quick steps with the Google account you use on Google Play.</p>
+
+    <section class="sheet" aria-labelledby="h-form">
+      <h2 id="h-form">Your Google Play account</h2>
+      <form id="form" novalidate>
+        <label class="field" for="email">Email
+          <span class="hint" id="email-hint">The Google account (often a Gmail address) you use on Google Play.</span>
+        </label>
+        <input type="email" id="email" name="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false"
+               maxlength="254" required aria-describedby="email-hint">
+        <label class="check"><input type="checkbox" id="adult" name="adult" required> <span>I'm 18 or over.</span></label>
+        <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="website" id="website" tabindex="-1" autocomplete="off"></label></div>
+        <button class="go" type="submit" id="send">SHOW MY 3 STEPS</button>
+        <p class="msg" id="msg" role="status" aria-live="polite"></p>
+      </form>
+      <p class="fine">We keep this address only to run the Android test and send you these steps. Coach Tom doesn't see it.
+        <a href="/privacy.html">Privacy</a></p>
+    </section>
+
+    <section class="sheet" id="steps-box" aria-labelledby="h-steps" hidden>
+      <h2 id="h-steps" tabindex="-1">Your 3 steps</h2>
+      <p class="sub" style="margin-bottom:14px">Use the same Google account as your Play Store for all three steps:</p>
+      <ol class="steps">
+        <li><b>Join the testers group</b>
+          <a class="btn" id="group-link" href="https://groups.google.com/g/hero-made-fit-testers" target="_blank" rel="noopener">Open the group</a></li>
+        <li><b>Tap "Become a tester"</b>
+          <a class="btn" id="optin-link" href="#" target="_blank" rel="noopener" hidden>Open the tester page</a>
+          <span class="wait" id="optin-wait" hidden>The link appears here once Google opens the test. Join the group now and check back soon.</span></li>
+        <li><b>Install Hero Made Fit from Google Play</b>
+          <a class="btn" id="play-link" href="https://play.google.com/store/apps/details?id=com.heromadelabs.fit" target="_blank" rel="noopener">Open Google Play</a></li>
+      </ol>
+      <p class="note">If Play says the app isn't available yet, give it an hour after step 1 and try again.</p>
+      <p class="note"><b>New here?</b> Open the app and take Tom Ashman's free fitness assessment. It takes about 5 minutes, and you get your rank and your own anime hero.</p>
+      <p class="note"><b>Already training 1:1 with Coach Tom?</b> Open the app, tap "Enter your code", and type the code from your Hero Made Fit page (Profile tab, under "Your app code"). You can also paste the link to your page.</p>
+      <p class="note done" id="emailed" hidden>We've emailed you these steps too.</p>
+      <p class="note">Questions? <a href="mailto:support@heromadefit.com" style="color:var(--gold)">support@heromadefit.com</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <nav aria-label="Legal and help">
+      <a href="/privacy.html">Privacy</a>
+      <a href="/health-data.html">Health data</a>
+      <a href="/support.html">Support</a>
+      <a href="/delete-account.html">Delete account</a>
+    </nav>
+    <p>Hero Made Fit isn't medical advice. Check with your doctor before starting a new training program.</p>
+    <p>© 2026 Hero Made Labs · <a href="mailto:support@heromadefit.com">support@heromadefit.com</a></p>
+  </footer>
+</div>
+
+<script>
+  // Google Play's "Become a tester" page for the closed test. Leave '' until Google publishes the closed track (it is
+  // usually https://play.google.com/apps/testing/com.heromadelabs.fit); step 2 then says the link is coming.
+  const PLAY_OPTIN_URL = 'https://play.google.com/apps/testing/com.heromadelabs.fit';
+  const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxQ6Q1wlhdCfulUkrFy5s0O0AaOgTHzVqmrI041qGEObuh-0-LXdc3r3a2hA9jnSKrsCg/exec';
+  const WAIT_MS = 20000;
+
+  const $ = id => document.getElementById(id);
+  const form = $('form'), email = $('email'), adult = $('adult'), send = $('send'), msg = $('msg');
+  if (/^https:\/\/play\.google\.com\//.test(PLAY_OPTIN_URL)) { $('optin-link').href = PLAY_OPTIN_URL; $('optin-link').hidden = false; }
+  else $('optin-wait').hidden = false;
+
+  function say(text, bad) { msg.textContent = text; msg.className = 'msg' + (bad ? ' bad' : ''); }
+  function showSteps(emailed) {
+    $('steps-box').hidden = false;
+    $('emailed').hidden = !emailed;
+    $('h-steps').focus();
+    $('steps-box').scrollIntoView({ block: 'start' });
+  }
+
+  form.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const value = email.value.trim();
+    email.setAttribute('aria-invalid', 'false');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      email.setAttribute('aria-invalid', 'true'); email.focus();
+      return say('Check your email address and try again.', true);
+    }
+    if (!adult.checked) { adult.focus(); return say('Tick the box to confirm you’re 18 or over.', true); }
+    send.disabled = true; say('Sending…');
+    const ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(() => ctl.abort(), WAIT_MS) : 0;
+    const body = new URLSearchParams({ action: 'android_signup', email: value, adult: '1', website: $('website').value });
+    fetch(ENDPOINT, { method: 'POST', body: body, signal: ctl ? ctl.signal : undefined })
+      .then(r => r.json())
+      .then(reply => {
+        clearTimeout(timer); send.disabled = false;
+        if (reply && reply.ok) { say('Done. Your steps are below.'); return showSteps(!!reply.emailed); }
+        if (reply && reply.full) { say(reply.error || 'Lots of people asked today. The steps below still work.', true); return showSteps(false); }
+        say((reply && reply.error) || 'Something went wrong. Please try again.', true);
+      })
+      .catch(() => {
+        clearTimeout(timer); send.disabled = false;
+        say('We couldn’t save your address (no connection?). The steps below still work; try again later to be added.', true);
+        showSteps(false);
+      });
+  });
+</script>
+</body>
+</html>
