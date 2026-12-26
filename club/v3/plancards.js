@@ -101,6 +101,7 @@
     ".st-row-done input, .st-row-done select, .st-row-done.st-rir { border-color: rgba(95,237,187,.45); }",
     ".st-help { font: 400 13px/1.45 var(--body); color: var(--muted); margin: 2px 0 0; }",
     ".st-add { background: none; border: 1px dashed var(--frame-dim); color: var(--muted); font: 600 13px var(--body); padding: 7px 10px; cursor: pointer; justify-self: start; }",
+    ".st-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-self: start; } .st-rm[hidden] { display: none; }",
     ".st-open { grid-column: 2 / 4; background: none; border: 1px solid var(--frame-dim); color: var(--ice); font: 600 13px var(--body); padding: 7px 10px; cursor: pointer; justify-self: start; }",
     ".st-open[hidden], .st-help[hidden] { display: none !important; }",
     ".tp-ss-h { list-style: none; font: 700 11px var(--mono); letter-spacing: .12em; color: var(--gold); margin: 6px 0 -2px; }",
@@ -1102,8 +1103,14 @@
       }
       draw();
       unitWatch.push(draw);
-      var add = h("button", { type: "button", class: "st-add", text: "+ Add set", onclick: function () { rows.push({}); keep(); draw(); } });
-      return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), lt.did]) : null, grid, help, add, did,
+      // "− Remove set" (Luke, 26 Dec 2026: "accidentally added a set"): takes off the last row, only rows added past the
+      // planned number, so the coach's sets always stay.
+      var rm = h("button", { type: "button", class: "st-add st-rm", text: "− Remove set", onclick: function () {
+        if (rows.length <= nSets) return; rows.pop(); keep(); draw(); rmShow(); } });
+      function rmShow() { rm.hidden = rows.length <= nSets; }
+      var add = h("button", { type: "button", class: "st-add", text: "+ Add set", onclick: function () { rows.push({}); keep(); draw(); rmShow(); } });
+      rmShow();
+      return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), lt.did]) : null, grid, help, h("div", { class: "st-btns" }, [add, rm]), did,
         seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, safe, pain, videoRow(fb, key, i, name)]);
     }
     // --- Form-check videos (25 Dec 2026), only with opts.video (Tom's 1:1 clients) and never for a track workout ---
