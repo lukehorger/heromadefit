@@ -861,6 +861,52 @@
       if (last < text.length) parts.push(text.slice(last));
       return parts;
     }
+    // A plan line split for its card: the line without "Next go into…", its bold first part, and the rest.
+    function lineParts(l) {
+      var line = l.replace(LEAD, "");
+      line = line.charAt(0).toUpperCase() + line.slice(1);
+      var cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line, rest = cut > 0 && cut <= 70 ? line.slice(cut + 1).trim() : "";
+      return { line: line, first: first, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
+    }
+    // The exercise's short name, as its card and its report call it (also resume.js's "Workout in progress" bar).
+    function exName(l) {
+      var c = lineParts(l), first = c.first, rest = c.rest;
+      var nm = first.replace(PRESCRIPTION, "").replace(/[.\s]+$/, "") || first;  // "2 sets of chair dips…" → "Chair dips…"
+      if (/^warm[\s-]?up$|^cool[\s-]?down$|^finisher$/i.test(nm) && rest) {  // "Warm up, 2x10 scap pull ups, …" → "Warm up: scap pull ups"
+        var what = rest.split(/[,.]\s/)[0].replace(PRESCRIPTION, "").trim();
+        if (what) nm += ": " + what.charAt(0).toLowerCase() + what.slice(1);
+      }
+      return nm.charAt(0).toUpperCase() + nm.slice(1);
+    }
+    // Today's workout from Coach Tom's plan, while it's under way (26 Dec 2026, resume.js; Luke-only for now): today's day
+    // (or a one-day plan) whose badge says IN PROGRESS (dayStatus, plus a report sent this week as the badge counts it)
+    // and that was ticked or logged today. → {key (the day's log key), i (the first exercise not ticked, its line
+    // number), n, of (its place among the day's exercises), name} or null. Reads this phone's log only; changes nothing.
+    function today(p) {
+      if (!p || !p.text || !opts.send) return null;
+      var key = weekLogKey(p.sent_at || ""), t = new Date().getDay(), days = planDays(p.text), k, lines, x;
+      if (days.length < 2) {
+        lines = planLines(p.text); var one = lines.length > 1 ? dayLine(lines[0]) : null, dow = -1;
+        if (one) { lines = one.lines.concat(lines.slice(1)); dow = one.dow; }
+        if (dow >= 0 && dow !== t) return null;
+        k = key; x = dayStatus(k, lines, dow, t);
+      } else {
+        var di = -1; days.forEach(function (d, j) { if (di < 0 && d.dow === t) di = j; });
+        if (di < 0) return null;
+        k = key + di + ":"; lines = days[di].lines; x = dayStatus(k, lines, t, t);
+        if (x.st === "going" && reportedThisWeek(lines)) return null;  // the badge says ✓ DONE
+      }
+      if (x.st !== "going") return null;
+      var stamp = 0; try { stamp = +localStorage.getItem(k + "t") || 0; } catch (e) {}
+      if (!stamp || new Date(stamp).toDateString() !== new Date().toDateString()) return null;  // not today's workout
+      var gl = groups(lines).lines, ex = [];
+      gl.forEach(function (l, j) { if (!(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) ex.push(j); });
+      for (var q = 0; q < ex.length; q++) {
+        var ticked = false; try { ticked = localStorage.getItem(k + ex[q]) === "1"; } catch (e) {}
+        if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: exName(gl[ex[q]]) };
+      }
+      return null;
+    }
     // key: where this phone keeps the ticks (null in Tom's preview: nothing is kept). day: "Tuesday" or "".
     function exerciseList(raw, key, day) {
       // Release B (23 Dec 2026): today's set grids start open (fewer taps mid-workout); other days start folded.
@@ -877,17 +923,9 @@
       lines.forEach(function (l, j) { if (!(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) lastEx = j; });
       lines.forEach(function (l) { if (/^\s*(?:rest|take)\b/i.test(l) && restOf(l)) allRest = restOf(l); });  // a "Rest 90 sec between sets" line
       var items = lines.map(function (l, i) {
-        var line = l.replace(LEAD, "");
-        line = line.charAt(0).toUpperCase() + line.slice(1);
-        var cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line, rest = cut > 0 && cut <= 70 ? line.slice(cut + 1).trim() : "";
-        rest = rest.charAt(0).toUpperCase() + rest.slice(1);
+        var cutL = lineParts(l), line = cutL.line, first = cutL.first, rest = cutL.rest;
         var ss = gp.info[i] && gp.info[i].g.size >= 2 ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "";
-        var nm = first.replace(PRESCRIPTION, "").replace(/[.\s]+$/, "") || first;  // "2 sets of chair dips…" → "Chair dips…"
-        if (/^warm[\s-]?up$|^cool[\s-]?down$|^finisher$/i.test(nm) && rest) {  // "Warm up, 2x10 scap pull ups, …" → "Warm up: scap pull ups"
-          var what = rest.split(/[,.]\s/)[0].replace(PRESCRIPTION, "").trim();
-          if (what) nm += ": " + what.charAt(0).toLowerCase() + what.slice(1);
-        }
-        nm = nm.charAt(0).toUpperCase() + nm.slice(1);
+        var nm = exName(l);
         names.push((tag ? tag + " " : "") + (nm.length > 60 ? nm.slice(0, 57) + "…" : nm));
         var restS = ss ? ss.g.rest || allRest : restOf(line) || allRest, isRest = !ss && /^\s*(?:rest|take)\b/i.test(l) && restOf(l);
         // In a superset only the last exercise starts the rest timer: the others go straight to the next one.
@@ -907,7 +945,7 @@
         var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS || noRest ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
-        var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : "") }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
+        var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
           "aria-label": "Mark exercise " + (i + 1) + " done", text: "✓", onclick: function () {
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
             if (done[i] && i === lastEx && !log) timer.stop();  // the last exercise ticked (no set rows): the workout is over
@@ -2165,7 +2203,7 @@
       return { btns: [cb && cb.btn, sb && sb.btn].filter(Boolean), boxes: [cb, sb].filter(Boolean), note: note ? h("p", { class: "tc-info", text: note }) : null };
     }
     return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus,
-      workout: workout, weekKey: weekKey, state: dayState, demo: demo, bests: bests };
+      workout: workout, weekKey: weekKey, state: dayState, demo: demo, bests: bests, today: today };
   };
   // index.html: while the video picker or a clip player is open, hold redraws; onFree(fn) runs fn once neither is
   // (25 Dec 2026). picking/onPicked are the older names.
