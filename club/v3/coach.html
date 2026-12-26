@@ -383,6 +383,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="draftweek.js?v=20261225t3"></script>
 <script src="ideas.js?v=20261225t1"></script>
 <script src="fitshare.js?v=20261225t1"></script>
+<script src="templates.js?v=20261225t1"></script>
 <script>
 (function () {
   "use strict";
@@ -533,6 +534,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       r.checkin = reply.checkin && Array.isArray(reply.checkin.questions) ? reply.checkin : null;  // Tom's check-in questions (flag checkin)
       r.ideas = Array.isArray(reply.ideas) ? reply.ideas : [];  // ideas from clients (flag ideas)
       r.shares = Array.isArray(reply.fitcall_shares) ? reply.fitcall_shares : [];  // fit-call shares (flag fitcall_share)
+      r.templates = Array.isArray(reply.templates) ? reply.templates : [];  // plan templates (flag templates)
       r.items = (reply.items || []).map(function (it) {
         var card = it && it.card;
         if (typeof card === "string") { try { card = JSON.parse(card); } catch (e) { card = null; } } // stored as card_json
@@ -938,6 +940,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (fs) out.push(fs);
     }
     if (window.HMFIdeas && window.HMFTom && HMFTom.coachOn("ideas")) out.push(HMFIdeas.coachBox(h, r.ideas));  // ideas from clients (25 Dec 2026, flag)
+    if (tpOn()) out.push(HMFTemplates.listBox(h, { templates: r.templates, render: renderReal, del: function (id) {  // plan templates (25 Dec 2026, flag)
+      return call({ action: "coach_template_delete", id: id }).then(function (reply) { if (reply && reply.ok && reply.templates) r.templates = reply.templates; return reply; }); } }));
     if (ciOn()) out.push(HMFCheckin.editor(h, { config: r.checkin, may: true, previewNote: HMFTom.previewNote, render: renderReal,  // his check-in questions (25 Dec 2026, flag)
       save: function (day, qs) { return call({ action: "coach_checkin_questions", day: String(day), questions: JSON.stringify(qs) }).then(function (reply) { if (reply && reply.ok && reply.checkin) r.checkin = reply.checkin; return reply; }); } }));
     if (window.HMFApp) out.push(HMFApp.box(h, "coach", function (sub) { return call({ action: "coach_push_sub", sub: sub }); }, renderReal));
@@ -999,6 +1003,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           messageBox(it),
           ciOn() ? HMFCheckin.coachBox(h, { checkins: it.checkins, name: name(it), day: r.checkin.day }) : null,  // weekly check-in (25 Dec 2026, flag)
           dwOn(it) ? dwBox(it) : null,  // Draft next week (25 Dec 2026, flag)
+          tpOn() ? tpBox(it) : null,  // plan templates (25 Dec 2026, flag)
           trainingBox(it),
           window.HMFPlan && HMFPlan(h).progress ? HMFPlan(h).progress(it.messages, "PROGRESS · " + name(it).toUpperCase()) : null,
           h("div", { class: "win" }, [h("h2", { text: "NUTRITION DRAFT" }),
@@ -1098,6 +1103,23 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // Seen + reply under each report (25 Dec 2026, seenreply.js; flag seen_replies). Opening a client marks their newer
   // reports seen; Reply opens a box under that report instead of starting a message.
   // Weekly check-in (25 Dec 2026, checkin.js; flag checkin): his questions on the client list, answers and trend per client.
+  // Plan templates (25 Dec 2026, templates.js; flag templates): save any plan he has sent; start a client's plan from one.
+  function tpOn() { return !!(window.HMFTemplates && window.HMFTom && HMFTom.coachOn("templates")); }
+  function tpBox(it) {
+    var t = it.token, st = (r.tp = r.tp || {})[t] || (r.tp[t] = {}), sent = [];
+    if (it.training) sent.push({ label: "Current training plan (" + day(it.training.sent_at) + ")", kind: "training", text: it.training.plan });
+    if (it.sent) sent.push({ label: "Current nutrition plan (" + day(it.sent.sent_at) + ")", kind: "nutrition", text: it.sent.plan });
+    it.earlier.forEach(function (p) { sent.push({ label: "Earlier " + (p.kind === "training" ? "training" : "nutrition") + " plan (" + day(p.sent_at) + ")", kind: p.kind === "training" ? "training" : "nutrition", text: p.text }); });
+    return HMFTemplates.clientBox(h, { name: name(it), templates: r.templates, sent: sent, st: st, render: renderReal,
+      use: function (kind, text) {
+        if (kind === "nutrition") r.plans[t] = text; else r.tplans[t] = text;
+        renderReal();
+        var b = document.getElementById((kind === "nutrition" ? "plan-" : "training-") + t); if (b) { b.scrollIntoView({ block: "center" }); b.focus(); }
+      },
+      save: function (nm, kind, text) {
+        return call({ action: "coach_template_save", name: nm, kind: kind, text: text }).then(function (reply) { if (reply && reply.ok && reply.templates) r.templates = reply.templates; return reply; });
+      } });
+  }
   // Draft next week (25 Dec 2026, draftweek.js; flag draft_week): from their current plan and reports, an editable draft.
   function dwOn(it) { return !!(window.HMFDraft && window.HMFTom && HMFTom.coachOn("draft_week") && it.training && it.training.plan); }
   function dwBox(it) {
