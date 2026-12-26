@@ -329,7 +329,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="tour.js?v=20261225a"></script>
 <script src="tomfeat.js?v=20261226lr"></script>
 <script src="seenreply.js?v=20261225t1"></script>
-<script src="checkin.js?v=20261225t2"></script>
+<script src="checkin.js?v=20261226slim"></script>
 <script src="ideas.js?v=20261226qa"></script>
 <script src="away.js?v=20261226qa"></script>
 <script src="skillq.js?v=20261225t1"></script>
@@ -1479,7 +1479,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
     if (!s.ex) { tellDevice(); checkUpdate(); tourCheck(r); }  // never under the tour's example
-    var ciCard = tab === "plan" || tab === "coach" ? checkinCard() : null;  // the weekly check-in (25 Dec 2026, flag)
+    var ciCard = tab === "plan" ? checkinStrip() : null;  // the weekly check-in: a thin line on its day (25 Dec 2026, flag)
     var awBar = tab === "coach" && awayOn() ? HMFAway.banner(h, HMFTom.state.away, CO) : null;  // Tom's away note (25 Dec 2026, flag)
     return [updateBanner(), tabBar(tab), awBar, ciCard].filter(Boolean).concat(groups[tab]);
   }
@@ -1854,12 +1854,12 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // --- Workout reports and training logs, apart from messages (Tom, 23 Dec 2026) --------------------------------
   function isReport(m) { return m.from === "client" && (/^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") || !!(window.HMFPlan && HMFPlan.isCustom && HMFPlan.isCustom(m.text))); }  // + Luke's custom ones (25 Dec 2026)
   function stamp(at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
-  // Weekly check-in with Tom's questions (25 Dec 2026, checkin.js; flag checkin): at the top of Plan and Coach from his
-  // check-in day until they answer. Never under the tour's example.
-  function checkinCard() {
+  // Weekly check-in with Tom's questions (25 Dec 2026, checkin.js; flag checkin): one thin line at the top of Plan on his
+  // check-in day only, by this phone's calendar; the questions open in a sheet over the page. Never under the tour's example.
+  function checkinStrip() {
     if (!window.HMFCheckin || !window.HMFTom || !HMFTom.on("checkin") || s.ex) return null;
-    return HMFCheckin.clientCard(h, { ci: HMFTom.state.checkin, post: post, render: render, CO: CO, offline: s.offline,
-      done: function (ci) { HMFTom.take({ ok: true, features: HMFTom.state.features, checkin: ci }); } });
+    return HMFCheckin.strip(h, { ci: HMFTom.state.checkin, post: post, render: softRender, CO: CO, offline: function () { return !!s.offline; },
+      done: function (ci) { var T = HMFTom.state; HMFTom.take({ ok: true, features: T.features, checkin: ci, away: T.away, living_rank: T.living }); } });  // keeps the away note and rank
   }
   // Tom's away note (25 Dec 2026, away.js; flag away): a banner on Coach, a line above each Send report button.
   function awayOn() { return !!(window.HMFAway && window.HMFTom && HMFTom.on("away") && !s.ex && !preview && token); }
