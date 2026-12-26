@@ -30,7 +30,7 @@
       ".ci-bars{display:flex;gap:4px;align-items:flex-end;height:44px}" +
       ".ci-bars i{flex:1;max-width:26px;background:var(--frame-dim);position:relative;min-height:3px}" +
       ".ci-bars i.last{background:var(--gold)}" +
-      ".ci-bars i b{position:absolute;top:-15px;left:0;right:0;text-align:center;font:600 10px var(--mono);color:var(--muted)}" +
+      ".ci-bars i b{position:absolute;top:-15px;left:-12px;right:-12px;text-align:center;font:600 10px var(--mono);color:var(--muted);white-space:nowrap}" +
       ".ci-bars i.last b{color:var(--gold)}" +
       ".ci-notes{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px}" +
       ".ci-notes li{font:400 14px/1.4 var(--body);color:var(--text);border-left:2px solid var(--frame-dim);padding-left:8px}" +
@@ -136,7 +136,8 @@
         h("div", { class: "ci-bars", title: q.q }, pts.map(function (p, i) {
           if (!p) return h("i", { style: "opacity:.25;height:3px" });
           var pct = Math.max(8, Math.round((p.v - lo) / ((hi - lo) || 1) * 100));
-          return h("i", { class: i === pts.length - 1 ? "last" : "", style: "height:" + pct + "%", title: short(p.at) + ": " + p.v }, [h("b", { text: String(p.v) })]);
+          var lastBar = i === pts.length - 1;  // numbers like 183.6 don't fit over every bar: only the newest is written
+          return h("i", { class: lastBar ? "last" : "", style: "height:" + pct + "%", title: short(p.at) + ": " + p.v }, q.kind === "scale" || lastBar ? [h("b", { text: String(p.v) })] : []);
         }))]);
     }));
     if (rows.length) kids.push(trend);

@@ -15,6 +15,7 @@
   var REPORT = /^📋 WORKOUT REPORT/;
   var SKIP = /\b(warm[\s-]?up|cool[\s-]?down|stretch|mobility|run|jog|walk|ride|bike|swim|row(?:ing)? machine|rest day)\b/i;
   var TAG = /\s+—\s+this week:.*$/;
+  var LEAD = /^(?:(?:next|then|from there|after that|lastly|finally|to finish|finish with|and)\s*,?\s*)+(?:(?:go into|move (?:on )?to|hit|do)\s+)?/i;
   var FILLER = /\b(standing|seated|barbell|dumbbell|db|bb|kettlebell|kb|the|a|an|and|with|of|on)\b/g;
 
   (function css() {
@@ -92,7 +93,7 @@
       if (!pl || SKIP.test(bare)) return line;
       var hit = null, prev = null;
       newest.some(function (m) { var x = items(m.text).filter(function (i) { return names(bare, i.name); })[0]; if (x) { hit = { it: x, at: m.at }; return true; } return false; });
-      if (!hit) { var nm = bare.replace(/^\s*(?:[•\-*·–]|\d+[.)])\s*/, "").split(/[,.(]/)[0].trim().slice(0, 40); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return line; }
+      if (!hit) { var nm = short(bare.replace(/^\s*(?:[•\-*·–]|\d+[.)])\s*/, "").replace(LEAD, "").split(/[,.(]/)[0].trim().slice(0, 40)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return line; }
       older.some(function (m) { if (m.at >= hit.at) return false; var x = items(m.text).filter(function (i) { return names(bare, i.name); })[0]; if (x) { prev = x; return true; } return false; });
       var x = hit.it, s = sets(x.did), ex = short(x.name);
       if (!s) { changes.push({ kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" }); return line; }
@@ -150,8 +151,8 @@
     var d = st.d, moved = d.changes.filter(function (c) { return c.kind !== "none"; });
     kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: d.reports ? "From " + d.reports + " report" + (d.reports === 1 ? "" : "s") + " since your plan. " + (moved.length ? "Suggested changes (only you see these notes):" : "Nothing to change from the reports.") :
       "No workout reports since your plan, so nothing changes yet." }));
-    if (d.changes.length) kids.push(h("ul", { class: "dw-ch" }, d.changes.map(function (c) {
-      var lab = { up: "▲ Up", hold: "■ Hold", down: "▼ Lighter week", pain: "⚠ Go lighter", none: "· Same" }[c.kind];
+    if (d.reports && d.changes.length) kids.push(h("ul", { class: "dw-ch" }, d.changes.map(function (c) {
+      var lab = { up: "▲ Up", hold: "■ Hold", down: "▼ Lighter week", pain: "⚠ Go lighter", none: "Same" }[c.kind];
       return h("li", { class: c.kind }, [h("b", { text: c.ex + " · " + lab }), h("small", { text: c.why })]);
     })));
     var ta = h("textarea", { class: "dw-t", maxlength: "10000", "aria-label": "Next week's plan for " + name, oninput: function (e) { st.text = e.target.value; sendB.disabled = !st.text.trim() || st.busy || !o.may; } });
