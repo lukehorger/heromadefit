@@ -24,8 +24,12 @@
     intro: "", photo: "",
     // Stretching packs (Tom, 23 Dec 2026): from his own full body stretching routine on Skool. DRAFT until he marks the
     // Google Doc "Coach Tom - cooldown stretching packs"; then these lines and names follow his yay / nay / edits.
-    // Warm-up packs go in warmups once he sends his routines (asked by email, 23 Dec 2026). Holds are written
-    // "1 set of 30 seconds" so the client's countdown timer runs ("each side" runs both sides in turn).
+    // Warm-up packs (26 Dec 2026): DRAFTED BY FIT, not Tom's own routine, for his yes / edit / no on the 28 Dec 2026 call.
+    // Made only from moves already in his plans and Skool lessons (ankle warm-up, arm circles, wall twist, side lunges,
+    // thread the needle, scapular push-ups, downward dog to upward dog, bounce and shake out); a band, a stick or towel and
+    // bodyweight only. Shown behind the same packs flag as the cooldowns. Holds are written "1 set of 30 seconds" so the
+    // client's countdown timer runs ("each side" runs both sides in turn); write timed lines in seconds, not minutes.
+    // Each warm-up line says "rest 10 seconds", so the rest timer doesn't run its usual 90 seconds between sets and moves.
     packs: {
       cooldowns: [
         ["Shoulders + chest", ["Cooldown: wall chest stretch at 3 heights, 1 set of 30 seconds each side at each height",
@@ -53,7 +57,28 @@
         ["Neck", ["Cooldown: ear to shoulder at 3 head angles, 1 set of 30 seconds each side",
           "Chin to chest, then toward each shoulder, 1 set of 30 seconds each",
           "Slow neck circles, 5 each way"]]],
-      warmups: []
+      warmups: [
+        ["Lower body day", ["Warm-up: jumping jacks or an easy jog on the spot, finish with quick bounces on your toes, 1 set of 90 seconds, rest 10 seconds",
+          "Ankle rocks, up on the toes, back on the heels, then roll onto the outside and inside edges, 10 of each, rest 10 seconds",
+          "Deep side lunges, sit back into one hip and keep the other leg straight, 1 set of 8 each side, rest 10 seconds",
+          "World's greatest stretch, long lunge, elbow down inside the front foot, then reach that arm to the ceiling, 5 each side, rest 10 seconds",
+          "Glute bridges, squeeze hard at the top for 2 seconds, 1 set of 12, rest 10 seconds",
+          "Hip hinge, hands on hips, push the hips back until the backs of the legs pull, then stand tall, 1 set of 10, rest 10 seconds",
+          "Bodyweight squats, slow on the way down, chest up, knees over the toes, 2 sets of 10, rest 10 seconds"]],
+        ["Upper body day", ["Warm-up: jumping jacks, or jog on the spot swinging the arms from a big hug to wide open, 1 set of 90 seconds, rest 10 seconds",
+          "One-arm circles, reach tall and draw big slow circles, 10 forward then 10 back each arm, rest 10 seconds",
+          "Stick pass-overs (towel if no stick), wide grip, slowly over the head and behind you, 1 set of 10, rest 10 seconds",
+          "Thread the needle, on hands and knees, reach one arm under, then open it up to the ceiling, 6 each side, rest 10 seconds",
+          "Band pull-aparts (or pull a towel apart hard), arms straight, squeeze the shoulder blades together, 2 sets of 15, rest 10 seconds",
+          "Scapular push-ups, arms straight, let the chest sink between the shoulders, then push the floor away, 1 set of 10, rest 10 seconds",
+          "Downward dog to upward dog, slow and smooth, breathe out as you come up, 1 set of 6, rest 10 seconds"]],
+        ["Full body / run day", ["Warm-up: brisk walk building to an easy jog (or jog on the spot), 1 set of 120 seconds, rest 10 seconds",
+          "Ankle rocks, up on the toes, back on the heels, then roll onto the outside and inside edges, 10 of each, rest 10 seconds",
+          "World's greatest stretch, long lunge, elbow down inside the front foot, then reach that arm to the ceiling, 5 each side, rest 10 seconds",
+          "Wall twist, stand a small step in front of a wall facing away, turn and put both hands on it, 6 each side, rest 10 seconds",
+          "Glute bridges, squeeze hard at the top for 2 seconds, 1 set of 12, rest 10 seconds",
+          "Squat to reach, sit into a bodyweight squat, then stand and reach both arms up tall, 1 set of 10, rest 10 seconds",
+          "Bounce on your toes and shake out the arms, quick and light, 1 set of 30 seconds, rest 10 seconds"]]]
     }
   };
   // Wording helpers, so sentences stay natural: poss(c.title) → "Coach Tom's", poss(c.name) → "Tom's", cap(c.his) → "His".

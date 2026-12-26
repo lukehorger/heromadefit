@@ -1036,8 +1036,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // His training plan (Luke, 17 Nov 2026: "Yes, build it"): its own box and Send button, beside the nutrition plan.
   // No AI draft: Tom writes it or pastes it in. It shows on the client's results link above the nutrition plan.
   // Stretching and warm-up packs (Tom, 23 Dec 2026) are the coach's own, so they live in coach.js (HMF_COACH.packs).
-  var COOLDOWNS = CO.packs.cooldowns, WARMUPS = CO.packs.warmups;
+  // Warm-up packs (26 Dec 2026) are Fit's draft for Tom's yes / edit / no on the 28 Dec call, so they show only under the
+  // packs flag ('all', or 'luke' in Luke's &preview=1); until then Tom sees the warm-up row as it was.
+  var COOLDOWNS = CO.packs.cooldowns;
+  function warmups() { return window.HMFTom && HMFTom.coachOn("packs") ? CO.packs.warmups || [] : []; }
   function packsBox(box, after) {
+    var WARMUPS = warmups();
     function add(lines) {
       var v = box.value.replace(/\s+$/, ""), at = box.selectionStart != null && document.activeElement === box ? box.selectionStart : v.length;
       var before = box.value.slice(0, at).replace(/\s+$/, ""), rest = box.value.slice(at).replace(/^\s+/, "");
@@ -1052,7 +1056,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     return h("div", { class: "pk" }, [h("div", { class: "pk-h", text: "ADD A PACK · from your routines" }),
       row("Warm-up", WARMUPS, "Coming: send Luke your warm-up routines and they show up here."),
       row("Cooldown", COOLDOWNS, ""),
-      h("p", { class: "note", style: "margin:6px 0 0", text: "Tap a pack: its lines go into the box where your cursor is (or at the end), then edit anything. Cooldown packs are drafts from your stretching routine until you mark the Google Doc." })]);
+      h("p", { class: "note", style: "margin:6px 0 0", text: "Tap a pack: its lines go into the box where your cursor is (or at the end), then edit anything. Cooldown packs are drafts from your stretching routine until you mark the Google Doc." +
+        (WARMUPS.length ? " Warm-up packs are drafts made from moves in your plans, for your yes, changes or no." : "") })]);
   }
   function trainingBox(it) {
     var t = it.token, busy = r.busy[t], sent = it.training && it.training.plan;
