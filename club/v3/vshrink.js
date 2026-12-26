@@ -244,6 +244,35 @@
     var s = Math.min(1, LONG / Math.max(w, h), SHORT / Math.min(w, h));
     return { w: Math.max(2, Math.round(w * s / 2) * 2), h: Math.max(2, Math.round(h * s / 2) * 2) };
   }
+  // The H.264 encoder to use: the first in the list (High, Main, then Baseline) that both says yes and really encodes.
+  // 25 Dec 2026: in the iOS simulator's web view High and Main say they're supported, encode the first ~4 frames, then
+  // stall for good (queue stuck, nothing out; Baseline, without B-frames, works). So each candidate first encodes
+  // PROBE_N small frames and must hand all of them back (flush) within PROBE_MS, else the next one. On a phone where
+  // High works (Luke's iPhone: 112.6 → 14.1 MB) that costs one quick probe (~0.1 s), once a visit.
+  var PROBE_MS = 1500, PROBE_N = 10, encOk = null, encBad = {};  // encOk: the "codec|hw" that worked this visit; encBad: ones that didn't
+  function probeEncoder(cfg) {
+    return new Promise(function (ok) {
+      var done = false, enc = null, got = 0, t = setTimeout(function () { end(false); }, PROBE_MS);
+      function end(v) {
+        if (done) return; done = true; clearTimeout(t);
+        try { if (enc && enc.state !== "closed") enc.close(); } catch (e) {}
+        ok(v);
+      }
+      try {
+        enc = new VideoEncoder({ output: function () { got++; }, error: function () { end(false); } });
+        enc.configure(cfg);
+        var c = document.createElement("canvas"); c.width = cfg.width; c.height = cfg.height;
+        var x = c.getContext("2d", { alpha: false });
+        for (var i = 0; i < PROBE_N; i++) {
+          x.fillStyle = "hsl(" + i * 30 + ",60%,45%)"; x.fillRect(0, 0, c.width, c.height);
+          x.fillStyle = "#fff"; x.fillRect(i * 16 % c.width, c.height >> 2, c.width >> 4, c.height >> 4);
+          var f = new VideoFrame(c, { timestamp: i * 33333 });
+          try { enc.encode(f, { keyFrame: i === 0 }); } finally { f.close(); }
+        }
+        enc.flush().then(function () { end(got >= PROBE_N); }, function () { end(false); });  // every frame back: good
+      } catch (e) { end(false); }
+    });
+  }
   function pickEncoder(w, h) {
     var list = [];
     ["avc1.640028", "avc1.4d0028", "avc1.42e028", "avc1.42001f"].forEach(function (c) {
@@ -251,10 +280,23 @@
         list.push({ codec: c, width: w, height: h, bitrate: VBR, framerate: FPS, avc: { format: "avc" }, hardwareAcceleration: hw, latencyMode: "quality", bitrateMode: "variable" });
       });
     });
+    function id(cfg) { return cfg.codec + "|" + cfg.hardwareAcceleration; }
+    if (encOk) list.sort(function (a, b) { return (id(b) === encOk) - (id(a) === encOk); });  // this visit's good one first
+    list = list.filter(function (cfg) { return !encBad[id(cfg)]; });
     function next(i) {
       if (i >= list.length) return Promise.resolve(null);
-      return Promise.resolve().then(function () { return VideoEncoder.isConfigSupported(list[i]); })
-        .then(function (r) { return r && r.supported ? list[i] : next(i + 1); }, function () { return next(i + 1); });
+      var cfg = list[i];
+      return Promise.resolve().then(function () { return VideoEncoder.isConfigSupported(cfg); })
+        .then(function (r) {
+          if (!r || !r.supported) return next(i + 1);
+          if (encOk === id(cfg)) return cfg;  // already proven this visit
+          return probeEncoder(cfg).then(function (good) {
+            if (good) { encOk = id(cfg); return cfg; }
+            encBad[id(cfg)] = 1;
+            if (window.console) console.warn("[shrink] " + id(cfg) + " gave no frames; trying the next encoder");
+            return next(i + 1);
+          });
+        }, function () { return next(i + 1); });
     }
     return next(0);
   }
@@ -373,7 +415,7 @@
           var blob = mux({ w: dims.w, h: dims.h, desc: desc, matrix: scaleMatrix(vt.matrix, vt.w, vt.h, dims.w, dims.h), frames: frames }, audio);
           frames = null;
           var rot = Math.abs(vt.matrix[1]) > Math.abs(vt.matrix[0]);
-          return { blob: blob, mime: "video/mp4", w: rot ? dims.h : dims.w, h: rot ? dims.w : dims.h, path: "webcodecs", audio: !!(audio && audio.samples.length) };
+          return { blob: blob, mime: "video/mp4", w: rot ? dims.h : dims.w, h: rot ? dims.w : dims.h, path: "webcodecs", encoder: ecfg.codec, audio: !!(audio && audio.samples.length) };
         });
     }
   }
