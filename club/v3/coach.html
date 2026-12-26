@@ -292,7 +292,7 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .need-ok { font: 700 12px var(--body); color: var(--done); border: 1px solid var(--done); padding: 6px 9px; cursor: pointer; }
 .win.needs { border-color: var(--gold); }
 /* Form-check videos (25 Dec 2026): one calm blue badge, never the red of pain. */
-.fv-badge { display: inline-block; margin-top: 4px; padding: 2px 8px; border: 1px solid rgba(178,227,255,.6); border-radius: 999px; color: var(--ice); background: rgba(77,186,255,.08); font: 700 11px var(--mono); letter-spacing: .03em; white-space: nowrap; }
+.fv-badge { display: inline-block; margin-top: 4px; padding: 2px 8px; border: 1px solid rgba(178,227,255,.6); border-radius: 999px; color: var(--ice); background: rgba(77,186,255,.08); font: 700 11px var(--mono); letter-spacing: .03em; max-width: 100%; white-space: normal; }
 .fv-badge.seen { border-color: var(--frame-dim); color: var(--muted); background: none; }
 .need-row.video .need-i { color: var(--ice); }
 .need-go { font: 700 12px var(--body); color: var(--ice); border: 1px solid rgba(178,227,255,.6); padding: 6px 9px; }
@@ -358,7 +358,7 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .thread.reports .bubble { max-width: 100%; }
 .bubble.fresh { border-color: var(--gold); }
 .newtag { display: inline-block; font: 700 11px var(--mono); letter-spacing: .1em; color: #03050b; background: var(--gold); padding: 1px 6px; margin-bottom: 6px; }
-.bubble { max-width: 88%; padding: 8px 11px; border: 1px solid var(--frame-dim); white-space: pre-line; font: 400 15px/1.45 var(--body); }
+.bubble { max-width: 88%; min-width: 0; padding: 8px 11px; border: 1px solid var(--frame-dim); white-space: pre-line; overflow-wrap: anywhere; font: 400 15px/1.45 var(--body); }
 .bubble.me { justify-self: end; border-color: var(--gold-dim); background: rgba(255,202,87,.06); }
 .bubble small { display: block; margin-top: 4px; font: 500 11px var(--mono); color: var(--muted); }
 textarea.msg { width: 100%; min-height: 64px; max-height: 65vh; overflow-y: auto; resize: vertical; background: rgba(3,5,11,.6); color: var(--text); border: 1px solid var(--frame-dim); padding: 10px; font: 400 16px/1.45 var(--body); }
@@ -382,10 +382,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="seenreply.js?v=20261225t1"></script>
 <script src="checkin.js?v=20261225t2"></script>
 <script src="draftweek.js?v=20261225t3"></script>
-<script src="ideas.js?v=20261225t1"></script>
+<script src="ideas.js?v=20261226qa"></script>
 <script src="fitshare.js?v=20261225t1"></script>
-<script src="templates.js?v=20261225t1"></script>
-<script src="away.js?v=20261225t1"></script>
+<script src="templates.js?v=20261226qa"></script>
+<script src="away.js?v=20261226qa"></script>
 <script>
 (function () {
   "use strict";

@@ -145,7 +145,7 @@ footer a { color: var(--ice); }
 .thread { display: grid; gap: 8px; max-height: 380px; overflow-y: auto; margin: 0 0 10px; }
 .thread.reports { max-height: 520px; }
 .thread.reports .bubble { max-width: 100%; justify-self: stretch; }
-.bubble { max-width: 88%; padding: 8px 11px; border: 1px solid var(--frame-dim); white-space: pre-line; font: 400 15px/1.45 var(--body); }
+.bubble { max-width: 88%; min-width: 0; padding: 8px 11px; border: 1px solid var(--frame-dim); white-space: pre-line; overflow-wrap: anywhere; font: 400 15px/1.45 var(--body); }
 .bubble.me { justify-self: end; border-color: var(--gold-dim); background: rgba(255,202,87,.06); }
 .bubble small { display: block; margin-top: 4px; font: 500 11px var(--mono); color: var(--muted); }
 /* Offline (23 Dec 2026): the banner, things waiting to send, and buttons that need a connection. */
@@ -329,8 +329,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="tomfeat.js?v=20261226lr"></script>
 <script src="seenreply.js?v=20261225t1"></script>
 <script src="checkin.js?v=20261225t2"></script>
-<script src="ideas.js?v=20261225t1"></script>
-<script src="away.js?v=20261225t1"></script>
+<script src="ideas.js?v=20261226qa"></script>
+<script src="away.js?v=20261226qa"></script>
 <script src="skillq.js?v=20261225t1"></script>
 <script src="packs.js?v=20261225t1"></script>
 <script src="rankstore.js?v=20261226lr"></script>
@@ -2342,7 +2342,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // "Share this workout" (25 Dec 2026, workoutcard.js): behind HMF_FLAGS.shareCard, Luke's own link only until Tom agrees.
   // Only the hero art and rank letter go to the card from here; never previews, friend links, test phones or the tour.
   if (window.HMFWorkoutCard) HMFWorkoutCard.start(token, function () {
-    return { on: !preview && !!token && !FRIEND && !TEST_PHONE && !s.ex, avatar: s.avatar || "", rank: (s.result && s.result.rank) || "" }; });
+    return { on: !preview && !!token && !FRIEND && !TEST_PHONE && !s.ex, avatar: s.avatar || "", rank: (s.result && (livingR(s.result) || s.result).rank) || "" }; });  // the living rank when raised, as the header and hero card show
   if (document.readyState === "complete") registerWorker(); else window.addEventListener("load", registerWorker);
   // Back on screen, or a notification tapped: check right away (18 Nov 2026).
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && s.done && token) checkResult(); });

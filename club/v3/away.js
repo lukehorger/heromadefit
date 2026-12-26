@@ -8,7 +8,7 @@
     var st = document.createElement("style");
     st.textContent =
       ".aw-banner{border:1px solid rgba(178,227,255,.35);background:rgba(77,186,255,.08);padding:12px 14px;display:grid;gap:4px}" +
-      ".aw-banner b{font:700 15px var(--body);color:var(--ice)}.aw-banner span{font:400 15px/1.45 var(--body);color:var(--text)}" +
+      ".aw-banner b{font:700 15px var(--body);color:var(--ice)}.aw-banner span{font:400 15px/1.45 var(--body);color:var(--text);overflow-wrap:anywhere;min-width:0}" +
       ".aw-banner small{font:500 12px/1.4 var(--mono);color:var(--muted)}" +
       ".aw-line{font:500 12px/1.4 var(--mono);color:var(--ice);margin:6px 0 4px}" +
       ".aw-form{display:grid;gap:8px}.aw-form input{width:100%;box-sizing:border-box;background:rgba(3,5,11,.6);color:var(--text);border:1px solid var(--frame-dim);padding:9px;font:400 15px var(--body)}" +
