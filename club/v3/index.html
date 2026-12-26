@@ -336,6 +336,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="skillq.js?v=20261225t1"></script>
 <script src="packs.js?v=20261225t1"></script>
 <script src="rankstore.js?v=20261226lr"></script>
+<script src="habit.js?v=20261226habit"></script>
 <script>
 (function () {
   "use strict";
@@ -1452,6 +1453,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       coach: [callBox(), messageBox()].concat(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native())) ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
       me: withShare(heroFirst(out), r).concat([starterCard(r, hasPlan), fc.profile, fc.sharing, meetTom(r, hasPlan), linkBox(), dataBox(), tourLink(r), feedbackBox()])
     };
+    // Daily habit (26 Dec 2026, habit.js; flag habits): its own window at the top of Plan, apart from the day's workout.
+    var hbCard = !s.ex && !preview && token && window.HMFHabit ? HMFHabit.card(h) : null;
+    if (hbCard) groups.plan = [hbCard].concat(groups.plan);
     if (fc.after) { var pl = groups.plan, at = pl.indexOf(weekWin) !== -1 ? pl.indexOf(weekWin) : pl.indexOf(planWin); pl.splice(at + 1, 0, fc.after); }
     // Coach Tom's cooldown packs (25 Dec 2026, packs.js; flag packs): under the plan, for his 1:1 clients with a plan.
     if (hasPlan && !s.ex && window.HMFPacks && window.HMFTom && HMFTom.on("packs") && !preview && token) {
@@ -1968,7 +1972,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (ok) s.savedAt = c.saved_at;
   }
   function loadCopy() { var c = lsGet(SAVE_KEY, null); return c && c.tok === token && c.result ? c : null; }
-  function forgetLink() { lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); if (window.HMFVideo && HMFVideo.wipe) HMFVideo.wipe(LINK_NO); }
+  function forgetLink() { lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); if (window.HMFVideo && HMFVideo.wipe) HMFVideo.wipe(LINK_NO); if (window.HMFHabit) HMFHabit.wipe(LINK_NO); }
   s.offline = navigator.onLine === false;
   function setOffline(off) {
     if (!!s.offline === off) return;
@@ -2214,6 +2218,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         var fvNow = reply.form_videos && typeof reply.form_videos === "object" ? reply.form_videos : null;  // form videos (25 Dec 2026)
         if (JSON.stringify(fvNow) !== JSON.stringify(s.formVideos || null)) { s.formVideos = fvNow; changed = true; }
         if (window.HMFTom && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
+        if (window.HMFHabit && HMFHabit.take(reply)) changed = true;  // the daily habit (26 Dec 2026, habit.js; only when the reply carries habits)
         if (window.HMFFitCall && HMFFitCall.take && "fitcall_share" in reply) HMFFitCall.take(LINK_NO, reply.fitcall_share);  // if the script ever sends it
         var waiting = redrawWaiting(reply.result);
         if (s.redrawWas && !waiting && (reply.result.redraw || {}).used) { s.redrawAsked = false; if (reply.has_avatar) loadAvatar(0); } // the new hero is in
@@ -2334,6 +2339,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // A saved copy of this link's page (23 Dec 2026): draw it now, then refresh from the script as before.
   var COPY = !preview && token ? loadCopy() : null;
   if (window.HMFTom && !preview && token) HMFTom.load(LINK_NO);  // its own saved copy, for the flagged features (25 Dec 2026)
+  if (window.HMFHabit && !preview && token) HMFHabit.init(LINK_NO, post, softRender);  // the daily habit: its saved copy and unsent days (26 Dec 2026)
   if (COPY) {
     s.result = COPY.result; s.messages = COPY.messages || []; s.earlier = COPY.earlier || []; s.avatar = COPY.avatar || null;
     s.deleting = !!COPY.deleting; s.done = true; s.checking = false; s.savedAt = COPY.saved_at; s.code = COPY.code || "";
