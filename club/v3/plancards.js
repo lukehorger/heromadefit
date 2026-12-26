@@ -128,7 +128,9 @@
     // keyboard up (window.visualViewport), a compact one-line bar is pinned just above it instead (.kb, placed by JS).
     "body.typing .rt-bar:not(.kb) { display: none !important; }",
     ".rt-bar.kb { bottom: auto !important; grid-template-columns: 1fr auto auto auto; padding: 6px 10px !important; border-top-width: 1px; }",
-    ".rt-bar.kb .rt-t { font-size: 24px; display: flex; align-items: baseline; gap: 8px; } .rt-bar.kb .rt-t small { display: inline; }",
+    // While typing (Luke, 26 Dec 2026): the time comes first and is never cut off; the label shortens with "…" instead.
+    ".rt-bar.kb .rt-t { font-size: 26px; display: flex; align-items: baseline; gap: 8px; } .rt-bar.kb .rt-t span { order: 1; flex: none; }",
+    ".rt-bar.kb .rt-t small { order: 2; display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
     ".rt-bar.kb .rt-snd { display: none; } .rt-bar.kb button { min-height: 40px; }",
     ".rt-bar .rt-t { font: 800 22px var(--mono); color: var(--text); min-width: 0; overflow: hidden; white-space: nowrap; } .rt-bar .rt-t small { display: block; font: 600 10px var(--mono); letter-spacing: .1em; color: var(--gold); }",
     ".rt-bar button { background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 13px var(--body); padding: 8px 9px; min-width: 40px; cursor: pointer; }",
