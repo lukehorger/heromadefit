@@ -29,6 +29,12 @@
 // a time and works back up. Pieces go as web-safe base64 (- and _ need no escaping in a form post: ~6% less to send
 // than plain base64 there). With no connection they wait and carry on with the missing pieces once it's back, and pick
 // up again as soon as the app is back in front.
+// In the phone app on Luke's own link (bgupload.js, cfg.bg; 25 Dec 2026, overnight queue 29): once a video is prepared,
+// video_start still goes from the page, and then every missing piece and the closing video_done are handed to the app,
+// which sends them itself, also with the app in the background or the screen locked. The record is marked bg; the page
+// follows the app's progress (its events, and status() on load, back in front and every few seconds) and shows "✓ Sent"
+// once the app's video_done is answered. If the app gives up on a piece, the page sends the rest itself, as before.
+// Without cfg.bg, or outside the app, or on anyone else's link, none of this runs: no record is ever marked bg.
 (function () {
   var DB_NAME = "hmf-form-videos", STORE = "videos", KEEP_DAYS = 35;
   var EXT = { mp4: "video/mp4", m4v: "video/x-m4v", mov: "video/quicktime", qt: "video/quicktime", webm: "video/webm", "3gp": "video/3gpp" };
@@ -229,7 +235,7 @@
       return { pct: pctOf(rec, nParts), vid: rec.vid, ex: rec.ex, name: rec.name, wk: rec.wk, state: rec.state, have: rec.have || 0, size: rec.size, dur: rec.dur,
         parts: Math.max(1, Math.ceil(rec.size / CHUNK)), thumb: rec.thumb || "", error: rec.error || "", at: rec.at,
         shrink: rec.state === "shrink" ? shrinkPct[rec.vid] || 0 : null, canFull: rec.state === "shrink" && rec.size <= MAX_BYTES,
-        shrunk: rec.shrunk || null, trim: rec.trim || null };
+        shrunk: rec.shrunk || null, trim: rec.trim || null, bg: !!(rec.bg && rec.state === "up") };
     }
     function save(rec) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); return putRec(rec).catch(function () {}); }
     // What this phone still holds for this link. Old ones (sent and done long ago) are tidied away.
@@ -242,6 +248,7 @@
         metas[rec.vid] = pub(rec);
       });
     }).catch(function () {});
+    ready.then(function () { setTimeout(bgAll, 0); });  // videos the app was sending while the page was closed
 
     function add(file, info) {
       if (!file) return Promise.reject(new Error("No video picked."));
@@ -354,9 +361,16 @@
         // Google never saw it: only when no video_start was ever sent for it (25 Dec 2026: a record left at "wait", have 0
         // by a page that closed mid-upload had 2 pieces on Google, and ✕ didn't tell the script).
         if (rec.state === "shrink" || (rec.state === "wait" && !rec.have && !rec.started)) return delRec(vid);
+        if (rec.bg && bgApi()) bgApi().cancel(vid);  // the app stops sending it too
         rec.state = "cancel"; delete rec.blob;  // tell the script (now, or once back online), then forget it
         return putRec(rec).then(kick);
       }).catch(function () {});
+    }
+    // true when every video of these still on its way is being sent by the app (so leaving the app doesn't pause it)
+    function away(vids) {
+      var any = false;
+      var ok = (vids || []).every(function (v) { var m = metas[v]; if (!m || !(m.state === "shrink" || m.state === "wait" || m.state === "up")) return true; any = true; return !!m.bg; });
+      return any && ok;
     }
     function pending(vids) { return (vids || []).some(function (v) { var m = metas[v]; return m && (m.state === "shrink" || m.state === "wait" || m.state === "up"); }); }
     function progress(vids) {  // pct: the videos' one number, averaged; 99 at most until every one is confirmed
@@ -374,10 +388,13 @@
       ready.then(function () {
         if (busy || (cfg.online && !cfg.online())) return;
         allRecs().then(function (list) {
-          list = (list || []).filter(function (r) { return r.link === cfg.link && (r.state === "cancel" || r.state === "wait" || r.state === "up"); })
+          // Handed to the app (bg): the app sends those; the page only follows them (bgCheck). While any is on its way the
+          // page isn't idle, so onIdle (the outbox) waits for its "done" (onChange) instead of asking again at once.
+          var B = bgApi(), bgOut = !!B && (list || []).some(function (r) { return r.link === cfg.link && r.bg && r.state === "up"; });
+          list = (list || []).filter(function (r) { return r.link === cfg.link && (r.state === "cancel" || r.state === "wait" || r.state === "up") && !(B && r.bg && r.state === "up"); })
             .sort(function (a, b) { return (a.state === "cancel" ? 0 : 1) - (b.state === "cancel" ? 0 : 1) || (a.at < b.at ? -1 : 1); });
           var rec = list[0];
-          if (!rec || busy) { if (!rec && cfg.onIdle && !shrinking) cfg.onIdle(); return; }
+          if (!rec || busy) { if (!rec && cfg.onIdle && !shrinking && !bgOut) cfg.onIdle(); if (bgOut) bgWatch(); return; }
           busy = true;
           (rec.state === "cancel" ? cancelOne(rec) : uploadOne(rec)).then(function () { busy = false; kick(); }, function (e) {
             busy = false;
@@ -414,6 +431,11 @@
         if (lanes > most) lanes = most;
         gotFrom(r, got);
         rec.have = count(got); rec.state = "up"; save(rec);
+        // In the phone app on Luke's link (any-order script only): the app sends the pieces; if it can't take them, as before.
+        if (bgUse() && Array.isArray(r.got) && !rec.bgOff) return handOff(rec, chunk, parts, got).then(function (handed) { return handed ? null : lanesUp(); });
+        return lanesUp();
+        function lanesUp() {
+        if (rec.bg) { rec.bg = false; save(rec); }
         return new Promise(function (ok, no) {
           var active = 0, failed = null, want = [];
           for (var i = 0; i < parts; i++) if (!got[i]) want.push(i);
@@ -466,7 +488,85 @@
           }
           pump();
         });
+        }
       });
+    }
+    // --- The phone app sends it (bgupload.js; Luke-only, see the top) -------------------------------------------------
+    function bgApi() { var B = cfg.bg; return B && typeof B.available === "function" && B.available() ? B : null; }
+    function bgUse() { var B = bgApi(); return !!(B && typeof B.active === "function" && B.active()); }
+    // Every missing piece, read and queued in the app one after another (as fast as the phone reads them, no network
+    // wait), then video_done. → true once the app has them all (the record is then bg), false if the app couldn't take
+    // them (the page sends it itself). A video lost on this phone still fails as before.
+    function handOff(rec, chunk, parts, got) {
+      var B = bgApi(), want = [], k = 0;
+      for (var i = 0; i < parts; i++) if (!got[i]) want.push(i);
+      function next() {
+        if (!metas[rec.vid]) throw new Error("removed");
+        if (k >= want.length) return;
+        var j = want[k++];
+        return readRange(rec, j * chunk, Math.min(rec.size, (j + 1) * chunk)).then(function (u) { return readB64(new Blob([u])); }).then(function (data) {
+          return B.piece(rec.vid, j, { action: "video_chunk", vid: rec.vid, i: j, data: webSafe(data) });
+        }).then(next);
+      }
+      return Promise.resolve().then(next).then(function () {
+        if (!metas[rec.vid]) throw new Error("removed");
+        return B.finish(rec.vid, { action: "video_done", vid: rec.vid });
+      }).then(function () {
+        if (!metas[rec.vid]) { B.cancel(rec.vid); return true; }  // ✕ meanwhile: remove() tells the script
+        rec.bg = true; rec.bgBase = count(got);
+        return save(rec).then(function () { bgWatch(); return true; });
+      }, function (e) {
+        B.cancel(rec.vid);
+        if (!metas[rec.vid]) return true;
+        if (e && e.lost) throw e;
+        if (window.console) console.warn("[form video] the app couldn't take it, sending from the page:", e && e.message);
+        rec.bgOff = true;  // this video goes the page's way from now on
+        return false;
+      });
+    }
+    var bgTimer = 0, bgUnlisten = null, bgBusy = {};
+    // Follow the app while any video is with it: its events while the page is open, and a look every few seconds.
+    function bgWatch() {
+      var B = bgApi(); if (!B) return;
+      if (!bgUnlisten) bgUnlisten = B.listen(function (e) { if (e && e.vid && metas[e.vid]) bgCheck(e.vid); });
+      clearTimeout(bgTimer);
+      bgTimer = setTimeout(bgAll, 4000);
+    }
+    function bgAll() {
+      if (!bgApi()) return;
+      clearTimeout(bgTimer);
+      allRecs().then(function (list) {
+        var out = (list || []).filter(function (r) { return r.link === cfg.link && r.bg && r.state === "up"; });
+        return Promise.all(out.map(function (r) { return bgCheck(r.vid); })).then(function () {
+          if (out.length && !document.hidden) bgWatch();
+        });
+      }).catch(function () {});
+    }
+    function bgCheck(vid) {
+      var B = bgApi(); if (!B || bgBusy[vid]) return Promise.resolve();
+      bgBusy[vid] = 1;
+      return Promise.all([getRec(vid), B.status(vid)]).then(function (a) {
+        var rec = a[0], st = a[1];
+        if (!rec || !rec.bg || rec.state !== "up" || !metas[vid]) return;
+        var parts = Math.max(1, Math.ceil(rec.size / CHUNK)), f = flight[vid] = flight[vid] || {};
+        if (st.done) {  // the app's video_done was answered: up
+          delete flight[vid]; delete flightRec[vid];
+          rec.state = "done"; rec.error = ""; rec.bg = false; rec.have = parts;
+          return save(rec).then(function () { delPieces(vid); B.forget(vid); });
+        }
+        if (st.failed.length || !st.total) {  // the app gave up on a piece (or no longer has them): the page sends the rest
+          delete flight[vid]; delete flightRec[vid];
+          return B.cancel(vid).then(function () {
+            rec.bg = false; rec.bgOff = true;
+            return save(rec).then(function () { setTimeout(kick, 0); });
+          });
+        }
+        // Progress: what the script had before, plus what the app has sent since; pieces on their way creep forward.
+        var have = Math.min(parts, (rec.bgBase || 0) + Object.keys(st.got).length), moved = have !== (rec.have || 0);
+        if (!st.sending) { delete flight[vid]; delete flightRec[vid]; }
+        else { flightRec[vid] = rec; if (moved || !f.s) f.s = Date.now(); }  // one creeping piece, restarted at each landed one
+        if (moved) { rec.have = have; return save(rec); }
+      }).catch(function () {}).then(function () { delete bgBusy[vid]; });
     }
     // Back in front (screen unlocked, app reopened): shrinking and uploads carry on at once, not after the next timer.
     // A piece that was on its way while the phone slept for a while is sent again (its request may never answer).
@@ -477,12 +577,13 @@
       hiddenAt = 0;
       setTimeout(kickShrink, 300);
       setTimeout(kick, 1500);  // after the page's own check has marked it online again
+      setTimeout(bgAll, 500);  // what the app sent meanwhile (nothing to do outside the app)
     });
     if (cfg.online) window.addEventListener("online", function () { setTimeout(kick, 1000); });
     if (cfg.online) setInterval(function () { if (!busy && cfg.online()) kick(); }, 60000);  // the page marks itself online again on any answer
     setTimeout(kick, 0);
     setTimeout(kickShrink, 0);
-    return { add: add, remove: remove, full: full, meta: function (vid) { return metas[vid] || null; }, pending: pending, progress: progress,
+    return { add: add, remove: remove, full: full, meta: function (vid) { return metas[vid] || null; }, pending: pending, progress: progress, away: away,
       onChange: function (f) { subs.push(f); }, kick: function () { kick(); kickShrink(); }, ready: ready, limits: LIM, setLimits: setLimits };
   };
   // The account was deleted (or the link closed): forget every video this phone kept for that link.
