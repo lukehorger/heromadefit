@@ -150,15 +150,16 @@
     }
     var d = st.d, moved = d.changes.filter(function (c) { return c.kind !== "none"; });
     kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: d.reports ? "From " + d.reports + " report" + (d.reports === 1 ? "" : "s") + " since your plan. " + (moved.length ? "Suggested changes (only you see these notes):" : "Nothing to change from the reports.") :
-      "No workout reports since your plan, so nothing changes yet." }));
+      "No workout reports since your plan, so nothing changes yet. Send comes on once " + name + " sends a report; you can still put it in the plan box." }));
     if (d.reports && d.changes.length) kids.push(h("ul", { class: "dw-ch" }, d.changes.map(function (c) {
       var lab = { up: "▲ Up", hold: "■ Hold", down: "▼ Lighter week", pain: "⚠ Go lighter", none: "Same" }[c.kind];
       return h("li", { class: c.kind }, [h("b", { text: c.ex + " · " + lab }), h("small", { text: c.why })]);
     })));
-    var ta = h("textarea", { class: "dw-t", maxlength: "10000", "aria-label": "Next week's plan for " + name, oninput: function (e) { st.text = e.target.value; sendB.disabled = !st.text.trim() || st.busy || !o.may; } });
+    var none = !d.reports;  // nothing to go on since the last plan: Send stays off (25 Dec 2026); the plan box still works
+    var ta = h("textarea", { class: "dw-t", maxlength: "10000", "aria-label": "Next week's plan for " + name, oninput: function (e) { st.text = e.target.value; sendB.disabled = none || !st.text.trim() || st.busy || !o.may; } });
     ta.value = st.text;
     var sendB = h("button", { type: "button", class: "btn solid", text: st.busy ? "Sending…" : "Send to " + name + " as next week's plan", onclick: function () {
-      if (!st.text.trim() || st.busy || !o.may) return;
+      if (none || !st.text.trim() || st.busy || !o.may) return;
       st.busy = true; st.err = ""; o.render();
       o.send(st.text.trim()).then(function (reply) {
         st.busy = false;
@@ -166,7 +167,7 @@
         o.render();
       }).catch(function () { st.busy = false; st.err = "That didn't send. Check your connection and try again."; o.render(); });
     } });
-    sendB.disabled = !st.text.trim() || st.busy || !o.may;
+    sendB.disabled = none || !st.text.trim() || st.busy || !o.may;
     kids.push(ta, h("div", { class: "dw-acts" }, [o.may ? null : h("p", { class: "note", style: "margin:0", text: o.previewNote }),
       st.err ? h("div", { class: "dw-err", text: st.err }) : null, sendB,
       h("button", { type: "button", class: "btn", text: "Put it in the plan box instead", onclick: function () { st.open = false; o.toBox(st.text); } }),
