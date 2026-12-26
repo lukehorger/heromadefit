@@ -321,6 +321,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="private.js?v=20261226lr"></script>
 <script src="fitcall.js?v=20261225a"></script>
 <script src="meettom.js?v=20261226a"></script>
+<script src="starter.js?v=20261226a"></script>
 <script src="sharecard.js?v=20261225rankline"></script>
 <script src="workoutcard.js?v=20261225a"></script>
 <script src="tour.js?v=20261225a"></script>
@@ -1446,7 +1447,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       progress: [pg, rb, cwReps, garminWin, trackReps].filter(Boolean),
       // Notifications: on the web as before; in the app only in builds with its own push (24 Dec 2026; HMFApp.native).
       coach: [callBox(), messageBox()].concat(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native())) ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
-      me: withShare(heroFirst(out), r).concat([fc.profile, meetTom(r, hasPlan), linkBox(), dataBox(), tourLink(r), feedbackBox()])
+      me: withShare(heroFirst(out), r).concat([starterCard(r, hasPlan), fc.profile, meetTom(r, hasPlan), linkBox(), dataBox(), tourLink(r), feedbackBox()])
     };
     if (fc.after) { var pl = groups.plan, at = pl.indexOf(weekWin) !== -1 ? pl.indexOf(weekWin) : pl.indexOf(planWin); pl.splice(at + 1, 0, fc.after); }
     // Coach Tom's cooldown packs (25 Dec 2026, packs.js; flag packs): under the plan, for his 1:1 clients with a plan.
@@ -1483,6 +1484,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // Free call with Coach Tom (queue 18, fitcall.js): never on friend links, test phones, the prototype, the tour's example
   // or a closed account. fitcall.js decides the rest (free member, the flag, once a week after a workout).
   // "Meet Coach Tom" (meettom.js, 26 Dec 2026): free members only, Luke-only until Tom approves; same exclusions as fitCall.
+  // Coach Tom's free first week (starter.js, 26 Dec 2026): free members; Luke-only with the free tracks.
+  function starterCard(r, hasPlan) {
+    if (!window.HMFStarter || preview || !token || s.ex || FRIEND || TEST_PHONE || r.friend === true || s.deleting || s.closed) return null;
+    return HMFStarter.card(h, { free: !hasPlan, hasPlan: hasPlan, render: render });
+  }
   function meetTom(r, hasPlan) {
     if (!window.HMFMeetTom || preview || !token || s.ex || FRIEND || TEST_PHONE || r.friend === true || s.deleting || s.closed) return null;
     return HMFMeetTom.card(h, { free: !hasPlan });
