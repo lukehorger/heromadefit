@@ -15,7 +15,7 @@
 // The Mac reads Luke's own logs and reports back into his week file (sync/src/fitcoach/own_log.py): keep the format.
 // Sets (Luke, 22 Dec 2026, "like Hevy"): each exercise logs set rows (weight, reps, optional RIR with a "?" help) with
 // a ✓ per set. Ticking a set starts a rest timer (bar at the bottom, optional ping) using Tom's rest from that line,
-// or a "Rest …" line of its own, else 1:30. Ticking the last set ticks the exercise. The report's "what you did" is
+// or a "Rest …" line of its own, else 1:30 (2:00 on Luke's link, 26 Dec 2026). Ticking the last set ticks the exercise. The report's "what you did" is
 // made from the sets: "95 lb × 7, 8, 5 · RIR 2, 1, 0" (+ " · " notes).
 // Watch Coach Tom (24 Dec 2026, LOCAL PREVIEW ONLY until Tom agrees): off unless the page defines window.HMF_CLIPS,
 // [{name, aliases, url}], which only the Mac's preview server (tools/preview/server.py) does. An exercise whose name
@@ -42,6 +42,10 @@
 // "📋". Progress marks exercises that only ever came from custom workouts (messages with m.custom) "CUSTOM".
 (function () {
   var CO = window.HMF_COACH;  // coach.js: the coach's name in the cards' wording (Release C part 2)
+  // Default rest when Tom's line gives none (26 Dec 2026, Luke: 2:00 on his own link; everyone else 1:30 until Tom
+  // picks a default on the 28 Dec call). index.html calls HMFPlanRest.set(120) once HMFPrivate.mine says it's Luke's link.
+  var DEF_REST = 90;
+  window.HMFPlanRest = { set: function (s) { if (s >= 15 && s <= 900) DEF_REST = s; }, get: function () { return DEF_REST; } };
   var st = document.createElement("style");
   st.textContent = [
     ".tp-day1 { margin: 2px 0 2px; font: 700 18px/1.3 var(--body); color: var(--text, #fff); }",
@@ -884,9 +888,10 @@
         names.push((tag ? tag + " " : "") + (nm.length > 60 ? nm.slice(0, 57) + "…" : nm));
         var restS = ss ? ss.g.rest || allRest : restOf(line) || allRest, isRest = !ss && /^\s*(?:rest|take)\b/i.test(l) && restOf(l);
         // In a superset only the last exercise starts the rest timer: the others go straight to the next one.
-        var midSS = ss && ss.pos < ss.g.size;
+    // A line saying "no rest" (cooldown stretches, Luke 26 Dec 2026) starts no timer either.
+        var midSS = ss && ss.pos < ss.g.size, noRest = /\bno rest\b/i.test(line);
         // The client can change the rest (Luke, 22 Dec 2026): their own time, kept per exercise, wins over Tom's.
-        var restNow = function () { return (fb && fb.ex && fb.ex[i] && fb.ex[i].rest) || restS || 90; };
+        var restNow = function () { return (fb && fb.ex && fb.ex[i] && fb.ex[i].rest) || restS || DEF_REST; };
         var pid = key ? key + i + ":" : "";  // which player this is, for a redraw to open it again (25 Dec 2026)
         var clip = isRest ? null : clipFor(nm), stand = !isRest && privateOn() ? standFor(nm) : null;
         // Both (25 Dec 2026, "Tactical zercher squat"): a stand-in marked also shows beside Tom's clip, each button named.
@@ -896,7 +901,7 @@
         var standBox = stand ? standPlayer(stand, pid && pid + "yt", both) : null;
         var demoNote = (stand && stand.note) || (clip && clip.note) || "", noteEl = demoNote ? h("p", { class: "tc-info", text: demoNote }) : null;
         var yt = !clip && !stand && !isRest && privateOn() ? ytLink(nm) : null;
-        var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx) : null;
+        var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS || noRest ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : "") }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
@@ -906,7 +911,7 @@
             if (key) { try { if (done[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); } catch (e) {} touchDay(key); }
             if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
             tally(); } });
-        var restTag = log && !midSS ? restEditor(fb, key, i, restS, ss ? " after the superset" : "")
+        var restTag = log && !midSS && !noRest ? restEditor(fb, key, i, restS, ss ? " after the superset" : "")
           : restS && !isRest && !midSS ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) + (ss ? " after the superset" : "") }) : null;
         if (midSS) restTag = h("span", { class: "tp-rest", text: "→ straight into " + ss.g.id + (ss.pos + 1) });
         if (!ss) plainNo++;
@@ -965,11 +970,11 @@
         field(fb, key, ["note"], opts.track || opts.custom ? "Anything to remember? e.g. busy weekend, sore legs" : "Anything " + CO.name + " should know? e.g. busy weekend, sore legs", 300, 2)]);
     }
     // line: the plan's text for this exercise. Its "2×10" becomes a one-tap fill the client can edit ("2×8").
-    // "⏱ Rest 2:00 · change" → −15 / time / +15 / "Tom's 2:00" (or "Reset" to 1:30 when Tom gave none).
+    // "⏱ Rest 2:00 · change" → −15 / time / +15 / "Tom's 2:00" (or "Reset" to the default, 1:30 or Luke's 2:00, when Tom gave none).
     function restEditor(fb, key, i, coachRest, after) {
       var ex = fb.ex[i], wrap = h("div", { class: "tp-rest-wrap" }), open = false;
-      function cur() { return ex.rest || coachRest || 90; }
-      function save(v) { v = Math.max(15, Math.min(900, v)); if (v === (coachRest || 90)) delete ex.rest; else ex.rest = v; saveFb(key, fb); draw(); }
+      function cur() { return ex.rest || coachRest || DEF_REST; }
+      function save(v) { v = Math.max(15, Math.min(900, v)); if (v === (coachRest || DEF_REST)) delete ex.rest; else ex.rest = v; saveFb(key, fb); draw(); }
       function draw() {
         var mine = !!ex.rest, label = "⏱ Rest " + clock(cur()) + after + (mine ? " · yours" : coachRest ? "" : " · default");
         var kids = [h("button", { type: "button", class: "tp-rest-btn" + (open ? " on" : ""), "aria-expanded": open ? "true" : "false",
@@ -978,7 +983,7 @@
           h("button", { type: "button", class: "rd", "aria-label": "15 seconds less rest", text: "−15", onclick: function () { save(cur() - 15); } }),
           h("span", { class: "rt", text: clock(cur()) }),
           h("button", { type: "button", class: "rd", "aria-label": "15 seconds more rest", text: "+15", onclick: function () { save(cur() + 15); } }),
-          mine ? h("button", { type: "button", class: "rr", text: coachRest ? CO.poss(CO.name) + " " + clock(coachRest) : "Reset 1:30", onclick: function () { delete ex.rest; saveFb(key, fb); draw(); } }) : null]));
+          mine ? h("button", { type: "button", class: "rr", text: coachRest ? CO.poss(CO.name) + " " + clock(coachRest) : "Reset " + clock(DEF_REST), onclick: function () { delete ex.rest; saveFb(key, fb); draw(); } }) : null]));
         wrap.replaceChildren.apply(wrap, kids);
       }
       draw();
