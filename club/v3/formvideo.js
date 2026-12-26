@@ -35,6 +35,13 @@
 // follows the app's progress (its events, and status() on load, back in front and every few seconds) and shows "✓ Sent"
 // once the app's video_done is answered. If the app gives up on a piece, the page sends the rest itself, as before.
 // Without cfg.bg, or outside the app, or on anyone else's link, none of this runs: no record is ever marked bg.
+// Preparing in the iPhone app itself (nativeprep.js, app build 11, 26 Dec 2026; Luke, 25 Dec: "Preparing" started again
+// from 0% after he minimized the app). Same gate as above, and only for a clip from the app's own picker (file.hmf.token):
+// the record keeps rec.nat, and instead of vshrink.js the app makes the ~720p copy from its own copy of the clip, sends
+// video_start and hands the pieces to its background uploader itself (it carries on from where it was when the app comes
+// back, never from 0). The page follows it (0-30% preparing), then follows the uploader as above. If the app can't make
+// it, vshrink.js does, as before; if it made it but couldn't send video_start, the page reads the made copy
+// (rec.natOut: the record's size and gen are the made copy's, its pieces not read yet) and sends it its own way.
 (function () {
   var DB_NAME = "hmf-form-videos", STORE = "videos", KEEP_DAYS = 35;
   var EXT = { mp4: "video/mp4", m4v: "video/x-m4v", mov: "video/quicktime", qt: "video/quicktime", webm: "video/webm", "3gp": "video/3gpp" };
@@ -234,8 +241,8 @@
       var nParts = Math.max(1, Math.ceil(rec.size / CHUNK));
       return { pct: pctOf(rec, nParts), vid: rec.vid, ex: rec.ex, name: rec.name, wk: rec.wk, state: rec.state, have: rec.have || 0, size: rec.size, dur: rec.dur,
         parts: Math.max(1, Math.ceil(rec.size / CHUNK)), thumb: rec.thumb || "", error: rec.error || "", at: rec.at,
-        shrink: rec.state === "shrink" ? shrinkPct[rec.vid] || 0 : null, canFull: rec.state === "shrink" && rec.size <= MAX_BYTES,
-        shrunk: rec.shrunk || null, trim: rec.trim || null, bg: !!(rec.bg && rec.state === "up") };
+        shrink: rec.state === "shrink" ? shrinkPct[rec.vid] || 0 : null, canFull: rec.state === "shrink" && rec.size <= MAX_BYTES && !rec.nat,
+        shrunk: rec.shrunk || null, trim: rec.trim || null, bg: !!((rec.bg && rec.state === "up") || (rec.nat && rec.state === "shrink" && bgApi())), nat: !!rec.nat };
     }
     function save(rec) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); return putRec(rec).catch(function () {}); }
     // What this phone still holds for this link. Old ones (sent and done long ago) are tidied away.
@@ -259,11 +266,14 @@
       if (!file.size) return Promise.reject(new Error("That video is empty. Try another."));
       var mins = function (x) { return x >= 120 && x % 60 === 0 ? x / 60 + " minutes" : x + " seconds"; };
       var vid = newVid();
+      // The app's own copy of a clip from its picker, kept for the app to prepare from (Luke-only, nativeprep.js).
+      var natTok = file.hmf && file.hmf.token ? { token: file.hmf.token, path: file.hmf.path || "" } : null, N = natTok ? natUse() : null;
+      function letGo() { if (natTok && window.HMFNativePrep) window.HMFNativePrep.release(natTok.token); natTok = null; }
       return probe(file).then(function (p) {
         // Trim (25 Dec 2026): with info.choose (the trim sheet), a clip longer than the limit is fine as long as the part
         // chosen fits; without it, the old check.
         if (!info.choose && p.dur > MAX_S + 0.5) throw new Error("That video is " + Math.round(p.dur) + " seconds; " + MAX_S + " at most. Trim it to " + mins(MAX_S) + " or less, then add it again.");
-        var shrink = canShrink && S.need(file, p);
+        var shrink = (canShrink || !!(N && S)) && S.need(file, p);
         // Copy the bytes now (Luke, 25 Dec 2026: "! Failed · The object can not be found here."): on an iPhone the picked
         // video is a temporary file that iOS can drop soon after. They go straight into IndexedDB pieces, one at a time.
         return writePieces(vid, 0, file).then(function (size) { return { size: size }; }, function (e) {
@@ -286,9 +296,10 @@
           var rec = { vid: vid, link: cfg.link, ex: info.ex, name: String(info.name || "").slice(0, 60), wk: info.wk || "", size: c.size, mime: mime, gen: 0,
             dur: isFinite(len) ? Math.round(len * 10) / 10 : "", full: isFinite(p.dur) ? Math.round(p.dur * 10) / 10 : "", trim: c.trim || null,
             thumb: p.thumb, have: 0, state: shrink ? "shrink" : "wait", tries: 0, at: new Date().toISOString() };
+          if (shrink && N) rec.nat = natTok; else letGo();
           return putRec(rec).then(function () { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); setTimeout(shrink ? kickShrink : kick, 0); return metas[rec.vid]; });
         }).catch(function (e) { delPieces(vid); throw e; });
-      });
+      }).catch(function (e) { letGo(); throw e; });
     }
 
     // --- Shrinking, one video at a time, while the app is in front (it needs the phone's video encoder) ----------------
@@ -299,6 +310,11 @@
         if (shrinking || document.hidden) return;
         var rec = (list || []).filter(function (r) { return r.link === cfg.link && r.state === "shrink"; }).sort(function (a, b) { return a.at < b.at ? -1 : 1; })[0];
         if (!rec) return;
+        // Prepared by the app (nativepick + Luke's link): started, or followed if it's already on it (page reloaded).
+        if (rec.nat) {
+          if (natHere()) return natShrink(rec);
+          rec.nat = null;  // can't be: a record from the app read outside it. The page's own way.
+        }
         var S = shrinker();
         // Two tries cut short (the app closed mid-way), or nothing here can shrink: send the original.
         if (!S || rec.tries >= 2) return shrunk(rec, null, null);
@@ -343,7 +359,7 @@
     }
     function full(vid) {  // "Send full size instead": stop shrinking this one and send it as it is
       return getRec(vid).then(function (rec) {
-        if (!rec || rec.state !== "shrink" || rec.size > MAX_BYTES) return;
+        if (!rec || rec.state !== "shrink" || rec.size > MAX_BYTES || rec.nat) return;  // the app may have told the script its size
         if (shrinking && shrinking.vid === vid) { try { shrinking.ctl.abort(); } catch (e) {} shrinking = null; }
         delete shrinkPct[vid]; rec.state = "wait";
         return save(rec).then(function () { setTimeout(kick, 0); setTimeout(kickShrink, 50); });
@@ -358,6 +374,13 @@
       return getRec(vid).then(function (rec) {
         if (!rec) return;
         delPieces(vid);
+        if (rec.nat || rec.natOut) {  // the app stops preparing it and forgets its copies; it may have told the script already
+          if (window.HMFNativePrep) window.HMFNativePrep.cancel(vid);
+          if (bgApi()) bgApi().cancel(vid);
+          if (shrinking && shrinking.vid === vid) shrinking = null;
+          rec.state = "cancel"; rec.nat = null; delete rec.natOut;
+          return putRec(rec).then(kick);
+        }
         // Google never saw it: only when no video_start was ever sent for it (25 Dec 2026: a record left at "wait", have 0
         // by a page that closed mid-upload had 2 pieces on Google, and ✕ didn't tell the script).
         if (rec.state === "shrink" || (rec.state === "wait" && !rec.have && !rec.started)) return delRec(vid);
@@ -399,7 +422,7 @@
           (rec.state === "cancel" ? cancelOne(rec) : uploadOne(rec)).then(function () { busy = false; kick(); }, function (e) {
             busy = false;
             if (e && e.network) { lanes = 1; quick = 0; return later(); }  // no connection: carry on when it's back (or in 20 s)
-            if (rec.state !== "cancel") { rec.state = "error"; rec.error = upErr(e); delete rec.blob; save(rec); delPieces(rec.vid); }
+            if (rec.state !== "cancel") { if (rec.natOut && window.HMFNativePrep) window.HMFNativePrep.forget(rec.vid); delete rec.natOut; rec.state = "error"; rec.error = upErr(e); delete rec.blob; save(rec); delPieces(rec.vid); }
             else delRec(rec.vid);
             kick();
           });
@@ -417,6 +440,7 @@
     }
     function count(got) { var n = 0; for (var k in got) if (got[k]) n++; return n; }
     function uploadOne(rec) {
+      if (rec.natOut) return natImport(rec).then(function () { return uploadPieces(rec); });
       return ensurePieces(rec).then(function () { return uploadPieces(rec); });
     }
     function uploadPieces(rec) {
@@ -552,6 +576,8 @@
         if (st.done) {  // the app's video_done was answered: up
           delete flight[vid]; delete flightRec[vid];
           rec.state = "done"; rec.error = ""; rec.bg = false; rec.have = parts;
+          if (rec.natOut && window.HMFNativePrep) window.HMFNativePrep.forget(vid);
+          delete rec.natOut;
           return save(rec).then(function () { delPieces(vid); B.forget(vid); });
         }
         if (st.failed.length || !st.total) {  // the app gave up on a piece (or no longer has them): the page sends the rest
@@ -567,6 +593,59 @@
         else { flightRec[vid] = rec; if (moved || !f.s) f.s = Date.now(); }  // one creeping piece, restarted at each landed one
         if (moved) { rec.have = have; return save(rec); }
       }).catch(function () {}).then(function () { delete bgBusy[vid]; });
+    }
+    // --- The phone app prepares it (nativeprep.js; Luke-only, see the top) ---------------------------------------------
+    function natHere() { var N = window.HMFNativePrep; return !!(N && typeof N.available === "function" && N.available() && bgApi()); }
+    function natUse() { var N = window.HMFNativePrep; return bgUse() && N && typeof N.usable === "function" && N.usable() ? N : null; }
+    function natShrink(rec) {
+      var N = window.HMFNativePrep;
+      shrinking = { vid: rec.vid, ctl: { abort: function () {} }, nat: true };  // ✕ cancels it in the app (remove())
+      shrinkPct[rec.vid] = shrinkPct[rec.vid] || 0;
+      N.run(rec.vid, { token: rec.nat.token, path: rec.nat.path, start: rec.trim ? rec.trim.start : 0, end: rec.trim ? rec.trim.end : 0,
+        // video_start as uploadPieces sends it after the page's own preparing (the size is the made copy's; no trim times)
+        startFields: { action: "video_start", vid: rec.vid, ex: rec.ex, name: rec.name, size: "", mime: "video/mp4", dur: rec.dur },
+        onProgress: function (p) { shrinkPct[rec.vid] = p; if (metas[rec.vid]) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); } }
+      }).then(function (st) { return natDone(rec, st); }, function (e) { return natDone(rec, { state: "failed", stage: "export", error: e && e.message }); });
+    }
+    function natDone(rec, st) {
+      if (shrinking && shrinking.vid === rec.vid) shrinking = null;
+      var N = window.HMFNativePrep;
+      return getRec(rec.vid).then(function (cur) {
+        if (!cur || cur.state !== "shrink" || !cur.nat) return;  // taken off meanwhile: remove() told the app and the script
+        delete shrinkPct[cur.vid];
+        if (st.state === "handed" || (st.state === "failed" && st.stage === "start" && st.size > 0)) {
+          // The made copy is the video now. Its bytes stay in the app (rec.natOut) until the page needs them; the original's
+          // pieces go (the script has, or will have, the made copy's size).
+          var oldGen = cur.gen || 0;
+          cur.shrunk = { from: cur.size, to: st.size, path: "app", audio: !!st.audio, w: st.width, h: st.height };
+          if (cur.trim) { cur.shrunk.cut = cur.trim; cur.trim = null; }
+          cur.size = st.size; cur.mime = "video/mp4"; cur.gen = oldGen + 1; cur.natOut = true; cur.nat = null;
+          if (st.started) cur.started = true;
+          if (st.state === "handed") {  // the app's uploader has every missing piece and video_done
+            cur.state = "up"; cur.bg = true; cur.bgBase = (st.got || []).length; cur.have = cur.bgBase;
+            return save(cur).then(function () { delPieces(cur.vid, oldGen); bgWatch(); });
+          }
+          if (window.console) console.warn("[form video] the app made it but couldn't start sending it, the page sends it:", st.error);
+          if (cur.size > MAX_BYTES) { cur.state = "error"; cur.error = "That video is " + mb(cur.size) + " MB; " + mb(MAX_BYTES) + " MB at most. Trim it, then add it again."; N.forget(cur.vid); delete cur.natOut; }
+          else cur.state = "wait";
+          return save(cur).then(function () { delPieces(cur.vid, oldGen); setTimeout(kick, 0); });
+        }
+        cur.nat = null;
+        if (N) N.forget(cur.vid);
+        if (st.stage === "nogain") return putRec(cur).then(function () { return shrunk(cur, null, null); });  // the original as it is
+        if (window.console) console.warn("[form video] the app couldn't prepare it, the page does:", st.error);
+        return putRec(cur).then(function () { metas[cur.vid] = pub(cur); emit(metas[cur.vid]); });
+      }).catch(function () {}).then(function () { setTimeout(kickShrink, 50); });
+    }
+    // The made copy from the app into this phone's pieces (as the page's own preparing leaves it), before the page sends it.
+    function natImport(rec) {
+      var N = window.HMFNativePrep;
+      if (!N || !N.available()) return Promise.reject(lost());
+      delPieces(rec.vid, rec.gen);
+      return N.pieces(rec.vid, rec.size, PIECE, function (i, buf) { return putPiece(rec.vid, rec.gen, i, buf); }).then(function () {
+        delete rec.natOut;
+        return putRec(rec).then(function () { N.forget(rec.vid); });
+      }, function () { delPieces(rec.vid, rec.gen); throw lost(); });
     }
     // Back in front (screen unlocked, app reopened): shrinking and uploads carry on at once, not after the next timer.
     // A piece that was on its way while the phone slept for a while is sent again (its request may never answer).
@@ -588,6 +667,6 @@
   };
   // The account was deleted (or the link closed): forget every video this phone kept for that link.
   window.HMFVideo.wipe = function (link) {
-    allRecs().then(function (list) { (list || []).forEach(function (r) { if (r.link === link) { delRec(r.vid); delPieces(r.vid); } }); }).catch(function () {});
+    allRecs().then(function (list) { (list || []).forEach(function (r) { if (r.link === link) { if ((r.nat || r.natOut) && window.HMFNativePrep) window.HMFNativePrep.cancel(r.vid); delRec(r.vid); delPieces(r.vid); } }); }).catch(function () {});
   };
 })();

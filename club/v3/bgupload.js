@@ -16,6 +16,7 @@
 //   HMFBgSend.gate(link, done)             asks HMFPrivate.mine(link) once; done(active) when known
 //   HMFBgSend.active()                     → available() and the gate said yes: new videos go to the app
 //   HMFBgSend.setup({ url, body(fields) → urlencoded string })   index.html: ENDPOINT, and its token added
+//   HMFBgSend.url() / HMFBgSend.body(fields)  what setup gave: nativeprep.js builds the app's bodies with them
 //   HMFBgSend.piece(vid, i, fields)        → Promise   queued in the app at once (fields: what the page posts today)
 //   HMFBgSend.finish(vid, fields)          → Promise   the video_done post, sent by the app after every piece
 //   HMFBgSend.status(vid)                  → Promise<{ got: {i: 1}, done, failed: [i | "done"], sending, total }>
@@ -55,6 +56,9 @@
       window.HMFPrivate.mine(link, function (yes) { gate.yes = yes === true; out(); });
     },
     setup: function (o) { cfg.url = o.url; cfg.body = o.body || null; },
+    // For the app's own preparing (nativeprep.js, build 11): the address and the exact body the page would post.
+    url: function () { return cfg.url; },
+    body: function (fields) { return form(fields); },
     piece: function (vid, i, fields) {
       return Promise.resolve().then(function () { return need().enqueue({ group: vid, id: String(i), url: cfg.url, body: form(fields) }); });
     },

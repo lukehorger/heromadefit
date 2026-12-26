@@ -34,6 +34,9 @@
   }
   function fail(code, msg) { var e = new Error(msg); e.code = code; return e; }
   function available() { return !!plugin(); }
+  // Luke's link in the app with HMFVideoPrep (build 11, nativeprep.js): the picked copies stay for the app to prepare
+  // from; formvideo.js lets each go (or the app deletes it once it's sent; any left are cleared after a day).
+  function keep() { var N = window.HMFNativePrep; return !!(N && typeof N.usable === "function" && N.usable()); }
   function release(P, tokens) { try { Promise.resolve(P.release({ tokens: tokens })).catch(function () {}); } catch (e) {} }
 
   // One picked clip's bytes, as a File of the page's own, read from the app in 4 MB pieces. (WebKit won't let this
@@ -55,6 +58,7 @@
       catch (e) { file = new Blob(parts, { type: type }); file.name = name; file.lastModified = Date.now(); }  // very old WebKit
       if (r.size && file.size !== r.size) throw fail("read-short", "Only part of the video came through. Try again.");
       file.hmf = { duration: r.duration, width: r.width, height: r.height, codec: r.codec, size: r.size };
+      if (keep()) { file.hmf.token = r.token; file.hmf.path = r.path || ""; }  // the app prepares it from its own copy
       return file;
     }, function (e) { throw e && e.code ? e : fail("read-failed", "Couldn't read the picked video. " + ((e && e.message) || "")); });
   }
@@ -86,7 +90,9 @@
         return read(P, r1).then(function (f) { files.push(f); }, function (e) { failed.push({ index: at, message: e.message }); }).then(next);
       }
       return next().then(function () {
-        release(P, tokens);
+        var kept = {};
+        files.forEach(function (f) { if (f.hmf && f.hmf.token) kept[f.hmf.token] = 1; });
+        release(P, tokens.filter(function (t) { return !kept[t]; }));
         if (!files.length) throw fail("read-failed", (failed[0] && failed[0].message) || "Couldn't read the picked video.");
         files.failed = failed;
         return files;
