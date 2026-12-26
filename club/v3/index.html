@@ -317,8 +317,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="vtrim.js?v=20261225c"></script>
 <script src="formvideo.js?v=20261225trim4"></script>
 <script src="nativepick.js?v=20261225a"></script>
-<script src="plancards.js?v=20261225merge2"></script>
-<script src="private.js?v=20261225garmin"></script>
+<script src="plancards.js?v=20261225merge3"></script>
+<script src="private.js?v=20261225demos"></script>
 <script src="fitcall.js?v=20261225a"></script>
 <script src="sharecard.js?v=20261224c"></script>
 <script src="workoutcard.js?v=20261225a"></script>
@@ -1441,6 +1441,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (fc.after) { var pl = groups.plan, at = pl.indexOf(weekWin) !== -1 ? pl.indexOf(weekWin) : pl.indexOf(planWin); pl.splice(at + 1, 0, fc.after); }
     if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
       h("p", { class: "note", style: "margin:0", text: "Finish a workout from " + CO.poss(CO.title) + " plan and tap Send: your reports and charts show up here." })])];
+    // Exercise demos (Luke-only, private.js, 25 Dec 2026): a button at the top of Plan and Progress; open, it is the whole tab.
+    if (privateOn() && !s.ex && HMFPrivate.demosButton) {
+      if (HMFPrivate.demosOpen()) { var dl = HMFPrivate.demosBox(h, render); if (dl) groups.plan = groups.progress = [dl]; }
+      else { var db = HMFPrivate.demosButton(h, render); if (db) { groups.plan = [db].concat(groups.plan); groups.progress = [HMFPrivate.demosButton(h, render)].concat(groups.progress); } }
+    }
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
     if (!s.ex) { tellDevice(); checkUpdate(); tourCheck(r); }  // never under the tour's example

@@ -38,6 +38,12 @@
 // date, minutes, distance, average heart rate, name; no GPS) comes after custom.json and is kept on the phone the same
 // way. HMFPrivate.garminBox(h) lists it on Progress; the Sunday custom card offers that day's run ("Use these numbers"),
 // which fills its minutes, distance and heart rate. Luke-only like the rest: nobody else's page asks for it.
+// Demo library (25 Dec 2026, call card "demo-library"): every exercise video this phone can play, Tom's clips
+// (clips.json) and the stand-ins (youtube.json), marked "Coach Tom" or "Another coach's demo · pending Tom's review",
+// grouped Push / Pull / Legs / Core / Mobility / Conditioning / Other (the Progress tab's groups, HMFCanon), with search
+// and the same inline players as under an exercise (two demos side by side where a stand-in is marked "also"). Entries
+// with "easier" / "harder" (an exercise name or a list) get "Too hard? Try…" / "Too easy? Try…"; empty shows nothing.
+//   HMFPrivate.demosButton(h, render)  the button on Plan and Progress, or null.  HMFPrivate.demosOpen() / demosBox(h, render).
 (function () {
   "use strict";
   // Only Luke's own link opens this (25 Dec 2026): CHECK is SHA-256("hmf-private-check:" + link), and the Mac's address
@@ -55,7 +61,7 @@
   var CUSTOM_LINE = "\u26A0\uFE0F CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan";  // first line of every custom report
   var CUSTOM_BANNER = "CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan";
   var P = window.HMFPrivate = { on: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
-    weekBox: weekBox, viewToggle: viewToggle, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports, garmin: null, garminBox: garminBox,
+    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && P.on && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports, garmin: null, garminBox: garminBox,
     customLine: CUSTOM_LINE, labelled: labelled };
   var started = false;
 
@@ -125,17 +131,19 @@
   function useClips(list) {
     window.HMF_CLIPS = (Array.isArray(list) ? list : []).filter(function (c) { return c && c.name && /^[a-z0-9][a-z0-9-]*\.mp4$/.test(c.file || ""); }).map(function (c) {
       return { name: String(c.name), aliases: Array.isArray(c.aliases) ? c.aliases.map(String) : [], kind: c.kind || "exercise", url: BASE + encodeURIComponent(c.file),
-        note: c.note ? String(c.note).slice(0, 400) : "" }; });
+        note: c.note ? String(c.note).slice(0, 400) : "", easier: ladder(c.easier), harder: ladder(c.harder) }; });
     P.on = true; P.clips = true;
   }
   // Stand-in YouTube videos (Luke, 24 Dec 2026): [{exercise, aliases, video_id, title, channel, start}]. 25 Dec 2026:
   // also: true shows it beside a matching Tom clip (not instead of it); label: the short name on its button when both
   // show (else the name up to any "("); note: one calm line under the buttons.
+  // "easier" / "harder" (the demo library): a name or a list of up to 3 names; anything else is none.
+  function ladder(v) { return (typeof v === "string" ? [v] : Array.isArray(v) ? v : []).filter(function (x) { return typeof x === "string" && x.trim(); }).slice(0, 3).map(function (x) { return x.trim().slice(0, 80); }); }
   function useYt(list) {
     window.HMF_YT = (Array.isArray(list) ? list : []).filter(function (y) { return y && y.exercise && /^[A-Za-z0-9_-]{11}$/.test(y.video_id || ""); }).map(function (y) {
       return { name: String(y.exercise), aliases: Array.isArray(y.aliases) ? y.aliases.map(String) : [], id: y.video_id, title: String(y.title || ""),
         channel: String(y.channel || ""), start: y.start > 0 ? Math.floor(y.start) : 0, also: y.also === true,
-        label: String(y.label || "").slice(0, 40), note: y.note ? String(y.note).slice(0, 400) : "" }; });
+        label: String(y.label || "").slice(0, 40), note: y.note ? String(y.note).slice(0, 400) : "", easier: ladder(y.easier), harder: ladder(y.harder) }; });
   }
   function go(done) {
     doneFn = done;
@@ -276,6 +284,21 @@
       ".cw-today { display: block; width: 100%; min-height: 44px; margin: 0 0 12px; padding: 10px 12px; text-align: left; border: 1.5px dashed #c58bff; background: rgba(197,139,255,.08); color: #e6ccff; font: 500 14px/1.4 var(--body); cursor: pointer; }",
       ".cw-today b { font-weight: 800; } .cw-today small { color: var(--muted); font: 500 13px var(--body); }",
       ".cw-step button:focus-visible, .cw-today:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
+      // Demo library (25 Dec 2026)
+      ".dl-open { display: block; width: 100%; min-height: 48px; margin: 0 0 12px; padding: 10px 12px; text-align: left; background: rgba(77,186,255,.08); border: 1.5px solid var(--ice); color: var(--ice); font: 700 15px/1.4 var(--body); cursor: pointer; }",
+      ".dl-open small { color: var(--muted); font: 500 13px var(--body); }",
+      ".dl-search { margin: 0 0 10px; min-height: 44px; }",
+      ".dl-group + .dl-group { margin-top: 6px; }",
+      ".dl-row { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--frame-dim); transition: background .3s; }",
+      ".dl-row b { font: 700 16px/1.35 var(--body); color: var(--text); } .dl-row.dl-hi { background: rgba(77,186,255,.12); }",
+      ".dl-tags { display: flex; flex-wrap: wrap; gap: 6px; }",
+      ".dl-tag { padding: 2px 8px; border-radius: 999px; font: 700 11px/1.5 var(--mono); letter-spacing: .04em; }",
+      ".dl-tag.tom { background: var(--gold); color: #03050b; } .dl-tag.other { border: 1px solid var(--frame-dim); color: var(--muted); font-weight: 600; letter-spacing: 0; font-family: var(--body); }",
+      ".dl-btns .tc-btn { margin-top: 2px; }",
+      ".dl-row .tc-player { grid-column: 1 / -1; }",
+      ".dl-ladder { margin: 2px 0 0; font: 500 14px/1.45 var(--body); color: var(--text); }",
+      ".dl-link { min-height: 44px; padding: 0 2px; background: none; border: 0; color: var(--ice); font: 600 14px var(--body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }",
+      ".dl-open:focus-visible, .dl-link:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
       // From your Garmin (25 Dec 2026)
       ".cw-garmin { display: grid; gap: 6px; margin: 0 0 10px; padding: 10px; border: 1px dashed var(--ice); background: rgba(77,186,255,.06); }",
       ".cw-garmin p { margin: 0; font: 500 14px/1.45 var(--body); color: var(--text); } .cw-garmin small { display: block; color: var(--muted); font: 500 12px/1.4 var(--body); }",
@@ -699,6 +722,101 @@
       h("ul", { class: "cw-glist" }, list.map(function (a) {
         return h("li", {}, [h("span", { class: "cw-gd", text: gDay(a.date) }), h("span", {}, [h("b", { text: gLine(a, u) }), a.name ? h("small", { text: a.name }) : null])]); })));
     return h("div", { class: "win cw-gwin" }, kids);
+  }
+
+  // --- Demo library (25 Dec 2026) --------------------------------------------------------------------------------------
+  var demosOn = false, demoQuery = "";
+  // The same exact-name match as plancards.js uses for "Watch Coach Tom" (exKey).
+  function exKey(n) { return String(n || "").toLowerCase().replace(/^warm\s*-?\s*up\s*[:,\-]?\s*/, "").replace(/\([^)]*\)/g, " ").replace(/[^a-z ]/g, " ").replace(/\b(\w+?)s\b/g, "$1").replace(/\s+/g, " ").trim(); }
+  function names(x) { return [x.name].concat(x.aliases || []); }
+  var LIB_GROUPS = [["push", "PUSH"], ["pull", "PULL"], ["legs", "LEGS"], ["core", "CORE"], ["mobility", "MOBILITY"], ["cond", "CONDITIONING"], ["other", "OTHER"]];
+  var MOBILE = /\b(stretch(?:es|ing)?|mobility|foam[\s-]?roll\w*|cool[\s-]?down|warm[\s-]?up|yoga|breath\w*)\b/i;
+  // [{name, key, group, clip, stand, keys}]: one per exercise. A stand-in joins a clip of Tom's only when marked "also"
+  // (as under an exercise); otherwise Tom's clip is the one shown.
+  function library() {
+    var clips = Array.isArray(window.HMF_CLIPS) ? window.HMF_CLIPS : [], yts = Array.isArray(window.HMF_YT) ? window.HMF_YT : [], out = [];
+    var groupOf = function (name, stretch) {
+      if (stretch || MOBILE.test(name)) return "mobility";
+      var g = window.HMFCanon ? HMFCanon(name).group : "other"; return g || "other";
+    };
+    clips.forEach(function (c) {
+      if (!c || !c.url) return;
+      var ks = names(c).map(exKey).filter(Boolean);
+      var y = yts.filter(function (x) { return x.also && names(x).some(function (a) { return ks.indexOf(exKey(a)) >= 0; }); })[0] || null;
+      out.push({ name: c.name, clip: c, stand: y, keys: ks, group: groupOf(c.name, c.kind === "stretch"), easier: c.easier || [], harder: c.harder || [] });
+    });
+    yts.forEach(function (y) {
+      var ks = names(y).map(exKey).filter(Boolean);
+      if (out.some(function (e) { return e.clip && e.keys.some(function (k) { return ks.indexOf(k) >= 0; }); })) return;  // Tom's clip wins
+      out.push({ name: y.name, clip: null, stand: y, keys: ks, group: groupOf(y.name, false), easier: y.easier || [], harder: y.harder || [] });
+    });
+    out.forEach(function (e) { if (e.clip && e.stand) { e.easier = e.easier.length ? e.easier : (e.stand.easier || []); e.harder = e.harder.length ? e.harder : (e.stand.harder || []); } });
+    return out.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
+  }
+  function demosButton(h, render) {
+    if (!P.on || !window.HMFPlan || !HMFPlan(h).demo) return null;
+    var n = library().length;
+    if (!n) return null;
+    css();
+    return h("button", { type: "button", class: "dl-open", onclick: function () { demosOn = true; render(); window.scrollTo(0, 0); } },
+      ["▶ Exercise demos", h("small", { text: " · " + n + " videos · search, watch, easier and harder options" })]);
+  }
+  function demosBox(h, render) {
+    var lib = library();
+    if (!P.on || !lib.length || !window.HMFPlan) return null;
+    css();
+    var co = (window.HMF_COACH && HMF_COACH.title) || "Coach Tom", plan = HMFPlan(h);
+    var nTom = lib.filter(function (e) { return e.clip; }).length, nOther = lib.filter(function (e) { return e.stand; }).length;
+    var rows = [], heads = [];
+    var empty = h("p", { class: "note", hidden: true, text: "No demo matches that. Try another word, e.g. squat, plank, row." });
+    function find(name) { var k = exKey(name); return lib.filter(function (e) { return e.keys.indexOf(k) >= 0; })[0] || null; }
+    function filter() {
+      var q = exKey(demoQuery), any = false;
+      rows.forEach(function (r) { var hit = !q || r.hay.indexOf(q) >= 0; r.el.hidden = !hit; if (hit) any = true; });
+      heads.forEach(function (g) { g.el.hidden = !g.rows.some(function (r) { return !r.el.hidden; }); });
+      empty.hidden = any;
+    }
+    var search = h("input", { class: "fb-in dl-search", type: "search", placeholder: "Search demos, e.g. push-ups", "aria-label": "Search exercise demos", enterkeyhint: "search",
+      oninput: function (e) { demoQuery = e.target.value; filter(); } });
+    search.value = demoQuery;
+    function go(name) {
+      var e = find(name);
+      demoQuery = e ? e.name : name; search.value = demoQuery; filter();
+      var row = rows.filter(function (r) { return r.e === e; })[0];
+      if (row) { row.el.scrollIntoView({ block: "center" }); row.el.classList.add("dl-hi"); setTimeout(function () { row.el.classList.remove("dl-hi"); }, 1600); }
+    }
+    function ladderLine(label, list) {
+      if (!list || !list.length) return null;
+      return h("p", { class: "dl-ladder" }, [label + " "].concat([].concat.apply([], list.map(function (nm, i) {
+        var hit = find(nm), sep = i ? (i === list.length - 1 ? " or " : ", ") : "";
+        return [sep, hit ? h("button", { type: "button", class: "dl-link", text: hit.name, onclick: function () { go(nm); } }) : nm];
+      }))));
+    }
+    var kids = [h("div", { class: "tk-head" }, [h("h2", { style: "margin:0", text: "EXERCISE DEMOS" }),
+        h("button", { type: "button", class: "tk-change", text: "‹ Back", onclick: function () { demosOn = false; render(); window.scrollTo(0, 0); } })]),
+      h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" }),
+      h("p", { class: "note", style: "margin:0 0 8px", text: lib.length + " exercises · " + nTom + " from " + co + " · " + nOther + " from other coaches, until " + co + " records his own." }),
+      search, empty];
+    var seq = 0;
+    LIB_GROUPS.forEach(function (g) {
+      var list = lib.filter(function (e) { return e.group === g[0]; });
+      if (!list.length) return;
+      var gr = { rows: [] };
+      gr.el = h("div", { class: "dl-group" }, [h("h3", { class: "pg-gh" }, [g[1], h("small", { text: " · " + list.length })])].concat(list.map(function (e) {
+        var d = plan.demo(e.clip, e.stand, "demo:" + (++seq) + ":"), tags = [];
+        if (e.clip) tags.push(h("span", { class: "dl-tag tom", text: co.toUpperCase() }));
+        if (e.stand) tags.push(h("span", { class: "dl-tag other", text: "Another coach's demo · pending " + ((window.HMF_COACH && HMF_COACH.name) || "Tom") + "'s review" }));
+        var el = h("div", { class: "dl-row" }, [h("b", { text: e.name }), h("div", { class: "dl-tags" }, tags), h("div", { class: "dl-btns" }, d.btns), d.note,
+          ladderLine("Too hard? Try", e.easier), ladderLine("Too easy? Try", e.harder)].concat(d.boxes).filter(Boolean));
+        var r = { el: el, e: e, hay: " " + e.keys.join(" ") + " " + exKey(e.name) + " " + (e.stand ? exKey(e.stand.channel || "") : "") };
+        rows.push(r); gr.rows.push(r);
+        return el;
+      })));
+      heads.push(gr); kids.push(gr.el);
+    });
+    var box = h("div", { class: "win dl-win" }, kids);
+    setTimeout(filter, 0);
+    return box;
   }
 
   // Under Tom's plan on a custom workout's day: one line that opens it in My week.
