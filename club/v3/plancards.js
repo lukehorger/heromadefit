@@ -1112,7 +1112,7 @@
       // planned number, so the coach's sets always stay.
       var rm = h("button", { type: "button", class: "st-add st-rm", text: "− Remove set", onclick: function () {
         if (rows.length <= nSets) return; rows.pop(); keep(); draw(); rmShow(); } });
-      function rmShow() { rm.hidden = rows.length <= nSets; }
+      function rmShow() { rm.hidden = rows.length <= nSets; rm.style.display = rm.hidden ? "none" : ""; }
       var add = h("button", { type: "button", class: "st-add", text: "+ Add set", onclick: function () { rows.push({}); keep(); draw(); rmShow(); } });
       rmShow();
       return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), lt.did]) : null, grid, help, h("div", { class: "st-btns" }, [add, rm]), did,

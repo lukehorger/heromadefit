@@ -320,7 +320,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261226rest3"></script>
+<script src="plancards.js?v=20261226anchor"></script>
 <script src="private.js?v=20261226lr"></script>
 <script src="fitcall.js?v=20261226share"></script>
 <script src="meettom.js?v=20261226a"></script>
@@ -2320,7 +2320,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       return;
     }
     var y = window.pageYOffset || 0;  // a redraw keeps the page where it was (25 Dec 2026); callers that jump do so after
-    var m = document.getElementById("main"), all = steps();
+    var m = document.getElementById("main"), all = steps(), anchor = s.done ? anchorOf(m) : null;
     if (s.step >= all.length) s.step = all.length - 1;
     var kids = s.closed ? [head(null, "This link is closed", s.closed), h("p", { class: "closed-note", text: "Ask " + CO.title + " if you'd like a new one." })] :
       s.checking ? [loaderScreen()] : offlineGate() ? offlineScreen() : s.done ? doneScreen() : screen();
@@ -2329,6 +2329,27 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     nav(); bar(); footer();
     if (window.HMFAway && window.HMFTom) HMFAway.decorate(m, awayOn() ? HMFTom.state.away : null, CO);  // away note above Send report (25 Dec 2026)
     if (s.done && Math.abs((window.pageYOffset || 0) - y) > 1) window.scrollTo(0, y);
+    if (anchor) keepAnchor(m, anchor);
+  }
+  // Luke, 26 Dec 2026: a background redraw bounced him down the page (something above changed height). Keep the card
+  // he was looking at (an exercise or a window) at the same place on screen instead of the same distance from the top.
+  var ANCHOR_SEL = "li.tp-ex, .win";
+  function anchorId(el) { return (el.tagName + "|" + (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 48)); }
+  function anchorOf(m) {
+    if (!m || !(window.pageYOffset > 0)) return null;
+    var els = m.querySelectorAll(ANCHOR_SEL), best = null;
+    for (var i = 0; i < els.length; i++) {
+      var r = els[i].getBoundingClientRect();
+      if (r.height && r.bottom > 70) { best = { id: anchorId(els[i]), i: i, top: r.top }; if (els[i].tagName === "LI" || r.top > -40) break; }
+    }
+    return best;
+  }
+  function keepAnchor(m, a) {
+    var els = m.querySelectorAll(ANCHOR_SEL), el = null;
+    for (var i = 0; i < els.length && !el; i++) if (anchorId(els[i]) === a.id) el = els[i];
+    if (!el) return;  // the card is gone: the distance from the top (above) stands
+    var d = el.getBoundingClientRect().top - a.top;
+    if (Math.abs(d) > 1) window.scrollBy(0, d);
   }
   (function () { var m = document.getElementById("motes"); for (var i = 0; i < 46; i++) { var d = document.createElement("i");
     d.style.left = (Math.random() * 100) + "%"; d.style.top = (Math.random() * 100) + "%"; d.style.opacity = .15 + Math.random() * .5;
