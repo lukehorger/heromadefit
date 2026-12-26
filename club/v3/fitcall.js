@@ -98,7 +98,7 @@
     }
     return h("div", { class: "win", "data-fitcall-sharing": "1", style: "padding-top:12px;padding-bottom:12px" }, [
       h("p", { class: "note", style: "margin:0" }, ["Sharing your app data with " + CO.title + " until " + untilDay(v) + " · ",
-        h("button", { type: "button", disabled: stop.busy, style: "background:none;border:0;padding:0;min-height:32px;color:inherit;text-decoration:underline;font:inherit;cursor:pointer",
+        h("button", { type: "button", disabled: stop.busy, style: "background:none;border:0;padding:0 4px;min-height:44px;color:inherit;text-decoration:underline;font:inherit;cursor:pointer",
           text: stop.busy ? "Stopping…" : "Stop sharing", onclick: stopNow })]),
       stop.err ? h("p", { class: "note", role: "alert", style: "margin:6px 0 0;color:#ff8a80", text: stop.err }) : null]);
   }
