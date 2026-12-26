@@ -320,9 +320,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261226clip"></script>
+<script src="plancards.js?v=20261226resume"></script>
 <script src="private.js?v=20261226lr"></script>
 <script src="fitcall.js?v=20261226share"></script>
+<script src="resume.js?v=20261226resume2"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261226a"></script>
 <script src="sharecard.js?v=20261225rankline"></script>
@@ -1690,7 +1691,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function tabBar(tab) {
     var n = tab === "coach" ? 0 : coachUnread();
     return h("nav", { class: "tabs", "aria-label": "Sections" }, TABS.map(function (t) {
-      return h("button", { type: "button", class: "tab" + (t[0] === tab ? " on" : ""), "aria-current": t[0] === tab ? "page" : null, onclick: function () {
+      return h("button", { type: "button", class: "tab" + (t[0] === tab ? " on" : ""), "data-tab": t[0], "aria-current": t[0] === tab ? "page" : null, onclick: function () {
         if (s.tab === t[0]) return;
         s.tab = t[0]; try { localStorage.setItem("hmf-tab", t[0]); } catch (e) {}
         render(); window.scrollTo(0, 0);
@@ -2005,6 +2006,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   // Luke-only (private.js): his track workouts join the progress charts. Everyone else: allMsgs(), unchanged.
   function privateOn() { return !!(window.HMFPrivate && HMFPrivate.on); }
+  // Today's workout from Tom's plan while it's under way (resume.js): plancards.js today(), when Plan shows Tom's plan.
+  function resumeState() {
+    var r = s.result;
+    if (!s.done || s.ex || preview || !token || s.closed || s.deleting || !r || r.v3 !== true || r.friend === true || !r.training || !r.training.text || !window.HMFPlan) return null;
+    if (privateOn() && ((HMFPrivate.view && HMFPrivate.view() === "mine") || (HMFPrivate.demosOpen && HMFPrivate.demosOpen()))) return null;  // My week / the demo library
+    var p = HMFPlan(h, { send: function () { return Promise.reject(new Error("not here")); }, queued: queuedState, history: function () { return allMsgs(); }, video: formVideos() });
+    return p.today ? p.today(r.training) : null;
+  }
   // Living rank (Luke-only, private.js, 25 Dec 2026): his result with the rank his logs have earned; everyone else's as is.
   function livingR(r) {
     var out = privateOn() && !s.ex && !preview && HMFPrivate.livingResult ? HMFPrivate.livingResult(r, progressMsgs()) : r;
@@ -2330,6 +2339,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (window.HMFAway && window.HMFTom) HMFAway.decorate(m, awayOn() ? HMFTom.state.away : null, CO);  // away note above Send report (25 Dec 2026)
     if (s.done && Math.abs((window.pageYOffset || 0) - y) > 1) window.scrollTo(0, y);
     if (anchor) keepAnchor(m, anchor);
+    if (window.HMFResume) HMFResume.drawn();  // "Workout in progress · Resume" (resume.js, 26 Dec 2026)
   }
   // Luke, 26 Dec 2026: a background redraw bounced him down the page (something above changed height). Keep the card
   // he was looking at (an exercise or a window) at the same place on screen instead of the same distance from the top.
@@ -2361,6 +2371,16 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   var COPY = !preview && token ? loadCopy() : null;
   if (window.HMFTom && !preview && token) HMFTom.load(LINK_NO);  // its own saved copy, for the flagged features (25 Dec 2026)
   if (window.HMFHabit && !preview && token) HMFHabit.init(LINK_NO, post, softRender);  // the daily habit: its saved copy and unsent days (26 Dec 2026)
+  // Back to the workout (resume.js, Luke 26 Dec 2026; Luke-only for now): a fresh open on Plan lands on the next exercise
+  // of today's workout once, and a "Resume" bar leads back to it from the other tabs. Set up before the first draw.
+  if (window.HMFResume && !preview && token && !FRIEND && !TEST_PHONE) {
+    HMFResume.setup({ state: resumeState, tab: function () { return s.tab; },
+      done: function () { return !!s.done && !s.checking && !s.closed && !offlineGate(); },
+      busy: function () { var a = document.activeElement; return document.body.classList.contains("typing") || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || !!(window.HMFPlan && HMFPlan.busy && HMFPlan.busy()); },
+      tourSoon: function () { var r = s.result || {}; return !!s.ex || !!(window.HMFTour && (HMFTour.active() || (tourOK(r) && !HMFTour.seen(tourKind(r))))); },
+      planButton: function () { return document.querySelector('nav.tabs [data-tab="plan"]'); } });
+    HMFResume.gate(token);
+  }
   if (COPY) {
     s.result = COPY.result; s.messages = COPY.messages || []; s.earlier = COPY.earlier || []; s.avatar = COPY.avatar || null;
     s.deleting = !!COPY.deleting; s.done = true; s.checking = false; s.savedAt = COPY.saved_at; s.code = COPY.code || "";
@@ -2401,6 +2421,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // A notice tapped in the app (24 Dec 2026): Coach for a message, Plan for a plan. Tom's own notices open his dashboard.
   if (window.HMFApp && HMFApp.onTap) HMFApp.onTap(function (d) {
     if (window.HMFTour && HMFTour.active()) HMFTour.stop("left");  // the real page first (the tour may be showing an example)
+    if (window.HMFResume) HMFResume.cancel();  // the notice says where to go: no landing on the next exercise
     if (d && d.who === "coach") { location.href = "coach.html"; return; }
     var tab = d && (d.tab === "coach" || d.tab === "plan") ? d.tab : "";
     if (tab) { s.tab = tab; try { localStorage.setItem("hmf-tab", tab); } catch (e) {} }
