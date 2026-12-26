@@ -232,7 +232,7 @@
     ".wr-line { margin: 0 0 6px; font: 400 14px/1.45 var(--body); }",
     ".wr-line b { color: var(--muted); font-weight: 600; }",
     ".wr-note { margin: 0 0 8px; font: italic 400 14px/1.45 var(--body); color: var(--text); }",
-    ".wr-ex { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; padding: 7px 0; border-top: 1px solid var(--frame-dim); font: 400 14px/1.4 var(--body); }",
+    ".wr-ex { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; padding: 7px 0; border-top: 1px solid var(--frame-dim); font: 400 14px/1.4 var(--body); }",
     ".wr-ex .n { color: var(--frame); font-weight: 800; }",
     ".wr-ex .did { display: block; color: var(--muted); font-size: 13px; }",
     ".wr-ex .pain { display: block; color: var(--warn); font-size: 13px; }",
