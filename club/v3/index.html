@@ -311,7 +311,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   <nav class="actions" id="nav"></nav>
   <footer id="foot">Made with Hero Made Fit</footer>
 </div>
-<script src="coach.js?v=20261226warm"></script>
+<script src="coach.js?v=20261226norest"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261224n"></script>
 <script src="vshrink.js?v=20261225prof"></script>
@@ -320,7 +320,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261226rmset"></script>
+<script src="plancards.js?v=20261226rest3"></script>
 <script src="private.js?v=20261226lr"></script>
 <script src="fitcall.js?v=20261226share"></script>
 <script src="meettom.js?v=20261226a"></script>
@@ -2359,6 +2359,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     render();
   }, token);
   if (window.HMFMeetTom && !preview && token && !FRIEND && !TEST_PHONE) HMFMeetTom.check(token, function () { if (s.done) softRender(); });  // 26 Dec 2026
+  // Luke's default rest is 2:00 (26 Dec 2026, plancards.js HMFPlanRest); Tom's own rest in a line still wins.
+  if (window.HMFPlanRest && window.HMFPrivate && HMFPrivate.mine && token && !preview) HMFPrivate.mine(token, function (yes) {
+    if (yes && HMFPlanRest.get() !== 120) { HMFPlanRest.set(120); if (s.done && !document.body.classList.contains("typing")) softRender(); }
+  });
   if (window.HMFFitCall && !preview && token && !FRIEND && !TEST_PHONE) HMFFitCall.check(token, function redraw() {
     if (!s.done) return;
     if (document.body.classList.contains("typing")) { setTimeout(redraw, 1500); return; }
