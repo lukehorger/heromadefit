@@ -766,7 +766,9 @@
       var done = lines.map(function (_, i) { try { return !!key && localStorage.getItem(key + i) === "1"; } catch (e) { return false; } });
       var fb = key && opts.send ? loadFb(key) : null;
       var count = h("p", { class: "tp-count" });
-      function tally() { var n = done.filter(Boolean).length; count.textContent = n ? n + " of " + lines.length + " done" : ""; count.style.display = n ? "" : "none"; }
+      var fin = null;  // the HOW DID IT GO? box (its share slot re-checks on each tick: workoutcard.js)
+      function tally() { var n = done.filter(Boolean).length; count.textContent = n ? n + " of " + lines.length + " done" : ""; count.style.display = n ? "" : "none";
+        if (fin && fin._share) fin._share._upd(); }
       var names = [], allRest = 0, plainNo = 0, lastEx = -1;
       // The day's last exercise (25 Dec 2026): its final set ends the workout, so no rest timer after it.
       lines.forEach(function (l, j) { if (!(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) lastEx = j; });
@@ -824,7 +826,8 @@
       tally();
       var list = h("ol", { class: "tp-list" }, items);
       if (!fb) return [count, list];
-      return [checkIn(fb, key), count, list, finish(fb, key, names, done, day)];
+      fin = finish(fb, key, names, done, day);
+      return [checkIn(fb, key), count, list, fin];
     }
 
     // --- Workout reports (22 Dec 2026) ---
@@ -982,6 +985,7 @@
               if (!String(r.r || "").trim() && /^\d+$/.test(repsShown(j))) r.r = repsShown(j);
               if (!timed && !r.rir && above(j, "rir")) r.rir = above(j, "rir");
             }
+            if (r.done) { var tNow = Date.now(); if (!fb.t0) fb.t0 = tNow; fb.t1 = tNow; }  // the workout's minutes, for the share card (workoutcard.js)
             var now = notePr(); keep(); draw();
             if (r.done && now && now.j === j && (!was || was.j !== j || was.kind !== now.kind))
               toast(now.kind === "first" ? "🆕 First time logged · " + String(name).slice(0, 40) : "🏆 New PR · " + String(name).slice(0, 40) + " · " + now.text);
@@ -1172,17 +1176,21 @@
           if (reply.queued) fb.queued = reply.cid; else { fb.sent_at = new Date().toISOString(); delete fb.queued; }
           saveFb(key, fb);
           if (opts.sent) opts.sent(reply);
-          btn.disabled = false; btn.textContent = againTxt; sentLine();
+          btn.disabled = false; btn.textContent = againTxt; sentLine(); if (shareEl) shareEl._upd();
         }).catch(function (e) {
           btn.disabled = false; btn.textContent = fb.sent_at || fb.queued ? againTxt : sendTxt;
           msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't send. Check your connection and try again.";
         });
       } });
       sentLine();
-      return h("div", { class: "fb-box" }, [h("p", { class: "fb-h", text: "HOW DID IT GO?" }),
+      // "Share this workout" (25 Dec 2026, workoutcard.js): empty until HMF_FLAGS.shareCard allows it and the workout is done.
+      var shareEl = window.HMFWorkoutCard ? HMFWorkoutCard.slot(h, key, function () { return { fb: fb, names: names, done: done, unit: unit(), track: opts.track || "", day: day }; }) : null;
+      var finBox = h("div", { class: "fb-box" }, [h("p", { class: "fb-h", text: "HOW DID IT GO?" }),
         seg(fb, key, ["overall"], ["Too easy", "Just right", "Too hard"], "How did the workout go"),
         h("div", { style: "height:8px" }), field(fb, key, ["after"], tk ? "Anything else to remember? What felt good, what didn't" : "Anything else for " + CO.name + "? What felt good, what didn't", 300, 2),
-        h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), btn, msg]);  // Preview/Copy removed (Luke, 22 Dec 2026: confusing for clients)
+        h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), btn, msg, shareEl]);  // Preview/Copy removed (Luke, 22 Dec 2026: confusing for clients)
+      finBox._share = shareEl;
+      return finBox;
     }
     // Outside Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"; and below it too), for reps
     // and seconds: {above: "did 10–12, plan 6–8 reps", below: "did 4–5, plan 6–8 reps"}, each only when it happened.
