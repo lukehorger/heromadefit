@@ -328,6 +328,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="checkin.js?v=20261225t2"></script>
 <script src="ideas.js?v=20261225t1"></script>
 <script src="away.js?v=20261225t1"></script>
+<script src="skillq.js?v=20261225t1"></script>
 <script>
 (function () {
   "use strict";
@@ -673,8 +674,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       food: { tags: picked(s.food, FOOD), other: s.food.Other ? cap(s.allergy) : "" },
       budget: s.budget, likes: cap(s.likes), dislikes: cap(s.dislikes),
       outfit: s.outfit, photo_kind: s.way === "body" ? "full_body" : s.way === "selfie" ? "selfie" : null };
+    if (skillQOn()) HMFSkillQ.addTo(f, s, C);  // the optional skill question (25 Dec 2026, flag): skill, skill_competed
     return f;
   }
+  function skillQOn() { return !!(window.HMFSkillQ && HMFSkillQ.on()); }
   // Preview only: a hook for checking the form the page would send.
   if (preview) window.__v3Form = form;
 
@@ -908,7 +911,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         var which = s.does["A sport"] || s.does["Other"];
         return [head("Training", "Your training so far"), one("How long have you trained?", EXP, "exp"), many("What do you mostly do? Tap any.", DOES, "does"),
           which ? field(s.does["A sport"] && !s.does["Other"] ? "Which sport? (optional)" : s.does["Other"] && !s.does["A sport"] ? "What else? (optional)" : "Which sport, and what else? (optional)",
-            textIn("doesNote", "e.g. soccer, yoga, climbing", 80)) : null, which ? hint() : null];
+            textIn("doesNote", "e.g. soccer, yoga, climbing", 80)) : null, which ? hint() : null,
+          skillQOn() ? HMFSkillQ.block(h, s, C, render, label) : null];  // the optional skill question (25 Dec 2026, skillq.js; flag)
       case "time":
         return [head("Training time", "How much time do you have?", "So " + CO.name + " can build a plan that fits your week.", true),
           one("Days a week you can train", DAYS, "days"), one("Time per workout", MINS, "mins")];
@@ -1111,6 +1115,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     row("Name", s.name.trim());
     row("Basics", [s.age && s.age + " yrs", s.sex, s.metric ? (s.hCm && s.hCm + " cm") : ftIn(s.hFt, s.hIn), s.weight && s.weight + (s.metric ? " kg" : " lb")].filter(Boolean).join(", "));
     row("Training", [s.exp, list(s.does)].filter(Boolean).join("\n"));
+    if (skillQOn() && HMFSkillQ.said(s, C)) row("Skill", HMFSkillQ.said(s, C), true);  // the optional skill question (25 Dec 2026)
     row("Time", s.days && s.mins ? s.days + " days a week, " + s.mins.toLowerCase() + " each" : null, true);
     row("Equipment", GEAR.filter(function (g) { return s.gear[g.key]; }).map(function (g) { return g.name; }).join("\n"), true);
     row("Goals", [list(s.goals), s.ownGoal.trim()].filter(Boolean).join(", ") + (s.note.trim() ? "\nNote: " + s.note.trim() : ""));
