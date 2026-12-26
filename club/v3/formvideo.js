@@ -383,7 +383,7 @@
         }
         // Google never saw it: only when no video_start was ever sent for it (25 Dec 2026: a record left at "wait", have 0
         // by a page that closed mid-upload had 2 pieces on Google, and ✕ didn't tell the script).
-        if (rec.state === "shrink" || (rec.state === "wait" && !rec.have && !rec.started)) return delRec(vid);
+        if ((rec.state === "shrink" && !rec.started) || (rec.state === "wait" && !rec.have && !rec.started)) return delRec(vid);  // started in shrink: the app told the script, then gave up making it
         if (rec.bg && bgApi()) bgApi().cancel(vid);  // the app stops sending it too
         rec.state = "cancel"; delete rec.blob;  // tell the script (now, or once back online), then forget it
         return putRec(rec).then(kick);
@@ -448,6 +448,11 @@
       if (rec.trim) { start.start_s = rec.trim.start; start.end_s = rec.trim.end; }  // the whole file goes; Tom's player shows this part
       rec.started = true;  // from now on ✕ always tells the script
       return putRec(rec).catch(function () {}).then(function () { return cfg.post(start); }).then(function (r) {
+        // The script started this video again for a file of another size (script v37, restarted: true, got: []): whatever
+        // the app still has queued for it belongs to the old file, so that goes first (its pieces are 4 MB too).
+        if (r && r.ok && r.restarted && bgApi()) return bgApi().cancel(rec.vid).then(function () { return r; });
+        return r;
+      }).then(function (r) {
         if (!r || !r.ok) throw bad(r, "That video didn't upload.");
         var chunk = r.chunk || CHUNK, parts = Math.max(1, Math.ceil(rec.size / chunk)), got = {}, tries = {};
         // A script that answers got takes pieces in any order; an older one (no got) wants them one after another.
@@ -637,7 +642,8 @@
           else cur.state = "wait";
           return save(cur).then(function () { delPieces(cur.vid, oldGen); setTimeout(kick, 0); });
         }
-        cur.nat = null;
+        cur.nat = null; delete cur.natPct;
+        if (st.started) cur.started = true;  // the app told the script about its copy: ✕ must tell the script too
         if (N) N.forget(cur.vid);
         if (st.stage === "nogain") return putRec(cur).then(function () { return shrunk(cur, null, null); });  // the original as it is
         if (window.console) console.warn("[form video] the app couldn't prepare it, the page does:", st.error);
