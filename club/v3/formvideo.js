@@ -241,7 +241,7 @@
       var nParts = Math.max(1, Math.ceil(rec.size / CHUNK));
       return { pct: pctOf(rec, nParts), vid: rec.vid, ex: rec.ex, name: rec.name, wk: rec.wk, state: rec.state, have: rec.have || 0, size: rec.size, dur: rec.dur,
         parts: Math.max(1, Math.ceil(rec.size / CHUNK)), thumb: rec.thumb || "", error: rec.error || "", at: rec.at,
-        shrink: rec.state === "shrink" ? shrinkPct[rec.vid] || 0 : null, canFull: rec.state === "shrink" && rec.size <= MAX_BYTES && !rec.nat,
+        shrink: rec.state === "shrink" ? shrinkPct[rec.vid] || rec.natPct || 0 : null, canFull: rec.state === "shrink" && rec.size <= MAX_BYTES && !rec.nat,
         shrunk: rec.shrunk || null, trim: rec.trim || null, bg: !!((rec.bg && rec.state === "up") || (rec.nat && rec.state === "shrink" && bgApi())), nat: !!rec.nat };
     }
     function save(rec) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); return putRec(rec).catch(function () {}); }
@@ -600,11 +600,18 @@
     function natShrink(rec) {
       var N = window.HMFNativePrep;
       shrinking = { vid: rec.vid, ctl: { abort: function () {} }, nat: true };  // ✕ cancels it in the app (remove())
-      shrinkPct[rec.vid] = shrinkPct[rec.vid] || 0;
+      // The app keeps preparing while the page is away (Luke, 26 Dec 2026: back in the app it read "Preparing 0%" and then
+      // jumped up): start from the last number the page saw, kept in the record, until the app answers.
+      shrinkPct[rec.vid] = Math.max(shrinkPct[rec.vid] || 0, rec.natPct || 0);
       N.run(rec.vid, { token: rec.nat.token, path: rec.nat.path, start: rec.trim ? rec.trim.start : 0, end: rec.trim ? rec.trim.end : 0,
         // video_start as uploadPieces sends it after the page's own preparing (the size is the made copy's; no trim times)
         startFields: { action: "video_start", vid: rec.vid, ex: rec.ex, name: rec.name, size: "", mime: "video/mp4", dur: rec.dur },
-        onProgress: function (p) { shrinkPct[rec.vid] = p; if (metas[rec.vid]) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); } }
+        onProgress: function (p) {
+          p = Math.max(p, shrinkPct[rec.vid] || 0); shrinkPct[rec.vid] = p;
+          if (metas[rec.vid]) { metas[rec.vid] = pub(rec); emit(metas[rec.vid]); }
+          if (p - (rec.natPct || 0) >= 5) { rec.natPct = p;  // kept every 5 points, only while it's still being prepared
+            getRec(rec.vid).then(function (cur) { if (cur && cur.state === "shrink" && cur.nat) { cur.natPct = p; return putRec(cur); } }).catch(function () {}); }
+        }
       }).then(function (st) { return natDone(rec, st); }, function (e) { return natDone(rec, { state: "failed", stage: "export", error: e && e.message }); });
     }
     function natDone(rec, st) {
