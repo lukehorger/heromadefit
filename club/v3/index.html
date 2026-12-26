@@ -323,6 +323,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="sharecard.js?v=20261224c"></script>
 <script src="workoutcard.js?v=20261225a"></script>
 <script src="tour.js?v=20261225a"></script>
+<script src="tomfeat.js?v=20261225t1"></script>
+<script src="seenreply.js?v=20261225t1"></script>
+<script src="checkin.js?v=20261225t2"></script>
+<script src="ideas.js?v=20261225t1"></script>
 <script>
 (function () {
   "use strict";
@@ -1439,7 +1443,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
     if (!s.ex) { tellDevice(); checkUpdate(); tourCheck(r); }  // never under the tour's example
-    return [updateBanner(), tabBar(tab)].filter(Boolean).concat(groups[tab]);
+    var ciCard = tab === "plan" || tab === "coach" ? checkinCard() : null;  // the weekly check-in (25 Dec 2026, flag)
+    return [updateBanner(), tabBar(tab), ciCard].filter(Boolean).concat(groups[tab]);
   }
   // Free call with Coach Tom (queue 18, fitcall.js): never on friend links, test phones, the prototype, the tour's example
   // or a closed account. fitcall.js decides the rest (free member, the flag, once a week after a workout).
@@ -1764,29 +1769,34 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // feedback, 24 Oct 2026), which the Mac takes every 2 minutes; Luke gets a daily round-up. Coach Tom doesn't see it.
   function feedbackBox() {
     var f = s.fb || (s.fb = { open: false, text: "", busy: false, sent: false, error: "" });
-    if (f.sent) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "promise", style: "margin:0", text: "Thanks! Luke reads every note and uses them to make this page better." })]);
-    if (!f.open) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below." }),
+    var kinds = ideasOn();  // "Something's broken" / "Idea for a workout or the app" (25 Dec 2026, ideas.js; flag ideas)
+    if (f.sent) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "promise", style: "margin:0", text: f.sentKind ? HMFIdeas.thanks(f.sentKind, CO) : "Thanks! Luke reads every note and uses them to make this page better." })]);
+    if (!f.open) return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }), h("p", { class: "note", style: "margin:0 0 10px", text: kinds ? HMFIdeas.intro(CO) : "Have feedback about how this page could be better? Share it below." }),
       h("button", { type: "button", class: "btn", text: "Share feedback", onclick: function () { f.open = true; render(); setTimeout(function () { var a = document.getElementById("fb-text"); if (a) a.focus(); }, 0); } })]);
-    var area = h("textarea", { class: "msg", id: "fb-text", maxlength: "1000", "aria-label": "Feedback about this page",
-      oninput: function (e) { growBox(e.target); f.text = e.target.value; btn.disabled = !e.target.value.trim() || f.busy || s.offline; },
+    var area = h("textarea", { class: "msg", id: "fb-text", maxlength: "1000", "aria-label": "Feedback about this page", placeholder: kinds ? HMFIdeas.placeholder(f.kind) : "",
+      oninput: function (e) { growBox(e.target); f.text = e.target.value; btn.disabled = !e.target.value.trim() || f.busy || s.offline || (kinds && !f.kind); },
       onblur: function () { if (s.renderLater) { s.renderLater = false; setTimeout(render, 0); } } });
     area.value = f.text;
     var btn = h("button", { type: "button", class: "btn", text: f.busy ? "Sending…" : "Send feedback", onclick: sendFeedback });
-    btn.disabled = !f.text.trim() || f.busy || s.offline;
+    btn.disabled = !f.text.trim() || f.busy || s.offline || (kinds && !f.kind);
     setTimeout(function () { if (area.value) growBox(area); }, 0);
     var mine = !preview && token && s.result && s.result.v3 === true && s.result.friend !== true;
     return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }),
-      h("p", { class: "note", style: "margin:0 0 10px", text: "Have feedback about how this page could be better? Share it below. It goes to Luke, who builds this page" + (mine ? ". For your training, message " + CO.title + " above." : ".") }),
-      area, f.error ? h("div", { class: "err", style: "margin-top:8px", text: f.error }) : null, h("div", { style: "margin-top:8px" }, [btn, netNote()])]);
+      h("p", { class: "note", style: "margin:0 0 10px", text: kinds ? HMFIdeas.intro(CO) + (mine ? " For your training, message " + CO.title + " on Coach." : "") :
+        "Have feedback about how this page could be better? Share it below. It goes to Luke, who builds this page" + (mine ? ". For your training, message " + CO.title + " above." : ".") }),
+      kinds ? HMFIdeas.kindPick(h, f, render) : null, area, f.error ? h("div", { class: "err", style: "margin-top:8px", text: f.error }) : null, h("div", { style: "margin-top:8px" }, [btn, netNote()])]);
   }
+  function ideasOn() { return !!(window.HMFIdeas && window.HMFTom && HMFTom.on("ideas") && !preview && token); }
   function sendFeedback() {
     var f = s.fb, text = (f.text || "").trim();
     if (!text || f.busy) return;
     if (preview || !token) { f.sent = true; render(); return; }  // preview: nothing is sent
     f.busy = true; f.error = ""; render();
-    post({ action: "feedback", text: text }).then(function (reply) {
+    var kind = ideasOn() ? f.kind || "" : "";
+    if (ideasOn() && !kind) return;
+    post(kind ? { action: "feedback", text: text, kind: kind } : { action: "feedback", text: text }).then(function (reply) {
       f.busy = false;
-      if (reply && reply.ok) { f.sent = true; f.text = ""; } else f.error = (reply && reply.error) || "That didn't send. Please try again.";
+      if (reply && reply.ok) { f.sent = true; f.text = ""; f.sentKind = reply.kind || ""; } else f.error = (reply && reply.error) || "That didn't send. Please try again.";
       render();
     }).catch(function () { f.busy = false; f.error = "That didn't send. Check your connection and try again."; render(); });
   }
@@ -1794,6 +1804,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // --- Workout reports and training logs, apart from messages (Tom, 23 Dec 2026) --------------------------------
   function isReport(m) { return m.from === "client" && (/^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") || !!(window.HMFPlan && HMFPlan.isCustom && HMFPlan.isCustom(m.text))); }  // + Luke's custom ones (25 Dec 2026)
   function stamp(at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  // Weekly check-in with Tom's questions (25 Dec 2026, checkin.js; flag checkin): at the top of Plan and Coach from his
+  // check-in day until they answer. Never under the tour's example.
+  function checkinCard() {
+    if (!window.HMFCheckin || !window.HMFTom || !HMFTom.on("checkin") || s.ex) return null;
+    return HMFCheckin.clientCard(h, { ci: HMFTom.state.checkin, post: post, render: render, CO: CO, offline: s.offline,
+      done: function (ci) { HMFTom.take({ ok: true, features: HMFTom.state.features, checkin: ci }); } });
+  }
+  function seenOn() { return !!(window.HMFSeen && window.HMFTom && HMFTom.on("seen_replies") && !s.ex); }  // flag seen_replies (25 Dec 2026)
   function reportsBox() {
     var reps = (s.messages || []).filter(isReport).slice(-30).reverse();  // newest first
     var waiting = s.ex ? [] : outbox().filter(function (x) { return x.kind !== "message"; }).reverse();  // the tour's example: none of theirs
@@ -1801,7 +1819,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     return h("div", { class: "win" }, [h("h2", { text: "YOUR WORKOUT REPORTS" }),
       h("p", { class: "note", style: "margin:0 0 10px", text: "What you sent " + CO.title + ", newest first. " + CO.cap(CO.he) + " sees the same cards on " + CO.his + " dashboard." }),
       h("div", { class: "thread reports" }, waiting.map(function (x) { return waitBubble(x, true); }).concat(reps.map(function (m) {
-        return h("div", { class: "bubble me report" }, [HMFPlan(h).report(m.text, { at: m.at, history: s.messages }) || m.text, h("small", { text: "Sent " + stamp(m.at) })]);
+        return h("div", { class: "bubble me report" }, [HMFPlan(h).report(m.text, { at: m.at, history: s.messages }) || m.text, h("small", { text: "Sent " + stamp(m.at) }),
+          seenOn() ? HMFSeen.clientUnder(h, m, s.messages, CO) : null]);  // seen mark + Tom's replies (25 Dec 2026, flag)
       })))]);
   }
   // --- Messages with Coach Tommy (18 Nov 2026) ---------------------------------------------------------
@@ -1816,7 +1835,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     msgs = msgs.filter(function (m) { return !isReport(m); });  // workout reports have their own window (Tom, 23 Dec 2026)
     var waiting = outbox().filter(function (x) { return x.kind === "message"; });
     var list = h("div", { class: "thread" }, msgs.length || waiting.length ? msgs.slice(-50).map(function (m) {
-      return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [m.text, h("small", { text: (m.from === "client" ? "You" : CO.title) + " · " + stamp(m.at) })]);
+      return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [seenOn() ? HMFSeen.tag(h, m, s.messages) : null, m.text, h("small", { text: (m.from === "client" ? "You" : CO.title) + " · " + stamp(m.at) })]);
     }).concat(waiting.map(function (x) { return waitBubble(x, false); })) : [h("p", { class: "note", style: "margin:0", text: "Questions about your plan? Write to " + CO.title + " here. " + CO.cap(CO.his) + " replies show up on this page." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
     return h("div", { class: "win" }, [h("h2", { text: "MESSAGES · " + CO.title.toUpperCase() }), list, area,
@@ -2113,6 +2132,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (typeof reply.code === "string" && reply.code !== s.code) { s.code = reply.code; changed = true; }  // their app code (24 Dec 2026)
         var fvNow = reply.form_videos && typeof reply.form_videos === "object" ? reply.form_videos : null;  // form videos (25 Dec 2026)
         if (JSON.stringify(fvNow) !== JSON.stringify(s.formVideos || null)) { s.formVideos = fvNow; changed = true; }
+        if (window.HMFTom && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
         var waiting = redrawWaiting(reply.result);
         if (s.redrawWas && !waiting && (reply.result.redraw || {}).used) { s.redrawAsked = false; if (reply.has_avatar) loadAvatar(0); } // the new hero is in
         else if (reply.has_avatar && !s.avatar) loadAvatar(0);
@@ -2230,6 +2250,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   if (!C || !K) { document.getElementById("main").textContent = "This page didn't load properly. Please reload it."; return; }
   // A saved copy of this link's page (23 Dec 2026): draw it now, then refresh from the script as before.
   var COPY = !preview && token ? loadCopy() : null;
+  if (window.HMFTom && !preview && token) HMFTom.load(LINK_NO);  // its own saved copy, for the flagged features (25 Dec 2026)
   if (COPY) {
     s.result = COPY.result; s.messages = COPY.messages || []; s.earlier = COPY.earlier || []; s.avatar = COPY.avatar || null;
     s.deleting = !!COPY.deleting; s.done = true; s.checking = false; s.savedAt = COPY.saved_at; s.code = COPY.code || "";
