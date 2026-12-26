@@ -43,6 +43,14 @@
 // grouped Push / Pull / Legs / Core / Mobility / Conditioning / Other (the Progress tab's groups, HMFCanon), with search
 // and the same inline players as under an exercise (two demos side by side where a stand-in is marked "also"). Entries
 // with "easier" / "harder" (an exercise name or a list) get "Too hard? Try…" / "Too easy? Try…"; empty shows nothing.
+// Living rank (25 Dec 2026, call card "rank-trials"; Luke: rank-ups are automatic, Tom doesn't confirm). Behind LIVING_RANK
+// and Luke-only: rank.json (the Mac's fitcoach sync: his assessment's parts, scores and, for the parts a log can raise,
+// the answer and the percentile anchors demo.score() used) comes after garmin.json. livingResult(r, msgs) recomputes the
+// stats from his best logged sets (push-ups, pull-ups, bench, back squat, deadlift; the longest run from Garmin and his
+// custom cardio logs) with the assessment's own scale, and returns his result with the higher rank. It never goes down:
+// each part keeps the higher of the assessment and the best kept so far (hmf-rank-best, a year). A rank above the one he
+// has seen gets "Rank-up ready: C → B" on Plan, Progress and Profile; tapping it celebrates and opens his updated card.
+//   HMFPrivate.livingResult(r, msgs)  HMFPrivate.rankBanner(h, r, msgs, open)  HMFPrivate.rankBox(h, r, msgs)
 //   HMFPrivate.demosButton(h, render)  the button on Plan and Progress, or null.  HMFPrivate.demosOpen() / demosBox(h, render).
 (function () {
   "use strict";
@@ -56,12 +64,14 @@
   var CLIPS_KEY = "hmf-private-clips", YT_KEY = "hmf-private-yt";  // the lists only, never the videos (25 Dec 2026)
   var WEEK_KEY = "hmf-my-week", VIEW_KEY = "hmf-week-view";
   var CUSTOM_KEY = "hmf-private-custom", CUSTOM_REPORTS_KEY = "hmf-custom-reports", GARMIN_KEY = "hmf-private-garmin";
+  var LIVING_RANK = true;  // the flag for the living rank (Luke-only either way: rank.json exists only on his Mac)
+  var RANK_KEY = "hmf-private-rank", RANK_BEST_KEY = "hmf-rank-best", RANK_SEEN_KEY = "hmf-rank-seen";
   // Which button leads when a custom workout is finished: "send" (Send to Coach Tom) or "save" (Save for me).
   var CUSTOM_SEND_DEFAULT = "send";  // Luke, 25 Dec 2026
   var CUSTOM_LINE = "\u26A0\uFE0F CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan";  // first line of every custom report
   var CUSTOM_BANNER = "CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan";
   var P = window.HMFPrivate = { on: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
-    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && P.on && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports, garmin: null, garminBox: garminBox,
+    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && P.on && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
     customLine: CUSTOM_LINE, labelled: labelled };
   var started = false;
 
@@ -99,6 +109,10 @@
         date: a.date, start: String(a.start || "").slice(0, 19), minutes: num(a.minutes, 0, 2000), distance_m: num(a.distance_m, 0, 1000000), avg_hr: num(a.avg_hr, 30, 250) };
     });
     return { generated: String(g.generated || ""), days: g.days || 30, activities: list };
+  }
+  function goodRank(r) {
+    return r && Array.isArray(r.stats) && Array.isArray(r.bands) && r.bands.length && Array.isArray(r.stat_at) && r.stat_at.length === 6 &&
+      Array.isArray(r.percentiles) && r.percentiles.length === 6 && typeof r.power === "number" && r.rank ? r : null;
   }
   function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   function sha(text) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); }
@@ -179,6 +193,11 @@
       }, function (e) {
         if (e && e.status === 404) { P.garmin = null; store(GARMIN_KEY, null); }
         else P.garmin = goodGarmin(stored(GARMIN_KEY));
+      }).then(function () { return LIVING_RANK ? get("rank.json") : null; }).then(function (k) {  // living rank inputs (25 Dec 2026)
+        P.rank = LIVING_RANK ? goodRank(k) : null; store(RANK_KEY, P.rank);
+      }, function (e) {
+        if (e && e.status === 404) { P.rank = null; store(RANK_KEY, null); }
+        else P.rank = LIVING_RANK ? goodRank(stored(RANK_KEY)) : null;
       }).then(function () { return true; });
     }, function () {
       // Not on Luke's tailnet: every client, Tom, and Luke's own phone offline (or Tailscale paused). Only a device that
@@ -187,7 +206,7 @@
       var c = stored(CLIPS_KEY), t = goodTracks(stored(TRACKS_KEY));
       if (Array.isArray(c) && c.length) { useClips(c); useYt(stored(YT_KEY)); }
       if (t) { P.tracks = t; P.on = true; }
-      if (P.on) { P.custom = goodCustom(stored(CUSTOM_KEY)); P.garmin = goodGarmin(stored(GARMIN_KEY)); }
+      if (P.on) { P.custom = goodCustom(stored(CUSTOM_KEY)); P.garmin = goodGarmin(stored(GARMIN_KEY)); P.rank = LIVING_RANK ? goodRank(stored(RANK_KEY)) : null; }
       return P.on;
     }).then(function (changed) {
       busy = false;
@@ -284,6 +303,32 @@
       ".cw-today { display: block; width: 100%; min-height: 44px; margin: 0 0 12px; padding: 10px 12px; text-align: left; border: 1.5px dashed #c58bff; background: rgba(197,139,255,.08); color: #e6ccff; font: 500 14px/1.4 var(--body); cursor: pointer; }",
       ".cw-today b { font-weight: 800; } .cw-today small { color: var(--muted); font: 500 13px var(--body); }",
       ".cw-step button:focus-visible, .cw-today:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
+      // Living rank (25 Dec 2026): the banner, the celebration and the Progress window, gold like a rank.
+      ".rk-ready { display: grid; grid-template-columns: auto auto auto 1fr; gap: 8px; align-items: center; width: 100%; min-height: 56px; margin: 0 0 12px; padding: 10px 12px; text-align: left; background: linear-gradient(90deg, rgba(255,202,87,.22), rgba(255,202,87,.06)); border: 2px solid var(--gold); color: var(--text); cursor: pointer; animation: rk-pulse 2s ease-in-out infinite; }",
+      ".rk-ready b { display: block; font: 800 15px/1.3 var(--body); color: var(--gold); } .rk-ready small { display: block; font: 500 12px/1.4 var(--body); color: var(--muted); }",
+      ".rk-hex { display: inline-grid; place-items: center; width: 34px; height: 38px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: var(--frame-dim); color: var(--text); font: 900 18px var(--wide); }",
+      ".rk-hex.new { background: var(--gold); color: #03050b; } .rk-arrow { color: var(--gold); font: 800 18px var(--body); }",
+      "@keyframes rk-pulse { 0%, 100% { box-shadow: 0 0 0 rgba(255,202,87,0); } 50% { box-shadow: 0 0 18px rgba(255,202,87,.45); } }",
+      ".rk-cele { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 20px; background: rgba(3,5,11,.82); animation: rk-fade .25s ease-out; }",
+      ".rk-card { position: relative; width: min(360px, 100%); padding: 22px 18px 18px; border: 2px solid var(--gold); background: #0b1224; text-align: center; overflow: hidden; }",
+      ".rk-kick { margin: 0; font: 900 14px var(--wide); letter-spacing: .3em; color: var(--gold); }",
+      ".rk-big { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 14px 0 8px; }",
+      ".rk-big .rk-hex { width: 64px; height: 72px; font-size: 34px; } .rk-big .rk-hex.new { animation: rk-pop .7s cubic-bezier(.2,1.6,.4,1) .2s both; } .rk-big .rk-arrow { font-size: 28px; }",
+      ".rk-line { margin: 0 0 8px; font: 800 18px var(--body); color: var(--text); }",
+      ".rk-why { margin: 0 0 8px; padding: 0; list-style: none; font: 500 13px/1.5 var(--body); color: var(--muted); } .rk-why li::before { content: '▲ '; color: var(--done); }",
+      ".rk-small { margin: 0 0 12px; font: 500 12px/1.4 var(--body); color: var(--muted); }",
+      ".rk-sparks { position: absolute; left: 50%; top: 92px; width: 0; height: 0; pointer-events: none; }",
+      ".rk-sparks i { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); transform: rotate(var(--a)) translateY(0); opacity: 0; animation: rk-spark .9s ease-out var(--d) .35s both; }",
+      ".rk-sparks i:nth-child(3n) { background: var(--done); } .rk-sparks i:nth-child(3n+1) { background: var(--ice); }",
+      "@keyframes rk-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-120px); } }",
+      "@keyframes rk-pop { 0% { transform: scale(.2) rotate(-30deg); } 100% { transform: scale(1) rotate(0); } }",
+      "@keyframes rk-fade { from { opacity: 0; } to { opacity: 1; } }",
+      "@media (prefers-reduced-motion: reduce) { .rk-ready, .rk-big .rk-hex.new, .rk-sparks i, .rk-cele { animation: none !important; } .rk-sparks { display: none; } }",
+      ".rk-now { margin: 0 0 4px; font: 500 15px/1.45 var(--body); color: var(--muted); } .rk-now b { color: var(--gold); font: 800 17px var(--body); }",
+      ".rk-list { margin: 0; padding: 0; list-style: none; } .rk-list li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--frame-dim); }",
+      ".rk-list b { font: 700 14px var(--body); color: var(--text); } .rk-list span { font: 500 13px/1.4 var(--body); color: var(--muted); } .rk-list small { font: 600 12px var(--mono); color: var(--ice); }",
+      ".rk-list li.up span { color: var(--done); }",
+      ".rk-ready:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
       // Demo library (25 Dec 2026)
       ".dl-open { display: block; width: 100%; min-height: 48px; margin: 0 0 12px; padding: 10px 12px; text-align: left; background: rgba(77,186,255,.08); border: 1.5px solid var(--ice); color: var(--ice); font: 700 15px/1.4 var(--body); cursor: pointer; }",
       ".dl-open small { color: var(--muted); font: 500 13px var(--body); }",
@@ -722,6 +767,179 @@
       h("ul", { class: "cw-glist" }, list.map(function (a) {
         return h("li", {}, [h("span", { class: "cw-gd", text: gDay(a.date) }), h("span", {}, [h("b", { text: gLine(a, u) }), a.name ? h("small", { text: a.name }) : null])]); })));
     return h("div", { class: "win cw-gwin" }, kids);
+  }
+
+  // --- Living rank (25 Dec 2026) ----------------------------------------------------------------------------------------
+  // stats.place() on the phone: a measurement → {score 0-100+, pct label}, from the anchors at the 50th … 99.99th.
+  function placeV(value, a, K) {
+    var lower = a[0] > a[a.length - 1], v = lower ? -value : value, x = lower ? a.map(function (n) { return -n; }) : a;
+    if (v <= x[0]) {
+      var floor = x[0] - (x[1] - x[0]) * 2; if (!lower) floor = Math.max(0, floor);
+      return { score: Math.round(Math.max(0, (v - floor) / (x[0] - floor)) * 20), pct: "below the 50th percentile" };
+    }
+    for (var i = 1; i < x.length; i++) if (v <= x[i]) {
+      var f = (v - x[i - 1]) / (x[i] - x[i - 1]);
+      return { score: Math.round(K.stat_at[i - 1] + f * (K.stat_at[i] - K.stat_at[i - 1])), pct: "about the " + ordinal(K.percentiles[i - 1] + f * (K.percentiles[i] - K.percentiles[i - 1])) + " percentile" };
+    }
+    return { score: Math.round(100 + (v - x[x.length - 1]) / (x[x.length - 1] - x[x.length - 2]) * 10), pct: "world class" };
+  }
+  function ordinal(p) {
+    if (p >= 99) return p.toFixed(1) + "th";
+    var n = Math.round(p), s = n % 100 >= 10 && n % 100 <= 20 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" })[n % 10] || "th";
+    return n + s;
+  }
+  function bandOf(p, bands) { var name = bands[0][1]; bands.forEach(function (b) { if (p >= b[0]) name = b[1]; }); return name; }
+  function rankIdx(rank, bands) { for (var i = 0; i < bands.length; i++) if (bands[i][1] === rank) return i; return -1; }
+  function rankWord(r) { return r === "National Level" ? "World class" : r; }
+  function shortDay(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }); }
+  // The best logged value per input, kept on the phone for a year so a cleared report list or Garmin's 30-day window
+  // never lowers it: {pushups|pullups|bench|squat|deadlift|longest_run|longest_ride|longest_swim: {v, at, src, set}}.
+  function keptBests(msgs) {
+    var kept = stored(RANK_BEST_KEY) || {}, yearAgo = new Date(Date.now() - 365 * 86400000).toISOString(), changed = false;
+    Object.keys(kept).forEach(function (k) { if (!kept[k] || !(kept[k].at >= yearAgo)) { delete kept[k]; changed = true; } });
+    function offer(k, v, at, src, set) {
+      if (!(v > 0) || !at || at < yearAgo) return;
+      if (!kept[k] || v > kept[k].v + 1e-9) { kept[k] = { v: v, at: at, src: src, set: set || "" }; changed = true; }
+    }
+    var b = window.HMFPlan && HMFPlan(function () {}).bests ? HMFPlan(function () {}).bests(msgs || []) : {};
+    var bw = P.rank && P.rank.bodyweight_lb;
+    var one = function (n) { return b[n] || null; };
+    var pu = one("Push-ups"); if (pu) offer("pushups", pu.reps, pu.repsAt, "logged");
+    [one("Pull-ups"), one("Weighted pull-ups")].forEach(function (x) { if (x) offer("pullups", x.reps, x.repsAt, "logged"); });
+    [["bench", "Bench press"], ["squat", "Back squat"], ["deadlift", "Deadlift"]].forEach(function (l) {
+      var x = one(l[1]); if (x && x.e1rm > 0 && bw > 0) offer(l[0], x.e1rm / bw, x.e1rmAt, "logged", x.set + " → about " + Math.round(x.e1rm) + " lb max");
+    });
+    ((P.garmin && P.garmin.activities) || []).forEach(function (a) {
+      if (!a.distance_m) return;
+      var kind = /run/i.test(a.type + " " + a.sport) ? "run" : /ride|bik|cycl/i.test(a.type + " " + a.sport) ? "ride" : /swim/i.test(a.type + " " + a.sport) ? "swim" : "";
+      if (kind) offer("longest_" + kind, a.distance_m / 1609.344, a.date + "T12:00:00", "Garmin");
+    });
+    customList().forEach(function (r) {  // custom cardio logs: "Distance: 5.4 km"
+      var m = /Distance: (\d+(?:\.\d+)?) (km|mi)/.exec(r.text || "");
+      if (m) offer("longest_run", parseFloat(m[1]) / (m[2] === "km" ? 1.609344 : 1), r.at, "logged");
+    });
+    if (changed) store(RANK_BEST_KEY, kept);
+    return kept;
+  }
+  // The assessment's stats with each part a log can raise at the higher of its answer and the best kept; null when off.
+  function computeRank(msgs) {
+    var K = P.rank;
+    if (!LIVING_RANK || !P.on || !K) return null;
+    var kept = keptBests(msgs), changes = [];
+    var stats = K.stats.map(function (s) {
+      var parts = s.parts.map(function (p) {
+        var q = { name: p.name, score: p.score, measured: p.measured, changed: false };
+        if (!p.measure || p.score == null) return q;
+        var best = null, val = null, anchors = p.anchors, src = null;
+        if (p.measure === "longest") {
+          var top = null;
+          Object.keys(p.anchors || {}).forEach(function (k) {
+            var mine = Math.max((p.value || {})[k] || 0, kept["longest_" + k] ? kept["longest_" + k].v : 0);
+            if (!mine) return;
+            var pl = placeV(mine, p.anchors[k], K);
+            if (!top || pl.score > top.pl.score) top = { k: k, v: mine, pl: pl, from: kept["longest_" + k] && kept["longest_" + k].v > ((p.value || {})[k] || 0) ? kept["longest_" + k] : null };
+          });
+          if (top && top.from && top.pl.score > p.score) {
+            q.score = top.pl.score; q.changed = true; q.pct = top.pl.pct; q.anyone = true;  // distance anchors aren't by sex or age
+            q.measured = "Longest " + top.k + " in the past year: " + (Math.round(top.v * 10) / 10) + " mi (" + (top.from.src === "Garmin" ? "Garmin" : "logged") + ", " + shortDay(top.from.at) + ")";
+            changes.push({ stat: s.key, part: p.name, from: p.score, to: q.score, text: q.measured });
+          }
+          return q;
+        }
+        best = kept[p.measure]; val = p.value;
+        if (!best || !(best.v > val) || !Array.isArray(anchors)) return q;
+        var pl = placeV(best.v, anchors, K);
+        if (pl.score <= p.score) return q;
+        q.score = pl.score; q.changed = true; q.pct = pl.pct;
+        var when = " (logged " + shortDay(best.at) + ")";
+        q.measured = p.measure === "pushups" ? best.v + " in a row" + when : p.measure === "pullups" ? best.v + " strict" + when
+          : (best.set ? best.set + " = " : "") + best.v.toFixed(2) + "× bodyweight" + when;
+        changes.push({ stat: s.key, part: p.name, from: p.score, to: q.score, text: p.name + ": " + q.measured });
+        return q;
+      });
+      var scored = parts.filter(function (q) { return q.score != null; });
+      var value = scored.length ? Math.max(1, Math.round(scored.reduce(function (t, q) { return t + q.score; }, 0) / scored.length)) : s.value;
+      if (!parts.some(function (q) { return q.changed; })) value = s.value;  // untouched stats keep the Mac's number exactly
+      return { key: s.key, name: s.name, value: Math.max(value, s.value), in_rank: s.in_rank, parts: parts, changed: value > s.value };
+    });
+    // Skill counts only when it helps (as demo.score): left out of the rank if it would lower it.
+    var sk = stats.filter(function (s) { return s.key === "SKL" && s.parts.length && s.value > 0; })[0];
+    var others = stats.filter(function (s) { return s.in_rank && s.key !== "SKL"; });
+    if (sk && others.length) sk.in_rank = sk.value >= others.reduce(function (t, s) { return t + s.value; }, 0) / others.length;
+    var ranked = stats.filter(function (s) { return s.in_rank; });
+    var power = ranked.length ? Math.round(ranked.reduce(function (t, s) { return t + s.value; }, 0) / ranked.length) : K.power;
+    power = Math.max(power, K.power);  // never down
+    var rank = bandOf(power, K.bands);
+    if (rankIdx(rank, K.bands) < rankIdx(K.rank, K.bands)) rank = K.rank;
+    stats.forEach(function (s) { s.rank = s.in_rank || s.value ? bandOf(s.value, K.bands) : "–"; });
+    var nx = K.bands.filter(function (b) { return b[0] > power; })[0];
+    return { from: K.rank, to: rank, power0: K.power, power: power, group: K.group, stats: stats, changes: changes, next: nx ? { rank: nx[1], power: nx[0] } : null };
+  }
+  // The page's result with the living rank: rank, power, next rank, and each raised stat (its value, letter and parts).
+  function livingResult(r, msgs) {
+    if (!r || !r.rank) return r;
+    var L = computeRank(msgs);
+    if (!L || L.from !== r.rank || L.power0 !== r.power || !L.changes.length) return r;  // rank.json is for another assessment: leave it
+    var by = {}; L.stats.forEach(function (s) { by[s.key] = s; });
+    var stats = (r.stats || []).map(function (x) {
+      var s = by[x.key]; if (!s || !s.changed) return x;
+      var pb = {}; s.parts.forEach(function (q) { pb[q.name] = q; });
+      return Object.assign({}, x, { value: s.value, rank: s.rank, in_rank: s.in_rank, next: null, top: null, raised: true,
+        parts: (x.parts || []).map(function (p) { var q = pb[p.name]; return q && q.changed ? Object.assign({}, p, { measured: q.measured, percentile: /^below/.test(q.pct) ? null : q.pct + (q.anyone ? "" : " for " + L.group), raised: true }) : p; }) });
+    });
+    return Object.assign({}, r, { rank: L.to, power: L.power, stats: stats, next_rank: L.next, living: L });
+  }
+  // "Rank-up ready: C → B" while the living rank is above the last one he saw (first visit: the assessment's).
+  function rankBanner(h, r, msgs, open) {
+    var L = r && (r.living || livingResult(r, msgs).living);  // r may already be the living result (Profile)
+    if (!L || !P.rank) return null;
+    var seen = stored(RANK_SEEN_KEY);
+    if (!seen || rankIdx(seen, P.rank.bands) < 0) { seen = L.from; store(RANK_SEEN_KEY, seen); }
+    if (rankIdx(L.to, P.rank.bands) <= rankIdx(seen, P.rank.bands)) return null;
+    css();
+    return h("button", { type: "button", class: "rk-ready", onclick: function () { celebrate(h, seen, L, open); } },
+      [h("span", { class: "rk-hex", text: rankWord(seen) === "World class" ? "W" : seen }), h("span", { class: "rk-arrow", text: "→" }), h("span", { class: "rk-hex new", text: L.to === "National Level" ? "W" : L.to }),
+        h("span", { class: "rk-txt" }, [h("b", { text: "Rank-up ready: " + rankWord(seen) + " → " + rankWord(L.to) }), h("small", { text: "From what you've logged. Tap to claim it." })])]);
+  }
+  function celebrate(h, seen, L, open) {
+    var old = document.querySelector(".rk-cele"); if (old) old.remove();
+    var done = function () { store(RANK_SEEN_KEY, L.to); box.remove(); if (open) open(); };
+    try { if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 200]); } catch (e) {}
+    var sparks = h("div", { class: "rk-sparks", "aria-hidden": "true" }, Array.apply(null, Array(18)).map(function (_, i) {
+      var s = h("i"); s.style.setProperty("--a", (i * 20) + "deg"); s.style.setProperty("--d", (i % 3) * 0.08 + "s"); return s; }));
+    var box = h("div", { class: "rk-cele", role: "dialog", "aria-modal": "true", "aria-label": "Rank up" }, [h("div", { class: "rk-card" }, [sparks,
+      h("p", { class: "rk-kick", text: "RANK UP" }),
+      h("div", { class: "rk-big" }, [h("span", { class: "rk-hex", text: seen === "National Level" ? "W" : seen }), h("span", { class: "rk-arrow", text: "→" }),
+        h("span", { class: "rk-hex new", text: L.to === "National Level" ? "W" : L.to })]),
+      h("p", { class: "rk-line", text: (L.to === "National Level" ? "World class hero" : L.to + "-rank hero") + " · power " + L.power }),
+      h("ul", { class: "rk-why" }, L.changes.slice(0, 4).map(function (c) { return h("li", { text: c.text }); })),
+      h("p", { class: "rk-small", text: "Earned from your logged workouts. Your rank never goes down on its own." }),
+      h("button", { type: "button", class: "cw-btn main", text: "See your hero card", onclick: done })])]);
+    box.addEventListener("click", function (e) { if (e.target === box) done(); });
+    document.body.appendChild(box);
+    setTimeout(function () { var b = box.querySelector("button"); if (b) b.focus(); }, 50);
+  }
+  // Progress tab: where the rank stands, which logged results count, and what only a retest can change.
+  function rankBox(h, r, msgs) {
+    var r0 = r && r.living ? { rank: r.living.from, power: r.living.power0 } : r;
+    if (!r0 || !r0.rank || !P.rank || !LIVING_RANK || !P.on || P.rank.rank !== r0.rank || P.rank.power !== r0.power) return null;
+    css();
+    var L = computeRank(msgs), K = P.rank, kept = stored(RANK_BEST_KEY) || {};
+    var nx = L.next, kids = [h("h2", { text: "LIVING RANK" }), h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" }),
+      h("p", { class: "rk-now" }, [h("b", { text: rankWord(L.to) + (L.to === "National Level" ? "" : "-rank") + " · power " + L.power }),
+        L.to !== L.from ? " (assessment: " + rankWord(L.from) + ", power " + L.power0 + ")" : " (from your assessment)"]),
+      h("p", { class: "note", style: "margin:0 0 8px", text: nx ? "Next: " + rankWord(nx.rank) + " at power " + nx.power + ", " + (nx.power - L.power) + " to go. Beat your assessment numbers below in a logged workout and it rises by itself; it never goes down." : "Top of the scale." })];
+    var rows = [];
+    K.stats.forEach(function (s) { s.parts.forEach(function (p) {
+      if (!p.measure) return;
+      var cur = L.stats.filter(function (x) { return x.key === s.key; })[0].parts.filter(function (q) { return q.name === p.name; })[0];
+      rows.push(h("li", { class: cur.changed ? "up" : null }, [h("b", { text: p.name }), h("span", { text: cur.changed ? cur.measured : "Assessment: " + p.measured }),
+        h("small", { text: s.name + " " + cur.score + (cur.changed ? " (was " + p.score + ")" : "") })]));
+    }); });
+    if (rows.length) kids.push(h("h3", { class: "pg-gh", text: "COUNTS FROM YOUR LOGS" }), h("ul", { class: "rk-list" }, rows));
+    var fixed = []; K.stats.forEach(function (s) { s.parts.forEach(function (p) { if (!p.measure && p.score != null) fixed.push(p.name); }); });
+    if (fixed.length) kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "Stays at your assessment until you retest: " + fixed.join(", ") + "." }));
+    return h("div", { class: "win rk-win" }, kids);
   }
 
   // --- Demo library (25 Dec 2026) --------------------------------------------------------------------------------------
