@@ -9,7 +9,7 @@
     st.textContent =
       ".tp-list{display:grid;gap:8px;margin:0 0 12px}" +
       ".tp-row{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--frame-dim);padding:8px 10px}" +
-      ".tp-row b{font:700 15px var(--body);color:var(--text)}.tp-row small{display:block;font:500 11px var(--mono);color:var(--muted)}" +
+      ".tp-row b{font:700 15px var(--body);color:var(--text);overflow-wrap:anywhere}.tp-row>:first-child{min-width:0}.tp-row small{display:block;font:500 11px var(--mono);color:var(--muted)}" +
       ".tp-row button{flex:none;background:none;border:1px solid var(--gold-dim);color:var(--gold);font:700 13px var(--body);padding:7px 12px;cursor:pointer}" +
       ".tp-row button.del{border-color:transparent;color:var(--warn)}" +
       ".tp-save{display:grid;gap:8px}.tp-save select,.tp-save input{width:100%;box-sizing:border-box;background:rgba(3,5,11,.6);color:var(--text);border:1px solid var(--frame-dim);padding:9px;font:400 15px var(--body)}" +
