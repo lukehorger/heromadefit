@@ -322,7 +322,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="nativepick.js?v=20261226nprep"></script>
 <script src="plancards.js?v=20261226rmset"></script>
 <script src="private.js?v=20261226lr"></script>
-<script src="fitcall.js?v=20261225a"></script>
+<script src="fitcall.js?v=20261226share"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261226a"></script>
 <script src="sharecard.js?v=20261225rankline"></script>
@@ -1450,7 +1450,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       progress: [pg, rb, cwReps, garminWin, trackReps].filter(Boolean),
       // Notifications: on the web as before; in the app only in builds with its own push (24 Dec 2026; HMFApp.native).
       coach: [callBox(), messageBox()].concat(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native())) ? [HMFApp.box(h, "client", function (sub) { return post({ action: "push_sub", sub: sub }); }, render, !s.sentHere)] : []),
-      me: withShare(heroFirst(out), r).concat([starterCard(r, hasPlan), fc.profile, meetTom(r, hasPlan), linkBox(), dataBox(), tourLink(r), feedbackBox()])
+      me: withShare(heroFirst(out), r).concat([starterCard(r, hasPlan), fc.profile, fc.sharing, meetTom(r, hasPlan), linkBox(), dataBox(), tourLink(r), feedbackBox()])
     };
     if (fc.after) { var pl = groups.plan, at = pl.indexOf(weekWin) !== -1 ? pl.indexOf(weekWin) : pl.indexOf(planWin); pl.splice(at + 1, 0, fc.after); }
     // Coach Tom's cooldown packs (25 Dec 2026, packs.js; flag packs): under the plan, for his 1:1 clients with a plan.
@@ -1499,7 +1499,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function fitCall(r, hasPlan) {
     if (!window.HMFFitCall || preview || !token || s.ex || FRIEND || TEST_PHONE || r.friend === true || s.deleting || s.closed) return {};
     return HMFFitCall.cards(h, { free: !hasPlan, first: r.first_name, rank: (r.stats || []).some(function (x) { return x.in_rank && x.key !== "VIT"; }) ? r.rank : "",
-      msgs: progressMsgs(), render: render });
+      msgs: progressMsgs(), render: render,
+      // "Share my app data with Coach Tom" (26 Dec 2026): only where the script's fitcall_share flag is on for this link.
+      link: LINK_NO, shareOn: !!(window.HMFTom && HMFTom.on("fitcall_share")), send: function (fields) { return post(fields); } });
   }
   // First-time tour (24 Dec 2026, tour.js; Luke: skippable, and it "jumps around the app to show them where things
   // are"). Two kinds: "new" until the coach sends a plan, "client" after; each shows once per device. Never on friend
@@ -2212,6 +2214,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         var fvNow = reply.form_videos && typeof reply.form_videos === "object" ? reply.form_videos : null;  // form videos (25 Dec 2026)
         if (JSON.stringify(fvNow) !== JSON.stringify(s.formVideos || null)) { s.formVideos = fvNow; changed = true; }
         if (window.HMFTom && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
+        if (window.HMFFitCall && HMFFitCall.take && "fitcall_share" in reply) HMFFitCall.take(LINK_NO, reply.fitcall_share);  // if the script ever sends it
         var waiting = redrawWaiting(reply.result);
         if (s.redrawWas && !waiting && (reply.result.redraw || {}).used) { s.redrawAsked = false; if (reply.has_avatar) loadAvatar(0); } // the new hero is in
         else if (reply.has_avatar && !s.avatar) loadAvatar(0);
