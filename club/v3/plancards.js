@@ -1415,6 +1415,8 @@
         if ((t = new RegExp("^\\s+(?:an?\\s+)?(?:" + PLAN_WT + "\\s*)?(?:for\\s+)?" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(tail))) {
           reps = t[1]; unit = t[2] || ""; end += t[0].length;
         } else if ((t = /(\d+(?:\s*[-–]\s*\d+)?)\s*reps?\b/i.exec(tail))) { reps = t[1]; end += t.index + t[0].length; }  // "of 34kg for 12 reps"
+      } else if ((m = new RegExp("(\\d+)\\s+sets?\\s+" + N + "(?!\\s*-?\\s*(?:seconds?|secs?|s|minutes?|mins?|m|sets?|rounds?|times)\\b)(?:\\s*reps?\\b)?", "i").exec(s))) {
+        sets = +m[1]; reps = m[2]; at = m.index; end = m.index + m[0].length;                                          // R1-17: "3 sets 10-15", "3 sets 12": sets × reps
       } else if ((m = /(?:^|[^\w.])(\d+)\s*(?:sets?\s*)?[x×]\s*(?=AMRAP\b|max\b|(?:to\s+|till?\s+|until\s+)?failure\b)/i.exec(s))) {
         sets = +m[1]; at = m.index;                                                                                    // D7: "3xAMRAP", "3 x AMRAP", "3x max": 3 sets, no rep target
       } else if ((m = new RegExp("(?:^|[^\\w.])(\\d+)\\s*[x×](?=\\s|$)|(?:^|\\s)[x×]\\s*(\\d+)\\b" + PLAN_NW + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {  // "6x 100lb sandbag", "swing x30", "plank x 45 sec"
