@@ -1346,7 +1346,8 @@
       items = [].concat.apply([], items);
       tally();
       var list = h("ol", { class: "tp-list" }, items);
-      if (!fb) return [count, list];
+      // R1-16: a day of notes only (a greeting in "Before the week") has nothing to log or report: just the notes.
+      if (!fb || !nEx) return [count, list];
       fin = finish(fb, key, names, done, day);
       return [checkIn(fb, key), count, list, fin];
     }
