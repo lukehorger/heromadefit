@@ -342,6 +342,19 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .profile[open] > summary { border-color: var(--ice); }
 .csearch { width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 12px; font: 400 16px var(--body); background: rgba(3,5,11,.6); color: var(--text); border: 1px solid var(--frame-dim); }
 .client-wrap { display: grid; }
+textarea.plan.grow { min-height: 14rem; max-height: 70vh; overflow-y: auto; resize: none; }
+.tp-seg { display: none; margin: 0 0 10px; }
+.tp-split .tp-look { margin-top: 0; }
+@media (max-width: 1099px) {
+  .tp-seg { display: grid; }
+  .tp-split.show-edit .tp-prev, .tp-split.show-prev .tp-edit { display: none; }
+  .tp-split.show-prev .tp-look { margin-top: 0; }
+}
+@media (min-width: 1100px) {
+  .win.tp-wide { margin-inline: calc((100% - min(68rem, 100vw - 96px)) / 2); }
+  .tp-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .tp-prev { position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow-y: auto; }
+}
 .client .who span.wk-pill { display: inline-block; margin-top: 4px; padding: 2px 8px; border: 1px solid var(--frame-dim); color: var(--text); font: 600 11px var(--mono); }
 .rep-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
 .rep-reply { background: none; border: 1px solid var(--gold-dim); color: var(--gold); font: 700 13px var(--body); padding: 6px 12px; cursor: pointer; }
@@ -518,6 +531,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     watched: {}, vidEls: {}, fvGuard: {}, fvOnly: false, kept: {}, keepMax: 36,  // form videos (25 Dec 2026)
     srReq: {}, srOpen: {}, srDraft: {}, srBusy: {}, srErr: {}, srFocus: null };  // seen + reply (25 Dec 2026, seenreply.js)
   var NAMES = { STR: "Strength", AGI: "Agility", END: "Endurance", SKL: "Skill" };
+  // F8 (Luke said Yes, 27 Dec 2026): the plan boxes grow with the plan (up to 70% of the screen), and on a wide screen the
+  // live preview sits beside the training box; on a narrower one an Edit / Preview switch. false: as before.
+  var ON_PLAN_LAYOUT = true;
 
   // Every call is a form POST like the v2 club page, with Tom's key in the field "coach".
   function call(fields) {
@@ -1020,9 +1036,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function realDetail(it) {
     var c = it.card, t = it.token, a = allergy(c), busy = r.busy[t];
     var sentPlan = it.sent && it.sent.plan, start = r.plans[t] != null ? r.plans[t] : sentPlan != null ? sentPlan : (c.nutrition_draft || "");
-    var plan = h("textarea", { class: "plan", id: "plan-" + t, maxlength: "10000", "aria-label": "Nutrition plan for " + name(it),
-      placeholder: c.nutrition_draft ? "" : "Write their nutrition plan here.", oninput: function (e) { edit(it, "nutrition", e.target.value); sendBtn.disabled = !canSend(); } });
+    var plan = h("textarea", { class: "plan" + (ON_PLAN_LAYOUT ? " grow" : ""), id: "plan-" + t, maxlength: "10000", "aria-label": "Nutrition plan for " + name(it),
+      placeholder: c.nutrition_draft ? "" : "Write their nutrition plan here.", oninput: function (e) { edit(it, "nutrition", e.target.value); sendBtn.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(e.target); } });
     plan.value = start;
+    if (ON_PLAN_LAYOUT) setTimeout(function () { if (plan.isConnected) growBox(plan); }, 0);
     function canSend() {
       var v = (r.plans[t] != null ? r.plans[t] : start).trim();
       if (!v || busy) return false;
@@ -1131,9 +1148,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       var v = (r.tplans[t] != null ? r.tplans[t] : start).trim();
       return !!v && !busy && !(sent && v === String(sent).trim());
     }
-    var box = h("textarea", { class: "plan", id: "training-" + t, maxlength: "10000", "aria-label": "Training plan for " + name(it),
-      placeholder: "Write or paste their training plan here.", oninput: function (e) { edit(it, "training", e.target.value); btn.disabled = !canSend(); } });
+    var box = h("textarea", { class: "plan" + (ON_PLAN_LAYOUT ? " grow" : ""), id: "training-" + t, maxlength: "10000", "aria-label": "Training plan for " + name(it),
+      placeholder: "Write or paste their training plan here.", oninput: function (e) { edit(it, "training", e.target.value); btn.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(e.target); } });
     box.value = start;
+    if (ON_PLAN_LAYOUT) setTimeout(function () { if (box.isConnected) growBox(box); }, 0);
     var btn = h("button", { type: "button", class: "btn solid", text: busy === "training" ? "Sending…" : sent ? "Send as a new plan" : "Send the training plan to " + name(it),
       onclick: function () { send(it, "training", "new"); } });
     btn.disabled = !canSend();
@@ -1153,15 +1171,26 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }
     box.addEventListener("input", redraw);
     redraw();
-    return h("div", { class: "win" }, [h("h2", { text: "TRAINING PLAN" }),
-      h("p", { class: "note", style: "margin:0 0 8px", text: "Your training plan for " + name(it) + ". It shows on their results link with the nutrition plan. Nothing reaches them until you send it." }),
-      box, draftNote(it, "training"), packsBox(box, function () { edit(it, "training", box.value); btn.disabled = !canSend(); if (fix) fix.disabled = !canSend(); }),
-      h("p", { class: "note", style: "margin:6px 0 0", text: "Tip: one exercise per line; each line becomes its own card with a Done tick. For a whole week, put each day's name on its own line (Monday:). Rest: write it on the line (\"rest 90 sec\") or on a line of its own (\"Rest 2 min between sets\"); the client's rest timer uses it. Supersets: start the lines A1, A2 (then B1, B2), or put \"Superset:\" on the line before the two. Next week similar? Your last plan is already in the box: edit it and send it as a new plan." }),
-      look, restAsk(it),
+    var editPart = [box, draftNote(it, "training"), packsBox(box, function () { edit(it, "training", box.value); btn.disabled = !canSend(); if (fix) fix.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(box); }),
+      h("p", { class: "note", style: "margin:6px 0 0", text: "Tip: one exercise per line; each line becomes its own card with a Done tick. For a whole week, put each day's name on its own line (Monday:). Rest: write it on the line (\"rest 90 sec\") or on a line of its own (\"Rest 2 min between sets\"); the client's rest timer uses it. Supersets: start the lines A1, A2 (then B1, B2), or put \"Superset:\" on the line before the two. Next week similar? Your last plan is already in the box: edit it and send it as a new plan." })];
+    // F8: side by side on a wide screen; Edit / Preview on a narrower one (his choice kept while the page is open).
+    var view = (r.tpView = r.tpView || {})[t] || "edit", split = null;
+    if (ON_PLAN_LAYOUT) {
+      var seg = h("div", { class: "seg tp-seg", role: "group", "aria-label": "Edit or preview" }, [["edit", "Edit"], ["prev", "Preview"]].map(function (v) {
+        return h("button", { type: "button", class: view === v[0] ? "on" : null, "aria-pressed": view === v[0] ? "true" : "false", text: v[1], onclick: function () {
+          r.tpView[t] = view = v[0]; split.className = "tp-split show-" + view;
+          [].forEach.call(seg.children, function (b, i) { var on = (i === 0) === (view === "edit"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+          if (view === "edit") { box.focus(); growBox(box); } } });
+      }));
+      split = h("div", { class: "tp-split show-" + view }, [seg, h("div", { class: "tp-edit" }, editPart), h("div", { class: "tp-prev" }, [look])]);
+    }
+    return h("div", { class: "win" + (ON_PLAN_LAYOUT ? " tp-wide" : "") }, [h("h2", { text: "TRAINING PLAN" }),
+      h("p", { class: "note", style: "margin:0 0 8px", text: "Your training plan for " + name(it) + ". It shows on their results link with the nutrition plan. Nothing reaches them until you send it." })]
+      .concat(split ? [split] : editPart.concat([look])).concat([restAsk(it),
       h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
         sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.training.sent_at) ? " " + day(it.training.sent_at) : "") + ". For the next day or week, edit it and send it as a new plan: this one stays on " + name(it) + "'s page under Earlier plans. To correct a typo, use Fix: it replaces the current one, keeps what " + name(it) + " has logged on it, and sends them no new-plan notice." }) : null,
         r.err["training" + t] ? h("div", { class: "err", text: r.err["training" + t] }) : null, btn, fix]),
-      earlier(it, "training")]);
+      earlier(it, "training")]));
   }
 
   // Earlier plans of one kind (18 Nov 2026), newest first, folded away.
