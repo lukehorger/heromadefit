@@ -106,8 +106,9 @@
     return { a: end - 7 * DAY, b: end };
   }
   function ms(iso) { var t = Date.parse(iso || ""); return isNaN(t) ? 0 : t; }
-  function dShort(t) { return new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); }
-  function dDay(t) { return new Date(t).toLocaleDateString("en-GB", { weekday: "short", day: "numeric" }); }
+  // R1-5: the dashboard's one date style (coach.html day(): "Sat, Dec 26"); dDay is the same ("Mon 21" before).
+  function dShort(t) { return new Date(t).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }); }
+  function dDay(t) { return dShort(t); }
   function clockOf(t) { return new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
 
 
@@ -151,7 +152,7 @@
   function savePick(x) { picked = x; try { localStorage.setItem(RANGE_KEY, JSON.stringify(x)); } catch (e) {} }
   function ymd(t) { var d = new Date(t); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function fromYmd(v) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0; }
-  function dayMonth(t) { return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); }
+  function dayMonth(t) { return new Date(t).toLocaleDateString("en-US", { day: "numeric", month: "short" }); }  // "Dec 21"
   // → {kind, a, b (end, exclusive), area, title, call}
   function rangeOf(it, now, want) {
     var today = dayStart(now), end = addDays(today, 1), mon = weekOf(now), call = lastCall(it, now);
@@ -167,7 +168,7 @@
       bb = Math.min(addDays(bb, 1), end); if (bb <= a) bb = addDays(a, 1);
       if (bb - a > MAX_CUSTOM * DAY) a = addDays(bb, -MAX_CUSTOM);
       var last = addDays(bb, -1), same = new Date(a).getMonth() === new Date(last).getMonth() && new Date(a).getFullYear() === new Date(last).getFullYear();
-      return { kind: kind, a: a, b: bb, call: call, area: "Your dates", title: a === last ? dayMonth(a) : same ? new Date(a).getDate() + "–" + dayMonth(last) : dayMonth(a) + " – " + dayMonth(last) };
+      return { kind: kind, a: a, b: bb, call: call, area: "Your dates", title: a === last ? dayMonth(a) : same ? dayMonth(a) + "–" + new Date(last).getDate() : dayMonth(a) + " – " + dayMonth(last) };
     }
     return { kind: "week", a: mon, b: end, call: call, area: "This week", title: "this week" };
   }
@@ -537,7 +538,7 @@
       var planList = h("ul", { class: "wv-plan" }, sl.map(function (x) {
           var st = slotState(x, now), mv = movedNote(x);
           var said = x.by ? "✓ Done " + dShort(x.by.at) : st === "skip" ? "Not done" : "Today · not logged yet";
-          return h("li", {}, [h("span", {}, [h("b", { text: x.one ? planFocus(r, x) : x.day + (x.late ? "" : " " + dDay(x.date).replace(/^\w+\s/, "")) }),
+          return h("li", {}, [h("span", {}, [h("b", { text: x.one ? planFocus(r, x) : x.day + (x.late ? "" : ", " + dayMonth(x.date)) }),
               h("span", { class: "note", text: " · " + (x.one ? "plan of " + dShort(x.plan.from) : x.sub || planFocus(r, x)) })]),
             h("span", {}, [h("span", { class: "wv-st wv-" + (x.by ? "done" : st), text: said }),
               h("span", { class: "note", style: "display:block", text: (mv ? mv + " · " : "") + (x.by ? x.by.items.filter(function (y) { return y.did && y.did !== "not done"; }).length + " of " + x.by.items.length + " exercises done"

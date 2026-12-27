@@ -20,7 +20,7 @@
 
   var R = null;
   function rd(h) { if (!R && g.HMFPlan) g.HMFPlan(h, { read: function (x) { R = x; } }); return R; }
-  function short(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); }
+  function short(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }); }  // R1-5: "Sat, Dec 26", as the dashboard
   // The reports the draft reads (draftweek.js): since the plan was sent, else the last 10 days. Newest first.
   function reports(msgs, planAt) {
     if (g.HMFPlan && g.HMFPlan.latestReports) msgs = g.HMFPlan.latestReports(msgs || []);  // an updated report counts once (D19)
