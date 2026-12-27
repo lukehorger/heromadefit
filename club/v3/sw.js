@@ -138,6 +138,8 @@ self.addEventListener("notificationclick", function (e) {
   e.notification.close();
   var url = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
   var page = url.split("#")[0];
+  // D31 (27 Dec 2026): Tom's dashboard opened from a notice uses the key this phone keeps; without #n=1 the plain address is the demo.
+  if (/\/coach\.html$/.test(page) && url.indexOf("#") === -1) url = page + "#n=1";
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
     // An open copy of the same page comes to the front and refreshes; otherwise a new one opens.
     for (var i = 0; i < list.length; i++) {

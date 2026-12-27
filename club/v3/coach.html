@@ -110,6 +110,7 @@ nav.actions button.go { background: var(--gold); color: #1a1405; border-color: v
 nav.actions button.go:disabled { background: rgba(255,202,87,.22); border-color: transparent; color: rgba(3,5,11,.7); cursor: default; }
 footer { margin-top: auto; padding: 14px 0 max(18px, env(safe-area-inset-bottom, 0px)); text-align: center; font: 500 11px/1.6 var(--mono); color: var(--muted); }
 footer a { color: var(--ice); }
+footer .signout { background: none; border: 0; padding: 6px 4px; min-height: 32px; color: var(--ice); font: inherit; text-decoration: underline; cursor: pointer; }
 .preview { font: 500 12px var(--mono); color: var(--gold); border: 1px solid rgba(255,202,87,.5); padding: 8px 10px; }
 .promise { font: 500 13px/1.5 var(--body); color: var(--text); border-left: 2px solid var(--gold); padding: 2px 0 2px 10px; }
 /* Skill tree: a constellation like Tom's poster. */
@@ -527,7 +528,24 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbxQ6Q1wlhdCfulUkrFy5s0O0AaOgTHzVqmrI041qGEObuh-0-LXdc3r3a2hA9jnSKrsCg/exec"; // the v2 club page's script
   var KEY = (new URLSearchParams(location.hash.slice(1))).get("k") || "";
   // 18 Nov 2026: a home-screen app or a notification opens the page without #k=, so this phone keeps its own copy.
-  try { if (KEY) localStorage.setItem("hmf-coach-key", KEY); else KEY = localStorage.getItem("hmf-coach-key") || ""; } catch (e) {}
+  // D31 (27 Dec 2026): only those use it (the home-screen web app, the Hero Made Fit app, a tapped notification: sw.js
+  // adds #n=1). In a browser tab the plain address is the demo with made-up clients, always, even where the real
+  // dashboard was opened before. "Sign out on this device" (real mode, at the foot) forgets the copy.
+  function appOpen() {
+    return (new URLSearchParams(location.hash.slice(1))).get("n") === "1" || !!window.Capacitor ||
+      !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  }
+  var KEPT = false;  // a copy of the key is on this device (the demo then says where his own clients are)
+  try { if (KEY) localStorage.setItem("hmf-coach-key", KEY); else { KEPT = !!localStorage.getItem("hmf-coach-key"); if (appOpen()) KEY = localStorage.getItem("hmf-coach-key") || ""; } } catch (e) {}
+  function signOut() {
+    if (!confirm("Sign out on this device? This browser forgets your private link, and any unsent plan drafts kept on it. Your clients and everything you've sent stay as they are. To come back, open your private link again.")) return;
+    try {
+      var drop = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k === "hmf-coach-key" || /^hmf-(draft|seen)-/.test(k)) drop.push(k); }
+      drop.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+    location.replace(location.pathname);  // the plain address: the demo
+  }
   var r = { loading: true, error: "", items: [], open: null, avatars: {}, plans: {}, tplans: {}, base: {}, ack: {}, busy: {}, err: {}, confirm: null, gone: [], drafts: {},
     watched: {}, vidEls: {}, fvGuard: {}, fvOnly: false, kept: {}, keepMax: 36,  // form videos (25 Dec 2026)
     srReq: {}, srOpen: {}, srDraft: {}, srBusy: {}, srErr: {}, srFocus: null };  // seen + reply (25 Dec 2026, seenreply.js)
@@ -1646,7 +1664,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     d.style.left = (Math.random() * 100) + "%"; d.style.top = (Math.random() * 100) + "%"; d.style.opacity = .15 + Math.random() * .5;
     d.style.animationDuration = (3 + Math.random() * 6) + "s"; d.style.animationDelay = (-Math.random() * 6) + "s"; m.appendChild(d); } })();
   if (KEY) {
-    document.getElementById("foot").textContent = CO.poss(CO.title) + " dashboard · your private link, please don't share it · made with Hero Made Fit";
+    var foot = document.getElementById("foot");
+    foot.textContent = CO.poss(CO.title) + " dashboard · your private link, please don't share it · made with Hero Made Fit ";
+    foot.appendChild(h("button", { type: "button", class: "signout", text: "Sign out on this device", onclick: signOut }));
     load();
     // New messages: check every minute while the page is on screen, and right away when it comes back or a
     // notification is tapped (18 Nov 2026).
@@ -1656,7 +1676,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       HMFApp.refresh(function (sub) { return call({ action: "coach_push_sub", sub: sub }); }); }
     // A notice tapped in the app (24 Dec 2026): a client's message opens here; a client's own notice goes to the client page.
     if (window.HMFApp && HMFApp.onTap) HMFApp.onTap(function (d) { if (d && d.who === "client") location.href = "./"; else load(true); });
-  } else render();
+  } else {
+    if (KEPT) document.getElementById("foot").textContent = "Demo of " + CO.poss(CO.title) + " dashboard with made-up clients · your own clients open from your private link · made with Hero Made Fit";
+    render();
+  }
 })();
 </script>
 </body>
