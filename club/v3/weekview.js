@@ -40,10 +40,10 @@
       ".wv-day.today{border-color:var(--gold)}" +
       ".wv-day h4{margin:0;font:700 12px var(--mono);letter-spacing:.04em;color:var(--muted)}.wv-day.today h4{color:var(--gold)}" +
       ".wv-chip{font:600 12px/1.35 var(--body);padding:4px 6px;border:1px solid var(--frame-dim);color:var(--text)}" +
-      ".wv-chip small{display:block;font:500 11px var(--mono);color:var(--muted)}" +
+      ".wv-chip small{display:block;font:500 11px var(--mono);color:var(--muted)}.wv-chip.wv-done small{color:var(--muted)}" +
       ".wv-chip.wv-done{border-color:rgba(95,237,187,.6);color:var(--done)}.wv-chip.wv-moved{border-color:var(--gold-dim);color:var(--gold)}" +
       ".wv-chip.wv-skip{border-color:rgba(255,85,104,.5);color:var(--warn)}.wv-chip.wv-wait{border-style:dashed;color:var(--muted)}" +
-      ".wv-chip.wv-extra{border-color:rgba(178,227,255,.5);color:var(--ice)}" +
+      ".wv-chip.wv-extra{border-color:var(--frame-dim);color:var(--text)}" +
       ".wv-plan{display:grid;gap:6px;margin:0;padding:0;list-style:none}" +
       ".wv-plan li{display:grid;grid-template-columns:minmax(7rem,12rem) 1fr;gap:10px;padding:7px 0;border-top:1px solid var(--frame-dim);font:400 14px/1.45 var(--body)}" +
       ".wv-plan li:first-child{border-top:0}.wv-plan b{font-weight:700}" +
@@ -187,6 +187,52 @@
     });
     sl.sort(function (x, y) { return x.date - y.date || x.dow - y.dow; });
   }
+  // A plan day's name for Tom: "Tuesday · Leg squat focus", or for a plan without day names (or a day without a focus
+  // of its own) its focus from the exercises, grouped as Progress groups them (HMFCanon in plancards.js): the group with
+  // the most exercises, warm-ups and cool-downs left out ("Push focus"); no clear leader: "Full body".
+  var FOCUS = { push: "Push focus", pull: "Pull focus", legs: "Legs focus", core: "Core focus", cond: "Conditioning" };
+  function focusOf(r, lines) {
+    var n = {}, total = 0;
+    (lines || []).forEach(function (l) {
+      if (/^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i.test(l)) return;
+      var nm = r && r.exName ? r.exName(l) : l, gp = g.HMFCanon ? g.HMFCanon(nm).group : "other";
+      if (gp === "other") return;
+      n[gp] = (n[gp] || 0) + 1; total++;
+    });
+    var top = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; });
+    if (!top.length) return "Workout";
+    return n[top[0]] / total >= 0.5 && (top.length < 2 || n[top[0]] > n[top[1]]) ? FOCUS[top[0]] : "Full body";
+  }
+  function planFocus(r, x) { return x.focus || (x.focus = focusOf(r, x.lines)); }
+  function slotLabel(r, x) { return x.one ? planFocus(r, x) : x.day + " · " + (x.sub || planFocus(r, x)); }
+  // The small note under a planned session done on another day.
+  function movedNote(x) {
+    if (!x.by) return "";
+    if (x.late) return "done after your plan came (" + dDay(x.plan.from) + ")";
+    if (!x.one && dayStart(x.by.at) !== x.date) return "moved from " + dDay(x.date);
+    return "";
+  }
+  // The 7 days as cards (the view's strip; the tests read it): per day, what was DONE that day, one card per workout
+  // (kind "done": a planned session, with a small note when it moved; "extra": outside the plan), then the plan days
+  // planned that day and not done ("skip" not done, "wait" today, not logged yet).
+  function dayCards(r, sl, ses, sp, now) {
+    var out = [];
+    for (var t = sp.a; t < sp.b; t += DAY) (function (t0) {
+      var cards = [];
+      ses.filter(function (s) { return dayStart(s.at) === t0; }).forEach(function (s) {
+        var x = s.slot;
+        if (x) cards.push({ kind: "done", label: slotLabel(r, x) + " ✓", note: movedNote(x), slot: x, s: s });
+        else cards.push({ kind: "extra", label: s.kind === "log" ? logTitle(s) : s.custom ? "Own workout" : "Extra workout",
+          note: s.custom ? "not your plan" : s.kind === "log" ? "other training" : "not in your plan", s: s });
+      });
+      sl.filter(function (x) { return !x.by && x.date === t0; }).forEach(function (x) {
+        var st = slotState(x, now);
+        cards.push({ kind: st, label: slotLabel(r, x), note: st === "skip" ? "not done" : "not logged yet", slot: x });
+      });
+      out.push({ t: t0, today: t0 === dayStart(now), cards: cards });
+    })(t);
+    return out;
+  }
   function slotState(x, now) {
     if (x.late) return "moved";
     if (x.by) return dayStart(x.by.at) === x.date || x.one ? "done" : "moved";
@@ -279,21 +325,13 @@
       tot(nVid, "Form videos", nVid ? "ice" : "")]);
 
     // The 7 days, each with Tom's plan day (if any) and what was done.
-    var days = [];
-    for (var t = sp.a; t < sp.b; t += DAY) (function (t0) {
-      var kids = [h("h4", { text: dDay(t0) + (t0 === dayStart(now) ? " · today" : "") })];
-      sl.filter(function (x) { return (x.one && x.by ? dayStart(x.by.at) : x.date) === t0; }).forEach(function (x) {
-        var st = slotState(x, now), lab = x.one ? "Your plan of " + dDay(x.plan.from) : x.day + (x.sub ? " · " + x.sub : "");
-        kids.push(h("div", { class: "wv-chip wv-" + st }, [lab, h("small", { text: st === "done" ? "✓ done" : x.late ? "✓ done (moved here)" : st === "moved" ? "done " + dDay(x.by.at) : st === "skip" ? "not done" : "not logged yet" })]));
-      });
-      ses.filter(function (s) { return dayStart(s.at) === t0; }).forEach(function (s) {
-        var x = s.slot;
-        if (x && (x.one || x.late || (slotState(x, now) === "done" && x.date === t0))) return;  // shown as its plan day above
-        kids.push(h("div", { class: "wv-chip wv-" + (x ? "moved" : "extra") }, [s.kind === "log" ? logTitle(s) : s.custom ? "Own workout" : x ? (x.one ? "Plan" : x.day) : "Extra workout",
-          h("small", { text: x ? "moved here" : s.custom ? "not your plan" : s.kind === "log" ? "other training" : "not in your plan" })]));
-      });
-      days.push(h("div", { class: "wv-day" + (t0 === dayStart(now) ? " today" : "") }, kids));
-    })(t);
+    // The 7 days: what was DONE each day, one card per workout on the day it was done (Luke, 27 Dec 2026: a plan day done
+    // on another day showed on both days and read as two workouts). Green = a planned session done, with a small note when
+    // it moved; plan days not done stay where they were planned; workouts outside the plan in a neutral colour.
+    var days = dayCards(r, sl, ses, sp, now).map(function (d) {
+      return h("div", { class: "wv-day" + (d.today ? " today" : "") }, [h("h4", { text: dDay(d.t) + (d.today ? " · today" : "") })].concat(d.cards.map(function (c) {
+        return h("div", { class: "wv-chip wv-" + c.kind }, [c.label, c.note ? h("small", { text: c.note }) : null]); })));
+    });
 
     // Tom's plan, day by day.
     var planBox = null;
@@ -301,13 +339,13 @@
       var changed = plans(it).filter(function (p) { return p.from >= sp.a && p.from < sp.b; });
       planBox = h("div", { class: "win wv-sec" }, [h("h2", { text: "YOUR PLAN AGAINST WHAT " + nm.toUpperCase() + " DID" }),
         h("ul", { class: "wv-plan" }, sl.map(function (x) {
-          var st = slotState(x, now);
-          var said = x.late ? "Done " + dShort(x.by.at) + " · your plan came " + dShort(x.plan.from) + ", after " + x.day : st === "done" ? "✓ Done " + dShort(x.by.at) : st === "moved" ? "Moved · done " + dShort(x.by.at) + " instead of " + dShort(x.date) : st === "skip" ? "Not done" : "Today · not logged yet";
-          return h("li", {}, [h("span", {}, [h("b", { text: x.one ? "Your plan of " + dShort(x.plan.from) + (x.sub ? " · " + x.sub : "") : x.late ? x.day : x.day + " " + dDay(x.date).replace(/^\w+\s/, "") }),
-              x.sub && !x.one ? h("span", { class: "note", text: " · " + x.sub }) : null]),
-            h("span", {}, [h("span", { class: "wv-st wv-" + st, text: said }),
-              h("span", { class: "note", style: "display:block", text: x.by ? x.by.items.filter(function (y) { return y.did && y.did !== "not done"; }).length + " of " + x.by.items.length + " exercises done"
-                : x.lines.length + (x.lines.length === 1 ? " exercise" : " exercises") })])]);
+          var st = slotState(x, now), mv = movedNote(x);
+          var said = x.by ? "✓ Done " + dShort(x.by.at) : st === "skip" ? "Not done" : "Today · not logged yet";
+          return h("li", {}, [h("span", {}, [h("b", { text: x.one ? planFocus(r, x) : x.day + (x.late ? "" : " " + dDay(x.date).replace(/^\w+\s/, "")) }),
+              h("span", { class: "note", text: " · " + (x.one ? "plan of " + dShort(x.plan.from) : x.sub || planFocus(r, x)) })]),
+            h("span", {}, [h("span", { class: "wv-st wv-" + (x.by ? "done" : st), text: said }),
+              h("span", { class: "note", style: "display:block", text: (mv ? mv + " · " : "") + (x.by ? x.by.items.filter(function (y) { return y.did && y.did !== "not done"; }).length + " of " + x.by.items.length + " exercises done"
+                : x.lines.length + (x.lines.length === 1 ? " exercise" : " exercises")) })])]);
         })),
         changed.length ? h("p", { class: "note", style: "margin:8px 0 0", text: (changed.length === 1 ? "New plan sent " : "New plans sent ") + changed.map(function (p) { return dShort(p.from); }).join(", ") + "." } ) : null]);
     } else planBox = h("p", { class: "note", style: "margin:0", text: it.training ? "Your plan has no set days for these dates, so each workout is listed as it came." : "No training plan sent yet." });
@@ -341,7 +379,7 @@
   }
   function sessionCard(h, r, s, o) {
     var lines = s.text.split("\n"), head = lines[0], x = s.slot, hooks = o.video ? o.video(s.m) : null;
-    var what = s.custom ? "Their own workout · not your plan" : x ? (x.one ? "Your plan of " + dDay(x.plan.from) : x.day + "'s plan") + (x.late ? " · done later (your plan came " + dDay(x.plan.from) + ")" : dayStart(s.at) !== x.date && !x.one ? " · moved from " + dDay(x.date) : "") : s.planDay ? s.planDay + "'s plan" : "Not matched to a plan day";
+    var what = s.custom ? "Their own workout · not your plan" : x ? (x.one ? planFocus(r, x) + " · plan of " + dDay(x.plan.from) : slotLabel(r, x)) + (movedNote(x) ? " · " + movedNote(x) : "") : s.planDay ? s.planDay + "'s plan" : "Not matched to a plan day";
     var kids = [h("h3", {}, [dShort(s.at), h("small", { text: what })])];
     if (dayStart(s.sentAt) !== dayStart(s.at)) kids.push(h("p", { class: "wv-line", text: "Sent " + dShort(s.sentAt) + ", " + clockOf(s.sentAt) }));
     lines.slice(1).forEach(function (l) {
@@ -391,5 +429,5 @@
   }
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, view: view, openBtn: openBtn, rate: rate,
-    _t: { span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut } };
+    _t: { dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut } };
 })(window);
