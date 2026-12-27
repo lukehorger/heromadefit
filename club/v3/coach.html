@@ -1314,8 +1314,62 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       return call({ action: "coach_template_delete", id: id }).then(function (reply) { if (reply && reply.ok && reply.templates) r.templates = reply.templates; return reply; }); } }));
     if (ciOn()) out.push(HMFCheckin.editor(h, { config: r.checkin, may: true, previewNote: HMFTom.previewNote, render: renderReal,  // his check-in questions (25 Dec 2026, flag)
       save: function (day, qs) { return call({ action: "coach_checkin_questions", day: String(day), questions: JSON.stringify(qs) }).then(function (reply) { if (reply && reply.ok && reply.checkin) r.checkin = reply.checkin; return reply; }); } }));
-    if (window.HMFApp) out.push(HMFApp.box(h, "coach", function (sub) { return call({ action: "coach_push_sub", sub: sub }); }, renderReal));
+    if (window.HMFApp) out.push(HMFApp.box(h, "coach", function (sub) { return call({ action: "coach_push_sub", sub: sub, again: "1" }).then(pushSaved); }, renderReal));
+    var dv = devicesBox(); if (dv) out.push(dv);
     return out;
+  }
+  // D35 (27 Dec 2026): the devices getting Tom's alerts, each with Remove. The script refuses a sixth (it used to drop his
+  // oldest, maybe his phone, without a word) and keeps a removed one off until he turns notifications on there again
+  // (again=1 from the button above; the quiet daily re-sign-up in app.js doesn't send it). An older script has no list:
+  // nothing shows.
+  var DEVICE_WORDS = { "iphone-app": "iPhone app", "android-app": "Android app", safari: "Safari (iPhone, iPad or Mac)", chrome: "Chrome or Android browser",
+    firefox: "Firefox", edge: "Edge", browser: "Web browser" };
+  function myPushId() { try { return localStorage.getItem("hmf-coach-push-id") || ""; } catch (e) { return ""; } }
+  function pushSaved(reply) {
+    var dv = r.dev = r.dev || {};
+    if (reply && reply.ok && reply.id) { try { localStorage.setItem("hmf-coach-push-id", String(reply.id)); } catch (e) {} dv.note = ""; loadDevices(); }
+    else if (reply && reply.full) { dv.note = reply.error; renderReal(); }
+    else if (reply && reply.removed) { offHere(); renderReal(); }  // taken off on another device: the box offers notifications again
+    return reply;
+  }
+  function offHere() { try { ["hmf-push-on", "hmf-npush-on", "hmf-coach-push-id"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} }
+  function loadDevices() {
+    var dv = r.dev = r.dev || {};
+    if (dv.busy) return;
+    dv.busy = true;
+    call({ action: "coach_push_list" }).then(function (reply) {
+      dv.busy = false; dv.loaded = true;
+      if (reply && reply.ok && Array.isArray(reply.items)) { dv.items = reply.items; dv.max = reply.max || 5; } else dv.items = null;
+      quietRender();
+    }).catch(function () { dv.busy = false; });
+  }
+  function devicesBox() {
+    var dv = r.dev = r.dev || {};
+    if (!dv.loaded) { if (!dv.busy) setTimeout(loadDevices, 0); return null; }
+    if (!dv.items || (!dv.items.length && !dv.note)) return null;
+    var mine = myPushId();
+    return h("div", { class: "win" }, [h("h2", { text: "DEVICES GETTING ALERTS · " + dv.items.length + " of " + (dv.max || 5) }),
+      h("p", { class: "note", style: "margin:0 0 8px", text: "Every device here gets a notification when a client messages you. Remove any you don't use or don't know." }),
+      dv.note ? h("div", { class: "err", style: "margin-bottom:8px", text: dv.note }) : null,
+      h("div", {}, dv.items.map(function (d) {
+        var here = d.id === mine;
+        return h("div", { class: "toolbar", style: "align-items:center;justify-content:space-between;margin:4px 0" }, [
+          h("span", { text: (DEVICE_WORDS[d.kind] || DEVICE_WORDS.browser) + " · added " + day(d.at) + (here ? " · this device" : "") }),
+          h("button", { type: "button", class: "btn", style: "padding:4px 10px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: dv.removing === d.id ? "Removing…" : "Remove",
+            disabled: !!dv.removing, onclick: function () { removeDevice(d, here); } })]);
+      })),
+      dv.err ? h("div", { class: "err", style: "margin-top:6px", text: dv.err }) : null]);
+  }
+  function removeDevice(d, here) {
+    var dv = r.dev;
+    if (!confirm(here ? "Stop alerts on this device?" : "Stop alerts on this device: " + (DEVICE_WORDS[d.kind] || DEVICE_WORDS.browser) + ", added " + day(d.at) + "?")) return;
+    dv.removing = d.id; dv.err = ""; renderReal();
+    call({ action: "coach_push_remove", id: d.id }).then(function (reply) {
+      dv.removing = "";
+      if (reply && reply.ok && Array.isArray(reply.items)) { dv.items = reply.items; dv.note = ""; if (here) offHere(); }
+      else dv.err = why(reply, "That didn't remove it. Please try again.");
+      renderReal();
+    }).catch(function () { dv.removing = ""; dv.err = "That didn't remove it. Check your connection and try again."; renderReal(); });
   }
 
   function realDetail(it) {
@@ -1996,7 +2050,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     setInterval(function () { if (document.visibilityState === "visible") load(true); }, 60000);
     document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") load(true); });
     if (window.HMFApp) { HMFApp.onRefresh(function () { load(true); });
-      HMFApp.refresh(function (sub) { return call({ action: "coach_push_sub", sub: sub }); }); }
+      HMFApp.refresh(function (sub) { return call({ action: "coach_push_sub", sub: sub }).then(pushSaved); }); }
     // A notice tapped in the app (24 Dec 2026): a client's message opens here; a client's own notice goes to the client page.
     if (window.HMFApp && HMFApp.onTap) HMFApp.onTap(function (d) { if (d && d.who === "client") location.href = "./"; else load(true); });
   } else {
