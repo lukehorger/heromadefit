@@ -1799,7 +1799,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     call({ action: "coach_undo", token: it.token, kind: training ? "training" : "nutrition", sent_at: u.sent_at }).then(function (reply) {
       delete r.undo[k];
       if (reply && reply.ok) {
-        var back = reply.sent ? { plan: String(reply.sent.plan || ""), sent_at: String(reply.sent.sent_at || ""), fixed_at: "" } : null;
+        // R1-X1 (27 Dec 2026): the plan put back keeps its Fix time (the script sends it), so the next send's base matches.
+        var back = reply.sent ? { plan: String(reply.sent.plan || ""), sent_at: String(reply.sent.sent_at || ""), fixed_at: String(reply.sent.fixed_at || "") } : null;
         if (training) it.training = back; else it.sent = back;
         if (Array.isArray(reply.earlier)) it.earlier = reply.earlier;
         dropDraft(it, kind); edit(it, kind, String(reply.undone || ""));  // what he sent is back in the box, unsent
