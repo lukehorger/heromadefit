@@ -1366,7 +1366,9 @@
       tally();
       var list = h("ol", { class: "tp-list" }, items);
       // R1-16: a day of notes only (a greeting in "Before the week") has nothing to log or report: just the notes.
-      if (!fb || !nEx) return [count, list];
+      // R2-1 (27 Dec 2026): only that box (no day name). A named day with no exercise cards ("Sunday: Long run") keeps its
+      // check-in and Send, so it can be reported (Tom's week view counts it as a planned day).
+      if (!fb || (!nEx && !day)) return [count, list];
       fin = finish(fb, key, names, done, day);
       return [checkIn(fb, key), count, list, fin];
     }
