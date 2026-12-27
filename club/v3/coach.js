@@ -21,6 +21,9 @@
     // (intro: empty until Tom writes them; the card says "DRAFT: Tom to write") and a photo he picks (photo: empty → initials).
     skool: "https://www.skool.com/bodyimprovementclub",  // public on heromadefit.com
     instagram: "https://www.instagram.com/tommyashman/",
+    // His free intake call (fitcall.js, Luke-only for now), exactly as his Instagram bot sends it (27 Dec 2026, D46: was
+    // hard-wired in fitcall.js). Empty: no intake-call card.
+    introCall: "https://calendly.com/thomas-ashmanathletics/30min",
     intro: "", photo: "",
     // Stretching packs (Tom, 23 Dec 2026): from his own full body stretching routine on Skool. DRAFT until he marks the
     // Google Doc "Coach Tom - cooldown stretching packs"; then these lines and names follow his yay / nay / edits.
