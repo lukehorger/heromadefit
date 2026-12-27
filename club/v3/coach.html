@@ -985,10 +985,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (hasDraft(it)) return ["UNSENT DRAFT", " warn"];  // 27 Dec 2026
     if (String(r.drafts[it.token] || "").trim()) return ["UNSENT MESSAGE", " warn"];  // D13
     if (it.sent && it.training) return ["PLANS SENT", " sent"];
-    if (it.sent || it.training) return ["PLAN SENT", " sent"];
-    if (!it.card.nutrition_draft) return ["PLAN TO WRITE", ""];
+    // C4 (27 Dec 2026): a nutrition draft that hasn't gone shows even after the training plan has, and a draft that failed
+    // the allergy check always says so, so "plan sent" never hides it.
     var a = allergy(it.card);
-    return a && a.flagged ? ["CHECK ALLERGIES", " warn"] : ["PLAN TO REVIEW", ""];
+    if (!it.sent && it.card.nutrition_draft) return a && a.flagged ? ["CHECK ALLERGIES", " warn"] : it.training ? ["NUTRITION TO REVIEW", ""] : ["PLAN TO REVIEW", ""];
+    if (it.sent || it.training) return ["PLAN SENT", " sent"];
+    return ["PLAN TO WRITE", ""];
   }
   function face(it) {
     var c = it.card, src = r.avatars[it.token];
