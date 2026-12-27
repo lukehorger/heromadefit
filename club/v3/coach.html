@@ -604,7 +604,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (document.getElementById("reload-bar")) return;
     var bar = h("div", { id: "reload-bar", role: "alert", style: "position:fixed;left:0;right:0;top:0;z-index:98;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px 12px;background:#2a1e05;border-bottom:1px solid var(--gold);color:var(--gold);font:600 13px/1.4 var(--mono)" }, [
       h("span", { text: "Your dashboard has been updated. Reload to keep going; unsent plans stay on this phone." }),
-      h("button", { type: "button", class: "btn", text: "Reload", onclick: function () { location.reload(); } })]);
+      h("button", { type: "button", class: "btn", style: "width:auto;padding:4px 16px;font-size:13px", text: "Reload", onclick: function () { location.reload(); } })]);
     document.body.appendChild(bar);
   }
   // Each message carries a client id (cid), the same one if the same text is sent again after a failed or lost reply,
@@ -1187,6 +1187,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // D33 (27 Dec 2026): the code signs anyone in as this client, so it shows only on a tap (not on a shared screen),
   // fetched from the script one client at a time (coach_code); it says whether it has been used, and New code replaces
   // it (the old one stops working; anyone already signed in stays signed in). An older script still sends it.code.
+  // Redrawn quietly, so the open PROFILE section stays open.
   function codeBox(it) {
     var t = it.token, st = (r.codes = r.codes || {})[t] || (r.codes[t] = {});
     var err = st.err ? h("div", { class: "err", style: "margin-top:6px", text: st.err }) : null;
@@ -1204,28 +1205,28 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     return h("div", { class: "codebox" }, [h("div", {}, [h("span", { class: "codebox-l", text: "APP CODE" }), h("b", { class: "codebox-c", text: st.code })]),
       note(name(it) + " enters this in the Hero Made Fit app to open their page. It works only for " + name(it) + "." + used),
       h("div", { class: "toolbar" }, [b,
-        h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: "Hide", onclick: function () { r.codes[t] = {}; renderReal(); } }),
+        h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: "Hide", onclick: function () { r.codes[t] = {}; quietRender(); } }),
         st.server ? h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: st.busy ? "Making…" : "New code", disabled: !!st.busy, onclick: function () { newCode(it); } }) : null]), err]);
   }
   function showCode(it) {
     var t = it.token, st = r.codes[t];
-    if (it.code) { r.codes[t] = { code: it.code }; renderReal(); return; }  // an older script's list
-    st.busy = true; delete st.err; renderReal();
+    if (it.code) { r.codes[t] = { code: it.code }; quietRender(); return; }  // an older script's list
+    st.busy = true; delete st.err; quietRender();
     call({ action: "coach_code", token: t }).then(function (reply) {
       r.codes[t] = reply && reply.ok && /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(reply.code || "")) ? { code: reply.code, first_used_at: String(reply.first_used_at || ""), server: true }
         : { err: why(reply, "The code didn't load. Please try again.") };
-      renderReal();
-    }).catch(function () { r.codes[t] = { err: "The code didn't load. Check your connection and try again." }; renderReal(); });
+      quietRender();
+    }).catch(function () { r.codes[t] = { err: "The code didn't load. Check your connection and try again." }; quietRender(); });
   }
   function newCode(it) {
     var t = it.token, st = r.codes[t];
     if (!confirm("Make a new app code for " + name(it) + "? The old code stops working at once. If they're already signed in on their phone, they stay signed in.")) return;
-    st.busy = true; delete st.err; renderReal();
+    st.busy = true; delete st.err; quietRender();
     call({ action: "coach_code_new", token: t }).then(function (reply) {
       if (reply && reply.ok && /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(reply.code || ""))) r.codes[t] = { code: reply.code, first_used_at: "", server: true };
       else { st.busy = false; st.err = why(reply, "That didn't make a new code. Please try again."); }
-      renderReal();
-    }).catch(function () { st.busy = false; st.err = "That didn't make a new code. Check your connection and try again."; renderReal(); });
+      quietRender();
+    }).catch(function () { st.busy = false; st.err = "That didn't make a new code. Check your connection and try again."; quietRender(); });
   }
 
   // Upcoming calls (Tom, 23 Dec 2026): every client's next booked call, soonest first, with the call link.
@@ -1354,9 +1355,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       dv.note ? h("div", { class: "err", style: "margin-bottom:8px", text: dv.note }) : null,
       h("div", {}, dv.items.map(function (d) {
         var here = d.id === mine;
-        return h("div", { class: "toolbar", style: "align-items:center;justify-content:space-between;margin:4px 0" }, [
+        return h("div", { style: "display:flex;gap:10px;align-items:center;justify-content:space-between;margin:6px 0" }, [
           h("span", { text: (DEVICE_WORDS[d.kind] || DEVICE_WORDS.browser) + " · added " + day(d.at) + (here ? " · this device" : "") }),
-          h("button", { type: "button", class: "btn", style: "padding:4px 10px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: dv.removing === d.id ? "Removing…" : "Remove",
+          h("button", { type: "button", class: "btn", style: "width:auto;flex:0 0 auto;padding:4px 12px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: dv.removing === d.id ? "Removing…" : "Remove",
             disabled: !!dv.removing, onclick: function () { removeDevice(d, here); } })]);
       })),
       dv.err ? h("div", { class: "err", style: "margin-top:6px", text: dv.err }) : null]);
