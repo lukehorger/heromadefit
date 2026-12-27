@@ -244,12 +244,18 @@
       var best = null, bestScore = 0;
       sl.forEach(function (x) {
         if (x.by) return;
-        var named = s.planDay && x.day && s.planDay.toLowerCase() === x.day.toLowerCase() && s.at >= x.plan.from - DAY && (!x.plan.to || s.at < x.plan.to + 7 * DAY);
+        // A plan day is done in its own week (Monday to Sunday), or up to 2 days later when the report names it (the app keeps
+        // Sunday's log until Tuesday). Never before the plan came, and never by a workout from another week that only looks
+        // like it (27 Dec 2026: the Friday of two weeks before had filled this Friday, so ranges disagreed).
+        var sameWeek = weekOf(s.at) === weekOf(x.date), carry = s.at >= x.date && s.at - x.date < 3 * DAY;
+        var named = s.planDay && x.day && s.planDay.toLowerCase() === x.day.toLowerCase() && s.at >= x.plan.from - DAY && (sameWeek || carry);
         // A plan without day names: any workout reported while it was the plan is its session (27 Dec 2026).
-        var live = x.one && !s.planDay && liveAt(x.plan, s.at);
+        // (A report naming a day — "Monday's plan" — still counts for it when no day of a plan fits; named days win.)
+        var live = x.one && liveAt(x.plan, s.at);
         var hit = x.lines.length ? overlap(r, s, x.lines) : 0, need = Math.max(1, Math.ceil(x.lines.length / 2));
-        if (!named && !live && hit < need) return;
-        var score = (named ? 1000 : 0) + (live ? 500 : 0) + (x.lines.length ? 100 * hit / x.lines.length : 0) - Math.abs(s.at - x.date) / DAY;
+        var looks = !x.one && !s.planDay && hit >= need && s.at >= x.plan.from && sameWeek;
+        if (!named && !live && !looks) return;
+        var score = (named ? 1000 : 0) + (live ? (s.planDay ? 50 : 500) : 0) + (x.lines.length ? 100 * hit / x.lines.length : 0) - Math.abs(s.at - x.date) / DAY;
         if (score > bestScore || !best) { best = x; bestScore = score; }
       });
       if (best) { best.by = s; s.slot = best; return; }
@@ -261,6 +267,7 @@
       if (s.planDay) d = days.filter(function (x) { return x.name.toLowerCase() === s.planDay.toLowerCase(); })[0];
       if (!d) d = days.filter(function (x) { var ls = exLines(x.lines); return ls.length && overlap(r, s, ls) >= Math.max(1, Math.ceil(ls.length / 2)); })[0];
       if (!d || sl.some(function (x) { return x.plan.from === p.from && x.dow === d.dow && weekOf(x.date) === weekOf(s.at); })) return;
+      if (addDays(weekOf(s.at), (d.dow + 6) % 7 + 1) > p.from) return;  // that day wasn't over when the plan came: not late
       var late = { plan: p, day: d.name, dow: d.dow, sub: d.sub, lines: exLines(d.lines), date: dayStart(s.at), late: true, by: s };
       sl.push(late); s.slot = late;
     });
@@ -319,10 +326,20 @@
     return x.date < today ? "skip" : "wait";
   }
   // One window's numbers: planned sessions and how many were done.
+  // Every range is read the same way (27 Dec 2026): plan days and reports are matched over whole weeks around it (from the
+  // Monday a week before it starts, reports to 3 days after it ends), then the plan days in the range are counted. So the
+  // same plan day reads the same in "Since last call", "This week" and "Last 4 weeks".
   function window_(h, it, a, b, all) {
-    var ses = all || sessions(h, it), sl = slots(h, it, a, b, ses), inWin = ses.filter(function (s) { return s.at >= a && s.at < b; });
-    match(h, sl, inWin);
-    return { slots: sl, ses: inWin, done: sl.filter(function (x) { return x.by; }).length };
+    var ses = all || sessions(h, it), A = addDays(weekOf(a), -7), sl = slots(h, it, A, b, ses);
+    match(h, sl, ses.filter(function (s) { return s.at >= A && s.at < b + 3 * DAY; }));
+    var inWin = ses.filter(function (s) { return s.at >= a && s.at < b; });
+    var mine = sl.filter(function (x) {
+      if (!x.one) return x.date >= a && x.date < b;
+      if (x.by) return x.by.at >= a && x.by.at < b;  // a plan without day names: the range it was done in
+      if (x.plan.from >= b || (x.plan.to && x.plan.to <= a)) return false;
+      x.date = Math.max(x.date, dayStart(a)); return true;  // still open in this range
+    });
+    return { slots: mine, ses: inWin, done: mine.filter(function (x) { return x.by; }).length };
   }
 
   // --- Sets --------------------------------------------------------------------------------------------------------------
