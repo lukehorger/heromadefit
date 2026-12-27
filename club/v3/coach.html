@@ -713,7 +713,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       var sig = JSON.stringify(reply);
       // R1-2 (27 Dec 2026): an unchanged list still redraws once the screen is a minute old, so labels that go by the clock
       // ("Join now" before a call, "Updated just now") move on; otherwise nothing new means no redraw (D10).
-      if (quiet && sig === r.lastList && !r.dirty && !Object.keys(r.mine).length) { if (Date.now() - (r.drawnAt || 0) >= 55000) quietRender(); return; }
+      // R2-10: not while Tom has text selected (a redraw would clear it); the next unchanged list after he lets go redraws.
+      if (quiet && sig === r.lastList && !r.dirty && !Object.keys(r.mine).length) {
+        var picked = ""; try { picked = window.getSelection ? String(window.getSelection() || "") : ""; } catch (e) { picked = ""; }
+        if (Date.now() - (r.drawnAt || 0) >= 55000 && !picked) quietRender();
+        return;
+      }
       r.lastList = sig;
       if (reply.video_keep_max > 0) r.keepMax = reply.video_keep_max;  // Keep for progress: the most kept per client
       if (window.HMFTom) HMFTom.coachTake(reply);  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
