@@ -688,6 +688,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           owner: !!it.owner, checkins: Array.isArray(it.checkins) ? it.checkins : [] } : null;  // Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
       }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       r.items.forEach(keepMine);  // a message just sent that this list doesn't have yet stays on screen (D38)
+      sweepLocal();  // D36: drafts and markers of clients no longer listed
       restoreDrafts();  // unsent plan drafts kept on this phone (27 Dec 2026)
       if (r.open && !find(r.open)) r.open = null;
       if (r.open) seen(find(r.open));
@@ -886,6 +887,18 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (text != null) boxOf(kind)[it.token] = text; else delete boxOf(kind)[it.token];
     delete r.base[kind + it.token];
     try { localStorage.removeItem(dkey(it, kind)); } catch (e) {}
+  }
+  // D36 (27 Dec 2026): a client's unsent drafts (they may name health details) and read marker go from this phone when Tom
+  // deletes them, and any left for someone no longer on his list (they deleted their account) go on the next list.
+  function forget(n) { try { ["hmf-draft-t-", "hmf-draft-n-", "hmf-seen-"].forEach(function (p) { localStorage.removeItem(p + n); }); } catch (e) {} }
+  function sweepLocal() {
+    if (!r.items.length) return;  // an empty list proves nothing; Delete clears its own client
+    var keep = {}, drop = [];
+    r.items.forEach(function (it) { keep[num(it)] = true; });
+    try {
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i), m = /^hmf-(?:draft-[tn]|seen)-(\d+)$/.exec(k || ""); if (m && !keep[m[1]]) drop.push(k); }
+      drop.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
   }
   function restoreDrafts() {
     r.items.forEach(function (it) { ["training", "nutrition"].forEach(function (kind) {
@@ -1865,6 +1878,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       delete r.busy[t];
       if (reply && reply.ok) {
         r.items = r.items.filter(function (x) { return x.token !== t; });
+        forget(num(it)); delete r.plans[t]; delete r.tplans[t];  // D36: nothing of theirs stays on this phone
         r.gone.push(name(it)); r.open = null; r.confirm = null; window.scrollTo(0, 0);
       } else r.err["del" + t] = why(reply, "That didn't go through. Please try again.");
       renderReal();
