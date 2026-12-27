@@ -6,7 +6,7 @@
 //   HMFPlan(h).training(title, {text, sent_at}, preview) → nodes. preview: Tom's view, nothing is kept.
 // Workout reports (Luke, 22 Dec 2026): on the client page each workout gets an optional check-in (sleep, energy, a
 // note), a log on each ticked exercise (what they did, Easy / Normal / Hard, pain) and "How did it go?". Send makes
-// one plain-text message ("📋 WORKOUT REPORT …", under the script's 2,000 characters) in their thread with Tom;
+// one plain-text message ("📋 WORKOUT REPORT …", up to the script's 6,000 characters for reports) in their thread with Tom;
 // report(text) draws that message as a card on both pages. Kept on the phone until sent, under the ticks' key + "fb".
 //   HMFPlan(h, {send(text) → Promise<reply>, sent(reply)}).training(...);  HMFPlan(h).report(text) → node or null.
 // Other training (Luke, 22 Dec 2026: judo Tue/Thu nights isn't in Tom's plan): log() is a small box for anything
@@ -45,6 +45,9 @@
   // Default rest when Tom's line gives none (26 Dec 2026, Luke: 2:00 on his own link; everyone else 1:30 until Tom
   // picks a default on the 28 Dec call). index.html calls HMFPlanRest.set(120) once HMFPrivate.mine says it's Luke's link.
   var DEF_REST = 90;
+  // The script takes workout reports up to 6,000 characters (Code.gs MAX_REPORT_CHARS) and any other message up to 2,000
+  // (MAX_MSG_CHARS). 27 Dec 2026: the page refused reports over 2,000, so a long session of Tom's couldn't be sent.
+  var MAX_REPORT = 6000, MAX_MSG = 2000;
   window.HMFPlanRest = { set: function (s) { if (s >= 15 && s <= 900) DEF_REST = s; }, get: function () { return DEF_REST; } };
   var st = document.createElement("style");
   st.textContent = [
@@ -1360,7 +1363,7 @@
         msg.textContent = "Sent to " + CO.title + " · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports below; change anything and send an update."; };
       var btn = h("button", { type: "button", class: "btn solid fb-send", text: fb.sent_at || fb.queued ? againTxt : sendTxt, onclick: function () {
         var text = reportText(fb, names, done, day);
-        if (text.length > 2000) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
+        if (text.length > MAX_REPORT) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
         btn.disabled = true; btn.textContent = tk ? "Saving…" : "Sending…";
         opts.send(text, opts.video && !opts.track ? allVids(fb) : []).then(function (reply) {
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
@@ -1404,9 +1407,11 @@
         if (saveBtn) saveBtn.textContent = fb.saved_at ? "Save the changes for me" : "Save for me";
         if (sendBtn) sendBtn.textContent = fb.sent_at || fb.queued ? "Send an update to " + CO.title : "Send to " + CO.title;
       }
-      function text() {
+      // Sent to Tom it starts with the "⚠️ CUSTOM WORKOUT" line, so the script counts it as a plain message (2,000 at most);
+      // saved for themselves it never leaves the phone and Mac, so it gets a report's room.
+      function text(toCoach) {
         var t = reportText(fb, names, done, day);
-        if (t.length > 2000) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and try again."; return ""; }
+        if (t.length > (toCoach ? MAX_MSG : MAX_REPORT)) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and try again."; return ""; }
         return t;
       }
       function fail(btn, e) { btn.disabled = false; line(); msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't go through. Try again."; }
@@ -1419,7 +1424,7 @@
         }).catch(function (e) { fail(saveBtn, e); });
       } });
       sendBtn = c.coach ? h("button", { type: "button", class: "cw-btn" + (c.primary === "save" ? "" : " main"), onclick: function () {
-        var t = text(); if (!t) return;
+        var t = text(true); if (!t) return;
         sendBtn.disabled = true; sendBtn.textContent = "Sending…";
         c.coach(t).then(function (reply) {
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
