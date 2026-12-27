@@ -1126,12 +1126,12 @@
     // "Next go into decline push ups, elevate…" → bold "Decline push ups", then the rest; numbers in gold.
     // 27 Dec 2026 (F15): "Now do 3 rounds of …", "Begin with …", "Burn out with …", "Exercise 3 is a 45 second hollow hold".
     var LEAD = /^(?:(?:next|then|now|from there|after that|lastly|finally|to finish|and)\s*,?\s*)+(?:(?:go (?:right )?into|move (?:on )?to|hit|do|practice)\s+)?|^(?:begin|start|burn[\s-]*out)\s+with\s+|^exercise\s+\d+\s*(?:is\s+(?:an?\s+(?=\d))?|[:\-–]\s*)/i;
-    var NUM = /(\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?|\d+(?:\s*[-–]\s*\d+)?\s+(?:sets?|rounds?)(?:\s+of\s+(?:an?\s+)?\d+(?:\s*[-–]\s*\d+)?(?:\s+(?:seconds?|secs?|minutes?|mins?|reps?))?)?|\d+(?:\s*[-–]\s*\d+)?\s*(?:seconds?|secs?|minutes?|mins?|reps?)\b)/gi;
+    var NUM = /(\d+\s*(?:sets?\s*)?[x×]\s*(?:AMRAP|max(?:\s+reps?)?|(?:to\s+)?failure)\b|\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?|\d+(?:\s*[-–]\s*\d+)?\s+(?:sets?|rounds?)(?:\s+of\s+(?:an?\s+)?\d+(?:\s*[-–]\s*\d+)?(?:\s+(?:seconds?|secs?|minutes?|mins?|reps?))?)?|\d+(?:\s*[-–]\s*\d+)?\s*(?:seconds?|secs?|minutes?|mins?|reps?)\b)/gi;
     function withNumbers(text) {
       var parts = [], last = 0, m; NUM.lastIndex = 0;
       while ((m = NUM.exec(text))) {
         if (m.index > last) parts.push(text.slice(last, m.index));
-        parts.push(h("span", { class: "num", text: m[0].replace(/(\d)\s*x\s*(\d)/i, "$1×$2") }));
+        parts.push(h("span", { class: "num", text: m[0].replace(/(\d)\s*x\s*(\d|(?=AMRAP|max|to\b|failure))/i, "$1×$2") }));  // D7: "3×AMRAP" in gold too
         last = m.index + m[0].length;
       }
       if (last < text.length) parts.push(text.slice(last));
