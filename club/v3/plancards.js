@@ -150,6 +150,7 @@
     ".wr-ex .above { display: block; color: var(--gold); font-size: 13px; }",
     ".wr-below { border: 1px solid var(--ice); color: var(--ice); padding: 8px 10px; margin: 0 0 8px; font: 600 14px/1.4 var(--body); }",
     ".wr-ex .below { display: block; color: var(--ice); font-size: 13px; }",
+    ".wr-ex .pr { display: block; color: var(--gold); font: 700 12px var(--mono); letter-spacing: .04em; margin-top: 2px; } .wr-ex .pr.first { color: var(--ice); }",
     ".wr-ex .note { display: block; color: var(--text); font-style: italic; font-size: 13px; margin-top: 2px; }",
     ".wr-ex.wr-pick { cursor: pointer; }",
     ".wr-ex.wr-pick:active { background: rgba(255,202,87,.08); }",
@@ -2020,7 +2021,7 @@
       lines.slice(1).forEach(function (l) {
         var m = /^(\d+)\. (.*)$/.exec(l), q = /^(Before|After): "(.*)"$/.exec(l);
         if (m) {
-          var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "", above = "", below = "", note = "", vids = 0;
+          var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "", above = "", below = "", note = "", vids = 0, pr = null, extra = [];
           tally.n++; if (did !== "not done") tally.done++;
           p.slice(2).forEach(function (x) {
             if (/^📝 /.test(x)) note = x.replace(/^📝 /, "");
@@ -2028,7 +2029,12 @@
             else if (/^⬆ Above plan: /.test(x)) above = x.replace(/^⬆ Above plan: /, "");
             else if (/^⬇ Below plan: /.test(x)) below = x.replace(/^⬇ Below plan: /, "");
             else if (/^🎥 \d+ form videos?$/.test(x)) vids = parseInt(x.replace(/^🎥 /, ""), 10);  // 25 Dec 2026
-            else eff = x; });
+            // A PR or first time (24 Dec 2026) is its own badge (27 Dec 2026: it used to take the effort tag's place, so Tom
+            // lost Easy / Normal / Hard and the "N hard" count came up short). Only an effort word is the tag.
+            else if (/^🏆 PR: /.test(x)) pr = { kind: "pr", text: "🏆 PR · " + x.replace(/^🏆 PR: /, "") };
+            else if (/^🆕 First time$/.test(x)) pr = { kind: "first", text: "🆕 First time" };
+            else if (/^(Easy|Normal|Hard|Right)$/.test(x)) eff = x;
+            else if (x.trim()) extra.push(x.trim()); });
           vidTotal += vids;
           if (eff === "Hard") tally.hard++;
           if (below) belows.push(name + " (" + below + ")");
@@ -2038,6 +2044,8 @@
             onclick: ctx.onPick ? (function (nm, dd) { return function () { ctx.onPick(nm, dd); }; })(name, did) : null }, [h("span", { class: "n", text: m[1] }),
             h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, above ? h("span", { class: "above", text: "⬆ Above plan: " + above }) : null,
               below ? h("span", { class: "below", text: "⬇ Below plan: " + below }) : null,
+              pr ? h("span", { class: "pr" + (pr.kind === "first" ? " first" : ""), text: pr.text }) : null,
+              extra.length ? h("span", { class: "did", text: extra.join(" · ") }) : null,
               pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note", text: "“" + note + "”" }) : null,
               vids ? (ctx.videoBox && ctx.videoBox(parseInt(m[1], 10), vids, name, did)) || h("span", { class: "vids", text: "🎥 " + vids + " form video" + (vids === 1 ? "" : "s") }) : null,
               (function () { var lt = ctx.history ? lastTime(ctx.history, name, ctx.at) : null; return lt ? h("span", { class: "last", text: "Last time (" + lt.date + "): " + lt.did }) : null; })()]),
