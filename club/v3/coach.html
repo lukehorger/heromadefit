@@ -1321,8 +1321,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Download sheet (CSV)", disabled: !r.items.length, onclick: download }),
       h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: r.loading || r.refresh === "busy" ? "Refreshing…" : refreshFailed() ? "Try again" : "Refresh",
         disabled: r.loading || r.refresh === "busy", onclick: refreshNow }), refreshNote()]);
-    if (!r.items.length) out.push(tools);
-    if (!r.items.length) return out.concat(r.error ? [] : [h("div", { class: "sheet empty", text: "No clients yet. Your clients show up here after they send the assessment and the Mac has scored it." })]);
+    if (!r.items.length) return out.concat(r.error ? [tools] : [emptyBox(), howBox(true), tools], [pushBox()]);
     var nb = needsBox(); if (nb) out.push(nb);
     var cb = callsBox(); if (cb) out.push(cb);
     // Release B (23 Dec 2026, app review): search, and the list sorted by who needs Tom (unread, then Needs a look), then
@@ -1372,8 +1371,30 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       return call({ action: "coach_template_delete", id: id }).then(function (reply) { if (reply && reply.ok && reply.templates) r.templates = reply.templates; return reply; }); } }));
     if (ciOn()) out.push(HMFCheckin.editor(h, { config: r.checkin, may: true, previewNote: HMFTom.previewNote, render: renderReal,  // his check-in questions (25 Dec 2026, flag)
       save: function (day, qs) { return call({ action: "coach_checkin_questions", day: String(day), questions: JSON.stringify(qs) }).then(function (reply) { if (reply && reply.ok && reply.checkin) r.checkin = reply.checkin; return reply; }); } }));
-    if (window.HMFApp) out.push(HMFApp.box(h, "coach", function (sub) { return call({ action: "coach_push_sub", sub: sub }); }, renderReal));
+    out.push(howBox(false));
+    var pb = pushBox(); if (pb) out.push(pb);
     return out;
+  }
+  function pushBox() { return window.HMFApp ? HMFApp.box(h, "coach", function (sub) { return call({ action: "coach_push_sub", sub: sub }); }, renderReal) : null; }
+  // D50 (27 Dec 2026): a coach with no clients yet sees his assessment link to share and how it works, not a dead end;
+  // the notifications box shows from the start. "How this works" stays folded at the foot of the list after that.
+  function emptyBox() {
+    var link = "https://" + CO.site;
+    var b = h("button", { type: "button", class: "btn solid", style: "margin-top:12px", text: "Copy your assessment link", onclick: function () {
+      (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy your assessment link"; }, 1500); },
+        function () { b.textContent = "Couldn't copy: select the link above"; }); } });
+    return h("div", { class: "sheet", style: "text-align:center" }, [h("p", { style: "margin:0 0 6px;font-weight:700", text: "No clients yet." }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: "Share your assessment link. Everyone who fills it in shows up here as your client." }),
+      h("a", { href: link, target: "_blank", rel: "noopener", style: "color:var(--ice);font:600 16px var(--body);overflow-wrap:anywhere", text: link }), b]);
+  }
+  function howBox(open) {
+    return h("details", { class: "earlier how-it-works", open: open || null }, [h("summary", { text: "How this works" }),
+      h("ol", { class: "howto", style: "margin-top:10px" }, [
+        "Share your assessment link (in a post, a DM, anywhere). It takes a client a few minutes.",
+        "They show up here a few minutes after they send it, with their answers, an AI summary and a nutrition draft for you to check.",
+        "Write their training plan, check the nutrition plan, and send. They see it in the Hero Made Fit app; their app code (under Profile) signs them in.",
+        "Their workout reports, form videos and messages come back here. Needs a look puts who to reply to first at the top; ✓ Handled clears a row.",
+        "Turn on notifications to hear when a client writes."].map(function (t) { return h("li", { text: t }); }))]);
   }
 
   function realDetail(it) {
