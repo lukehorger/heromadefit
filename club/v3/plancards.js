@@ -824,7 +824,7 @@
     }
     // Last week's unsent workout (27 Dec 2026, F47): at midnight into Monday the log key moves to the new week, so a
     // Sunday workout waiting for the next-day report (the nudge Tom likes) vanished. A day whose log from last week has
-    // sets or ticks, no report sent, queued or saved (on this phone, or a report from any device done that week), and was
+    // sets or ticks, no report sent, queued or saved (on this phone, or from any device since the log began), and was
     // last changed under 2 days ago, keeps using last week's log until it's sent or 2 days old, while this week's log
     // for that day is still empty. cur/prev: the day's log keys this week and last week; lines: its exercises.
     // → the key to use, and carried = true when it's last week's.
@@ -833,7 +833,10 @@
       if (dayState(cur) || dayState(prev) !== "going") return { key: cur, carried: false };
       var t = 0; try { t = +localStorage.getItem(prev + "t") || 0; } catch (e) {}
       if (!t || Date.now() - t > 2 * 86400000) return { key: cur, carried: false };
-      if (reportedIn(lines, monday(1).toISOString(), monday(0).toISOString())) return { key: cur, carried: false };
+      // Sent from another device: a report done since the day this log began (a one-day plan can be done twice a week).
+      var fb = {}; try { fb = JSON.parse(localStorage.getItem(prev + "fb") || "{}") || {}; } catch (e) {}
+      var from = new Date(+fb.t0 || t); from.setHours(0, 0, 0, 0);
+      if (reportedIn(lines, from.toISOString(), monday(0).toISOString())) return { key: cur, carried: false };
       return { key: prev, carried: true };
     }
     function prevWeekKey(sentAt) { return "hmf-tp:" + sentAt + ":w" + ymdOf(monday(1)) + ":"; }
