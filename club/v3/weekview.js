@@ -81,6 +81,10 @@
       ".wv-prog{list-style:none;margin:0;padding:0;display:grid;gap:4px}.wv-prog li{display:grid;grid-template-columns:minmax(10rem,16rem) 1fr auto;gap:10px;padding:7px 0;border-top:1px solid var(--frame-dim);font:500 14px var(--mono)}" +
       ".wv-prog li:first-child{border-top:0}.wv-prog b{font:700 14px var(--body)}.wv-prog .up{color:var(--done)}.wv-prog .down{color:var(--ice)}.wv-prog small{color:var(--muted);font:500 11px var(--mono)}" +
       ".wv>*{min-width:0}.wv-once{margin:6px 0 0;font:400 14px/1.6 var(--body);color:var(--text)}.wv-once b{font:700 11px var(--mono);letter-spacing:.06em;color:var(--muted)}" +
+      ".wv-pre{opacity:.55}.wv-chip.wv-planned{border-style:dashed;color:var(--muted)}.wv-day.wv-future h4{opacity:.45}" +
+      ".wv-call{margin:2px 0;padding-top:4px;border-top:2px dashed var(--gold);font:700 11px/1.35 var(--mono);color:var(--gold)}" +
+      ".wv-day.wv-callday{border-left:2px dashed var(--gold)}" +
+      ".wv-prenote{margin:-8px 0 0;font:500 12px var(--mono);color:var(--muted)}.wv-presub{margin:12px 0 4px;font:700 11px var(--mono);letter-spacing:.08em;color:var(--muted);text-transform:uppercase}" +
       ".wv-wk{margin-top:10px}.wv-wk>summary{cursor:pointer;font:700 13px var(--mono);color:var(--ice);padding:6px 0}" +
       "@media (max-width:760px){.wv-pick{justify-items:stretch}.wv-seg{grid-auto-flow:row;grid-template-columns:repeat(2,1fr)}.wv-seg button:last-child{grid-column:1 / -1}" +
         ".wv-prog li{grid-template-columns:1fr auto}.wv-prog li span{grid-column:1 / -1;grid-row:2}}" +
@@ -303,23 +307,35 @@
   // The 7 days as cards (the view's strip; the tests read it): per day, what was DONE that day, one card per workout
   // (kind "done": a planned session, with a small note when it moved; "extra": outside the plan), then the plan days
   // planned that day and not done ("skip" not done, "wait" today, not logged yet).
-  function dayCards(r, sl, ses, sp, now) {
+  // call (since last call, 27 Dec 2026): workouts before it are marked pre ("before your call"), plan days before it are
+  // never "not done" (at most "planned"), and the call's day says where the call falls among its cards (callAt: the
+  // number of cards before it).
+  function dayCards(r, sl, ses, sp, now, call) {
     var out = [];
     for (var t = dayStart(sp.a); t < sp.b; t = addDays(t, 1)) (function (t0) {
       var cards = [];
       ses.filter(function (s) { return dayStart(s.at) === t0; }).forEach(function (s) {
-        var x = s.slot;
-        if (x) cards.push({ kind: "done", label: slotLabel(r, x) + " ✓", note: movedNote(x), slot: x, s: s });
+        var x = s.slot, pre = !!call && s.at < call, mv = x ? movedNote(x) : "";
+        if (x) cards.push({ kind: "done", label: slotLabel(r, x) + " ✓", note: pre ? "before your call" + (mv ? " · " + mv : "") : mv, slot: x, s: s, pre: pre });
         else cards.push({ kind: "extra", label: s.kind === "log" ? logTitle(s) : s.custom ? "Own workout" : "Extra workout",
-          note: s.custom ? "not your plan" : s.kind === "log" ? "other training" : "not in your plan", s: s });
+          note: pre ? "before your call" : s.custom ? "not your plan" : s.kind === "log" ? "other training" : "not in your plan", s: s, pre: pre });
       });
       sl.filter(function (x) { return !x.by && x.date === t0; }).forEach(function (x) {
+        if (call && x.date < call) { cards.push({ kind: "planned", label: slotLabel(r, x), note: "planned · before your call", slot: x, pre: true }); return; }
         var st = slotState(x, now);
         cards.push({ kind: st, label: slotLabel(r, x), note: st === "skip" ? "not done" : "not logged yet", slot: x });
       });
-      out.push({ t: t0, today: t0 === dayStart(now), cards: cards });
+      var d = { t: t0, today: t0 === dayStart(now), future: t0 > dayStart(now), cards: cards, pre: !!call && addDays(t0, 1) <= call };
+      if (call && dayStart(call) === t0) d.callAt = cards.filter(function (c) { return c.s && c.s.at < call; }).length;
+      out.push(d);
     })(t);
     return out;
+  }
+  // For the tests: what "Since last call" shows (the whole weeks, the counts from the call, what came before it).
+  function sinceView(h, it, now) {
+    var sp = rangeOf(it, now, { kind: "since" }), all = sessions(h, it), w = window_(h, it, sp.a, sp.b, all);
+    var S = { a: weekOf(sp.a), b: addDays(weekOf(now), 7) }, wAll = window_(h, it, S.a, Math.min(S.b, addDays(dayStart(now), 1)), all);
+    return { sp: sp, w: w, S: S, days: dayCards(rd(h), wAll.slots, wAll.ses, S, now, sp.a), earlier: wAll.ses.filter(function (s) { return s.at < sp.a; }).length };
   }
   function slotState(x, now) {
     if (x.late) return "moved";
@@ -390,6 +406,17 @@
   function view(h, o) {
     var it = o.it, nm = o.name, r = rd(h), now = Date.now(), sp = rangeOf(it, now), all = sessions(h, it), w = window_(h, it, sp.a, sp.b, all);
     var long = sp.b - sp.a > SHORT_DAYS * DAY, redraw = function () { o.setBack(0); };
+    // Since last call (Luke, 27 Dec 2026: "it doesn't look like I skipped on Monday"): the strip shows whole weeks, from the
+    // Monday of the call's week to the end of this week, with the call marked; what came before the call shows muted and
+    // isn't counted. The numbers still count from the call.
+    var pre = null;
+    if (sp.kind === "since") {
+      var S = { a: weekOf(sp.a), b: addDays(weekOf(now), 7) }, wAll = window_(h, it, S.a, Math.min(S.b, addDays(dayStart(now), 1)), all);
+      var inSince = function (x) { return x.one ? (x.by ? x.by.at >= sp.a : !x.plan.to || x.plan.to > sp.a) : x.date >= sp.a; };
+      pre = { call: sp.a, S: S, allSlots: wAll.slots, allSes: wAll.ses, slots: wAll.slots.filter(function (x) { return !inSince(x); }),
+        ses: wAll.ses.filter(function (s) { return s.at < sp.a; }) };
+      long = S.b - S.a > 21 * DAY;
+    }
     var ses = w.ses, sl = w.slots;
     var reps = ses.filter(function (s) { return s.kind === "report"; }), logs = ses.filter(function (s) { return s.kind === "log"; });
     // Totals.
@@ -409,7 +436,7 @@
     var top = h("div", { class: "wv-top" }, [
       h("div", {}, [h("div", { class: "area", text: sp.area }),
         h("h1", { text: nm + " · " + sp.title }),
-        h("p", { class: "sub", text: (sp.kind === "since" ? dShort(sp.a) + ", " + clockOf(sp.a) : dShort(sp.a)) + " to " + dShort(sp.b - 1) + (sp.b > now ? " · updates by itself every minute" : "") })]),
+        h("p", { class: "sub", text: (pre ? dDay(pre.S.a) + " – " + dShort(pre.S.b - 1) + " shown · counting from the call" : dShort(sp.a) + " to " + dShort(sp.b - 1)) + (sp.b > now ? " · updates by itself every minute" : "") })]),
       rangePicker(h, it, sp, now, redraw)]);
 
     var planned = sl.length;
@@ -426,10 +453,14 @@
     // The 7 days: what was DONE each day, one card per workout on the day it was done (Luke, 27 Dec 2026: a plan day done
     // on another day showed on both days and read as two workouts). Green = a planned session done, with a small note when
     // it moved; plan days not done stay where they were planned; workouts outside the plan in a neutral colour.
-    var days = long ? [] : dayCards(r, sl, ses, sp, now).map(function (d) {
-      return h("div", { class: "wv-day" + (d.today ? " today" : "") }, [h("h4", { text: dDay(d.t) + (d.today ? " · today" : "") })].concat(d.cards.map(function (c) {
-        return h("div", { class: "wv-chip wv-" + c.kind }, [c.label, c.note ? h("small", { text: c.note }) : null]); })));
+    var days = long ? [] : dayCards(r, pre ? pre.allSlots : sl, pre ? pre.allSes : ses, pre ? pre.S : sp, now, pre && pre.call).map(function (d) {
+      var kids = d.cards.map(function (c) { return h("div", { class: "wv-chip wv-" + c.kind + (c.pre ? " wv-pre" : "") }, [c.label, c.note ? h("small", { text: c.note }) : null]); });
+      if (d.callAt != null) kids.splice(d.callAt, 0, h("div", { class: "wv-call", text: "📞 Your call · " + dDay(pre.call) + ", " + clockOf(pre.call) }));
+      return h("div", { class: "wv-day" + (d.today ? " today" : "") + (d.pre ? " wv-preday" : "") + (d.future ? " wv-future" : "") + (d.callAt != null ? " wv-callday" : "") },
+        [h("h4", { text: dDay(d.t) + (d.today ? " · today" : "") })].concat(kids));
     });
+    var earlier = pre ? pre.ses.length : 0;
+    var preNote = earlier ? h("p", { class: "wv-prenote", text: "+" + earlier + (earlier === 1 ? " workout" : " workouts") + " earlier " + (weekOf(pre.call) === weekOf(now) ? "this week" : "that week") + ", before your call" }) : null;
 
     // Tom's plan, day by day.
     var planBox = null;
@@ -446,6 +477,11 @@
         }));
       planBox = h("div", { class: "win wv-sec" }, [h("h2", { text: "YOUR PLAN AGAINST WHAT " + nm.toUpperCase() + " DID" }),
         long ? h("details", {}, [h("summary", { class: "note", style: "cursor:pointer", text: "Every plan day, one by one (" + sl.length + ")" }), planList]) : planList,
+        pre && pre.slots.length ? h("div", { class: "wv-pre" }, [h("p", { class: "wv-presub", text: "Before your call (" + dDay(pre.call) + ")" }), h("ul", { class: "wv-plan" }, pre.slots.map(function (x) {
+          return h("li", {}, [h("span", {}, [h("b", { text: x.one ? planFocus(r, x) : x.day }), h("span", { class: "note", text: " · " + (x.one ? "plan of " + dShort(x.plan.from) : x.sub || planFocus(r, x)) })]),
+            h("span", {}, [h("span", { class: "wv-st wv-" + (x.by ? "done" : "wait"), text: x.by ? "✓ Done " + dShort(x.by.at) : "Planned" }),
+              h("span", { class: "note", style: "display:block", text: x.by ? x.by.items.filter(function (y) { return y.did && y.did !== "not done"; }).length + " of " + x.by.items.length + " exercises done" : "before your call, not counted" })])]);
+        }))]) : null,
         changed.length ? h("p", { class: "note", style: "margin:8px 0 0", text: (changed.length === 1 ? "New plan sent " : "New plans sent ") + changed.map(function (p) { return dShort(p.from); }).join(", ") + "." } ) : null]);
     } else planBox = h("p", { class: "note", style: "margin:0", text: it.training ? "Your plan has no set days for these dates, so each workout is listed as it came." : "No training plan sent yet." });
 
@@ -456,6 +492,7 @@
         var mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
         return mine.length ? h("details", { class: "wv-wk", open: i === all.length - 1 || null }, [h("summary", { text: "Week of " + dShort(wk.mon) + " · " + mine.length + (mine.length === 1 ? " workout" : " workouts") })].concat(mine.map(card))) : null;
       }).filter(Boolean).reverse();
+    if (pre && pre.ses.length) detail = detail.concat([h("div", { class: "wv-pre" }, [h("p", { class: "wv-presub", text: "Before your call (" + dDay(pre.call) + ")" })].concat(pre.ses.map(card)))]);
 
     var ciBox = cis.length ? h("div", { class: "win wv-sec" }, [h("h2", { text: "CHECK-IN" + (cis.length > 1 ? "S" : "") })].concat(cis.map(function (c) {
       return h("div", {}, [h("p", { class: "note", style: "margin:0 0 6px", text: dShort(ms(c.at)) }),
@@ -467,7 +504,7 @@
 
     return h("div", { class: "wv" }, [
       h("button", { type: "button", class: "back", text: o.backLabel || "← Back", onclick: o.close }),
-      top, totals,
+      top, totals, preNote,
       long ? null : h("div", { class: "wv-days", "aria-label": "Each day" }, days),
       long ? weekTable(h, r, sp, sl, ses) : null,
       long ? calendar(h, sp, sl, ses, now) : null,
@@ -631,5 +668,5 @@
   }
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
-    _t: { rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut } };
+    _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut } };
 })(window);
