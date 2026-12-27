@@ -691,6 +691,7 @@
   function refreshDays() { Object.keys(dayRefresh).forEach(function (k) { try { dayRefresh[k](); } catch (e) {} }); }
   // A video's answer (added, or why not), kept by plan week + day + exercise, so whichever page is on screen shows it.
   var fvErrs = {};
+  var rangeTold = false;  // the "Logged 8 reps · tap the number to change it" hint, once per visit (27 Dec 2026)
   var nativeOff = false;  // the iPhone app's own video picker failed this visit: the file box from now on (nativepick.js)
 
   window.HMFPlan = function (h, opts) {
@@ -1094,6 +1095,7 @@
       function weightAbove(j) { return above(j, "w") || lastWeight(j); }
       // Like Hevy (Luke, 22 Dec 2026): each set shows the set above (weight, reps, RIR) and ticking takes it as is.
       function repsShown(j) { return above(j, "r") || repsHint; }
+      function repsFill(shown) { var m = /^(\d+)(?:\s*[-–]\s*\d+)?$/.exec(String(shown || "").trim()); return m ? m[1] : ""; }
       var refs = [];
       function hints() { refs.forEach(function (x, j) { x.w.placeholder = weightAbove(j) || "–"; x.r.placeholder = repsShown(j) || "–";
         if (x.s && x.s.classList.contains("st-rir")) { x.s.options[0].text = above(j, "rir") || "–"; x.s.value = rows[j].rir || ""; x.s.classList.toggle("ph", !rows[j].rir); } }); }
@@ -1130,13 +1132,17 @@
             var was = prNow(); r.done = !r.done;
             if (r.done) {  // like Hevy: an empty box takes what it shows (the weight above, the planned reps)
               if (!String(r.w || "").trim() && weightAbove(j)) r.w = weightAbove(j);
-              if (!String(r.r || "").trim() && /^\d+$/.test(repsShown(j))) r.r = repsShown(j);
+              // A range ("3x8-12", Luke 27 Dec 2026): a quick tick logged ✓ with no count, so Tom saw ticks and Progress
+              // charted the weight as reps. It now takes the bottom of the range, shown in the box to change.
+              var rangeFill = !String(r.r || "").trim() ? repsFill(repsShown(j)) : "";
+              if (rangeFill) r.r = rangeFill;
               if (!timed && !r.rir && above(j, "rir")) r.rir = above(j, "rir");
             }
             if (r.done) { var tNow = Date.now(); if (!fb.t0) fb.t0 = tNow; fb.t1 = tNow; }  // the workout's minutes, for the share card (workoutcard.js)
             var now = notePr(); keep(); draw();
             if (r.done && now && now.j === j && (!was || was.j !== j || was.kind !== now.kind))
               toast(now.kind === "first" ? "🆕 First time logged · " + String(name).slice(0, 40) : "🏆 New PR · " + String(name).slice(0, 40) + " · " + now.text);
+            else if (r.done && rangeFill && rangeFill !== repsShown(j) && !rangeTold) { rangeTold = true; toast("Logged " + rangeFill + (timed ? " sec" : " reps") + " · tap the number to change it"); }
             if (r.done) {
               // Luke, 25 Dec 2026: the final set row (as it stands now) of the day's last exercise ends the workout: no
               // rest timer, and one still running stops. An extra row added with "+ Add set" moves which row that is.
@@ -1652,7 +1658,7 @@
           if (!x.did || x.did === "not done" || !sameEx(x.name, name)) return;
           out.seen = true;
           var sets = setList(x.did);
-          if (!sets.length) sets = (String(x.did).split(" · RIR")[0].match(/\d+(?:\.\d+)?/g) || []).map(function (n) { return { w: 0, r: parseFloat(n) }; });
+          if (!sets.length) sets = plainNums(x.did).map(function (n) { return { w: 0, r: n }; });
           sets.forEach(function (st) { out.score = Math.max(out.score, setScore(st.w, st.r, timed)); });
         });
       });
@@ -1802,6 +1808,12 @@
     // was last done, a small trend line, PR when the newest session beat every earlier one. Tap a row for its full chart.
     // Weighted lifts chart their top set, bodyweight moves their best reps, holds their best seconds, runs and other
     // training (the "Log other training" box) their minutes; weights follow the LB/KG switch.
+    // The counts in "what they did" with no set rows in it: "12, 10 reps", "45 sec". A weight is never one of them: "70 lb ×
+    // ✓, ✓" (sets ticked on a rep range before 27 Dec 2026) has no count, so it isn't charted, or scored, as 70 reps.
+    function plainNums(did) {
+      return (String(did || "").split(" · RIR")[0].replace(/\d+(?:\.\d+)?\s*(?:lb|kg)\s*×/g, " ").match(/\d+(?:\.\d+)?/g) || [])
+        .map(Number).filter(function (n) { return n > 0; });
+    }
     function metricOf(did) {
       var t = String(did || "");
       var sets = setList(t), top = Math.max.apply(null, sets.map(function (s) { return s.w; }).concat([0]));
@@ -1809,7 +1821,7 @@
         var bs = null; sets.forEach(function (x) { if (x.w > 0 && (!bs || setScore(x.w, x.r) > setScore(bs.w, bs.r))) bs = x; });
         return { kind: "w", v: top, score: setScore(bs.w, bs.r), set: bs };
       }
-      var nums = (t.split(" · RIR")[0].match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(function (n) { return n > 0; });
+      var nums = plainNums(t);
       if (!nums.length) return null;
       var v = Math.max.apply(null, nums);
       return { kind: /\bsec/.test(t) ? "sec" : /\bmin/.test(t) ? "min" : "reps", v: v, score: v };
