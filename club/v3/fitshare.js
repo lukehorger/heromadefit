@@ -1,6 +1,6 @@
 // Fit-call shares on Coach Tom's dashboard (25 Dec 2026; flag fitcall_share, off by default, see tomfeat.js).
 // A free member who books his free intake call can tick "Share my app data with Coach Tom" (fitcall.js, SHARE_TICK;
-// the page then sends fitcall_share with its last 10 workouts). For 14 days Tom sees their first name, rank, ranked
+// the page then sends fitcall_share with its last 10 workouts). For up to 30 days (was 14; Luke 27 Dec) Tom sees their first name, rank, ranked
 // stats and those workouts here, so he can look before the call. Never their health answers, age, weight or messages.
 (function (g) {
   "use strict";
@@ -17,7 +17,7 @@
   function coachBox(h, shares, report) {
     if (!shares || !shares.length) return null;
     return h("div", { class: "win" }, [h("h2", { text: "FIT-CALL SHARES" }),
-      h("p", { class: "note", style: "margin:0 0 10px", text: "People booking your free call who chose to share their app data with you. Each shows for 14 days." }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: "People booking your free call who chose to share their app data with you. Each shows for up to 30 days." }),
       h("div", { style: "display:grid;gap:10px" }, shares.map(function (x) {
         return h("div", { class: "fs-one" }, [h("h3", {}, [(x.name || "A member") + " ", x.rank ? h("i", { text: x.rank + "-RANK" }) : null]),
           h("p", { class: "note", style: "margin:0", text: x.workouts + " workout" + (x.workouts === 1 ? "" : "s") + " logged · shared " + day(x.shared_at) + ", until " + day(x.until) }),

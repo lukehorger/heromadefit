@@ -23,7 +23,7 @@
 // every free member who sees the card. SHARE = false hides it whatever the script says. With the tick on, tapping
 // "See if it's a fit · free call" opens Calendly as always and, alongside, sends fitcall_share (share=1) with the last 10
 // workout reports and training logs on this phone (only texts starting "📋 WORKOUT REPORT" or "✅ TRAINING LOG"; never
-// health answers, weight or messages) and how many it holds. The script keeps them for 14 days for Coach Tom's
+// health answers, weight or messages) and how many it holds. The script keeps them for up to 30 days (Luke 27 Dec; was 14) for Coach Tom's
 // dashboard (fitshare.js). While a share runs, Profile shows "Sharing your app data with Coach Tom until <date> · Stop
 // sharing" (share=0). The script's result doesn't carry the share yet, so this device keeps its own copy after a send
 // (hmf-fitcall-share:<link number>: {shared_at, until}); if the result ever has fitcall_share, take() follows it.
@@ -148,7 +148,7 @@
       tick = h("div", { style: "margin:0 0 12px" }, [
         h("label", { for: "fc-share-" + where, style: "display:flex;gap:10px;align-items:flex-start;font:400 15px/1.45 var(--body);cursor:pointer" },
           [box, "Share my app data with " + c + " for this call"]),
-        h("p", { class: "note", style: "margin:4px 0 0 30px", text: "Your rank, scores and last 10 workouts, for 14 days. Stop anytime on Profile." })]);
+        h("p", { class: "note", style: "margin:4px 0 0 30px", text: "Your rank, scores and last 10 workouts, for up to 30 days. Stop anytime on Profile." })]);
     }
     var a = h("a", { class: "cta alt", href: url(ctx, where), target: "_blank", rel: "noopener", text: "See if it's a fit · free call",
       onclick: function () {
