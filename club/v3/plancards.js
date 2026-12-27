@@ -2821,22 +2821,38 @@
     }
     // A plan log (key: "hmf-tp:<sent_at>:w<Monday>:" + the day's part) begun before that reading, and its plan's lines
     // (raw, as exerciseList gets them): when the old and new card lists differ, its ticks and sets move to the card that
-    // now shows the same plan line (an old card's line split in two: the first of them). Checked once per log (key+"lv"),
-    // only for a log with something in it; a plan sent, or a log begun, after the change is already by today's places.
-    // Changes nothing else and doesn't count as touching the day. exerciseList, dayStatus and today() call it first.
+    // now shows the same plan line (an old card's line split in two: the first of them). Only for a log with something in
+    // it. Changes nothing else and doesn't count as touching the day. exerciseList, dayStatus and today() call it first.
+    // R2-16, R2-2 (27 Dec 2026): which places a log uses is decided by which page saved it, not only by the clock. A log
+    // last touched before 07:05:49 is old places, as before (by its last touch now, not its first set). After that, the
+    // stored log says which page saved it: every page from 06:14 on saves each exercise's entry with an "amrap" field
+    // (ex.amrap, even when ""); the pages before never did. So sets with no "amrap" were only ever saved by an older page:
+    // old places, even when logged after 07:05 on a phone still showing yesterday's saved page, and on a plan sent since
+    // (R2-16). Sets with "amrap" were saved by a newer page: today's places; a log begun before 07:05 and carried on by a
+    // newer page (R2-2) is a mix nobody can pull apart, so it stays as it is. A log of ticks only has no such mark: the
+    // clock, as before. (The 06:14-07:05 page had "amrap" and the older places: only its own logs touched before 07:05,
+    // which the clock covers, are told apart.)
+    // Stamped key+"lv" "3" (checked) or "3m" (moved). The 11:23 page's "2" (checked by the clock) is checked again here;
+    // its "2m" (moved) never moves twice.
     var LV_AT = Date.UTC(2026, 11, 27, 17, 5, 49);
     function fixLog(key, raw) {
       if (!key || !raw || !raw.length) return;
       try {
-        if (localStorage.getItem(key + "lv")) return;
+        var lv = localStorage.getItem(key + "lv");
+        if (lv && lv !== "2") return;
         var sent = /^hmf-tp:(.+?):w\d{4}-\d\d-\d\d:/.exec(key);
         if (!sent) return;
         var fs0 = localStorage.getItem(key + "fb"), fb = fs0 ? JSON.parse(fs0) || {} : null, ex = (fb && fb.ex) || {};
         var oldSrc = groupsV1(raw), newSrc = groups(raw).src, top = Math.max(oldSrc.length, newSrc.length), tk = [], any = Object.keys(ex).length > 0;
         for (var i = 0; i < top; i++) { tk[i] = localStorage.getItem(key + i) === "1"; if (tk[i]) any = true; }
         if (!any) return;  // nothing logged yet: whatever is logged from now on is by today's places
-        var t = (fb && +fb.t0) || +localStorage.getItem(key + "t") || 0;
-        if ((Date.parse(sent[1]) || 0) >= LV_AT || t >= LV_AT || oldSrc.join() === newSrc.join()) { localStorage.setItem(key + "lv", "2"); return; }
+        var first = (fb && +fb.t0) || 0, last = Math.max(+localStorage.getItem(key + "t") || 0, (fb && +fb.t1) || 0, first), keys = Object.keys(ex);
+        var marked = keys.some(function (k) { return ex[k] && typeof ex[k] === "object" && Object.prototype.hasOwnProperty.call(ex[k], "amrap"); });
+        // Old places: all of it before 07:05:49 (or before the day stamps of 25 Dec), or (R2-16) sets only ever saved by a
+        // page from before 06:14, used after 07:05. Otherwise today's places: saved by a newer page (one begun before 07:05
+        // too is the R2-2 mix, left as it is), or ticks only touched after 07:05.
+        var old = !last || last < LV_AT || (keys.length > 0 && !marked);
+        if (!old || oldSrc.join() === newSrc.join()) { localStorage.setItem(key + "lv", "3"); return; }
         var to = oldSrc.map(function (r, i) {
           var s = i - oldSrc.indexOf(r), c = []; newSrc.forEach(function (x, j) { if (x === r) c.push(j); });
           return c.length ? c[Math.min(s, c.length - 1)] : -1;
@@ -2851,7 +2867,7 @@
         });
         for (i = 0; i < top; i++) { if (nt[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); }
         if (fb) { fb.ex = nx; localStorage.setItem(key + "fb", JSON.stringify(fb)); }
-        localStorage.setItem(key + "lv", "2m");
+        localStorage.setItem(key + "lv", "3m");
       } catch (e) {}
     }
     // "Take 2-3 minutes resting", "Rest 90 sec", "1 min rest" → seconds (the lower end), else 0.
