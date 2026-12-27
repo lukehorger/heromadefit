@@ -402,6 +402,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   details.earlier summary { display: flex; align-items: center; }
   .need-row { min-height: 44px; }
 }
+/* D17: on a phone the two helper lines above the list hide (the buttons say what they do), so a client shows on the first screen. */
+@media (max-width: 639px) { .ph-hide { display: none; } }
 </style>
 <div class="motes" id="motes" aria-hidden="true"></div>
 <div class="app wide">
@@ -725,7 +727,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function find(token) { return r.items.filter(function (it) { return it.token === token; })[0]; }
   // Opening a client, from the list, Needs a look, a call or the calendar: one place, so Back and the list position work
   // the same from each (D12, D16, D17).
-  function openClient(it) { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); pushView(); renderReal(); window.scrollTo(0, 0); }
+  function openClient(it) { if (!r.open && !r.week) r.listY = window.scrollY; r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); pushView(); renderReal(); window.scrollTo(0, 0); }
   // D12 (27 Dec 2026): each client and "Their training" view is a step in the browser's history, so a phone's Back
   // gesture or button goes back to the client list (or to the client), as the "← All clients" buttons do, instead of
   // leaving the dashboard. The address stays the same. A reload reopens the view he was on. Clients are named in the
@@ -747,14 +749,15 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // Back from a client or "Their training": the history's own Back when we put a step there, else straight to the list.
   function goBack() {
     if (r.depth > 0) { history.back(); return; }
-    r.week = null; r.open = null; r.confirm = null; renderReal(); window.scrollTo(0, 0);
+    r.week = null; r.open = null; r.confirm = null; renderReal(); window.scrollTo(0, r.listY || 0);
   }
+  function onList() { return !r.open && !r.week; }
   if (KEY) {
     r.boot = history.state && history.state.hmf ? history.state : null;  // a reload: the view he was on, once the list is in
     window.addEventListener("popstate", function (e) {
       var st = e.state && e.state.hmf ? e.state : { v: "list" };
       r.depth = st.d || 0;
-      setView(st); renderReal(); window.scrollTo(0, 0);
+      setView(st); renderReal(); window.scrollTo(0, onList() ? r.listY || 0 : 0);  // D17: the list where he left it
     });
   }
   function name(it) { return it.card.first_name || "this client"; }
@@ -1167,7 +1170,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     rows.sort(function (a, b) { return order[a.sg.kind] - order[b.sg.kind] || (a.sg.at < b.sg.at ? 1 : -1); });
     var ago = function (iso) { var d = Math.floor((Date.now() - Date.parse(iso)) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; };
     return h("div", { class: "win needs" }, [h("h2", { text: "NEEDS A LOOK · " + rows.length }),
-      h("p", { class: "note", style: "margin:0 0 6px", text: "Who to message first, from their workout reports. Tap ✓ Handled once you've dealt with it; a new plan clears it too. Form videos stay here until you've watched them." }),
+      h("p", { class: "note ph-hide", style: "margin:0 0 6px", text: "Who to message first, from their workout reports. Tap ✓ Handled once you've dealt with it; a new plan clears it too. Form videos stay here until you've watched them." }),
       h("div", {}, rows.slice(0, 8).map(function (x) {
         var t = x.it.token, hd = (r.handling = r.handling || {})[t], herr = (r.handErr = r.handErr || {})[t];
         // D16 (27 Dec 2026): ✓ Handled is its own button beside the row (not inside the one that opens the client), and it
@@ -1222,10 +1225,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           b.link && /^https:\/\//.test(b.link) ? h("a", { class: "call-join", href: b.link, target: "_blank", rel: "noopener", text: live ? "Join now" : "Call link" }) : h("span", { class: "note", text: "Link in your calendar" }),
           fvCallNote(it) ? h("span", { class: "call-note", text: fvCallNote(it) }) : null]);
       })),
-      h("p", { class: "note", style: "margin:8px 0 0", text: "Times are in your time zone. Tap a name to open that client before the call." }),
-      window.HMFPlan && HMFPlan(h).calendar ? HMFPlan(h).calendar(calls.map(function (it) {
+      h("p", { class: "note ph-hide", style: "margin:8px 0 0", text: "Times are in your time zone. Tap a name to open that client before the call." }),
+      window.HMFPlan && HMFPlan(h).calendar ? calFold(HMFPlan(h).calendar(calls.map(function (it) {
         return { start: it.booking.start, title: name(it), link: it.booking.link, note: fvCallNote(it), open: function () { openClient(it); } };
-      }), "coach-calls") : null]);
+      }), "coach-calls")) : null]);
+  }
+  // D17 (27 Dec 2026): on a phone the calendar folds behind "Show calendar", so his clients are on the first screen.
+  // His choice is kept on this device. On a wider screen it shows as before.
+  function calFold(cal) {
+    if (!(window.matchMedia && matchMedia("(max-width: 899px)").matches)) return cal;
+    var open = false; try { open = localStorage.getItem("hmf-cal-open") === "1"; } catch (e) {}
+    var d = h("details", { class: "earlier calfold", open: open || null }, [h("summary", { text: "Show calendar" }), cal]);
+    d.addEventListener("toggle", function () { try { localStorage.setItem("hmf-cal-open", d.open ? "1" : "0"); } catch (e) {} });
+    return d;
   }
   // "Form videos to watch before your call on Tue" on a call within 3 days (25 Dec 2026).
   function fvCallNote(it) {
@@ -1950,6 +1962,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   // "Last 7 days" of one client (27 Dec 2026, weekview.js): their week in one full-width view; Back returns to where he was.
   function openWeek(it) {
+    if (onList()) r.listY = window.scrollY;  // D17
     r.week = { token: it.token, back: 0, from: r.open || "" };
     if (!r.open) { (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); }
     pushView(); renderReal(); window.scrollTo(0, 0);
@@ -1957,7 +1970,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function weekView(it) {
     return HMFWeek.view(h, { it: it, name: name(it), back: r.week.back, backLabel: r.week.from ? "← Back to " + name(it) : "← All clients",
       setBack: function (n) { r.week.back = n; renderReal(); },
-      close: function () { if (r.depth > 0) { history.back(); return; } var from = r.week.from; r.week = null; r.open = from && find(from) ? from : null; renderReal(); window.scrollTo(0, 0); },
+      close: function () { if (r.depth > 0) { history.back(); return; } var from = r.week.from; r.week = null; r.open = from && find(from) ? from : null; renderReal(); window.scrollTo(0, onList() ? r.listY || 0 : 0); },
       video: function (m) { return fvReport(it, m); } });
   }
 
