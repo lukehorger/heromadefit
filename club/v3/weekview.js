@@ -405,11 +405,14 @@
     return { sets: out, kind: kind };
   }
   function lbs(s) { var n = parseFloat(s.r); return s.w > 0 && n > 0 ? (s.u === "kg" ? s.w * 2.20462 : s.w) * n : 0; }
-  // An exercise Tom planned as all-out (AMRAP, to failure, max reps): never above or below plan.
+  // An exercise Tom planned as all-out (AMRAP, to failure, max reps) in every set: never above or below plan.
+  // D25 (27 Dec 2026): the report card's rule (plancards.js amrapOf), so "2x20 with barbell 1xAMRAP with 95lb" (an extra
+  // AMRAP set after the planned ones) keeps its below-plan flag here as on the report card and in Needs a look.
   var ALLOUT = /AMRAP\b|\bmax(?:imum)?\s+(?:set|reps?|effort)\b|\bmax\s+out\b|\b(?:to|till|til|until)\s+(?:complete\s+|total\s+|full\s+)?failure\b|\bas\s+many\s+(?:reps\s+)?as\s+(?:possible|you\s+can)\b/i;
   function allOut(r, name, slot) {
     var line = slot ? slot.lines.filter(function (l) { return r.sameEx(name, l); })[0] : "";
     var t = String(line || name);
+    if (r.amrapOf && r.planOf) return r.amrapOf(t, line ? r.planOf(t).end : 0) === "all";
     return ALLOUT.test(t) && !/\b(?:last|final)\s+set\b|\bthen\b|\bplus\b|\+/i.test(t);
   }
   // The rest of a report line: effort, note, flags, PR, pain, videos.
