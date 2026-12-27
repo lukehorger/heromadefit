@@ -290,7 +290,11 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .need-row.above .need-i { color: var(--gold); }
 .need-row.quiet .need-i { color: var(--muted); }
 .need-when { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.need-ok { font: 700 12px var(--body); color: var(--done); border: 1px solid var(--done); padding: 6px 9px; cursor: pointer; }
+.need-ok { font: 700 12px var(--body); color: var(--done); border: 1px solid var(--done); background: none; padding: 6px 9px; cursor: pointer; }
+.need-ok.undo { color: var(--gold); border-color: var(--gold-dim); }
+.need-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; border-top: 1px solid var(--frame-dim); }
+.need-line:first-child { border-top: none; }
+.need-line .need-row { border-top: none; }
 .win.needs { border-color: var(--gold); }
 /* Form-check videos (25 Dec 2026): one calm blue badge, never the red of pain. */
 .fv-badge { display: inline-block; margin-top: 4px; padding: 2px 8px; border: 1px solid rgba(178,227,255,.6); border-radius: 999px; color: var(--ice); background: rgba(77,186,255,.08); font: 700 11px var(--mono); letter-spacing: .03em; max-width: 100%; white-space: normal; }
@@ -387,6 +391,16 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
    when he taps into one (plan boxes, date and time fields, template and check-in fields). Zoom itself is never blocked. */
 @media (max-width: 899px), (pointer: coarse) {
   #main textarea, #main select, #main input:not([type=checkbox]):not([type=radio]):not([type=range]) { font-size: 16px !important; }
+}
+/* D16 (27 Dec 2026): on a phone or tablet every button and link he taps is at least 44 px tall (Apple's guide). */
+.back { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 899px), (pointer: coarse) {
+  #main .btn, .need-ok, .need-go, .rep-reply, .quick-b, .pk-chip, .call-who, .fv-chip, .fv-reply, .fv-keep, .fv-guard button, #main .cal-btn,
+  #main .seg button, #main .chip, details.earlier summary, footer .signout { min-height: 44px; }
+  .call-join, .need-go, #main .cal-join { display: inline-flex; align-items: center; min-height: 44px; }
+  #main .wk-open, #main .cal-ev button { min-height: 44px; }
+  details.earlier summary { display: flex; align-items: center; }
+  .need-row { min-height: 44px; }
 }
 </style>
 <div class="motes" id="motes" aria-hidden="true"></div>
@@ -704,6 +718,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     })(0);
   }
   function find(token) { return r.items.filter(function (it) { return it.token === token; })[0]; }
+  // Opening a client, from the list, Needs a look, a call or the calendar: one place, so Back and the list position work
+  // the same from each (D12, D16, D17).
+  function openClient(it) { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); }
   function name(it) { return it.card.first_name || "this client"; }
   function day(iso) {
     var d = iso ? new Date(iso) : null;
@@ -1116,14 +1133,31 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     return h("div", { class: "win needs" }, [h("h2", { text: "NEEDS A LOOK · " + rows.length }),
       h("p", { class: "note", style: "margin:0 0 6px", text: "Who to message first, from their workout reports. Tap ✓ Handled once you've dealt with it; a new plan clears it too. Form videos stay here until you've watched them." }),
       h("div", {}, rows.slice(0, 8).map(function (x) {
-        return h("button", { type: "button", class: "need-row " + x.sg.kind, onclick: function () { r.open = x.it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[x.it.token] = lastSeen(x.it); seen(x.it); renderReal(); window.scrollTo(0, 0); } }, [
+        var t = x.it.token, hd = (r.handling = r.handling || {})[t], herr = (r.handErr = r.handErr || {})[t];
+        // D16 (27 Dec 2026): ✓ Handled is its own button beside the row (not inside the one that opens the client), and it
+        // waits 5 seconds with Undo before it saves, so a tap meant for the client can be taken back.
+        var open = h("button", { type: "button", class: "need-row " + x.sg.kind, style: hd ? "opacity:.55" : null, onclick: function () { openClient(x.it); } }, [
           h("span", { class: "need-i", text: icon[x.sg.kind] }), h("span", { class: "need-t" }, [h("b", { text: name(x.it) }), " · " + x.sg.text]),
-          h("span", { class: "need-when" }, [x.sg.kind === "quiet" ? "" : ago(x.sg.at), x.sg.kind === "video" ? h("span", { class: "need-go", text: "Watch" }) : h("span", { class: "need-ok", role: "button", tabindex: "0", text: "✓ Handled", onclick: function (e) {
-            e.stopPropagation(); var el = e.target; el.textContent = "…";
-            call({ action: "coach_handled", token: x.it.token }).then(function (reply) {
-              if (reply && reply.ok) { x.it.handled_at = reply.handled_at || new Date().toISOString(); renderReal(); } else el.textContent = "✓ Handled";
-            }).catch(function () { el.textContent = "✓ Handled"; }); } })])]);
+          h("span", { class: "need-when" }, [x.sg.kind === "quiet" ? "" : ago(x.sg.at), x.sg.kind === "video" ? h("span", { class: "need-go", text: "Watch" }) : null])]);
+        var side = x.sg.kind === "video" ? null : hd
+          ? h("button", { type: "button", class: "need-ok undo", "aria-label": "Handled. Undo", text: hd.busy ? "…" : "Handled · Undo", disabled: !!hd.busy, onclick: function () { clearTimeout(hd.timer); delete r.handling[t]; renderReal(); } })
+          : h("button", { type: "button", class: "need-ok", text: herr ? "✓ Handled (try again)" : "✓ Handled", onclick: function () { handleLater(x.it); } });
+        return h("div", { class: "need-line" }, [open, side]);
       }))]);
+  }
+  function handleLater(it) {
+    var t = it.token, hd = r.handling[t] = { busy: false };
+    delete r.handErr[t];
+    hd.timer = setTimeout(function () {
+      if (r.handling[t] !== hd) return;  // undone
+      hd.busy = true; quietRender();
+      call({ action: "coach_handled", token: t }).then(function (reply) {
+        delete r.handling[t];
+        if (reply && reply.ok) it.handled_at = reply.handled_at || new Date().toISOString(); else r.handErr[t] = true;
+        quietRender();
+      }).catch(function () { delete r.handling[t]; r.handErr[t] = true; quietRender(); });
+    }, 5000);
+    renderReal();
   }
   // Personal code (Luke, 23 Dec 2026): instead of a link, Tom tells the client "download Hero Made Fit and enter your
   // code". The code opens only this client's page.
@@ -1148,13 +1182,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         var b = it.booking, st = new Date(b.start), live = Date.parse(b.start) - now < 15 * 60000;
         return h("div", { class: "call-row" + (live ? " soon" : "") }, [
           h("div", { class: "call-when" }, [h("b", { text: dayOf(b.start) }), h("span", { text: st.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })]),
-          h("button", { type: "button", class: "call-who", text: name(it), onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }),
+          h("button", { type: "button", class: "call-who", text: name(it), onclick: function () { openClient(it); } }),
           b.link && /^https:\/\//.test(b.link) ? h("a", { class: "call-join", href: b.link, target: "_blank", rel: "noopener", text: live ? "Join now" : "Call link" }) : h("span", { class: "note", text: "Link in your calendar" }),
           fvCallNote(it) ? h("span", { class: "call-note", text: fvCallNote(it) }) : null]);
       })),
       h("p", { class: "note", style: "margin:8px 0 0", text: "Times are in your time zone. Tap a name to open that client before the call." }),
       window.HMFPlan && HMFPlan(h).calendar ? HMFPlan(h).calendar(calls.map(function (it) {
-        return { start: it.booking.start, title: name(it), link: it.booking.link, note: fvCallNote(it), open: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } };
+        return { start: it.booking.start, title: name(it), link: it.booking.link, note: fvCallNote(it), open: function () { openClient(it); } };
       }), "coach-calls") : null]);
   }
   // "Form videos to watch before your call on Tue" on a call within 3 days (25 Dec 2026).
@@ -1196,7 +1230,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (q && !shown.length) out.push(h("p", { class: "note", text: "No client called \"" + r.q + "\"." }));
     out.push(h("div", { class: "clients" }, shown.map(function (it) {
       var st = status(it);
-      var card = h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }, [
+      var card = h("button", { type: "button", class: "client", onclick: function () { openClient(it); } }, [
         face(it),
         h("div", { class: "who" }, [h("b", { text: name(it) }), h("span", { text: line(it) }),
           (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })(),
