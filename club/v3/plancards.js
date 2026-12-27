@@ -838,10 +838,11 @@
     return changed ? out : (msgs || []);
   }
   // D8 (27 Dec 2026): a client who writes discomfort in a note ("Lower back felt arched on the last sets") instead of
-  // tapping Pain. A note that names a joint, the back or the neck, or uses a pain word, counts as pain everywhere pain
-  // counts (Needs a look, the card's pain pill, the report card, Their training, Progress); the words stay theirs.
+  // tapping Pain. A note that names a joint, the back or the neck (not "shoulder width", "knee height", "hip thrust"), or
+  // uses a pain word, counts as pain everywhere pain counts (Needs a look, the card's pain pill, the report card, Their
+  // training, Progress); the words stay theirs.
   var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable)\b/i;
-  var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b/i;
+  var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b(?![\s-]+(?:width|wide|height|high|level|distance|apart|press(?:es)?|thrusts?|hinges?|raises?|straps?|wraps?|sleeves?|circles?|rolls?|dislocates?|taps?|bridges?)\b)/i;
   function notePain(t) { t = String(t || ""); return !!t && (NOTE_HURT.test(t) || NOTE_BODY.test(t)); }
   function customLabel(l) { return CUSTOM_RX.test(String(l || "")) ? String(l) : "\u26A0\uFE0F CUSTOM WORKOUT · not part of " + CO.poss(CO.title) + " plan"; }
   var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
