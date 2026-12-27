@@ -695,6 +695,11 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       r.templates = Array.isArray(reply.templates) ? reply.templates : [];  // plan templates (flag templates)
       r.away = reply.away && reply.away.until ? reply.away : null;  // his away note (flag away)
       r.readMarks = reply.read_marks === true;  // D52: the script keeps his read marks (coach_read); until then, none are sent
+      // R1-18 (27 Dec 2026): each client listed before keeps its object, with the new list copied onto it. A redraw held
+      // back while Tom types leaves buttons that point at the objects they were drawn from; a send, Undo, message,
+      // schedule or Handled from one of them then lands on the client he sees, not on a copy the page no longer shows.
+      var had = {};
+      r.items.forEach(function (o) { had[o.token] = o; });
       r.items = (reply.items || []).map(function (it) {
         var card = it && it.card;
         if (typeof card === "string") { try { card = JSON.parse(card); } catch (e) { card = null; } } // stored as card_json
@@ -713,7 +718,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           scheduled: Array.isArray(it.scheduled) ? it.scheduled : [],  // plans waiting to go out (27 Dec 2026, flag scheduled)
           released: Array.isArray(it.released) ? it.released : [],  // scheduled plans that went out lately (27 Dec 2026, D44)
           owner: !!it.owner, checkins: Array.isArray(it.checkins) ? it.checkins : [] } : null;  // Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
-      }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
+      }).filter(Boolean).map(function (o) { return had[o.token] ? Object.assign(had[o.token], o) : o; })  // R1-18
+        .sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       r.items.forEach(keepMine);  // a message just sent that this list doesn't have yet stays on screen (D38)
       sweepLocal();  // D36: drafts and markers of clients no longer listed
       restoreDrafts();  // unsent plan drafts kept on this phone (27 Dec 2026)
