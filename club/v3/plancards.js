@@ -276,7 +276,10 @@
     ".tp-iv-said { margin: 0; font: 500 13px/1.4 var(--body); color: var(--done, #5fedbb); } .tp-iv-said[hidden] { display: none; }",
     ".tp-wt { display: inline-block; margin: 4px 6px 0 0; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font: 700 12px/1.5 var(--mono); }",
     ".tp-link { display: inline-block; margin: 6px 6px 0 0; padding: 8px 12px; min-height: 36px; box-sizing: border-box; border-radius: 999px; border: 1px solid var(--ice); color: var(--ice); font: 600 13px/1.3 var(--body); text-decoration: none; overflow-wrap: anywhere; }",
-    ".bubble .tp-link { display: block; margin: 6px 0; text-align: center; }"
+    // A link in a message sits in the text, with any . , ! ? ) right after it kept beside it (27 Dec 2026: a block
+    // button pushed "." to the start of the next line, ". See you Monday!").
+    ".bubble .tp-link { display: inline-block; max-width: 100%; margin: 4px 0; text-align: center; vertical-align: middle; white-space: normal; }",
+    ".tp-link-w { white-space: nowrap; }"
   ].join("\n");
   document.head.appendChild(st);
   // Watch Coach Tom (and, Luke-only, the YouTube search link): styles only once there are clips (the preview, or
@@ -343,7 +346,13 @@
     if (!ON_LINKS) return [];
     return (String(text || "").match(URL_RE) || []).map(trimUrl).map(safeUrl).filter(Boolean);
   }
-  function noLinks(text) { return ON_LINKS ? String(text || "").replace(URL_RE, " ").replace(/\(\s*\)/g, " ").replace(/\s*[-–:]\s*$/, "").replace(/\s{2,}/g, " ").trim() : String(text || ""); }
+  // The line without its links. A . , ! ? ) right after a link stays ("the demo: https://… Do it slowly." keeps its full
+  // stop: "the demo. Do it slowly.").
+  function noLinks(text) {
+    if (!ON_LINKS) return String(text || "");
+    return String(text || "").replace(URL_RE, function (u) { return " " + u.slice(trimUrl(u).length); }).replace(/\(\s*\)/g, " ")
+      .replace(/\s+([.,!?;:)\]])/g, "$1").replace(/[:;,]([.!?])/g, "$1").replace(/\s*[-–:]\s*$/, "").replace(/\s{2,}/g, " ").trim();
+  }
   var VIDEO_HOSTS = /(?:^|\.)(?:youtube\.com|youtu\.be|vimeo\.com|instagram\.com|tiktok\.com|loom\.com|facebook\.com|fb\.watch)$/i;
   function linkLabel(u) {
     var host = new URL(u).hostname.replace(/^www\.|^m\./i, "");
@@ -361,9 +370,15 @@
     while ((m = URL_RE.exec(s))) {
       var raw = trimUrl(m[0]), safe = safeUrl(raw);
       if (!safe) continue;
-      if (m.index > last) out.push(s.slice(last, m.index));
-      out.push(linkBtn(h, safe));
+      var before = s.slice(last, m.index), open = /[(\["“‘']$/.exec(before);
+      if (open) before = before.slice(0, -1);
+      if (before) out.push(before);
       last = m.index + raw.length;
+      // ". See you Monday!": the punctuation right after the link (and a "(" right before it) goes with its button, so it
+      // can't start the next line or be left at the end of one.
+      var tail = /^[.,!?;:)\]"”’']+/.exec(s.slice(last));
+      if (tail) last += tail[0].length;
+      out.push(open || tail ? h("span", { class: "tp-link-w" }, [open ? open[0] : null, linkBtn(h, safe), tail ? tail[0] : null]) : linkBtn(h, safe));
     }
     if (last < s.length) out.push(s.slice(last));
     return out;
