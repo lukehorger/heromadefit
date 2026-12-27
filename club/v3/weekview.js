@@ -168,10 +168,12 @@
 
   // --- What happened -------------------------------------------------------------------------------------------------
   var CUSTOM = /^\u26A0\uFE0F?\s*CUSTOM WORKOUT\b/;
+  // A report a later "Send an update" replaced isn't another workout (D19, plancards.js latestReports).
+  function latest(msgs) { return g.HMFPlan && g.HMFPlan.latestReports ? g.HMFPlan.latestReports(msgs || []) : (msgs || []); }
   // Their workout reports and other training, each with the day it was done (the report's own date), oldest first.
   function sessions(h, it) {
     var r = rd(h);
-    return (it.messages || []).filter(function (m) { return m && m.from === "client"; }).map(function (m) {
+    return latest(it.messages).filter(function (m) { return m && m.from === "client"; }).map(function (m) {
       var lines = String(m.text || "").split("\n"), custom = CUSTOM.test(lines[0]) && lines.length > 1;
       var text = custom ? lines.slice(1).join("\n") : String(m.text || "");
       var kind = /^📋 WORKOUT REPORT/.test(text) ? "report" : /^✅ TRAINING LOG/.test(text) ? "log" : "";

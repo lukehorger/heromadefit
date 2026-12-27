@@ -154,6 +154,7 @@
 
   // The draft: {text, changes: [{kind up|hold|down|pain|none, ex, why}], reports: n}.
   function draft(plan, msgs, planAt) {
+    if (g.HMFPlan && g.HMFPlan.latestReports) msgs = g.HMFPlan.latestReports(msgs || []);  // an updated report counts once (D19)
     var reps = (msgs || []).filter(function (m) { return m && m.from === "client" && REPORT.test(m.text || ""); });
     var since = reps.filter(function (m) { return !planAt || m.at > planAt; });
     if (!since.length) since = reps.filter(function (m) { return Date.now() - Date.parse(m.at) < 10 * 86400000; });

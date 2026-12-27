@@ -1438,10 +1438,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function reportsBox(it) {
     if (srOn()) srMark(it);
     var reps = it.messages.filter(isReport).slice(-30).reverse(), s0 = (r.prevSeen || {})[it.token] != null ? r.prevSeen[it.token] : lastSeen(it);  // NEW = unread when he opened this client
+    var old = window.HMFPlan && HMFPlan.replacedReports ? HMFPlan.replacedReports(it.messages) : [];  // D19: sent again with "Send an update"
     return h("div", { class: "win" }, [h("h2", { text: "WORKOUT REPORTS" }),
       reps.length ? h("div", { class: "thread reports" }, reps.map(function (m) {
-        var fresh = m.at > s0;
-        return h("div", { class: "bubble report" + (fresh ? " fresh" : "") }, [fresh ? h("span", { class: "newtag", text: "NEW" }) : null,
+        var fresh = m.at > s0, was = old.indexOf(m) !== -1;
+        return h("div", { class: "bubble report" + (fresh ? " fresh" : ""), style: was ? "opacity:.6" : null }, [fresh ? h("span", { class: "newtag", text: "NEW" }) : null,
+          was ? h("p", { class: "note", style: "margin:0 0 6px", text: name(it) + " sent an update of this report later. Only the update above counts." }) : null,
           HMFPlan(h).report(m.text, Object.assign({ at: m.at, history: it.messages, onPick: function (nm, dd) { replyAbout(it, m, nm, dd); } }, fvReport(it, m))) || m.text,
           h("div", { class: "rep-foot" }, [h("small", { text: name(it) + " · " + when(m.at) }), h("button", { type: "button", class: "rep-reply", text: "Reply", onclick: function () { replyAbout(it, m); } })]),
           srOn() ? srUnder(it, m) : null]);  // seen mark, replies and the reply box under this report (25 Dec 2026, flag)

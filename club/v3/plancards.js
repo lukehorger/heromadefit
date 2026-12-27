@@ -799,6 +799,29 @@
   // today starts open only while nothing is remembered.
   // Custom workouts (25 Dec 2026): the label line that starts every custom report, and how it's recognised.
   var CUSTOM_RX = /^\u26A0\uFE0F?\s*CUSTOM WORKOUT\b/;
+  // "Send an update" (D19, 27 Dec 2026): a client who changes a report they sent sends the whole report again, with the
+  // same first line ("📋 WORKOUT REPORT · <day>[ · <plan>]"). A later report with the same first line, sent within
+  // UPDATE_DAYS, replaces the earlier one: the later one wins, so sessions, sets, weight, PRs and pain count once. Every
+  // count reads messages through latestReports(); other messages pass through untouched, in their order.
+  var UPDATE_DAYS = 3;
+  function reportHead(m) {
+    if (!m || m.from !== "client") return "";
+    var l = String(m.text || "").split("\n"), c = CUSTOM_RX.test(l[0]) ? 1 : 0;
+    return /^📋 WORKOUT REPORT/.test(l[c] || "") ? (c ? "custom|" : "") + l[c].trim() : "";
+  }
+  function replacedReports(msgs) {  // → the messages a later update replaces
+    var by = {}, out = [];
+    (msgs || []).forEach(function (m) { var k = reportHead(m), t = k ? Date.parse(m.at) : NaN; if (k && !isNaN(t)) (by[k] = by[k] || []).push({ m: m, t: t }); });
+    Object.keys(by).forEach(function (k) {
+      var list = by[k].sort(function (a, b) { return a.t - b.t; });
+      for (var i = 0; i + 1 < list.length; i++) if (list[i + 1].t - list[i].t <= UPDATE_DAYS * 86400000) out.push(list[i].m);
+    });
+    return out;
+  }
+  function latestReports(msgs) {
+    var gone = replacedReports(msgs);
+    return gone.length ? (msgs || []).filter(function (m) { return gone.indexOf(m) === -1; }) : (msgs || []);
+  }
   function customLabel(l) { return CUSTOM_RX.test(String(l || "")) ? String(l) : "\u26A0\uFE0F CUSTOM WORKOUT · not part of " + CO.poss(CO.title) + " plan"; }
   var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
   function dayOpenMap() {
@@ -861,6 +884,9 @@
 
   window.HMFPlan = function (h, opts) {
     opts = opts || {};
+    // D19: every count below reads the client's messages without the reports a later "Send an update" replaced (the
+    // history here, and the messages given to signals, progress, highlight, weekStatus, bests and report at the end).
+    if (typeof opts.history === "function") { var hist0 = opts.history; opts = Object.assign({}, opts, { history: function () { return latestReports(hist0() || []); } }); }
     // Read-only: the plan and report readers, for Tom's "This week" view (weekview.js, 27 Dec 2026). Changes nothing.
     if (typeof opts.read === "function") opts.read({ reportItems: reportItems, planDays: planDays, planLines: planLines, dayLine: dayLine,
       doneAt: doneAt, sameEx: sameEx, exName: exName });
@@ -2860,8 +2886,13 @@
         body]);
       return card;
     }
-    return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus,
-      workout: workout, weekKey: weekKey, state: dayState, demo: demo, bests: bests, today: today, unsent: unsent };
+    return { training: training, restOf: restOf, restCheck: restCheck, log: log, calendar: calendar, workout: workout, weekKey: weekKey, state: dayState, demo: demo, today: today, unsent: unsent,
+      report: function (text, ctx) { return report(text, ctx && ctx.history ? Object.assign({}, ctx, { history: latestReports(ctx.history) }) : ctx); },
+      signals: function (msgs, planAt, handledAt) { return signals(latestReports(msgs), planAt, handledAt); },
+      progress: function (msgs, title, popts) { return progress(latestReports(msgs), title, popts); },
+      highlight: function (msgs) { return highlight(latestReports(msgs)); },
+      weekStatus: function (planText, msgs) { return weekStatus(planText, latestReports(msgs)); },
+      bests: function (msgs) { return bests(latestReports(msgs)); } };
   };
   // index.html: while the video picker or a clip player is open, hold redraws; onFree(fn) runs fn once neither is
   // (25 Dec 2026). picking/onPicked are the older names.
@@ -2869,6 +2900,8 @@
   window.HMFPlan.linkify = linkify;  // C2: Coach Tom's messages on the client page (index.html), links as buttons
   window.HMFPlan.intervals = timer.intervals;  // custom cardio's interval timer (private.js, 25 Dec 2026)
   window.HMFPlan.intervalsOn = timer.running;
+  window.HMFPlan.latestReports = latestReports;  // D19: weekview.js, draftweek.js, draftnotes.js and coach.html count with it
+  window.HMFPlan.replacedReports = replacedReports;
   window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
   window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };
   window.HMFPlan.picking = busy;

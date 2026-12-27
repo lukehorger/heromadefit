@@ -23,6 +23,7 @@
   function short(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }); }
   // The reports the draft reads (draftweek.js): since the plan was sent, else the last 10 days. Newest first.
   function reports(msgs, planAt) {
+    if (g.HMFPlan && g.HMFPlan.latestReports) msgs = g.HMFPlan.latestReports(msgs || []);  // an updated report counts once (D19)
     var reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^📋 WORKOUT REPORT/.test(m.text || ""); });
     var since = reps.filter(function (m) { return !planAt || m.at > planAt; });
     if (!since.length) since = reps.filter(function (m) { return Date.now() - Date.parse(m.at) < 10 * DAY; });
