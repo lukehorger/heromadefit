@@ -774,15 +774,17 @@
       } else if (x.st === "sending") { el.hidden = false; el.textContent = "Sending your report to " + CO.title + "… it goes once its form videos are up."; }
       else el.hidden = true;
     }
-    // A workout report sent since this Monday that covers at least half of this day's exercises (any device).
-    function reportedThisWeek(lines) {
+    // A workout report done since this Monday that covers at least half of this day's exercises (any device). Done, not
+    // sent (27 Dec 2026, doneAt): Sunday's workout sent on Monday is last week's, so this week's Sunday doesn't show ✓ DONE.
+    function reportedThisWeek(lines) { return reportedIn(lines, monday(0).toISOString(), ""); }
+    function reportedIn(lines, since, until) {
       if (!opts.history) return false;
-      var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-      var since = d.toISOString(), want = (lines || []).filter(function (l) { return exKey(l).length >= 3; });
+      var want = (lines || []).filter(function (l) { return exKey(l).length >= 3; });
       if (!want.length) return false;
       var at = "";  // the latest such report's time (25 Dec 2026: for the "Report sent" line); "" when none
       (opts.history() || []).forEach(function (m) {
-        if (!m || m.from !== "client" || m.at < since || !/^📋 WORKOUT REPORT/.test(m.text || "")) return;
+        if (!m || m.from !== "client" || !/^📋 WORKOUT REPORT/.test(m.text || "")) return;
+        var did = doneAt(m); if (did < since || (until && did >= until)) return;
         var items = reportItems(m.text).filter(function (x) { return x.did && x.did !== "not done"; });
         var hit = want.filter(function (l) { return items.some(function (x) { return sameEx(x.name, l); }); }).length;
         if (hit >= Math.max(1, Math.ceil(want.length / 2)) && m.at > at) at = m.at;
@@ -803,9 +805,10 @@
     // and sets were keyed to the plan alone and last week's carried over. Now they're keyed to the plan and this week's
     // Monday. Hand-over: the first time this runs, a log kept the old way moves into the current week (so nothing typed
     // this week is lost); from next Monday each week opens fresh. "Last time" still shows earlier weeks from the reports.
+    function monday(back) { var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * (back || 0)); return d; }
+    function ymdOf(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
     function weekLogKey(sentAt) {
-      var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-      var mon = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+      var mon = ymdOf(monday(0));
       var old = "hmf-tp:" + sentAt + ":", key = old + "w" + mon + ":", flag = "hmf-tp-moved:" + sentAt;
       try {
         if (!localStorage.getItem(flag)) {
@@ -1480,8 +1483,15 @@
       return { above: up.length ? span(up) : "", below: down.length ? span(down) : "" };
     }
     // The message Tom gets. Plain text, so it reads fine anywhere; report() draws it as a card.
+    // The header's date is the day the workout was done (27 Dec 2026): the first set ticked (fb.t0), else today. A Saturday
+    // workout sent on Sunday reads "Sat, Dec 26", so Tom's rest days, "last time" and Progress land on the right day. Same
+    // format as ever ("📋 WORKOUT REPORT · Tue, Dec 22 · …"): own_log.py, the Progress charts and Code.gs read it.
+    function doneDay(fb) {
+      var now = new Date(), t0 = fb && +fb.t0 ? new Date(+fb.t0) : null;
+      return t0 && !isNaN(t0) && t0 <= now && now - t0 < 14 * 86400000 ? t0 : now;
+    }
     function reportText(fb, names, done, day) {
-      var now = new Date(), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+      var now = doneDay(fb), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
         + (opts.custom ? " · Custom: " + clean(opts.custom.name, 60).replace(/·/g, "-") : (day ? " · " + day + "'s plan" : "")
         + (opts.track ? " · Track: " + clean(opts.track, 80).replace(/·/g, "-") : ""))];  // a track's report says so (Tom could tell them apart later)
       if (opts.custom) out.unshift(customLabel(opts.custom.label));  // the very first line, before anything else (25 Dec 2026)
@@ -1749,7 +1759,7 @@
     }
     function workouts(msgs) {
       return (msgs || []).filter(function (m) { return m && m.from === "client" && /^📋 WORKOUT REPORT/.test(m.text || ""); })
-        .map(function (m) { return { at: m.at, items: reportItems(m.text), stretch: !!m.stretch, custom: !!m.custom }; });
+        .map(function (m) { return { at: doneAt(m), items: reportItems(m.text), stretch: !!m.stretch, custom: !!m.custom }; });  // the day it was done (27 Dec 2026)
     }
     // Charts track lifts and skills (Luke, 25 Dec 2026): warm-ups, mobility drills and cool-down stretches stay in the plan,
     // the logging and the reports, but not in the progress charts, the lift chips or the weekly volume. Warm-up / cool-down
@@ -1842,6 +1852,18 @@
       return { kind: /\bsec/.test(t) ? "sec" : /\bmin/.test(t) ? "min" : "reps", v: v, score: v };
     }
     var MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    // When a report's workout was done (27 Dec 2026): the day in its header when that's an earlier day than it was sent
+    // (noon that day), else the time it was sent. Header dates were the send day before 27 Dec, so older reports keep their
+    // times. The year is the one that puts the day on or before the send (as own_log.py reads it).
+    function doneAt(m) {
+      var at = m && m.at, sent = new Date(at), d = /·\s*[A-Z][a-z]{2},\s*([A-Z][a-z]{2})\s+(\d{1,2})\b/.exec(String((m && m.text) || "").split("\n")[0]);
+      var mi = d ? MON.indexOf(d[1].toLowerCase()) : -1;
+      if (mi < 0 || isNaN(sent)) return at;
+      var day = new Date(sent.getFullYear(), mi, +d[2], 12);
+      if (day - sent > 2 * 86400000) day.setFullYear(day.getFullYear() - 1);
+      if (day.toDateString() === sent.toDateString() || day > sent || sent - day > 30 * 86400000) return at;
+      return day.toISOString();
+    }
     function trainingLogs(msgs) {  // "✅ TRAINING LOG · Tue, Dec 22\nJudo · 90 min · Hard": the day it says, else when it was sent
       return (msgs || []).filter(function (m) { return m && m.from === "client" && /^✅ TRAINING LOG/.test(m.text || ""); }).map(function (m) {
         var lines = String(m.text).split("\n"), what = (lines[1] || "").split(" · "), mins = /(\d+)\s*min/.exec(lines[1] || ""), at = m.at;
@@ -2005,7 +2027,7 @@
     // days in Tom's plan. total is 0 when the plan has no named days (then the header says "N this week" with no target).
     function weekStatus(planText, msgs) {
       var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-      var since = d.toISOString(), mine = (msgs || []).filter(function (m) { return m && m.from === "client" && m.at >= since && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
+      var since = d.toISOString(), mine = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && doneAt(m) >= since; });
       var days = planText ? planDays(planText).filter(function (x) { return x.dow >= 0; }) : [];
       var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain; }); });
       return { done: mine.filter(function (m) { return /^📋/.test(m.text); }).length, other: mine.filter(function (m) { return /^✅/.test(m.text); }).length, total: days.length, pain: pain };
