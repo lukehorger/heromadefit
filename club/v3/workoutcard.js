@@ -105,9 +105,11 @@
     out.volume = Math.round(out.volume); out.reps = Math.round(out.reps); out.bwReps = Math.round(out.bwReps);
     var t0 = +fb.t0 || 0, t1 = +fb.t1 || 0, mins = t0 && t1 ? Math.round((t1 - t0) / 60000) : 0;
     if (mins >= 5 && mins <= 240) out.minutes = mins;
-    var when = fb.sent_at ? new Date(fb.sent_at) : t1 ? new Date(t1) : new Date();
+    // The day it was done (Luke, 26 Dec 2026): the last ticked set, else when the report went, never the day it was planned for.
+    var when = t1 ? new Date(t1) : fb.sent_at ? new Date(fb.sent_at) : new Date();
     if (isNaN(when)) when = new Date();
     out.date = when.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    out.doneDay = when.toLocaleDateString("en-US", { weekday: "long" });
     out.sent = !!(fb.sent_at || fb.queued);
     out.finished = out.any && (out.sent || (!!out.track && out.all));
     return out;
@@ -118,7 +120,7 @@
     var day = el && el.closest && el.closest("details.tp-day"), f = day && day.querySelector("summary .tp-focus");
     var focus = f && f.textContent.trim();
     if (focus) return focus;
-    return sum.day ? sum.day + "'s workout" : "Today's workout";
+    return (sum.doneDay || sum.day) ? (sum.doneDay || sum.day) + "'s workout" : "Today's workout";  // the day it was done
   }
   function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
   function volText(sum) { return fmt(sum.volume) + " " + sum.unit; }
@@ -269,7 +271,7 @@
       ctx.save(); ctx.shadowColor = "rgba(3,5,11,.9)"; ctx.shadowBlur = 20;
       tl.lines.forEach(function (ln, j) { ctx.fillText(ln, side, titleY + 60 * k + tl.px * 1.12 + j * tl.px * 1.05); });
       ctx.restore();
-      var dateLine = sum.date + (sum.track || !sum.day || /workout$/.test(sum.title) ? "" : "  \u00B7  " + sum.day);
+      var dateLine = sum.date;  // one day only: when it was done (Luke, 26 Dec 2026)
       ctx.fillStyle = MUTED; fit(ctx, dateLine, 600, Math.round(36 * k), INTER, W - side * 2);
       ctx.fillText(dateLine, side, titleY + titleH - 46 * k);
 
