@@ -342,15 +342,27 @@
   function slotState(x, now) {
     if (x.late) return "moved";
     if (x.by) return dayStart(x.by.at) === x.date || x.one ? "done" : "moved";
-    var today = dayStart(now || Date.now());
+    var today = x.t0 != null ? x.t0 : dayStart(now || Date.now());
     return x.date < today ? "skip" : "wait";
   }
+  // D23 (27 Dec 2026): today's plan day, not trained yet, isn't "planned but not done": it counts once the day is over in
+  // the client's own day (their time zone when the list carries it as it.tz, else this device's), or as soon as it's
+  // done. Until then it shows as today ("wait"), never as missed. A plan without day names sent today: the same.
+  function clientToday(it, now) {
+    var tz = it && typeof it.tz === "string" ? it.tz : "";
+    if (tz) try {
+      var p = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+      var t = fromYmd(p); if (t) return t;
+    } catch (e) {}
+    return dayStart(now);
+  }
+  function pending(x) { return !x.by && x.t0 != null && x.date >= x.t0; }
   // One window's numbers: planned sessions and how many were done.
   // Every range is read the same way (27 Dec 2026): plan days and reports are matched over whole weeks around it (from the
   // Monday a week before it starts, reports to 3 days after it ends), then the plan days in the range are counted. So the
   // same plan day reads the same in "Since last call", "This week" and "Last 4 weeks".
-  function window_(h, it, a, b, all) {
-    var ses = all || sessions(h, it), A = addDays(weekOf(a), -7), sl = slots(h, it, A, b, ses);
+  function window_(h, it, a, b, all, now) {
+    var ses = all || sessions(h, it), A = addDays(weekOf(a), -7), sl = slots(h, it, A, b, ses), t0 = clientToday(it, now || Date.now());
     match(h, sl, ses.filter(function (s) { return s.at >= A && s.at < b + 3 * DAY; }));
     var inWin = ses.filter(function (s) { return s.at >= a && s.at < b; });
     var mine = sl.filter(function (x) {
@@ -359,7 +371,9 @@
       if (x.plan.from >= b || (x.plan.to && x.plan.to <= a)) return false;
       x.date = Math.max(x.date, dayStart(a)); return true;  // still open in this range
     });
-    return { slots: mine, ses: inWin, done: mine.filter(function (x) { return x.by; }).length };
+    mine.forEach(function (x) { x.t0 = t0; });
+    var due = mine.filter(pending).length;  // D23: today's, not done yet: neither planned-and-missed nor done
+    return { slots: mine, ses: inWin, done: mine.filter(function (x) { return x.by; }).length, planned: mine.length - due, today: due };
   }
 
   // --- Sets --------------------------------------------------------------------------------------------------------------
@@ -441,9 +455,10 @@
         h("p", { class: "sub", text: (pre ? dDay(pre.S.a) + " – " + dShort(pre.S.b - 1) + " shown · counting from the call" : dShort(sp.a) + " to " + dShort(sp.b - 1)) + (sp.b > now ? " · updates by itself every minute" : "") })]),
       rangePicker(h, it, sp, now, redraw)]);
 
-    var planned = sl.length;
+    var planned = w.planned, dueNow = w.today ? " · " + w.today + " due today" : "";
     var totals = h("div", { class: "wv-tot" }, [
-      tot(planned ? w.done + " of " + planned : String(reps.filter(function (s) { return !s.custom; }).length), planned ? "Planned sessions done" : "Workouts"),
+      planned ? tot(w.done + " of " + planned, "Planned sessions done" + dueNow) : w.today ? tot(w.today, "Plan day" + (w.today === 1 ? "" : "s") + " due today")
+        : tot(String(reps.filter(function (s) { return !s.custom; }).length), "Workouts"),
       tot(reps.length + logs.length, "Sessions logged"),
       tot(nSets, "Sets"),
       tot(moved ? Math.round(moved).toLocaleString("en-US") + " lb" : "–", "Total weight moved"),
@@ -585,7 +600,7 @@
   // (a) One row per week: planned sessions done, sessions, sets, weight moved, PRs and firsts, pain notes.
   function weekTable(h, r, sp, sl, ses) {
     var rows = weeksOf(sp).map(function (wk) {
-      var ps = sl.filter(function (x) { return x.date >= wk.a && x.date < wk.b; }), mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
+      var ps = sl.filter(function (x) { return x.date >= wk.a && x.date < wk.b && !pending(x); }), mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
       var sets = 0, lb = 0, pr = 0, pain = 0;
       mine.filter(function (s) { return s.kind === "report"; }).forEach(function (s) { parts(s.text).forEach(function (x) {
         var st = setsOf(x.did).sets; sets += st.length; st.forEach(function (q) { lb += lbs(q); }); if (x.pr || x.first) pr++; if (x.pain) pain++; }); });
@@ -606,7 +621,7 @@
       var cells = [];
       for (var i = 0; i < 7; i++) {
         var d = addDays(wk.mon, i), inside = d + DAY > sp.a && d < sp.b && d <= now;
-        var did = ses.some(function (s) { return dayStart(s.at) === d; }), miss = sl.some(function (x) { return !x.by && x.date === d && x.date < dayStart(now); });
+        var did = ses.some(function (s) { return dayStart(s.at) === d; }), miss = sl.some(function (x) { return !x.by && x.date === d && slotState(x, now) === "skip"; });
         cells.push(h("span", { class: "wv-cal-d" + (inside ? "" : " out"), title: dShort(d) + (did ? ": trained" : miss ? ": plan day not done" : "") }, [
           h("i", { class: did ? "dot" : miss ? "miss" : "" }), h("small", { text: String(new Date(d).getDate()) })]));
       }
@@ -658,17 +673,18 @@
   }
   function rateOf(h, it, now) {
     var all = sessions(h, it), a7 = span(0, now), a28 = { a: a7.b - 28 * DAY, b: a7.b };
-    var w7 = window_(h, it, a7.a, a7.b, all), w28 = window_(h, it, a28.a, a28.b, all);
-    return { d7: w7.done, t7: w7.slots.length, d28: w28.done, t28: w28.slots.length };
+    var w7 = window_(h, it, a7.a, a7.b, all, now), w28 = window_(h, it, a28.a, a28.b, all, now);
+    return { d7: w7.done, t7: w7.planned, d28: w28.done, t28: w28.planned, today: w7.today };
   }
   function rate(h, it) {
     if (!ON_RATE || !it.training || !rd(h)) return null;
     var x = rateOf(h, it);
-    if (!x.t28) return null;
+    if (!x.t28 && !x.today) return null;
+    if (!x.t28) return h("span", { class: "wk-rate", title: "Planned sessions done" }, [h("i", { text: "Plan · " }), x.today + " due today"]);
     return h("span", { class: "wk-rate", title: "Planned sessions done" }, [h("i", { text: "Plan done · " }), "7 days " + x.d7 + " of " + x.t7,
-      h("i", { text: " · " }), "4 weeks " + x.d28 + " of " + x.t28]);
+      h("i", { text: " · " }), "4 weeks " + x.d28 + " of " + x.t28].concat(x.today ? [h("i", { text: " · " }), x.today + " due today"] : []));
   }
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
-    _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut } };
+    _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, clientToday: clientToday, slotState: slotState } };
 })(window);
