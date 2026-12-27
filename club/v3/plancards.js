@@ -794,8 +794,9 @@
       for (var j = 0; !going && j < 40; j++) { try { if (localStorage.getItem(k + j) === "1") going = true; } catch (e) { break; } }
       return going ? "going" : "";
     }
-    // A fresh log each week (23 Dec 2026, from the app review): a plan Tom repeats or fixes keeps its sent_at, so ticks
-    // and sets were keyed to the plan alone and last week's carried over. Now they're keyed to the plan and this week's
+    // A fresh log each week (23 Dec 2026, from the app review): a plan Tom leaves in place for more than a week keeps its
+    // sent_at (and from 27 Dec 2026 so does a Fix; before that a Fix gave it a new one), so ticks and sets were keyed to
+    // the plan alone and last week's carried over. Now they're keyed to the plan and this week's
     // Monday. Hand-over: the first time this runs, a log kept the old way moves into the current week (so nothing typed
     // this week is lost); from next Monday each week opens fresh. "Last time" still shows earlier weeks from the reports.
     function weekLogKey(sentAt) {
@@ -2224,8 +2225,50 @@
       var note = (stand && stand.note) || (clip && clip.note) || "";
       return { btns: [cb && cb.btn, sb && sb.btn].filter(Boolean), boxes: [cb, sb].filter(Boolean), note: note ? h("p", { class: "tc-info", text: note }) : null };
     }
+    // Finish an unsent report (27 Dec 2026, Luke: fix all bugs). Ticks and sets are kept under the plan's sent_at, so when
+    // Coach Tom sent a new plan before a workout's report went, that workout dropped off the page and never reached him.
+    // For a training plan replaced in the last 8 days, each day with something logged (this week or last) and no report
+    // sent from this phone gets a card on top, "Finish your report for Tuesday": Open and send shows that day's cards as
+    // they were, with the usual Send button; Not now hides it on this phone. A Fix keeps sent_at, so it never needs this.
+    // earlier: the page's Earlier plans; cur: the current training plan. → [] when there's nothing to finish.
+    function unsent(earlier, cur) {
+      if (!opts.send || !Array.isArray(earlier)) return [];
+      var out = [], seen = {}, now = Date.now(), mons = [0, 7].map(function (back) {
+        var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - back);
+        return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+      });
+      earlier.forEach(function (p) {
+        if (!p || p.kind !== "training" || p.fix || !p.text || !p.sent_at || (cur && cur.sent_at === p.sent_at)) return;
+        var gone = Date.parse(p.replaced_at || "") || 0;
+        if (!gone || now - gone > 8 * 86400000) return;
+        var days = planDays(p.text), list;
+        if (days.length < 2) {
+          var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
+          list = [{ name: one ? one.name : "", day: one ? one.name : "", lines: one ? one.lines.concat(lines.slice(1)) : lines, sfx: "" }];
+        } else list = days.map(function (d, i) { return { name: d.name, day: d.dow >= 0 ? d.name : "", lines: d.lines, sfx: i + ":" }; });
+        mons.forEach(function (mon, w) { list.forEach(function (d) {
+          var k = "hmf-tp:" + p.sent_at + ":w" + mon + ":" + d.sfx;
+          if (seen[k] || dayState(k) !== "going" || (!w && reportedThisWeek(d.lines))) return;
+          try { if (localStorage.getItem(k + "nx")) return; } catch (e) {}
+          seen[k] = 1; out.push(finishCard(k, d, p));
+        }); });
+      });
+      return out;
+    }
+    function finishCard(k, d, p) {
+      var body = h("div", { hidden: true }), btns, from = new Date(p.sent_at);
+      var card = h("div", { class: "tp-unsent", style: "margin:12px 0;padding:12px;border:1px solid var(--gold-dim, rgba(255,202,87,.35));border-left:3px solid var(--gold)" }, [
+        h("p", { style: "margin:0 0 4px;font:700 14px/1.35 var(--body);color:var(--gold)", text: "Finish your report for " + (d.name || "your last workout") }),
+        h("p", { class: "note", style: "margin:0 0 10px", text: "A new plan came before this workout's report went. What you logged is still here" +
+          (isNaN(from) ? "" : ", from " + CO.poss(CO.title) + " plan of " + from.toLocaleDateString([], { day: "numeric", month: "long" })) + ". Send it so " + CO.title + " sees it." }),
+        btns = h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
+          h("button", { type: "button", class: "btn solid", text: "Open and send", onclick: function () { btns.style.display = "none"; body.hidden = false; body.replaceChildren.apply(body, exerciseList(d.lines, k, d.day)); } }),
+          h("button", { type: "button", class: "btn", text: "Not now", onclick: function () { try { localStorage.setItem(k + "nx", "1"); } catch (e) {} card.remove(); } })]),
+        body]);
+      return card;
+    }
     return { training: training, report: report, log: log, restOf: restOf, restCheck: restCheck, signals: signals, progress: progress, highlight: highlight, calendar: calendar, weekStatus: weekStatus,
-      workout: workout, weekKey: weekKey, state: dayState, demo: demo, bests: bests, today: today };
+      workout: workout, weekKey: weekKey, state: dayState, demo: demo, bests: bests, today: today, unsent: unsent };
   };
   // index.html: while the video picker or a clip player is open, hold redraws; onFree(fn) runs fn once neither is
   // (25 Dec 2026). picking/onPicked are the older names.
