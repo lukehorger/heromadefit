@@ -40,6 +40,8 @@
 // plan"), then the usual report. report() draws that line as a purple banner over the card (both pages), and nothing
 // that counts Tom's plan (day badges, "this week", Needs a look, the client list) reads it, since its first line isn't
 // "📋". Progress marks exercises that only ever came from custom workouts (messages with m.custom) "CUSTOM".
+// 27 Dec 2026 (live for every client, each with its own switch: ON_NOTES, ON_BLOCKS, ON_EMOM, ON_WEIGHT, ON_LINKS below
+// privateOn()): Tom's notes and headings aren't exercises, round blocks, the EMOM timer, his weight as set 1's target, links.
 (function () {
   var CO = window.HMF_COACH;  // coach.js: the coach's name in the cards' wording (Release C part 2)
   // Default rest when Tom's line gives none (26 Dec 2026, Luke: 2:00 on his own link; everyone else 1:30 until Tom
@@ -256,7 +258,25 @@
     ".cw-btns { display: grid; gap: 8px; margin-top: 4px; }",
     ".cw-btn { display: block; width: 100%; min-height: 48px; padding: 12px; text-align: center; font: 700 16px var(--body); cursor: pointer; border: 2px solid #c58bff; background: none; color: #e6ccff; }",
     ".cw-btn.main { background: #c58bff; color: #12051f; } .cw-btn:disabled { opacity: .5; cursor: default; }",
-    ".cw-btn:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }"
+    ".cw-btn:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
+    // 27 Dec 2026: Coach Tom's notes, titles and headings (F3), round blocks (F14), the EMOM button (F18), his weight
+    // (F13) and links (C2).
+    ".tp-note { list-style: none; margin: 0; padding: 2px 2px 2px 12px; border-left: 2px solid var(--frame-dim); font: 400 14px/1.5 var(--body); color: var(--muted); overflow-wrap: anywhere; }",
+    ".tp-note.title { border: 0; padding: 0; font: 700 17px/1.35 var(--body); color: var(--text); }",
+    ".tp-note.head { border: 0; padding: 6px 0 0; font: 700 12px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ice); }",
+    ".tp-note.rest { border-left-color: var(--ice); color: var(--ice); font: 600 13px/1.45 var(--mono); }",
+    ".tp-count-n { margin: 0 0 8px; font: 500 12px/1.4 var(--mono); color: var(--muted); }",
+    ".tp-blk { list-style: none; margin: 8px 0 -2px; padding: 8px 10px; border: 1px solid rgba(255,202,87,.4); border-bottom: 0; background: rgba(255,202,87,.05); }",
+    ".tp-blk b { display: block; font: 800 11px/1.4 var(--mono); letter-spacing: .12em; color: var(--gold); }",
+    ".tp-blk span { display: block; margin-top: 2px; font: 400 14px/1.45 var(--body); color: var(--text); }",
+    ".tp-blk small { display: block; margin-top: 2px; font: 600 12px var(--mono); color: var(--ice); }",
+    ".tp-iv { margin-top: 8px; width: 100%; min-height: 48px; border-radius: 999px; border: 1.5px solid var(--gold); background: rgba(255,202,87,.12); color: var(--gold); font: 800 16px var(--body); cursor: pointer; }",
+    ".tp-iv-row { display: grid; grid-template-columns: 1fr 96px; gap: 8px; align-items: center; font: 500 13px var(--body); color: var(--muted); }",
+    ".tp-iv-row input { width: 100%; box-sizing: border-box; min-height: 44px; background: rgba(3,5,11,.5); border: 1px solid var(--frame-dim); color: var(--text); font: 600 16px var(--body); text-align: center; border-radius: 0; }",
+    ".tp-iv-said { margin: 0; font: 500 13px/1.4 var(--body); color: var(--done, #5fedbb); } .tp-iv-said[hidden] { display: none; }",
+    ".tp-wt { display: inline-block; margin: 4px 6px 0 0; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); font: 700 12px/1.5 var(--mono); }",
+    ".tp-link { display: inline-block; margin: 6px 6px 0 0; padding: 8px 12px; min-height: 36px; box-sizing: border-box; border-radius: 999px; border: 1px solid var(--ice); color: var(--ice); font: 600 13px/1.3 var(--body); text-decoration: none; overflow-wrap: anywhere; }",
+    ".bubble .tp-link { display: block; margin: 6px 0; text-align: center; }"
   ].join("\n");
   document.head.appendChild(st);
   // Watch Coach Tom (and, Luke-only, the YouTube search link): styles only once there are clips (the preview, or
@@ -289,6 +309,121 @@
   }
   if (window.HMF_CLIPS) clipCss();
   function privateOn() { return !!(window.HMFPrivate && window.HMFPrivate.on); }  // Luke's own devices only (private.js)
+
+  // ---- On/off switches (Luke, 27 Dec 2026: "live for all clients, each with its own switch"). Each one is independent.
+  // To switch one off: set it to false here, then bump ?v= on the pages as for any change. Off gives back exactly what
+  // the cards did before 27 Dec 2026. Line numbers (where a phone keeps its ticks and sets) never move either way: a
+  // note, a heading or a block's header keeps its place in the list, it just isn't drawn as an exercise.
+  var ON_NOTES = true;   // F3: Tom's title, intros, headings, sign-offs ("Merry Christmas!", "let me know if you have any
+                         //   questions") and "Note: …" lines show as plain notes: no tick, no set grid, not counted, not
+                         //   in the report. "Monday upper intensive" counts as Monday. Tom's preview says how many.
+  var ON_BLOCKS = true;  // F14: "3 rounds of:", "Circuit 1 - repeat 3 times", "4 rounds - 90 second rest between rounds"
+                         //   and the lines under it = one block: each exercise gets a row per round and goes straight
+                         //   into the next, and the block's rest (or none: "no breaks") comes after the last one.
+  var ON_EMOM = true;    // F18: EMOM / "every minute on the minute" lines and "1 minute on, 1 minute off" ladders get a
+                         //   "▶ Start EMOM 15:00" button that runs the interval timer, then fills in the rounds done.
+  var ON_WEIGHT = true;  // F13: the weight Tom writes ("with a 20kg dumbbell", "@135", "95lbs", "put 135lb on the barbell
+                         //   and hit:" for the lines under it) is set 1's weight when there's no last time, with a
+                         //   "Coach Tom: 20 kg" chip, in the client's unit. A phone that never picked lb or kg and has
+                         //   nothing logged in lb takes kg when Tom's plan is in kg.
+  var ON_LINKS = true;   // C2: https links in a plan line or in Tom's messages are buttons that open outside the app
+                         //   ("▶ Video from Coach Tom · youtube.com"). A line that is only a link goes under the card above.
+
+  // Which plan lines come right after a blank line (by their text, as planLines() leaves them): a round block ends there.
+  var BRK = {};
+
+  // C2: links. https only, no user:password@, opened outside the app (the phone's browser or the video's own app), the
+  // label set as text. Anything else stays plain text.
+  var URL_RE = /\bhttps:\/\/[^\s<>"'`]+/gi;
+  function safeUrl(u) {
+    try { var x = new URL(String(u || "")); return x.protocol === "https:" && !x.username && !x.password && /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(x.hostname) ? x.href : ""; } catch (e) { return ""; }
+  }
+  function trimUrl(u) { return String(u).replace(/[.,;:!?'"”’]+$/, "").replace(/\)+$/, function (p) { return /\(/.test(u) ? p : ""; }); }
+  function linksOf(text) {
+    if (!ON_LINKS) return [];
+    return (String(text || "").match(URL_RE) || []).map(trimUrl).map(safeUrl).filter(Boolean);
+  }
+  function noLinks(text) { return ON_LINKS ? String(text || "").replace(URL_RE, " ").replace(/\(\s*\)/g, " ").replace(/\s*[-–:]\s*$/, "").replace(/\s{2,}/g, " ").trim() : String(text || ""); }
+  var VIDEO_HOSTS = /(?:^|\.)(?:youtube\.com|youtu\.be|vimeo\.com|instagram\.com|tiktok\.com|loom\.com|facebook\.com|fb\.watch)$/i;
+  function linkLabel(u) {
+    var host = new URL(u).hostname.replace(/^www\.|^m\./i, "");
+    return VIDEO_HOSTS.test(host) ? "▶ Video from " + CO.title + " · " + host : "Open link · " + host + " ↗";
+  }
+  function linkBtn(h, u) {
+    var lab = linkLabel(u);
+    return h("a", { class: "tp-link", href: u, target: "_blank", rel: "noopener noreferrer", text: lab, "aria-label": lab + " (opens outside the app)" });
+  }
+  // A message's text with its links as buttons (strings stay strings, so the page sets them as text).
+  function linkify(h, text) {
+    var s = String(text == null ? "" : text);
+    if (!ON_LINKS || !/https:\/\//i.test(s)) return [s];
+    var out = [], last = 0, m; URL_RE.lastIndex = 0;
+    while ((m = URL_RE.exec(s))) {
+      var raw = trimUrl(m[0]), safe = safeUrl(raw);
+      if (!safe) continue;
+      if (m.index > last) out.push(s.slice(last, m.index));
+      out.push(linkBtn(h, safe));
+      last = m.index + raw.length;
+    }
+    if (last < s.length) out.push(s.slice(last));
+    return out;
+  }
+
+  // F13: the weight in Tom's line. → {v (the number, the low end of "5-10lbs"), u "kg"|"lb", text "20 kg", n (how many
+  // different weights the line names), at (where it is)} or null. "no more than 25kg", "up to 20kg" are caps, not loads;
+  // a plate under the heels isn't either ("place a 45lb plate under your heels" still counts as a weight named, so a
+  // line with it and a 16kg bell has 2 and gets no hint, only the chip).
+  var WT_RE = /(@\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?))?\s*(kgs?|kilos?|kilograms?|lbs?|pounds?)?\b/gi;
+  function wtOf(line) {
+    if (!ON_WEIGHT) return null;
+    var s = String(line || ""), m, found = [];
+    WT_RE.lastIndex = 0;
+    while ((m = WT_RE.exec(s))) {
+      if (!m[4] && !m[1]) continue;                                    // a plain number: reps, sets, seconds
+      if (m[1] && !m[4] && /^\s*(?:%|rpe|reps?|x\b)/i.test(s.slice(m.index + m[0].length))) continue;
+      var before = s.slice(Math.max(0, m.index - 16), m.index);
+      if (/\b(?:no more than|up to|under|less than|max(?:imum)?|at most)\s*(?:of\s+)?$/i.test(before)) continue;
+      var u = /^k/i.test(m[4] || "") ? "kg" : "lb", v = parseFloat(m[2]);
+      if (!(v > 0 && v <= 1000)) continue;
+      found.push({ v: v, hi: m[3] ? parseFloat(m[3]) : 0, u: u, at: m.index, text: m[2] + (m[3] ? "–" + m[3] : "") + " " + u });
+    }
+    if (!found.length) return null;
+    var kinds = {}; found.forEach(function (f) { kinds[f.text] = 1; });
+    var f = found[0];
+    return { v: f.v, u: f.u, text: Object.keys(kinds).slice(0, 2).join(" · "), n: Object.keys(kinds).length, at: f.at };
+  }
+
+  // F18: an EMOM or on/off ladder in Tom's line → the interval timer's parts [{label, secs, kind, round, of}], with
+  // .total (seconds) and .what ("EMOM 15:00", "Intervals 13:00"), or null. "Go right into 15 minutes of 4 pull ups and 8
+  // spiderman push ups EMOM", "12 minute circuit … every minute, on the minute", "10 minutes of … on the minute every
+  // minute", "EMOM 12 minutes:", "1 minute on 1 minute off, 2 minutes on, …", "30 seconds on, 30 off for 8 rounds".
+  var EMOM_RE = /\bEMOM\b|\bevery\s+minute,?\s+on\s+the\s+minute\b|\bon\s+the\s+minute,?\s+every\s+minute\b|\bon\s+the\s+minute\b/i;
+  function ivOf(line) {
+    if (!ON_EMOM) return null;
+    var s = String(line || ""), m, out = [];
+    if (EMOM_RE.test(s)) {
+      m = /(\d+)\s*-?\s*(?:minutes?|mins?)\b/i.exec(s) || /\bEMOM\s*(?:x|for)?\s*(\d+)\b/i.exec(s) || /\b(\d+)\s*(?:rounds?)\b/i.exec(s);
+      var n = m ? parseInt(m[1], 10) : 0;
+      if (!(n >= 2 && n <= 60)) return null;
+      for (var k = 1; k <= n; k++) out.push({ label: "EMOM", secs: 60, kind: "work", round: k, of: n });
+      out.total = n * 60; out.what = "EMOM " + n + ":00"; out.n = n;
+      return out;
+    }
+    var re = /(\d+(?:\.\d+)?)\s*-?\s*(minutes?|mins?|m|seconds?|secs?|s)?\s+(on|off)\b/gi, parts = [], unitWas = "";
+    while ((m = re.exec(s))) {
+      var u = m[2] || unitWas; if (!u) continue; unitWas = u;
+      var secs = Math.round(parseFloat(m[1]) * (/^m/i.test(u) ? 60 : 1));
+      if (secs >= 5 && secs <= 1800) parts.push({ on: /on/i.test(m[3]), secs: secs });
+    }
+    if (parts.length < 2 || !parts.some(function (p) { return p.on; }) || !parts.some(function (p) { return !p.on; })) return null;
+    var rep = /\b(?:x\s*(\d+)|for\s+(\d+)\s+(?:rounds?|sets?|times))\b/i.exec(s), times = rep ? parseInt(rep[1] || rep[2], 10) : 1;
+    if (parts.length === 2 && times > 1 && times <= 30) { var two = parts.slice(); parts = []; for (var t = 0; t < times; t++) parts = parts.concat(two); }
+    var ons = parts.filter(function (p) { return p.on; }).length, r = 0;
+    parts.forEach(function (p) { if (p.on) r++; out.push({ label: p.on ? "ON" : "OFF", secs: p.secs, kind: p.on ? "work" : "rest", round: r || 1, of: ons }); });
+    out.total = out.reduce(function (a, p) { return a + p.secs; }, 0); out.n = ons;
+    out.what = "intervals " + Math.floor(out.total / 60) + ":" + ("0" + (out.total % 60)).slice(-2);
+    return out;
+  }
 
   // One rest timer per page (22 Dec 2026): a bar at the bottom with the time left, −15 / +15, sound on/off and Skip.
   // It counts from an end time, so a phone that sleeps the page catches up when it wakes. The ping is a short beep
@@ -720,12 +855,17 @@
       if (days.length < 2) {
         var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
         if (one) lines = one.lines.concat(lines.slice(1));
+        // 27 Dec 2026 (F3): "Monday upper intensive" is Monday too; that line keeps its place (as the title, not drawn).
+        else if ((one = lines.length > 1 ? looseDay(lines[0]) : null)) one.keep = true;
         var label = one ? h("p", { class: "tp-day1", text: one.name + (one.sub ? " · " + one.sub : "") }) : null;
         var c1 = carryLog(key, prevKey, lines);  // last week's unsent workout (27 Dec 2026)
-        return [head, label, when, c1.carried ? carriedNote(one ? one.dow : -1) : null].filter(Boolean).concat(exerciseList(lines, c1.key, one ? one.name : ""));
+        if (!preview) autoUnit(p.text);
+        return [head, label, when, preview ? notesSaid([lines]) : null, c1.carried ? carriedNote(one ? one.dow : -1) : null].filter(Boolean)
+          .concat(exerciseList(lines, c1.key, one ? one.name : "", { hideTitle: !!(one && one.keep) }));
       }
       var today = new Date().getDay();
-      return [head, when].filter(Boolean).concat(days.map(function (d, i) {
+      if (!preview) autoUnit(p.text);
+      return [head, when, preview ? notesSaid(days.map(function (d) { return d.lines; })) : null].filter(Boolean).concat(days.map(function (d, i) {
         var cl = carryLog(key && key + i + ":", prevKey && prevKey + i + ":", d.lines), k = cl.key;  // last week's unsent workout (27 Dec 2026)
         var reported = !preview && !cl.carried && reportedThisWeek(d.lines);
         function status() { var x = dayStatus(k, d.lines, d.dow, today, cl.carried); if (reported && x.st !== "done" && x.st !== "sending") x = { st: "done", at: m0(reported) }; return x; }
@@ -766,8 +906,9 @@
         if (q) return { st: "done", at: q };
       }
       if (reports && fb.sent_at) return { st: "done", at: fb.sent_at };
-      var idx = [], gl = groups(lines).lines;
-      gl.forEach(function (l, j) { if (!(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) idx.push(j); });
+      // Notes, headings and a block's header aren't exercises (F3, F14; typeof: the tests load this on its own).
+      var gl0 = typeof layout === "function" ? layout(lines) : groups(lines), idx = [], gl = gl0.lines, kd = gl0.kind || [];
+      gl.forEach(function (l, j) { if (!kd[j] && !(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) idx.push(j); });
       var ticked = idx.filter(function (j) { try { return localStorage.getItem(k + j) === "1"; } catch (e) { return false; } }).length;
       var sets = Object.keys(fb.ex || {}).some(function (j) { return (fb.ex[j].sets || []).some(function (r) { return r && r.done; }); });
       if (!ticked && !sets) return { st: "" };
@@ -795,7 +936,8 @@
     function reportedThisWeek(lines) { return reportedIn(lines, monday(0).toISOString(), ""); }
     function reportedIn(lines, since, until) {
       if (!opts.history) return false;
-      var want = (lines || []).filter(function (l) { return exKey(l).length >= 3; });
+      var lay1 = typeof layout === "function" ? layout(lines || []) : null;  // F3: only the exercises, not Tom's notes
+      var want = (lay1 ? lay1.lines.filter(function (l, j) { return !lay1.kind[j]; }) : lines || []).filter(function (l) { return exKey(lay1 ? noLinks(l) : l).length >= 3; });
       if (!want.length) return false;
       var at = "";  // the latest such report's time (25 Dec 2026: for the "Report sent" line); "" when none
       (opts.history() || []).forEach(function (m) {
@@ -861,7 +1003,11 @@
     }
     function planLines(text) {
       // List numbering ("1. ", "2) ") comes off, a decimal doesn't ("1.5 mile easy run", F41 27 Dec 2026).
-      return String(text).split(/\n+/).map(function (l) { return l.replace(/^\s*(?:[•\-*·–]|\d+(?:\.(?!\d)|\)))\s*/, "").trim(); }).filter(Boolean);
+      var cut = function (l) { return l.replace(/^\s*(?:[•\-*·–]|\d+(?:\.(?!\d)|\)))\s*/, "").trim(); };
+      // 27 Dec 2026 (F14): the lines that follow a blank line are noted (BRK), so a round block stops there.
+      if (typeof BRK === "object" && typeof ON_BLOCKS !== "undefined" && ON_BLOCKS)
+        String(text).split("\n").reduce(function (gap, l) { var c = cut(l); if (!c) return true; if (gap) BRK[c] = 1; return false; }, false);
+      return String(text).split(/\n+/).map(cut).filter(Boolean);
     }
     var DOW = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
     var DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -889,7 +1035,7 @@
     function planDays(text) {
       var out = [], cur = null;
       planLines(text).forEach(function (l) {
-        var d = dayLine(l);
+        var d = dayLine(l) || (typeof looseDay === "function" ? looseDay(l) : null);  // + "Monday upper intensive" (F3, 27 Dec 2026)
         if (d) out.push(cur = d);
         else if (cur) cur.lines.push(l);
         else { cur = { name: "Before the week", dow: -1, sub: "", lines: [l] }; out.push(cur); }
@@ -937,6 +1083,7 @@
       if (days.length < 2) {
         lines = planLines(p.text); var one = lines.length > 1 ? dayLine(lines[0]) : null, dow = -1;
         if (one) { lines = one.lines.concat(lines.slice(1)); dow = one.dow; }
+        else if ((one = lines.length > 1 ? looseDay(lines[0]) : null)) dow = one.dow;  // F3: its line keeps its place
         if (dow >= 0 && dow !== t) return null;
         k = key; x = dayStatus(k, lines, dow, t);
       } else {
@@ -948,8 +1095,8 @@
       if (x.st !== "going") return null;
       var stamp = 0; try { stamp = +localStorage.getItem(k + "t") || 0; } catch (e) {}
       if (!stamp || new Date(stamp).toDateString() !== new Date().toDateString()) return null;  // not today's workout
-      var gl = groups(lines).lines, ex = [];
-      gl.forEach(function (l, j) { if (!(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) ex.push(j); });
+      var lay0 = layout(lines), gl = lay0.lines, ex = [];
+      gl.forEach(function (l, j) { if (!lay0.kind[j] && !(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) ex.push(j); });  // notes aren't exercises (F3)
       for (var q = 0; q < ex.length; q++) {
         var ticked = false; try { ticked = localStorage.getItem(k + ex[q]) === "1"; } catch (e) {}
         if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: exName(gl[ex[q]]) };
@@ -957,29 +1104,34 @@
       return null;
     }
     // key: where this phone keeps the ticks (null in Tom's preview: nothing is kept). day: "Tuesday" or "".
-    function exerciseList(raw, key, day) {
+    // lo.hideTitle: the first line is the day's label already ("Monday upper intensive"), so it isn't drawn again.
+    // 27 Dec 2026: Tom's notes, headings and a round block's header keep their places but aren't exercises (layout()).
+    function exerciseList(raw, key, day, lo) {
       // Release B (23 Dec 2026): today's set grids start open (fewer taps mid-workout); other days start folded.
       var openDefault = !day || DOW.indexOf(String(day).slice(0, 3).toLowerCase()) === new Date().getDay();
-      var gp = groups(raw), lines = gp.lines;
-      var done = lines.map(function (_, i) { try { return !!key && localStorage.getItem(key + i) === "1"; } catch (e) { return false; } });
+      var gp = layout(raw), lines = gp.lines, kind = gp.kind;
+      var done = lines.map(function (_, i) { try { return !!key && !kind[i] && localStorage.getItem(key + i) === "1"; } catch (e) { return false; } });
       var fb = key && opts.send ? loadFb(key) : null;
-      var count = h("p", { class: "tp-count" });
+      var count = h("p", { class: "tp-count" }), nEx = lines.filter(function (_, j) { return !kind[j]; }).length;
       var fin = null;  // the HOW DID IT GO? box (its share slot re-checks on each tick: workoutcard.js)
-      function tally() { var n = done.filter(Boolean).length; count.textContent = n ? n + " of " + lines.length + " done" : ""; count.style.display = n ? "" : "none";
+      function tally() { var n = done.filter(Boolean).length; count.textContent = n ? n + " of " + nEx + " done" : ""; count.style.display = n ? "" : "none";
         if (fin && fin._share) fin._share._upd(); }
-      var names = [], allRest = 0, plainNo = 0, lastEx = -1;
+      var names = [], allRest = 0, plainNo = 0, lastEx = -1, prevT = null;
       // The day's last exercise (25 Dec 2026): its final set ends the workout, so no rest timer after it.
-      lines.forEach(function (l, j) { if (!(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) lastEx = j; });
-      lines.forEach(function (l) { if (/^\s*(?:rest|take)\b/i.test(l) && restOf(l)) allRest = restOf(l); });  // a "Rest 90 sec between sets" line
+      lines.forEach(function (l, j) { if (!kind[j] && !(/^\s*(?:rest|take)\b/i.test(l) && restOf(l))) lastEx = j; });
+      // A "Rest 90 sec between sets" line; a round block's own rest line is that block's only (F14).
+      lines.forEach(function (l, j) { if (kind[j] !== "brest" && /^\s*(?:rest|take)\b/i.test(l) && restOf(l)) allRest = restOf(l); });
       var items = lines.map(function (l, i) {
+        if (kind[i]) { names.push(""); return noteItem(kind[i], l, i); }
+        var urls = linksOf(l); if (urls.length) l = noLinks(l);  // C2: the link is a button under the card, not part of the name
         var cutL = lineParts(l), line = cutL.line, first = cutL.first, rest = cutL.rest;
-        var ss = gp.info[i] && gp.info[i].g.size >= 2 ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "";
+        var ss = gp.info[i] && (gp.info[i].g.size >= 2 || gp.info[i].g.block) ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "", blk = ss && ss.g.block;
         var nm = exName(l);
         names.push((tag ? tag + " " : "") + (nm.length > 60 ? nm.slice(0, 57) + "…" : nm));
-        var restS = ss ? ss.g.rest || allRest : restOf(line) || allRest, isRest = !ss && /^\s*(?:rest|take)\b/i.test(l) && restOf(l);
+        var restS = ss ? (blk ? ss.g.rest : ss.g.rest || allRest) : restOf(line) || allRest, isRest = !ss && /^\s*(?:rest|take)\b/i.test(l) && restOf(l);
         // In a superset only the last exercise starts the rest timer: the others go straight to the next one.
-    // A line saying "no rest" (cooldown stretches, Luke 26 Dec 2026) starts no timer either.
-        var midSS = ss && ss.pos < ss.g.size, noRest = /\bno rest\b/i.test(line);
+    // A line saying "no rest" (cooldown stretches, Luke 26 Dec 2026) starts no timer either; nor does a block with "no breaks".
+        var midSS = ss && ss.pos < ss.g.size, noRest = /\bno rest\b/i.test(line) || !!(blk && ss.g.norest);
         // The client can change the rest (Luke, 22 Dec 2026): their own time, kept per exercise, wins over Tom's.
         var restNow = function () { return (fb && fb.ex && fb.ex[i] && fb.ex[i].rest) || restS || DEF_REST; };
         var pid = key ? key + i + ":" : "";  // which player this is, for a redraw to open it again (25 Dec 2026)
@@ -991,8 +1143,10 @@
         var standBox = stand ? standPlayer(stand, pid && pid + "yt", both) : null;
         var demoNote = (stand && stand.note) || (clip && clip.note) || "", noteEl = demoNote ? h("p", { class: "tc-info", text: demoNote }) : null;
         var yt = !clip && !stand && !isRest && privateOn() ? ytLink(nm) : null;
-        var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS || noRest ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined) : null;
-        var opener = log ? h("button", { type: "button", class: "st-open", text: "Log sets ▸", onclick: function () {
+        var iv = !isRest && !(blk && ss.g.iv) ? ivOf(line) : null, tw = isRest ? null : wtOf(line) || gp.wt[i] || null;  // F18, F13
+        var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
+          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton }) : null;
+        var opener = log ? h("button", { type: "button", class: "st-open", text: iv ? "Log it ▸" : "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
           "aria-label": "Mark exercise " + (i + 1) + " done", text: "✓", onclick: function () {
@@ -1001,18 +1155,71 @@
             if (key) { try { if (done[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); } catch (e) {} touchDay(key); }
             if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
             tally(); } });
-        var restTag = log && !midSS && !noRest ? restEditor(fb, key, i, restS, ss ? " after the superset" : "")
-          : restS && !isRest && !midSS ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) + (ss ? " after the superset" : "") }) : null;
+        var after = ss ? (blk ? " between rounds" : " after the superset") : "";
+        var restTag = iv ? h("span", { class: "tp-rest", text: "⏱ " + iv.what.replace(/^./, function (c) { return c.toUpperCase(); }) + " · the timer beeps each part" })
+          : log && !midSS && !noRest ? restEditor(fb, key, i, restS, after)
+          : restS && !isRest && !midSS && !noRest ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) + after }) : null;
         if (midSS) restTag = h("span", { class: "tp-rest", text: "→ straight into " + ss.g.id + (ss.pos + 1) });
+        else if (blk && noRest && !iv) restTag = h("span", { class: "tp-rest", text: ss.g.iv ? "→ next minute: the next one" : "→ straight into the next round" });
         if (!ss) plainNo++;
-        [h("div", { class: "n", text: tag || String(plainNo) }), h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], restTag ? (restTag.tagName === "DIV" ? [restTag] : [h("br"), restTag]) : [],
+        var chip = tw ? h("span", { class: "tp-wt", text: CO.title + ": " + tw.text }) : null;
+        var t = h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], chip ? [h("br"), chip] : [], restTag ? (restTag.tagName === "DIV" ? [restTag] : [h("br"), restTag]) : [],
           clipBox ? [restTag && restTag.tagName === "DIV" ? null : h("br"), clipBox.btn] : [],
           standBox ? [restTag && restTag.tagName === "DIV" || both ? null : h("br"), standBox.btn] : [], noteEl ? [noteEl] : [],
-          yt ? [restTag && restTag.tagName === "DIV" ? null : h("br"), yt] : [])), btn, clipBox, standBox, opener, log]
+          yt ? [restTag && restTag.tagName === "DIV" ? null : h("br"), yt] : [], urls.map(function (u) { return linkBtn(h, u); })));
+        prevT = t;
+        [h("div", { class: "n", text: tag || String(plainNo) }), t, btn, clipBox, standBox, opener, log]
           .forEach(function (c) { if (c) li.appendChild(c); });
         if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
-        return ss && ss.pos === 1 ? [h("li", { class: "tp-ss-h", text: (ss.g.size === 3 ? "TRI-SET " : ss.g.size > 3 ? "GIANT SET " : "SUPERSET ") + ss.g.id + " · back to back, then rest" }), li] : [li];
+        return ss && ss.pos === 1 && !blk && !ss.g.headed ? [h("li", { class: "tp-ss-h", text: (ss.g.size === 3 ? "TRI-SET " : ss.g.size > 3 ? "GIANT SET " : "SUPERSET ") + ss.g.id + " · back to back, then rest" }), li] : [li];
       });
+      // A note, heading, rest line, a block's header, or a line that is only a link (its button goes under the card above).
+      function noteItem(kd, l, i) {
+        if (kd === "brest" || (kd === "title" && i === 0 && lo && lo.hideTitle)) return [];
+        var urls = linksOf(l);
+        if (kd === "link") {
+          var btns = urls.map(function (u) { return linkBtn(h, u); });
+          if (prevT) { btns.forEach(function (b) { prevT.appendChild(b); }); return []; }
+          var lone = h("li", { class: "tp-note" }, btns); prevT = lone; return [lone];
+        }
+        var text = urls.length ? noLinks(l) : l, btns2 = urls.map(function (u) { return linkBtn(h, u); });
+        if (kd === "block") return [blockItem(gp.head[i], text)];
+        var li = h("li", { class: "tp-note" + (kd === "note" ? "" : " " + kd) }, [(kd === "rest" ? "⏱ " : "") + text].concat(btns2));
+        prevT = li;
+        return [li];
+      }
+      // A round block's header (F14): "CIRCUIT B · 3 ROUNDS", Tom's words, then how it runs. An EMOM block (F18) gets the
+      // ▶ Start button; when the timer ends its minutes go to the block's first exercise.
+      function blockItem(g, text) {
+        var kids = [h("b", { text: (g.iv ? "EMOM " : g.headed ? (g.size === 3 ? "TRI-SET " : g.size > 3 ? "GIANT SET " : "SUPERSET ") : "CIRCUIT ") + g.id + " · " + (g.iv ? g.iv.what.replace(/^EMOM /, "") : g.sets + " ROUNDS") }),
+          h("span", { text: text }),
+          h("small", { text: g.iv ? "Each exercise starts on the minute; the timer beeps every minute." : g.norest ? "Back to back, no rest between rounds." : "Back to back, then ⏱ " + clock(g.rest || DEF_REST) + " rest between rounds." })];
+        var first = gp.info.indexOf(gp.info.filter(function (x) { return x && x.g === g; })[0]);
+        if (g.iv && first >= 0) kids.push(ivButton(g.iv, first, null));
+        return h("li", { class: "tp-blk" }, kids);
+      }
+      // ▶ Start EMOM 15:00: the interval timer (the one custom workouts use). At the end, the rounds done go to exercise j's
+      // log ("12 of 15 rounds · 15 min" in the report) and it's ticked. The page may have redrawn meanwhile (messages, the
+      // outbox): then the log kept on the phone takes it and the page redraws.
+      function ivButton(iv, j, show) {
+        return h("button", { type: "button", class: "tp-iv", text: "▶ Start " + iv.what, onclick: function (e) {
+          var el = e.currentTarget;
+          timer.intervals(iv.map(function (p) { return { label: p.label, secs: p.secs, kind: p.kind, round: p.round, of: p.of }; }), { end: function (r) {
+            if (r.secs < 20 && !r.rounds) return;  // started by mistake
+            var res = { rounds: r.rounds, of: iv.n, mins: Math.max(1, Math.round(r.secs / 60)) };
+            if (!key) { toast("Timer done · " + res.rounds + " of " + res.of + " rounds"); return; }
+            var live = el.isConnected && fb;
+            var f = live ? fb : loadFb(key);
+            f.ex = f.ex || {}; f.ex[j] = f.ex[j] || {}; f.ex[j].ivDone = res;
+            var tNow = Date.now(); if (!f.t0) f.t0 = tNow - r.secs * 1000; f.t1 = tNow;
+            saveFb(key, f);
+            if (live && show) show(res);
+            if (live) { if (!done[j]) { var b = list.querySelector('[data-k="' + key + j + '"] .tick'); if (b) b.click(); } }
+            else { try { localStorage.setItem(key + j, "1"); } catch (e2) {} touchDay(key); if (opts.redraw) opts.redraw(); }
+            toast((r.finished ? "Timer done · " : "Timer stopped · ") + res.rounds + " of " + res.of + " rounds");
+          } });
+        } });
+      }
       items = [].concat.apply([], items);
       tally();
       var list = h("ol", { class: "tp-list" }, items);
@@ -1020,7 +1227,6 @@
       fin = finish(fb, key, names, done, day);
       return [checkIn(fb, key), count, list, fin];
     }
-
     // --- Workout reports (22 Dec 2026) ---
     function loadFb(key) {
       var fb; try { fb = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { fb = {}; }
@@ -1136,7 +1342,10 @@
       }
       return { rows: Math.max(1, Math.min(10, sets || 1)), sets: own, plan: reps, planSets: reps ? sets : 0, kind: timed ? "sec" : "", sides: sides, end: reps ? end : 0 };
     }
-    function exerciseLog(fb, key, i, line, restS, name, markDone, lastEx, gSets) {
+    // more (27 Dec 2026): {iv (an EMOM's timer parts, F18), wt (a weight carried from a heading, F13), ivBtn (the ▶ Start
+    // button maker)}.
+    function exerciseLog(fb, key, i, line, restS, name, markDone, lastEx, gSets, more) {
+      more = more || {};
       var ex = (fb.ex = fb.ex || {})[i] = fb.ex[i] || {};
       var pl = planOf(line, gSets);
       var pain = field(fb, key, ["ex", i, "pain"], "Where, and what kind of pain?", 300, 1);
@@ -1194,7 +1403,16 @@
         var w = lastW[Math.min(j, lastW.length - 1)], u = unit();
         return u === lastW.from ? String(w) : u === "kg" ? String(Math.round(w * 0.45359 * 2) / 2) : String(Math.round(w * 2.20462));
       }
-      function weightAbove(j) { return above(j, "w") || lastWeight(j); }
+      // F13 (27 Dec 2026): the weight Tom wrote is the target, set 1 on (before last time's): "with a 20kg dumbbell",
+      // "@135", a heading's "put 135lb on the barbell". In the unit shown. Only when the line names one weight; an AMRAP
+      // set's weight after the planned sets ("2x20 with barbell 1xAMRAP with 95lbs") is for the sets after them.
+      var tw = wtOf(line) || more.wt || null, twLate = !!(tw && tw.at >= 0 && pl.end > 0 && tw.at >= pl.end && amrapOf(line, pl.end) === "extra" && more.wt !== tw);
+      function tomWeight(j) {
+        if (!tw || tw.n !== 1 || (twLate && j < (pl.planSets || nSets))) return "";
+        var u = unit();
+        return tw.u === u ? String(tw.v) : u === "kg" ? String(Math.round(tw.v * 0.45359 * 2) / 2) : String(Math.round(tw.v * 2.20462));
+      }
+      function weightAbove(j) { return above(j, "w") || tomWeight(j) || lastWeight(j); }
       // Like Hevy (Luke, 22 Dec 2026): each set shows the set above (weight, reps, RIR) and ticking takes it as is.
       function repsShown(j) { return above(j, "r") || repsHint; }
       function repsFill(shown) { var m = /^(\d+)(?:\s*[-–]\s*\d+)?$/.exec(String(shown || "").trim()); return m ? m[1] : ""; }
@@ -1270,8 +1488,20 @@
       function rmShow() { rm.hidden = rows.length <= nSets; rm.style.display = rm.hidden ? "none" : ""; }
       var add = h("button", { type: "button", class: "st-add", text: "+ Add set", onclick: function () { rows.push({}); keep(); draw(); rmShow(); } });
       rmShow();
-      return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), lt.did]) : null, grid, help, h("div", { class: "st-btns" }, [add, rm]), did,
-        seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, safe, pain, videoRow(fb, key, i, name)]);
+      // EMOM / on-off intervals (F18, 27 Dec 2026): the ▶ Start button and the rounds done, in place of the set rows.
+      var ivEl = null;
+      if (more.iv && more.ivBtn) {
+        var said = h("p", { class: "tp-iv-said", hidden: !ex.ivDone, role: "status" });
+        var rin = h("input", { type: "text", inputmode: "numeric", maxlength: "3", "aria-label": "Rounds done", placeholder: "–", oninput: function (e) {
+          var v = parseInt(e.target.value, 10);
+          if (v >= 0 && v <= 99) ex.ivDone = { rounds: v, of: more.iv.n, mins: (ex.ivDone && ex.ivDone.mins) || Math.round(more.iv.total / 60) }; else delete ex.ivDone;
+          saveFb(key, fb); } });
+        var show = function (r) { rin.value = String(r.rounds); said.hidden = false; said.textContent = "Done: " + r.rounds + " of " + r.of + " rounds, " + r.mins + " min. Change the number if it's off."; };
+        if (ex.ivDone) show(ex.ivDone);
+        ivEl = h("div", { class: "fb-ex-iv", style: "display:grid;gap:8px" }, [more.ivBtn(more.iv, i, show), h("label", { class: "tp-iv-row" }, ["Rounds done (of " + more.iv.n + ")", rin]), said]);
+      }
+      return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), lt.did]) : null].concat(ivEl ? [ivEl] : [grid, help, h("div", { class: "st-btns" }, [add, rm])], [did,
+        seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, safe, pain, videoRow(fb, key, i, name)]));
     }
     // --- Form-check videos (25 Dec 2026), only with opts.video (Tom's 1:1 clients) and never for a track workout ---
     var fvFirst = true;  // the one-line hint goes on the first exercise only, until they've added a video once
@@ -1597,10 +1827,13 @@
       if (ready.length) out.push(ready.join(" · "));
       if (clean(fb.note, 300)) out.push("Before: \"" + clean(fb.note, 300) + "\"");
       names.forEach(function (n, i) {
+        if (!n) return;  // Tom's notes and headings (27 Dec 2026, F3): not exercises, never "not done". Numbers stay by place.
         var ex = (fb.ex || {})[i] || {}, parts = [(i + 1) + ". " + clean(n, 60)];
         // Ticking sets counts as doing the exercise, even if its own box wasn't ticked (seen in the 23 Dec recordings).
-        var did = done[i] || (ex.sets || []).some(function (r) { return r && (r.done || String(r.r || "").trim()); });
-        parts.push(did ? setsText(ex.sets, ex.kind || (ex.side ? "side" : "")) || "done" : "not done");
+        var did = done[i] || (ex.sets || []).some(function (r) { return r && (r.done || String(r.r || "").trim()); }) || !!ex.ivDone;
+        // An EMOM's timer (F18): "12 of 15 rounds · 15 min".
+        var ivd = ex.ivDone ? ex.ivDone.rounds + " of " + ex.ivDone.of + " rounds · " + ex.ivDone.mins + " min" : "";
+        parts.push(did ? setsText(ex.sets, ex.kind || (ex.side ? "side" : "")) || ivd || "done" : "not done");
         if (did && ex.effort) parts.push(ex.effort);
         if (clean(ex.did, 300)) parts.push("📝 " + clean(ex.did, 300));  // their note on its own (Luke, 22 Dec 2026)
         var fl = did ? rangeFlags(ex) : {};
@@ -2163,11 +2396,14 @@
       }
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return null;
       var kids = [h("p", { class: "wr-h", text: lines[0].replace(/^📋\s*/, "") })], pains = [], aboves = [], belows = [], rows = [], tally = { n: 0, done: 0, hard: 0 }, vidTotal = 0;
+      // Shown 1, 2, 3… (27 Dec 2026): the message numbers exercises by their place in the plan, so a plan with Tom's notes
+      // in it skips some ("2. … 3. … 5. …"); the number in the message still picks the form videos (ctx.videoBox).
+      var shownNo = 0;
       lines.slice(1).forEach(function (l) {
         var m = /^(\d+)\. (.*)$/.exec(l), q = /^(Before|After): "(.*)"$/.exec(l);
         if (m) {
           var p = m[2].split(" | "), name = p[0], did = p[1] || "", eff = "", pain = "", above = "", below = "", note = "", vids = 0, pr = null, extra = [];
-          tally.n++; if (did !== "not done") tally.done++;
+          tally.n++; if (did !== "not done") tally.done++; var no = String(++shownNo);
           p.slice(2).forEach(function (x) {
             if (/^📝 /.test(x)) note = x.replace(/^📝 /, "");
             else if (/^⚠ Pain: /.test(x)) pain = x.replace(/^⚠ Pain: /, "");
@@ -2183,10 +2419,10 @@
           vidTotal += vids;
           if (eff === "Hard") tally.hard++;
           if (below) belows.push(name + " (" + below + ")");
-          if (pain) pains.push(m[1] + ". " + name + ": " + pain);
+          if (pain) pains.push(no + ". " + name + ": " + pain);
           if (above) aboves.push(name + " (" + above + ")");
           rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") + (ctx.onPick ? " wr-pick" : ""), title: ctx.onPick ? "Tap to reply about this lift" : null,
-            onclick: ctx.onPick ? (function (nm, dd) { return function () { ctx.onPick(nm, dd); }; })(name, did) : null }, [h("span", { class: "n", text: m[1] }),
+            onclick: ctx.onPick ? (function (nm, dd) { return function () { ctx.onPick(nm, dd); }; })(name, did) : null }, [h("span", { class: "n", text: no }),
             h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, above ? h("span", { class: "above", text: "⬆ Above plan: " + above }) : null,
               below ? h("span", { class: "below", text: "⬇ Below plan: " + below }) : null,
               pr ? h("span", { class: "pr" + (pr.kind === "first" ? " first" : ""), text: pr.text }) : null,
@@ -2292,6 +2528,125 @@
       return n >= 10 && n <= 900 ? Math.round(n) : 0;
     }
     function clock(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
+    // --- What each line is (27 Dec 2026: F3 notes, F14 round blocks, C2 link lines) ---------------------------------------
+    // Tom writes plans like a letter. Only lines without his numbers can become notes, and only by these rules, so a real
+    // exercise stays a card (tools/tests/test-plan-notes.js runs every plan in Plan history through them):
+    //   "Note: …" / "Tip: …" (even with numbers) · a greeting or sign-off ("Hey …", "Merry Christmas!", "As always let me
+    //   know if you have any questions!") · a line ending in ! or ? · an intro ("Today we're going to…", "This is my exact
+    //   back workout…", "The perfect pull up consists of…") · the first line as the session's title when it's short, has
+    //   no numbers and names a day or a kind of session ("Saturday back intensive.", "Leg and hip mobility") · a short
+    //   heading anywhere ("Pull up practice", "HIIT burnout") · a heading that ends in ":" or "are" ("The circuits will
+    //   be:", "The 8 steps of pull ups are") and, after a "steps" heading, its lines with no numbers until a blank line.
+    var NOTE_TAG = /^\s*(?:notes?|tips?|p\.?\s?s\.?|reminder|fyi|important)\s*[:\-–]\s*/i;
+    var GREET = /^\s*(?:hey|hi|hello|yo|good\s+(?:morning|evening|afternoon|luck)|merry|happy|as\s+always|let\s+me\s+know|any\s+questions|enjoy|have\s+(?:a\s+)?(?:great|good|fun|nice)|great\s+(?:work|job)|nice\s+(?:work|job)|well\s+done|see\s+you|talk\s+(?:soon|later)|cheers|thanks|thank\s+you|keep\s+it\s+up|you\s+got\s+this)\b/i;
+    var STORY = /^\s*(?:today\b|today['’]s\b|tomorrow\b|this\s+(?:is|was|may|might|will|week|session|workout|plan|program|skills?)\b|the\s+perfect\b|a\s+lot\s+of\s+people\b|an\s+advanced\b|remember\b|keep\s+in\s+mind\b|i\s+want\s+you\s+to\s+(?:think|focus|know)\b|the\s+reps\s+and\s+weights?\b)/i;
+    var HEAD_WORD = /\b(?:day|session|workout|training|intensive|focus|mobility|recovery|strength|hypertrophy|hiit|conditioning|upper|lower|full\s+body|practice|skills?|burnout|finisher|week|program|routine|deload|endurance|cardio|basics|circuits?)\b/i;
+    var DAY_WORD = /^\s*(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|tues|thurs)\b/i;
+    var LEAD_VERB = /^\s*(?:begin|start|warm|cool|run|do|hit|go|next|then|finish|practice|work|now|from|lastly|finally|burn|take|hold|repeat|rest|grab|set|stand|sit|lie|lay|place|put|use|walk|jog|bounce|reach|swing|flap|roll|lift|shift)\b/i;
+    function noteKind(l, first) {
+      var s = String(l || "").trim(), p;
+      if (!s.replace(/[^a-z0-9]/gi, "")) return "note";
+      if (NOTE_TAG.test(s)) return "note";
+      p = planOf(s);
+      // A rest on its own ("Rest 60 seconds", "60 second rest", "Take 2 minutes rest"): its own kind (no tick, as before).
+      if (restOf(s) && !p.plan && !p.sets && !s.replace(/\b(?:take|then|and|a|an|the|for|of|full|rest(?:ing)?|break|between|each|sets?|rounds?|exercises?|seconds?|secs?|minutes?|mins?)\b|[^a-z]/gi, "")) return "rest";
+      if (p.plan || p.sets || restOf(s) || (typeof ivOf === "function" && ivOf(s))) return /^\s*(?:rest|take)\b/i.test(s) && restOf(s) && !p.sets ? "rest" : "";  // Tom's numbers: an exercise
+      if (/^\s*(?:then\s+)?(?:take|rest)\b.*\b(?:breath|rest|break|recover)/i.test(s) && s.length <= 90) return "rest";  // "Take a few minutes to catch your breath"
+      if (GREET.test(s) || /[!?][\s"”')\]]*$/.test(s)) return "note";
+      if (STORY.test(s) && s.length > 30) return "note";
+      var words = s.replace(/[^A-Za-z0-9' ]+/g, " ").trim().split(/\s+/).length, plain = !/\d/.test(s) && !knownEx(s) && !LEAD_VERB.test(s);
+      if (first && plain && s.length <= 70 && words <= 10 && !/:\s*$/.test(s) && (HEAD_WORD.test(s) || DAY_WORD.test(s) || /\s[-–]\s/.test(s))) return "title";
+      if (plain && s.length <= 40 && words <= 5 && (HEAD_WORD.test(s) || DAY_WORD.test(s))) return "head";
+      if (s.length <= 90 && (/:\s*$/.test(s) || (/\b(?:are|include|will\s+be)\s*$/i.test(s) && !/[.,;]/.test(s)))) return "head";
+      return "";
+    }
+    // "Monday upper intensive", "Saturday back intensive.": a day and a few words, as the first line of a one-day plan or
+    // a day heading in a week plan (with ON_NOTES). → {name, dow, sub, lines: []} or null.
+    function looseDay(l) {
+      if (typeof ON_NOTES === "undefined" || !ON_NOTES) return null;
+      var m = /^\s*(sunday|monday|tuesday|wednesday|thursday|friday|saturday|tues|thurs)\b[\s,.:\-–—]*(.*?)[.\s]*$/i.exec(String(l || ""));
+      if (!m || /\d/.test(m[2]) || m[2].split(/\s+/).length > 6 || /[!?]/.test(m[2]) || noteKind(l, true) !== "title") return null;
+      var w = m[1].toLowerCase(), dow = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(w.slice(0, 3));
+      var full = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][dow];
+      return { name: full, dow: dow, sub: m[2] ? m[2].replace(/^./, function (c) { return c.toUpperCase(); }) : "", lines: [], loose: true };
+    }
+    // A round block's header line (F14) → {n (rounds), rest, norest, iv (an EMOM header's timer)} or null.
+    function blockHead(l) {
+      var s = noLinks(l).trim(), m, n = 0, iv = null;
+      if ((m = /^(?:then\s+)?(\d+)\s+(?:more\s+)?(?:rounds?|times)(?:\s+of)?(?:\s+(?:these|this|the\s+following))?\s*:?\s*$/i.exec(s))) n = m[1];
+      else if ((m = /^(?:then\s+)?(\d+)\s+(?:more\s+)?rounds?\s*(?:of\s*)?(?:[-–:,(]|using\b|with\b)\s*(.*)$/i.exec(s)) && tailOk(m[2])) n = m[1];
+      else if ((m = /^(?:circuit|round|block|part|hiit|amrap|finisher|burn[\s-]*out|complex)\b[^.]*?\b(?:repeat(?:ed)?|x|for|do)\s*(?:it\s+|this\s+)?(\d+)\s*(?:times|rounds|x)\b/i.exec(s))) n = m[1];
+      else if ((m = /^(?:circuit|block|part)\s*\d*\s*[:\-–]\s*(\d+)\s+rounds?\b[^.]*$/i.exec(s)) && tailOk(s.slice(m[0].length))) n = m[1];
+      else if ((m = /^(.*\S)\s+(\d+)\s+rounds?\s+(?:here|of\s+(?:these|this|the\s+following)|each)\s*[.:]?\s*$/i.exec(s)) && tailOk(m[1].replace(/\b\d+\s+rounds?\b/i, ""))) n = m[2];
+      else if (/^(?:emom|every\s+minute\s+on\s+the\s+minute)\b[^.]*:\s*$|^\d+\s*-?\s*(?:minutes?|mins?)\s+emom\s*:?\s*$|^emom\s*(?:x\s*|for\s+)?\d+\s*(?:minutes?|mins?)?\s*:?\s*$/i.test(s) && (iv = ivOf(s))) {
+        return { n: 0, rest: 0, norest: true, iv: iv };
+      }
+      n = parseInt(n, 10);
+      if (!(n >= 2 && n <= 10)) return null;
+      return { n: n, rest: restOf(s), norest: /\bno\s+(?:breaks?|rest(?:ing)?)\b/i.test(s), iv: null };
+    }
+    function tailOk(t) { t = String(t || "").replace(/\([^)]*\)/g, " "); var p = planOf(t); return !p.plan && !p.sets && !knownEx(t); }
+    // groups() plus what each line is. → {lines, info, kind, wt, head}. Lines keep their places (a phone's ticks and sets
+    // are kept by place). kind[i]: "" an exercise · "note" · "title" (the first line, the session's name) · "head" (a
+    // heading) · "rest" (a rest line on its own, or "Take a few minutes to catch your breath") · "brest" (a round block's
+    // rest line) · "block" (a block's header) · "link" (a line that is only a link: its button goes under the card above).
+    // info[i] for a block's exercises: {g: {id, size, rest, sets, block: true, head, norest, iv}, pos}; head[i]: the block a
+    // header opens. wt[i]: a weight carried from a heading ("Next put 135lb on the barbell and hit:") to the lines under it.
+    function layout(raw) {
+      var gp = groups(raw), lines = gp.lines, info = gp.info.slice(), kind = lines.map(function () { return ""; }), wt = [], head = [];
+      // (typeof: the tests load these functions on their own, without the switches)
+      var notes = typeof ON_NOTES !== "undefined" && ON_NOTES, blocks = typeof ON_BLOCKS !== "undefined" && ON_BLOCKS, links = typeof ON_LINKS !== "undefined" && ON_LINKS;
+      var brk = typeof BRK === "object" ? BRK : {};
+      if (!notes && !blocks && !links) return { lines: lines, info: info, kind: kind, wt: wt, head: head };
+      var steps = false;
+      lines.forEach(function (l, i) {
+        if (info[i]) { steps = false; return; }  // in a superset: an exercise
+        if (links && linksOf(l).length && !noLinks(l).replace(/[^a-z]/gi, "")) { kind[i] = i ? "link" : "note"; return; }
+        if (!notes) return;
+        if (steps && !brk[l] && !/\d/.test(l) && !knownEx(l) && !(typeof ivOf === "function" && ivOf(l))) { kind[i] = "note"; return; }  // the steps under "The 8 steps of pull ups are"
+        steps = false;
+        kind[i] = noteKind(l, i === 0);
+        if (kind[i] === "head" && /\b(?:steps?|cues?|points?|tips?)\b/i.test(l) && !/\d+\s+(?:rounds?|sets?)/i.test(l)) steps = true;
+      });
+      if (blocks) {
+        var used = {}; info.forEach(function (x) { if (x) used[x.g.id] = 1; });
+        var letters = "ABCDEFGH".split("").filter(function (c) { return !used[c]; });
+        for (var i = 0; i < lines.length; i++) {
+          if (info[i] || (kind[i] && kind[i] !== "head")) continue;
+          // "… Repeat this superset for 5 rounds." right before a superset that gives no set count: its rounds.
+          var rs = /\brepeat\s+(?:this|the|these)\s+(?:superset|super\s+set|circuit|pair|tri-?set)\s+(?:for\s+)?(\d+)\s*(?:rounds?|times|sets)\b[.!]?\s*$/i.exec(lines[i]);
+          if (rs && info[i + 1] && info[i + 1].pos === 1 && !info[i + 1].g.sets && tailOk(lines[i].slice(0, rs.index)) && +rs[1] >= 2 && +rs[1] <= 10) {
+            info[i + 1].g.sets = +rs[1]; info[i + 1].g.headed = true; kind[i] = "block"; head[i] = info[i + 1].g; continue;
+          }
+          var bh = blockHead(lines[i]);
+          if (!bh) continue;
+          var g = { id: letters.shift() || "H", size: 0, rest: bh.rest, sets: bh.n, block: true, head: lines[i], norest: bh.norest, iv: bh.iv }, mem = [], j = i + 1;
+          for (; j < lines.length; j++) {
+            var lj = lines[j];
+            if (j > i + 1 && brk[lj]) break;                          // a blank line
+            if (kind[j] === "link") continue;
+            if (kind[j] === "rest") { kind[j] = "brest"; if (!g.norest) g.rest = g.rest || restOf(lj); continue; }
+            if (info[j] || kind[j] || blockHead(lj) || planOf(lj).sets > 0 || (!g.iv && ivOf(lj)) ||
+              /^\s*(?:next|then|from\s+there|lastly|finally|finish|burn[\s-]*out|after\s+that|now)\b/i.test(lj)) break;
+            mem.push(j);
+          }
+          if (!mem.length) { g = null; continue; }
+          kind[i] = "block"; head[i] = g;
+          mem.forEach(function (k, p) { info[k] = { g: g, pos: p + 1 }; });
+          g.size = mem.length;
+          i = j - 1;
+        }
+      }
+      if (typeof wtOf === "function") {
+        var carry = null;
+        lines.forEach(function (l, i) {
+          if (brk[l] || kind[i] === "note" || kind[i] === "title") carry = null;
+          if (kind[i] === "head" || kind[i] === "block") { var w = wtOf(l); carry = w && w.n === 1 ? w : null; return; }
+          if (!kind[i] && carry && !wtOf(l)) wt[i] = carry;
+        });
+      }
+      return { lines: lines, info: info, kind: kind, wt: wt, head: head };
+    }
     function unit() { try { return localStorage.getItem("hmf-unit") === "kg" ? "kg" : "lb"; } catch (e) { return "lb"; } }
     var unitWatch = [];
     function setUnit(u) { try { localStorage.setItem("hmf-unit", u); } catch (e) {} unitWatch.forEach(function (f) { f(); }); }
@@ -2373,18 +2728,40 @@
         field(fb, key, ["note"], "Anything " + CO.name + " should know? e.g. lots of randori, knee felt fine", 300, 2),
         h("div", { style: "height:8px" }), btn, msg]);
     }
+    // Tom's preview (F3, 27 Dec 2026): how many of his lines show as notes. days: each day's lines. → a line or null.
+    function notesSaid(days) {
+      var n = 0;
+      days.forEach(function (ls) { var gp = layout(ls); gp.kind.forEach(function (k) { if (k === "note" || k === "title" || k === "head") n++; }); });
+      if (!n) return null;
+      return h("p", { class: "tp-count-n", text: (n === 1 ? "1 line shows as a note" : n + " lines show as notes") + ": no tick, not counted, not in their report. Start a line with \u201cNote:\u201d to make it one." });
+    }
+    // kg plans log in kg (F13, 27 Dec 2026): a phone that never picked lb or kg, with nothing logged in lb (no set typed
+    // on it, no report saying "lb ×"), takes kg once when most of Tom's weights are in kg. The LB ⇄ KG switch still works.
+    function autoUnit(text) {
+      if (typeof ON_WEIGHT === "undefined" || !ON_WEIGHT) return;
+      try {
+        if (localStorage.getItem("hmf-unit")) return;
+        var kg = (String(text).match(/\d\s*(?:kgs?|kilos?)\b/gi) || []).length, lb = (String(text).match(/\d\s*(?:lbs?|pounds?)\b/gi) || []).length;
+        if (kg <= lb) return;
+        if ((opts.history ? opts.history() || [] : []).some(function (m) { return m && m.from === "client" && /\d\s*lb ×/.test(m.text || ""); })) return;
+        for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && /^hmf-(?:tp|tk|cw):.*fb$/.test(k) && /"w":"\s*\d/.test(localStorage.getItem(k) || "")) return; }
+        localStorage.setItem("hmf-unit", "kg"); localStorage.setItem("hmf-unit-auto", new Date().toISOString());
+      } catch (e) {}
+    }
     // Exercises with sets but no rest, for Tom's "send without rest times?" check. None if a line of its own sets a rest.
     function restCheck(text) {
-      var gp = groups(planLines(text).filter(function (l) { return !dayLine(l); })), lines = gp.lines;
-      if (lines.some(function (l, i) { return !gp.info[i] && /^\s*(?:rest|take)\b/i.test(l) && restOf(l); })) return [];
+      var gp = layout(planLines(text).filter(function (l) { return !dayLine(l); })), lines = gp.lines;
+      if (lines.some(function (l, i) { return !gp.info[i] && gp.kind[i] !== "brest" && /^\s*(?:rest|take)\b/i.test(l) && restOf(l); })) return [];
       var out = [];
       lines.forEach(function (l, i) {
-        var g = gp.info[i] && gp.info[i].g.size >= 2 ? gp.info[i] : null;
+        if (gp.kind[i]) return;  // Tom's notes and a block's header (27 Dec 2026)
+        var g = gp.info[i] && (gp.info[i].g.size >= 2 || gp.info[i].g.block) ? gp.info[i] : null;
+        if (g && g.g.block) { if (g.pos === g.g.size && !g.g.rest && !g.g.norest && !g.g.iv) out.push("Circuit " + g.g.id); return; }  // F14: its rest between rounds
         if (g) { if (g.pos === g.g.size && !g.g.rest) out.push("Superset " + g.g.id); return; }  // one rest, after its last exercise
         if (/\d+\s*[x×]\s*\d+|\d+\s+sets?\b/i.test(l) && !restOf(l)) out.push(l);
       });
       return out.map(function (l) {
-        if (/^Superset [A-H]$/.test(l)) return l;
+        if (/^(?:Superset|Circuit) [A-H]$/.test(l)) return l;
         var line = l.replace(LEAD, ""), cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line.slice(0, 50);
         return first.charAt(0).toUpperCase() + first.slice(1);
       });
@@ -2440,7 +2817,8 @@
         var days = planDays(p.text), list;
         if (days.length < 2) {
           var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
-          list = [{ name: one ? one.name : "", day: one ? one.name : "", lines: one ? one.lines.concat(lines.slice(1)) : lines, sfx: "" }];
+          var loose = !one && lines.length > 1 && typeof looseDay === "function" ? looseDay(lines[0]) : null, nm = one ? one.name : loose ? loose.name : "";  // F3
+          list = [{ name: nm, day: nm, lines: one ? one.lines.concat(lines.slice(1)) : lines, sfx: "" }];
         } else list = days.map(function (d, i) { return { name: d.name, day: d.dow >= 0 ? d.name : "", lines: d.lines, sfx: i + ":" }; });
         mons.forEach(function (mon, w) { list.forEach(function (d) {
           var k = "hmf-tp:" + p.sent_at + ":w" + mon + ":" + d.sfx;
@@ -2469,6 +2847,7 @@
   // index.html: while the video picker or a clip player is open, hold redraws; onFree(fn) runs fn once neither is
   // (25 Dec 2026). picking/onPicked are the older names.
   window.HMFPlan.busy = busy;
+  window.HMFPlan.linkify = linkify;  // C2: Coach Tom's messages on the client page (index.html), links as buttons
   window.HMFPlan.intervals = timer.intervals;  // custom cardio's interval timer (private.js, 25 Dec 2026)
   window.HMFPlan.intervalsOn = timer.running;
   window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
