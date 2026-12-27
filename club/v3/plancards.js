@@ -1698,22 +1698,36 @@
       prToast = document.createElement("div"); prToast.className = "pr-toast"; prToast.setAttribute("role", "status"); prToast.textContent = text;
       document.body.appendChild(prToast); var t = prToast; setTimeout(function () { try { t.remove(); } catch (e) {} }, 2600);
     }
-    // Needs a look (Tom, 23 Dec 2026): what's worth his attention in a client's messages. Pain, below or above his range in
-    // their newest report (last 7 days), or no workout logged for 5+ days since he sent a training plan.
+    // Needs a look (Tom, 23 Dec 2026): what's worth his attention in a client's messages. Pain in any report of the last 7
+    // days, below or above his range in their newest report (last 7 days), or no workout logged for 5+ days since he sent a
+    // training plan.
     // handledAt (23 Dec 2026): Tom's "Handled" tap. A report he has handled, or answered with a new plan, stops showing;
-    // pain never clears on its own (only Handled or a new plan, never just any message).
+    // pain never clears on its own (only Handled or a new plan, never just any message). 27 Dec 2026: pain was read from
+    // the newest report only, so a normal workout sent after a pain report took the pain off the list. Now every report
+    // of the last 7 days that Tom hasn't handled (and that's not older than his plan) still shows its pain, newest first.
     function signals(msgs, planAt, handledAt) {
       var now = Date.now(), reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
       var last = reps[reps.length - 1], out = [];
-      var lastRep = reps.filter(function (m) { return /^📋/.test(m.text); }).pop();
+      var wr = reps.filter(function (m) { return /^📋/.test(m.text); }), lastRep = wr[wr.length - 1];
       var dealt = function (at) { return (handledAt && handledAt >= at) || (planAt && planAt > at); };
-      if (lastRep && now - Date.parse(lastRep.at) < 7 * 86400000 && !dealt(lastRep.at)) {
-        var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
+      var open = function (m) { return now - Date.parse(m.at) < 7 * 86400000 && !dealt(m.at); };
+      var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
+      var exOf = function (x) { return short(x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, "").toLowerCase(), 32); };
+      var seen = {};
+      for (var k = wr.length - 1; k >= 0; k--) {
+        if (!open(wr[k])) continue;
+        reportItems(wr[k].text).forEach(function (x) {
+          if (!x.pain) return;
+          var t = "pain: " + short(x.pain, 48) + " (" + exOf(x) + ")";
+          if (seen[t]) return;  // the same pain in two reports: once, from the newer
+          seen[t] = 1; out.push({ kind: "pain", at: wr[k].at, text: t });
+        });
+      }
+      if (lastRep && open(lastRep)) {
         reportItems(lastRep.text).forEach(function (x) {
-          var ex = short(x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, "").toLowerCase(), 32);
-          if (x.pain) out.push({ kind: "pain", at: lastRep.at, text: "pain: " + short(x.pain, 48) + " (" + ex + ")" });
-          else if (x.below) out.push({ kind: "below", at: lastRep.at, text: "below plan on " + ex });
-          else if (x.above) out.push({ kind: "above", at: lastRep.at, text: "above plan on " + ex });
+          if (x.pain) return;  // shown above
+          if (x.below) out.push({ kind: "below", at: lastRep.at, text: "below plan on " + exOf(x) });
+          else if (x.above) out.push({ kind: "above", at: lastRep.at, text: "above plan on " + exOf(x) });
         });
       }
       var since = Math.max(last ? Date.parse(last.at) : 0, planAt ? Date.parse(planAt) : 0);
