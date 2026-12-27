@@ -16,6 +16,7 @@
   var SKIP = /\b(warm[\s-]?up|cool[\s-]?down|stretch|mobility|run|jog|walk|ride|bike|swim|row(?:ing)? machine|rest day)\b/i;
   var TAG = /\s+—\s+this week:.*$/;
   var LEAD = /^(?:(?:next|then|from there|after that|lastly|finally|to finish|finish with|and)\s*,?\s*)+(?:(?:go into|move (?:on )?to|hit|do)\s+)?/i;
+  var NUMBERING = /^\s*(?:[•\-*·–]|\d+(?:\.(?!\d)|\)))\s*/;  // "1. ", "2) ", "- "; not "1.5 mile" (F41)
   var FILLER = /\b(standing|seated|barbell|dumbbell|db|bb|kettlebell|kb|the|a|an|and|with|of|on)\b/g;
 
   (function css() {
@@ -36,19 +37,32 @@
       .filter(function (w) { return w.length > 1; }).map(function (w) { return w.replace(/(?:es|s)$/, ""); });
   }
   // Does this plan line name this exercise? Every word of the exercise's name (minus barbell, standing …) in the line.
+  // A superset tag in the report ("A1 Bench press") isn't part of the name.
   function names(line, ex) {
-    var lw = words(line), ew = words(ex);
+    var lw = words(line), ew = words(String(ex || "").replace(/^\s*[A-H]\d\s+/, ""));
     if (!ew.length) return false;
     var hit = ew.filter(function (w) { return lw.indexOf(w) !== -1; }).length;
     return hit === ew.length || (ew.length >= 3 && hit >= ew.length - 1);
   }
-  // Planned sets and reps on a line: "5x5", "3x8-10", "4 sets of 6-8", "work up to a 5x5".
+  // Planned sets and reps on a line: "5x5", "3x8-10", "4 sets of 6-8", "3 rounds of 10", "work up to a 5x5".
+  // 27 Dec 2026 (F12, F10): a number before kg / lb is the weight, not the reps ("3 sets of 34kg for 12 reps" is 3×12;
+  // "6x 100lb sandbag" has no sets×reps); timed holds ("3x30 sec", "3 rounds of 30 second …") stay as they are.
+  var NOT_WT = "(?!\\d|\\.\\d|\\s*(?:kgs?|kilos?|lbs?|pounds?)\\b|\\s*%)";
+  var TIMED = /^\s*-?\s*(?:seconds?|secs?|s|minutes?|mins?)\b/i;
   function planned(line) {
-    var m = /(\d+)\s*[x×]\s*(\d+)(?:\s*[-–]\s*(\d+))?/i.exec(line) || /(\d+)\s*sets?\s*of\s*(\d+)(?:\s*[-–]\s*(\d+))?/i.exec(line);
-    if (!m) return null;
-    if (/^\s*\d+\s*[x×]\s*\d+\s*(sec|second|min)/i.test(line.slice(m.index))) return null;  // a timed hold
-    var lo = parseInt(m[2], 10), hi = m[3] ? parseInt(m[3], 10) : lo;
-    return { sets: parseInt(m[1], 10), lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
+    var m = new RegExp("(\\d+)\\s*[x×]\\s*(\\d+)(?:\\s*[-–]\\s*(\\d+))?" + NOT_WT, "i").exec(line), sets, lo, hi;
+    if (m) {
+      if (TIMED.test(line.slice(m.index + m[0].length))) return null;  // a timed hold
+      sets = m[1]; lo = m[2]; hi = m[3];
+    } else if ((m = /(\d+)\s*(?:sets?|rounds?)\s*of\b/i.exec(line))) {
+      var tail = line.slice(m.index + m[0].length), t = new RegExp("^\\s*(?:an?\\s+)?(?:\\d+(?:\\.\\d+)?\\s*(?:kgs?|kilos?|lbs?|pounds?)\\b\\s*)?(?:for\\s+)?(\\d+)(?:\\s*[-–]\\s*(\\d+))?" + NOT_WT, "i").exec(tail);
+      if (t && TIMED.test(tail.slice(t[0].length))) return null;
+      if (!t) t = /(\d+)(?:\s*[-–]\s*(\d+))?\s*reps?\b/i.exec(tail);  // "3 sets of 34kg for 12 reps"
+      if (!t) return null;
+      sets = m[1]; lo = t[1]; hi = t[2];
+    } else return null;
+    lo = parseInt(lo, 10); hi = hi ? parseInt(hi, 10) : lo;
+    return { sets: parseInt(sets, 10), lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
   }
   // One line of a report: "1. Squat | 100 lb × 5, 5, 5 · RIR 2, 2, 1 | Normal | ⚠ Pain: knee"
   function items(text) {
@@ -79,6 +93,26 @@
   }
   function round(w, unit) { var step = unit === "kg" ? 2.5 : 5; return Math.max(step, Math.round(w / step) * step); }
   function fmt(w, unit) { return (Math.round(w * 10) / 10) + " " + unit; }
+  // Which day a plan line or a report belongs to (27 Dec 2026, F30): day headings as the client page reads them
+  // ("Tuesday: Easy run", "Mon", "Wednsday - legs"), and the report's "· Tuesday's plan".
+  var DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+  function apart(a, b) {  // how many letters apart (typos)
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) { d[i] = [i]; for (j = 1; j <= b.length; j++) d[i][j] = i ? Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : j; }
+    return d[a.length][b.length];
+  }
+  function dayOf(word) {
+    var w = String(word || "").toLowerCase(), best = -1, bd = 3;
+    if (/^(sun|mon|tues?|wed|thur?s?|fri|sat)$/.test(w)) return DAYS.map(function (d) { return d.slice(0, 3); }).indexOf(w.slice(0, 3));
+    if (w.length < 5) return -1;
+    DAYS.forEach(function (d, k) { var n = w[0] === d[0] ? apart(w, d) : 9; if (n < bd) { bd = n; best = k; } });
+    return best;
+  }
+  function heading(line) {
+    var l = String(line || "").replace(NUMBERING, "").trim(), m = /^([a-z]+)'?s?\.?\s*(?:[:\-\u2013\u2014]\s*(.*))?$/i.exec(l);
+    return m && (m[2] != null || l.length <= 12) ? dayOf(m[1]) : -1;
+  }
+  function reportDay(text) { var m = /^📋 WORKOUT REPORT[^\n]*?· ([A-Za-z]+)'s plan/.exec(text || ""); return m ? dayOf(m[1]) : -1; }
   function short(n) { return String(n || "").replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").replace(/^./, function (c) { return c.toUpperCase(); }); }
 
   // The draft: {text, changes: [{kind up|hold|down|pain|none, ex, why}], reports: n}.
@@ -88,13 +122,31 @@
     if (!since.length) since = reps.filter(function (m) { return Date.now() - Date.parse(m.at) < 10 * 86400000; });
     var newest = since.slice().reverse(), older = reps.slice().reverse();
     var changes = [], lines = String(plan || "").split("\n");
-    var out = lines.map(function (line) {
+    // A plan with day headings: each line takes only reports from its own day (F30), plus reports that name no day.
+    var perDay = lines.filter(function (l) { return heading(l) >= 0; }).length >= 2, day = -1;
+    function fromDay(m) { var d = reportDay(m.text); return !perDay || day < 0 || d < 0 || d === day; }
+    // The most specific exercise (F29): a report's "Deadlift" belongs to the plan's "Deadlift 3x5" line, not to its
+    // "Romanian deadlift 3x8" line; of two that fit one line, the one with more of its words.
+    function own(line) { return words(line.replace(TAG, "").replace(NUMBERING, "").replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0]).filter(function (w) { return !/\d/.test(w) && !/^(?:set|rep|round)$/.test(w); }); }
+    var owners = lines.map(function (l) { var b = l.replace(TAG, ""); return planned(b) && !SKIP.test(b) ? { bare: b, own: own(b) } : null; });
+    function extra(o, x) { var xw = words(String(x.name).replace(/^\s*[A-H]\d\s+/, "")); return o.own.filter(function (w) { return xw.indexOf(w) === -1; }).length; }
+    function pick(k, list) {
+      var me = owners[k], c = list.filter(function (x) {
+        if (!names(me.bare, x.name)) return false;
+        var mine = extra(me, x);
+        return !owners.some(function (o, j) { return o && j !== k && names(o.bare, x.name) && extra(o, x) < mine; });
+      });
+      c.sort(function (a, b) { return words(b.name).length - words(a.name).length; });
+      return c[0];
+    }
+    var out = lines.map(function (line, k) {
+      var hd = heading(line); if (hd >= 0) day = hd;
       var bare = line.replace(TAG, ""), pl = planned(bare);
       if (!pl || SKIP.test(bare)) return line;
       var hit = null, prev = null;
-      newest.some(function (m) { var x = items(m.text).filter(function (i) { return names(bare, i.name); })[0]; if (x) { hit = { it: x, at: m.at }; return true; } return false; });
-      if (!hit) { var nm = short(bare.replace(/^\s*(?:[•\-*·–]|\d+[.)])\s*/, "").replace(LEAD, "").split(/[,.(]/)[0].trim().slice(0, 40)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return line; }
-      older.some(function (m) { if (m.at >= hit.at) return false; var x = items(m.text).filter(function (i) { return names(bare, i.name); })[0]; if (x) { prev = x; return true; } return false; });
+      newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
+      if (!hit) { var nm = short(bare.replace(NUMBERING, "").replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0].trim().slice(0, 40)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return line; }
+      older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { prev = x; return true; } return false; });
       var x = hit.it, s = sets(x.did), ex = short(x.name);
       if (!s) { changes.push({ kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" }); return line; }
       var did = s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : " reps") + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
@@ -175,5 +227,5 @@
     return h("div", { class: "win" }, kids);
   }
 
-  g.HMFDraft = { draft: draft, box: box, _planned: planned, _sets: sets, _names: names };
+  g.HMFDraft = { draft: draft, box: box, _planned: planned, _sets: sets, _names: names, _heading: heading, _reportDay: reportDay };
 })(typeof window !== "undefined" ? window : this);
