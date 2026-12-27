@@ -233,6 +233,10 @@
     ".fv-err[hidden], .fv-hint[hidden] { display: none !important; }",
     ".wr-fv { display: inline-block; margin: 0 0 8px; padding: 4px 10px; border: 1px solid var(--ice); border-radius: 999px; color: var(--ice); background: rgba(77,186,255,.08); font: 700 12px var(--mono); letter-spacing: .04em; }",
     ".wr-ex .vids { display: block; color: var(--ice); font: 600 12px var(--mono); margin-top: 2px; }",
+    // D18 (27 Dec 2026): on a phone, Tom's form-video players (coach.html's .fv-list, under the lift's name) span the whole
+    // report row, not just the name column (a 212 px video at 390 px). The row is the size container (cqw); older
+    // browsers without :has or container units keep the column width.
+    "@media (max-width: 600px) { .wr-ex:has(.fv-list) { container-type: inline-size; } .wr-ex:has(.fv-list) .fv-list { box-sizing: border-box; width: 100cqw; margin-left: -30px; } }",
     ".cal-ev .cal-note { display: block; margin-top: 2px; font: 600 12px var(--mono); color: var(--ice); }",
     ".fb-ex[hidden], .fb-in[hidden], .fb-msg[hidden], .fb-safe[hidden] { display: none !important; }",
     ".fb-safe { margin: 8px 0 6px; padding: 8px 10px; border-left: 3px solid var(--warn); background: rgba(255,85,104,.08); font: 500 13px/1.45 var(--body); color: var(--text); }",
