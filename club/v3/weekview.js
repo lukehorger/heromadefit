@@ -453,6 +453,7 @@
   // D8 (27 Dec 2026): a note that reads as pain ("Lower back felt arched") counts as pain, as Needs a look counts it
   // (plancards.js notePain); not a PR when the planned reps were missed (a below-plan flag Tom sees).
   function painOf(x) { return !!x.pain || !!(x.note && g.HMFPlan && g.HMFPlan.notePain && g.HMFPlan.notePain(x.note)); }
+  // D48: one PR definition with Progress (plancards.js isPr): the report's own 🏆 PR, not where planned reps were missed.
   function prOf(r, x, slot) { return !!x.pr && !(x.below && !allOut(r, x.name, slot)); }
 
   // --- The view ------------------------------------------------------------------------------------------------------
@@ -474,11 +475,11 @@
     var ses = w.ses, sl = w.slots;
     var reps = ses.filter(function (s) { return s.kind === "report"; }), logs = ses.filter(function (s) { return s.kind === "log"; });
     // Totals.
-    var nSets = 0, moved = 0, nPr = 0, nPain = 0, nVid = 0, nEx = 0;
+    var nSets = 0, moved = 0, nPr = 0, nFirst = 0, nPain = 0, nVid = 0, nEx = 0;
     reps.forEach(function (s) { parts(s.text).forEach(function (x) {
       if (x.did && x.did !== "not done") nEx++;
       var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); nSets += st.length; st.forEach(function (q) { moved += lbs(q, kd); });
-      if (prOf(r, x, s.slot) || x.first) nPr++; if (painOf(x)) nPain++; nVid += x.vids;
+      if (prOf(r, x, s.slot)) nPr++; else if (x.first) nFirst++; if (painOf(x)) nPain++; nVid += x.vids;
     }); });
     var vids = (it.videos || []).filter(function (v) { return v.msg_ids && ses.some(function (s) { return v.msg_ids.indexOf(s.m.id) !== -1; }); });
     if (vids.length > nVid) nVid = vids.length;
@@ -500,7 +501,7 @@
       tot(reps.length + logs.length, "Workouts logged"),
       tot(nSets, "Sets"),
       tot(moved ? Math.round(moved).toLocaleString("en-US") + " lb" : "–", "Total weight moved"),
-      tot(nPr, "PRs and firsts"),
+      tot(nPr, nFirst ? "PRs · " + nFirst + (nFirst === 1 ? " first time" : " first times") : "PRs"),  // D48: PRs as Progress counts them; first times apart
       tot(nPain, "Pain notes", nPain ? "warn" : ""),
       tot(nVid, "Form videos", nVid ? "ice" : "")]);
 
@@ -641,7 +642,7 @@
       var ps = sl.filter(function (x) { return x.date >= wk.a && x.date < wk.b && !pending(x); }), mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
       var sets = 0, lb = 0, pr = 0, pain = 0;
       mine.filter(function (s) { return s.kind === "report"; }).forEach(function (s) { parts(s.text).forEach(function (x) {
-        var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); sets += st.length; st.forEach(function (q) { lb += lbs(q, kd); }); if (prOf(r, x, s.slot) || x.first) pr++; if (painOf(x)) pain++; }); });
+        var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); sets += st.length; st.forEach(function (q) { lb += lbs(q, kd); }); if (prOf(r, x, s.slot)) pr++; if (painOf(x)) pain++; }); });
       return { wk: wk, planned: ps.length, done: ps.filter(function (x) { return x.by; }).length, n: mine.length, sets: sets, lb: lb, pr: pr, pain: pain };
     });
     return h("div", { class: "win wv-sec" }, [h("h2", { text: "WEEK BY WEEK" }), h("div", { class: "wv-scroll" }, [h("table", { class: "wv-tab" }, [

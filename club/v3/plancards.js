@@ -2294,15 +2294,15 @@
     }
     function allSeries(ws, msgs) {
       var by = {}, order = [];
-      function add(c, at, m, group, custom) {
+      function add(c, at, m, group, custom, pr) {
         var s = by[c.key];
         if (!s) { s = by[c.key] = { key: c.key, name: c.name, group: group || c.group, entries: [] }; order.push(c.key); }
-        s.entries.push({ at: at, m: m });
+        s.entries.push({ at: at, m: m, pr: !!pr });
         if (!custom) s.notCustom = true;  // "CUSTOM" only on exercises that never came from anything else (25 Dec 2026)
       }
       ws.forEach(function (w) { liftItems(w).forEach(function (x) {
         if (!x.did || x.did === "not done") return;
-        add(canon(x.name), w.at, metricOf(x.did), null, w.custom);
+        add(canon(x.name), w.at, metricOf(x.did), null, w.custom, isPr(x));
       }); });
       trainingLogs(msgs).forEach(function (l) { add(canon(l.type), l.at, l.min > 0 ? { kind: "min", v: l.min, score: l.min } : null, "cond", l.custom); });
       return order.map(function (k) {
@@ -2315,15 +2315,18 @@
         s.pts = Object.keys(day).sort().map(function (a) { return day[a]; });
         s.sessions = Object.keys(s.entries.reduce(function (o, e) { o[e.at] = 1; return o; }, {})).length;
         s.best = s.pts.reduce(function (b, p) { return !b || p.score > b.score ? p : b; }, null);
-        var lp = s.pts[s.pts.length - 1], before = s.pts.slice(0, -1);
-        s.pr = !!(s.kind !== "min" && lp && before.length && lp.at === s.last && lp.score > Math.max.apply(null, before.map(function (p) { return p.score; })));
+        // D48: the badge is the PR the report itself carries (its latest session's 🏆), as Their training counts PRs.
+        s.pr = s.entries.some(function (e) { return e.at === s.last && e.pr; });
         return s;
       });
     }
-    // A PR within the last 30 days, per exercise and session (for the summary tile).
-    function prCount(series) {
+    // PRs (D48, 27 Dec 2026): one definition everywhere, the report's own 🏆 PR (scored when it was logged, against every
+    // earlier report and the assessment), not counted where Tom's planned reps were missed (a below-plan flag, D8).
+    // Their training (weekview.js prOf), the report card and this tile all count it.
+    function isPr(x) { return !!x.pr && !x.below; }
+    function prCount(ws) {  // PRs in reports of the last 30 days (for the summary tile)
       var since = new Date(Date.now() - 30 * 86400000).toISOString(), n = 0;
-      series.forEach(function (s) { var top = 0; if (s.kind !== "min") s.pts.forEach(function (p, i) { if (i && p.score > top && p.at >= since) n++; top = Math.max(top, p.score); }); });
+      ws.forEach(function (w) { if (w.at >= since) n += w.items.filter(isPr).length; });
       return n;
     }
     function spark(vals) {  // decoration only: the row's label says it in words
@@ -2352,7 +2355,7 @@
           var b = x.best; if (!b) return x.sessions === 1 ? "Done once" : "Done " + x.sessions + " times";
           return x.kind === "w" && b.set ? conv(b.set.w) + " " + u + " × " + b.set.r : b.v + " " + unitOf(x);
         };
-        var prs = prCount(series);
+        var prs = prCount(ws);
         var tiles = [[String(month), month === 1 ? "workout this month" : "workouts this month"], [String(prs), prs === 1 ? "PR · 30 days" : "PRs · 30 days"],
           [String(pains), pains === 1 ? "pain flag · 30 days" : "pain flags · 30 days"]];
         var kids = [h("h2", { text: title }), h("div", { class: "pg-tiles" }, tiles.map(function (t) { return h("div", { class: "pg-tile" }, [h("b", { text: t[0] }), h("span", { text: t[1] })]); }))];
