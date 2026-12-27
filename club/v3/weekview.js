@@ -590,7 +590,8 @@
     parts(s.text).forEach(function (e) {
       var skip = !e.did || e.did === "not done", st = setsOf(e.did), kd = kindOf(r, e.name, e.did, x), fl = [], ao = allOut(r, e.name, x);
       var sets = skip ? [h("span", { class: "wv-set", text: "not done" })] : st.sets.length ? st.sets.map(function (q, i) {
-        var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (kd === "reps" ? (q.w > 0 ? "" : " reps") : kd === "side" ? (q.w > 0 ? "" : " reps") + " each side" : kd === "each" ? " sec each side" : " sec");
+        var rp = q.r === "1" ? " rep" : " reps";  // D53: plurals right ("1 rep")
+        var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (kd === "reps" ? (q.w > 0 ? "" : rp) : kd === "side" ? (q.w > 0 ? "" : rp) + " each side" : kd === "each" ? " sec each side" : " sec");
         return h("span", { class: "wv-set", title: "Set " + (i + 1) }, [main, q.rir ? h("i", { text: " · RIR " + q.rir }) : null]);
       }) : [h("span", { class: "wv-set", text: e.did })];
       if (e.above && !ao) fl.push(h("span", { class: "wv-up", text: "⬆ Above plan: " + e.above }));
