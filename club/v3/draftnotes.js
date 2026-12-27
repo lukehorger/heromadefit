@@ -50,7 +50,9 @@
       if (!got.length) return;
       got.forEach(function (g2) {
         if (g2.x.pain) li.appendChild(h("span", { class: "dn-said pain", text: "⚠ their pain note (" + short(g2.at) + "): " + g2.x.pain }));
-        if (g2.x.note) li.appendChild(h("span", { class: "dn-said", text: "their note (" + short(g2.at) + "): “" + g2.x.note + "”" }));
+        // D8: a note that reads as pain shows as pain, as Needs a look shows it.
+        var np = !g2.x.pain && g2.x.note && g.HMFPlan && g.HMFPlan.notePain && g.HMFPlan.notePain(g2.x.note);
+        if (g2.x.note) li.appendChild(h("span", { class: "dn-said" + (np ? " pain" : ""), text: (np ? "⚠ " : "") + "their note (" + short(g2.at) + "): “" + g2.x.note + "”" }));
       });
       if (/\b(up|hold)\b/.test(li.className) && b) b.appendChild(h("span", { class: "dn-chk", text: "CHECK THEIR NOTE" }));
     });

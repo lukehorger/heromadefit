@@ -833,6 +833,28 @@
     var gone = replacedReports(msgs);
     return gone.length ? (msgs || []).filter(function (m) { return gone.indexOf(m) === -1; }) : (msgs || []);
   }
+  // D20 (27 Dec 2026): a custom workout reaches Tom with its label line first ("⚠️ CUSTOM WORKOUT · …"), so readers that
+  // look for "📋 WORKOUT REPORT" at the start never saw it: its pain missed Needs a look and the card's pain pill, and the
+  // client could read as "no workout logged". unlabel() gives each such message as its report (label line off, custom:
+  // true), as weekview.js and the client page already read them. The same custom report twice (the client page has the
+  // copy sent to Tom and the copy kept on the phone) counts once. Other messages pass through untouched, in their order.
+  function unlabel(msgs) {
+    var seen = {}, out = [], changed = false;
+    (msgs || []).forEach(function (m) {
+      var l = m && m.from === "client" ? String(m.text || "").split("\n") : null;
+      if (l && CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || "")) { m = Object.assign({}, m, { text: l.slice(1).join("\n"), custom: true }); changed = true; }
+      if (m && m.custom && m.from === "client") { var k = String(m.text || ""); if (seen[k]) { changed = true; return; } seen[k] = 1; }
+      out.push(m);
+    });
+    return changed ? out : (msgs || []);
+  }
+  // D8 (27 Dec 2026): a client who writes discomfort in a note ("Lower back felt arched on the last sets") instead of
+  // tapping Pain. A note that names a joint, the back or the neck (not "shoulder width", "knee height", "hip thrust"), or
+  // uses a pain word, counts as pain everywhere pain counts (Needs a look, the card's pain pill, the report card, Their
+  // training, Progress); the words stay theirs.
+  var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable)\b/i;
+  var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b(?![\s-]+(?:width|wide|height|high|level|distance|apart|press(?:es)?|thrusts?|hinges?|raises?|straps?|wraps?|sleeves?|circles?|rolls?|dislocates?|taps?|bridges?)\b)/i;
+  function notePain(t) { t = String(t || ""); return !!t && (NOTE_HURT.test(t) || NOTE_BODY.test(t)); }
   function customLabel(l) { return CUSTOM_RX.test(String(l || "")) ? String(l) : "\u26A0\uFE0F CUSTOM WORKOUT · not part of " + CO.poss(CO.title) + " plan"; }
   var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
   function dayOpenMap() {
@@ -900,7 +922,7 @@
     if (typeof opts.history === "function") { var hist0 = opts.history; opts = Object.assign({}, opts, { history: function () { return latestReports(hist0() || []); } }); }
     // Read-only: the plan and report readers, for Tom's "This week" view (weekview.js, 27 Dec 2026). Changes nothing.
     if (typeof opts.read === "function") opts.read({ reportItems: reportItems, planDays: planDays, planLines: planLines, dayLine: dayLine,
-      doneAt: doneAt, sameEx: sameEx, exName: exName });
+      doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags });  // + the AMRAP rule (D25)
     function training(title, p, preview) {
       if (!p || !p.text) return [];
       var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : weekLogKey(p.sent_at || ""), prevKey = preview ? null : prevWeekKey(p.sent_at || "");
@@ -1885,6 +1907,24 @@
     }
     // Outside Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"; and below it too), for reps
     // and seconds: {above: "did 10–12, plan 6–8 reps", below: "did 4–5, plan 6–8 reps"}, each only when it happened.
+    // Above / below plan as Tom sees it (27 Dec 2026, after D25): reports keep the flag text written when they were logged,
+    // and reports from before the AMRAP fix carry stale ones ("Below plan: did 9, plan 20" on "2x20 with barbell 1xAMRAP",
+    // the AMRAP set itself). When the report's exercise name is Tom's line (it usually is: "Barbell back squat - 2x20 with
+    // barbell 1xAMRAP with 95lba"), the flags are worked out again from the reported sets with today's rules (planOf,
+    // amrapOf, rangeFlags), so an extra AMRAP set or an all-out exercise is never flagged. → {above, below}, or null when
+    // the name has no plan in it (or the sets have no counts): then the stored text stands. The report card, Needs a look
+    // (reportItems) and Their training (weekview.js, through read) all use it.
+    function liveFlags(name, did) {
+      var nm = String(name || "").replace(/^[A-H]\d\s+/, ""), d = String(did || "");
+      if (!nm || !d || d === "not done" || d === "done") return null;
+      var pl = planOf(nm), amrap = amrapOf(nm, pl.end);
+      if (amrap === "all") return { above: "", below: "" };
+      if (!pl.plan) return null;
+      var reps = plainNums(d);
+      if (!reps.length) return null;
+      var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, sets: reps.map(function (n) { return { r: String(n) }; }) });
+      return { above: f.above || "", below: f.below || "" };
+    }
     function rangeFlags(ex) {
       if (ex.amrap === "all") return {};
       var bounds = String(ex.plan || "").split(/[-–]/).map(Number).filter(function (n) { return n > 0; });
@@ -2076,10 +2116,15 @@
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return [];
       var date = (lines[0].split(" · ")[1] || "").trim();
       return lines.slice(1).map(function (l) { return /^(\d+)\. (.*)$/.exec(l); }).filter(Boolean).map(function (m) {
-        var p = m[2].split(" | "), it = { name: p[0], did: p[1] || "", date: date, pain: "", above: "", below: "", eff: "" };
+        var p = m[2].split(" | "), it = { name: p[0], did: p[1] || "", date: date, pain: "", above: "", below: "", eff: "", note: "", pr: "", first: false, notePain: false };
         p.slice(2).forEach(function (x) {
           if (/^⚠ Pain: /.test(x)) it.pain = x.replace(/^⚠ Pain: /, ""); else if (/^⬆ Above plan: /.test(x)) it.above = x.replace(/^⬆ Above plan: /, "");
-          else if (/^⬇ Below plan: /.test(x)) it.below = x.replace(/^⬇ Below plan: /, ""); else if (/^(Easy|Normal|Hard)$/.test(x)) it.eff = x; });
+          else if (/^⬇ Below plan: /.test(x)) it.below = x.replace(/^⬇ Below plan: /, ""); else if (/^(Easy|Normal|Hard)$/.test(x)) it.eff = x;
+          else if (/^📝 /.test(x)) it.note = x.replace(/^📝 /, "");  // D8: their note, and whether it reads as pain
+          else if (/^🏆 PR: /.test(x)) it.pr = x.replace(/^🏆 PR: /, ""); else if (/^🆕 First time$/.test(x)) it.first = true; });
+        it.notePain = !it.pain && typeof notePain === "function" && notePain(it.note);
+        var lf = typeof liveFlags === "function" ? liveFlags(it.name, it.did) : null;  // today's rules over a stale stored flag
+        if (lf) { it.above = lf.above; it.below = lf.below; }
         return it; });
     }
     function lastTime(history, name, before) {
@@ -2148,8 +2193,10 @@
     // of the last 7 days that Tom hasn't handled (and that's not older than his plan) still shows its pain, newest first.
     function signals(msgs, planAt, handledAt) {
       var now = Date.now(), reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
+      // D20: a custom workout (m.custom, label line already off) is a workout: its pain shows and it ends "no workout
+      // logged". Above / below plan only from Tom's plan, so from the newest report that isn't a custom one.
       var last = reps[reps.length - 1], out = [];
-      var wr = reps.filter(function (m) { return /^📋/.test(m.text); }), lastRep = wr[wr.length - 1];
+      var wr = reps.filter(function (m) { return /^📋/.test(m.text); }), planReps = wr.filter(function (m) { return !m.custom; }), lastRep = planReps[planReps.length - 1];
       var dealt = function (at) { return (handledAt && handledAt >= at) || (planAt && planAt > at); };
       var open = function (m) { return now - Date.parse(m.at) < 7 * 86400000 && !dealt(m.at); };
       var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
@@ -2158,17 +2205,19 @@
       for (var k = wr.length - 1; k >= 0; k--) {
         if (!open(wr[k])) continue;
         reportItems(wr[k].text).forEach(function (x) {
-          if (!x.pain) return;
-          var t = "pain: " + short(x.pain, 48) + " (" + exOf(x) + ")";
+          if (!x.pain && !x.notePain) return;
+          // D8: a note that reads as pain ("Lower back felt arched") is pain here too, in their words.
+          var t = x.pain ? "pain: " + short(x.pain, 48) + " (" + exOf(x) + ")" : "note: " + short(x.note, 48) + " (" + exOf(x) + ")";
           if (seen[t]) return;  // the same pain in two reports: once, from the newer
           seen[t] = 1; out.push({ kind: "pain", at: wr[k].at, text: t });
         });
       }
       if (lastRep && open(lastRep)) {
         reportItems(lastRep.text).forEach(function (x) {
-          if (x.pain) return;  // shown above
+          if (x.pain || x.notePain) return;  // shown above
           if (x.below) out.push({ kind: "below", at: lastRep.at, text: "below plan on " + exOf(x) });
           else if (x.above) out.push({ kind: "above", at: lastRep.at, text: "above plan on " + exOf(x) });
+          if (x.note) out.push({ kind: "note", at: lastRep.at, text: "note: " + short(x.note, 48) + " (" + exOf(x) + ")" });  // D8: any other note
         });
       }
       var since = Math.max(last ? Date.parse(last.at) : 0, planAt ? Date.parse(planAt) : 0);
@@ -2181,6 +2230,8 @@
     // with too few reports a part is left out.
     function setList(did) {
       var t = String(did || "").split(" · RIR")[0].trim(), out = [], kg = /\bkg\b/.test(t), f = kg ? 2.2046 : 1;
+      if (/\bsec\b/.test(t)) return out;  // D27: a loaded hold's numbers are seconds: no weight × reps (charted by its seconds)
+      t = t.replace(/\s+each side$/, "");
       if (/ × /.test(t)) t.split(/;\s*/).forEach(function (g) {
         var m = /^(\d+(?:\.\d+)?|bodyweight)\s*(?:lb|kg)?\s*×\s*(.+)$/.exec(g.trim()); if (!m) return;
         m[2].split(/,\s*/).forEach(function (r) { var n = parseInt(r, 10); if (n > 0) out.push({ w: m[1] === "bodyweight" ? 0 : parseFloat(m[1]) * f, r: n }); });
@@ -2215,10 +2266,13 @@
       return best && best.pts.length >= 2 ? best : null;
     }
     function weekStart(d) { d = new Date(d); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
-    function highlight(msgs) {  // one line for Tom's client list
+    function highlight(msgs, hopts) {  // one line for Tom's client list
+      // D28 (27 Dec 2026): counted by the day each was done (doneAt), custom workouts included, as Their training counts.
+      // hopts.noCount: the card's own "This week: N workouts" line (weekview.js) says it, so only the lift is left here.
       var ws = workouts(msgs), all = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
       if (!all.length) return "";
-      var wk = all.filter(function (m) { return Date.now() - Date.parse(m.at) < 7 * 86400000; }).length, ls = liftSeries(ws), bits = [wk + (wk === 1 ? " workout" : " workouts") + " in 7 days"];
+      var wk = all.filter(function (m) { return Date.now() - Date.parse(doneAt(m)) < 7 * 86400000; }).length, ls = liftSeries(ws);
+      var bits = hopts && hopts.noCount ? [] : [wk + (wk === 1 ? " workout" : " workouts") + " in 7 days"];
       if (ls) { var d = ls.pts[ls.pts.length - 1].top - ls.pts[0].top; bits.push(ls.name.replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").slice(0, 26) + " " + ls.pts[ls.pts.length - 1].top + " lb" + (d ? " (" + (d > 0 ? "+" : "") + d + ")" : "")); }
       return bits.join(" · ");
     }
@@ -2305,15 +2359,15 @@
     }
     function allSeries(ws, msgs) {
       var by = {}, order = [];
-      function add(c, at, m, group, custom) {
+      function add(c, at, m, group, custom, pr) {
         var s = by[c.key];
         if (!s) { s = by[c.key] = { key: c.key, name: c.name, group: group || c.group, entries: [] }; order.push(c.key); }
-        s.entries.push({ at: at, m: m });
+        s.entries.push({ at: at, m: m, pr: !!pr });
         if (!custom) s.notCustom = true;  // "CUSTOM" only on exercises that never came from anything else (25 Dec 2026)
       }
       ws.forEach(function (w) { liftItems(w).forEach(function (x) {
         if (!x.did || x.did === "not done") return;
-        add(canon(x.name), w.at, metricOf(x.did), null, w.custom);
+        add(canon(x.name), w.at, metricOf(x.did), null, w.custom, isPr(x));
       }); });
       trainingLogs(msgs).forEach(function (l) { add(canon(l.type), l.at, l.min > 0 ? { kind: "min", v: l.min, score: l.min } : null, "cond", l.custom); });
       return order.map(function (k) {
@@ -2326,15 +2380,18 @@
         s.pts = Object.keys(day).sort().map(function (a) { return day[a]; });
         s.sessions = Object.keys(s.entries.reduce(function (o, e) { o[e.at] = 1; return o; }, {})).length;
         s.best = s.pts.reduce(function (b, p) { return !b || p.score > b.score ? p : b; }, null);
-        var lp = s.pts[s.pts.length - 1], before = s.pts.slice(0, -1);
-        s.pr = !!(s.kind !== "min" && lp && before.length && lp.at === s.last && lp.score > Math.max.apply(null, before.map(function (p) { return p.score; })));
+        // D48: the badge is the PR the report itself carries (its latest session's 🏆), as Their training counts PRs.
+        s.pr = s.entries.some(function (e) { return e.at === s.last && e.pr; });
         return s;
       });
     }
-    // A PR within the last 30 days, per exercise and session (for the summary tile).
-    function prCount(series) {
+    // PRs (D48, 27 Dec 2026): one definition everywhere, the report's own 🏆 PR (scored when it was logged, against every
+    // earlier report and the assessment), not counted where Tom's planned reps were missed (a below-plan flag, D8).
+    // Their training (weekview.js prOf), the report card and this tile all count it.
+    function isPr(x) { return !!x.pr && !x.below; }
+    function prCount(ws) {  // PRs in reports of the last 30 days (for the summary tile)
       var since = new Date(Date.now() - 30 * 86400000).toISOString(), n = 0;
-      series.forEach(function (s) { var top = 0; if (s.kind !== "min") s.pts.forEach(function (p, i) { if (i && p.score > top && p.at >= since) n++; top = Math.max(top, p.score); }); });
+      ws.forEach(function (w) { if (w.at >= since) n += w.items.filter(isPr).length; });
       return n;
     }
     function spark(vals) {  // decoration only: the row's label says it in words
@@ -2355,7 +2412,7 @@
       function draw() {
         var u = unit(), conv = function (lb) { return u === "kg" ? Math.round(lb * 0.45359 * 2) / 2 : Math.round(lb * 2) / 2; };
         var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
-        var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain; }).length; }, 0);
+        var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain || x.notePain; }).length; }, 0);
         var series = allSeries(ws, msgs), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
         var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : "reps"; };
         var val = function (x, v) { return x.kind === "w" ? conv(v) : v; };
@@ -2363,7 +2420,7 @@
           var b = x.best; if (!b) return x.sessions === 1 ? "Done once" : "Done " + x.sessions + " times";
           return x.kind === "w" && b.set ? conv(b.set.w) + " " + u + " × " + b.set.r : b.v + " " + unitOf(x);
         };
-        var prs = prCount(series);
+        var prs = prCount(ws);
         var tiles = [[String(month), month === 1 ? "workout this month" : "workouts this month"], [String(prs), prs === 1 ? "PR · 30 days" : "PRs · 30 days"],
           [String(pains), pains === 1 ? "pain flag · 30 days" : "pain flags · 30 days"]];
         var kids = [h("h2", { text: title }), h("div", { class: "pg-tiles" }, tiles.map(function (t) { return h("div", { class: "pg-tile" }, [h("b", { text: t[0] }), h("span", { text: t[1] })]); }))];
@@ -2460,7 +2517,7 @@
       var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
       var since = d.toISOString(), mine = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && doneAt(m) >= since; });
       var days = planText ? planDays(planText).filter(function (x) { return x.dow >= 0; }) : [];
-      var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain; }); });
+      var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain || x.notePain; }); });  // D8: a note that reads as pain too
       return { done: mine.filter(function (m) { return /^📋/.test(m.text); }).length, other: mine.filter(function (m) { return /^✅/.test(m.text); }).length, total: days.length, pain: pain };
     }
     // ctx (optional): {at, history}: this report's time and the client's messages, for "last time" on each exercise.
@@ -2506,9 +2563,15 @@
             else if (/^(Easy|Normal|Hard|Right)$/.test(x)) eff = x;
             else if (x.trim()) extra.push(x.trim()); });
           vidTotal += vids;
+          var lf = typeof liveFlags === "function" ? liveFlags(name, did) : null; if (lf) { above = lf.above; below = lf.below; }  // today's rules over a stale stored flag
           if (eff === "Hard") tally.hard++;
           if (below) belows.push(name + " (" + below + ")");
           if (pain) pains.push(no + ". " + name + ": " + pain);
+          // D8: a note that reads as pain counts as pain here too (as in Needs a look), in their words.
+          var notePained = !pain && !!note && typeof notePain === "function" && notePain(note);
+          if (notePained) pains.push(no + ". " + name + ": “" + note + "”");
+          // D8: not a PR when Tom's planned reps were missed (a heavier set with fewer reps can still score higher).
+          if (pr && pr.kind === "pr" && below) pr = null;
           if (above) aboves.push(name + " (" + above + ")");
           rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") + (ctx.onPick ? " wr-pick" : ""), title: ctx.onPick ? "Tap to reply about this lift" : null,
             onclick: ctx.onPick ? (function (nm, dd) { return function () { ctx.onPick(nm, dd); }; })(name, did) : null }, [h("span", { class: "n", text: no }),
@@ -2516,7 +2579,7 @@
               below ? h("span", { class: "below", text: "⬇ Below plan: " + below }) : null,
               pr ? h("span", { class: "pr" + (pr.kind === "first" ? " first" : ""), text: pr.text }) : null,
               extra.length ? h("span", { class: "did", text: extra.join(" · ") }) : null,
-              pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note", text: "“" + note + "”" }) : null,
+              pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note" + (notePained ? " pain" : ""), text: (notePained ? "⚠ " : "") + "“" + note + "”" }) : null,
               vids ? (ctx.videoBox && ctx.videoBox(parseInt(m[1], 10), vids, name, did)) || h("span", { class: "vids", text: "🎥 " + vids + " form video" + (vids === 1 ? "" : "s") }) : null,
               (function () { var lt = ctx.history ? lastTime(ctx.history, name, ctx.at) : null; return lt ? h("span", { class: "last", text: "Last time (" + lt.date + "): " + lt.did }) : null; })()]),
             eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: (eff === "Right" ? "Normal" : eff).toUpperCase() }) : h("span")]) });
@@ -2757,6 +2820,7 @@
         out = groups.map(function (g) { return (g.w ? g.w + " " + u : "bodyweight") + " × " + g.reps.join(", "); }).join("; ");
       }
       if (kind === "side" && ws.some(Boolean)) out += " each side";  // "20 lb × 15, 15 each side" (F19)
+      if ((kind === "sec" || kind === "each") && ws.some(Boolean)) out += kind === "each" ? " sec each side" : " sec";  // D27: "20 lb × 30, 30 sec", a loaded hold, not reps
       if (list.some(function (r) { return r.rir; })) out += " · RIR " + list.map(function (r) { return r.rir || "–"; }).join(", ");
       return out;
     }
@@ -2950,10 +3014,12 @@
     }
     return { training: training, restOf: restOf, restCheck: restCheck, log: log, calendar: calendar, workout: workout, weekKey: weekKey, state: dayState, demo: demo, today: today, unsent: unsent,
       report: function (text, ctx) { return report(text, ctx && ctx.history ? Object.assign({}, ctx, { history: latestReports(ctx.history) }) : ctx); },
-      signals: function (msgs, planAt, handledAt) { return signals(latestReports(msgs), planAt, handledAt); },
-      progress: function (msgs, title, popts) { return progress(latestReports(msgs), title, popts); },
-      highlight: function (msgs) { return highlight(latestReports(msgs)); },
-      weekStatus: function (planText, msgs) { return weekStatus(planText, latestReports(msgs)); },
+      // D20: custom workouts are read as reports here (unlabel), so their pain and their workouts count too.
+      signals: function (msgs, planAt, handledAt) { return signals(unlabel(latestReports(msgs)), planAt, handledAt); },
+      progress: function (msgs, title, popts) { return progress(unlabel(latestReports(msgs)), title, popts); },
+      highlight: function (msgs, hopts) { return highlight(unlabel(latestReports(msgs)), hopts); },
+      // The week's workouts stay Tom's plan workouts (a custom one never fills his plan); pain counts from every report.
+      weekStatus: function (planText, msgs) { var l = latestReports(msgs), w = weekStatus(planText, l); if (!w.pain) w.pain = weekStatus(planText, unlabel(l)).pain; return w; },
       bests: function (msgs) { return bests(latestReports(msgs)); } };
   };
   // index.html: while the video picker or a clip player is open, hold redraws; onFree(fn) runs fn once neither is
@@ -2964,6 +3030,15 @@
   window.HMFPlan.intervalsOn = timer.running;
   window.HMFPlan.latestReports = latestReports;  // D19: weekview.js, draftweek.js, draftnotes.js and coach.html count with it
   window.HMFPlan.replacedReports = replacedReports;
+  window.HMFPlan.unlabel = unlabel;  // D20: custom workouts as reports, for every count
+  window.HMFPlan.notePain = notePain;  // D8: a report note that reads as pain (weekview.js, draftnotes.js)
+  // Above / below plan by today's rules from Tom's line (liveFlags, inside HMFPlan; D25 follow-up), for readers outside
+  // it: draftweek.js. One reader instance, made the first time it's asked for; changes nothing.
+  var flagReader = null;
+  window.HMFPlan.liveFlags = function (name, did) {
+    if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
+    return flagReader && flagReader.liveFlags ? flagReader.liveFlags(name, did) : null;
+  };
   window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
   window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };
   window.HMFPlan.picking = busy;

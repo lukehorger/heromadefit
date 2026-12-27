@@ -11,7 +11,7 @@
 (function (g) {
   "use strict";
   var ON_WEEK = true;  // the "Last 7 days" buttons and view
-  var ON_RATE = true;  // "Plan done · 7 days 3 of 4 · 4 weeks 11 of 16" on each client card (F36)
+  var ON_RATE = true;  // "This week: 3 workouts · 3 of 4 planned days done" and the last 4 weeks, on each client card (F36, D53)
   var ON_ONE_RATE = true;  // with the line above, the card's older "This week 4 of 4" pill goes (only "pain noted" stays)
   var ON_NO_BOOKINGS = true;  // "Their messages" leaves out the "📅 Booked a call / Cancelled our call" lines
   var DAY = 86400000;
@@ -20,6 +20,8 @@
   var R = null;  // plancards.js's plan and report readers (read-only)
   function rd(h) { if (!R && g.HMFPlan) g.HMFPlan(h, { read: function (x) { R = x; } }); return R; }
 
+  // D47 (27 Dec 2026): the report card's colours (plancards.js wr-tag, wr-ex): effort Easy ice, Normal green, Hard gold;
+  // above plan and PRs gold, below plan and first times ice; a plan day not done ice. Red is for pain only.
   (function css() {
     var st = document.createElement("style");
     st.textContent =
@@ -27,7 +29,7 @@
         "font:700 13px var(--body);padding:9px 14px;cursor:pointer}" +
       ".wk-open:hover,.wk-open:focus-visible{background:rgba(77,186,255,.12);outline:none}" +
       ".wk-open.big{text-align:center;border-top:1px solid rgba(77,186,255,.35);font-size:15px;padding:12px}" +
-      ".wk-rate{display:block;color:var(--text);font:600 12px/1.5 var(--mono)}.wk-rate i{font-style:normal;color:var(--muted);font-weight:500}" +
+      ".wk-rate{display:block;color:var(--text);font:600 12px/1.5 var(--mono)}.wk-rate i{font-style:normal;color:var(--muted);font-weight:500}.wk-rate .wk-rl{display:block}" +
       ".wv{display:grid;gap:18px}" +
       ".wv-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}" +
       ".wv-seg{display:inline-grid;grid-auto-flow:column;border:1px solid var(--gold-dim)}" +
@@ -44,12 +46,12 @@
       ".wv-chip{font:600 12px/1.35 var(--body);padding:4px 6px;border:1px solid var(--frame-dim);color:var(--text)}" +
       ".wv-chip small{display:block;font:500 11px var(--mono);color:var(--muted)}.wv-chip.wv-done small{color:var(--muted)}" +
       ".wv-chip.wv-done{border-color:rgba(95,237,187,.6);color:var(--done)}.wv-chip.wv-moved{border-color:var(--gold-dim);color:var(--gold)}" +
-      ".wv-chip.wv-skip{border-color:rgba(255,85,104,.5);color:var(--warn)}.wv-chip.wv-wait{border-style:dashed;color:var(--muted)}" +
+      ".wv-chip.wv-skip{border-color:rgba(178,227,255,.55);color:var(--ice)}.wv-chip.wv-wait{border-style:dashed;color:var(--muted)}" +
       ".wv-chip.wv-extra{border-color:var(--frame-dim);color:var(--text)}" +
       ".wv-plan{display:grid;gap:6px;margin:0;padding:0;list-style:none}" +
       ".wv-plan li{display:grid;grid-template-columns:minmax(7rem,12rem) 1fr;gap:10px;padding:7px 0;border-top:1px solid var(--frame-dim);font:400 14px/1.45 var(--body)}" +
       ".wv-plan li:first-child{border-top:0}.wv-plan b{font-weight:700}" +
-      ".wv-st{font:700 12px var(--mono);letter-spacing:.04em}.wv-st.wv-done{color:var(--done)}.wv-st.wv-moved{color:var(--gold)}.wv-st.wv-skip{color:var(--warn)}.wv-st.wv-wait{color:var(--muted)}" +
+      ".wv-st{font:700 12px var(--mono);letter-spacing:.04em}.wv-st.wv-done{color:var(--done)}.wv-st.wv-moved{color:var(--gold)}.wv-st.wv-skip{color:var(--ice)}.wv-st.wv-wait{color:var(--muted)}" +
       ".wv-ses{border:1px solid rgba(77,186,255,.3);background:rgba(7,14,30,.55);padding:12px 14px}" +
       ".wv-ses h3{margin:0;font:700 16px var(--body);color:var(--text)}.wv-ses h3 small{font:500 12px var(--mono);color:var(--muted);margin-left:8px}" +
       ".wv-line{margin:6px 0 0;font:400 14px/1.45 var(--body);color:var(--muted)}.wv-line b{color:var(--text);font-weight:600}" +
@@ -59,9 +61,9 @@
       ".wv-n{font:700 13px var(--mono);color:var(--muted)}.wv-nm{font:700 14px/1.35 var(--body)}" +
       ".wv-sets{display:flex;flex-wrap:wrap;gap:5px}" +
       ".wv-set{font:600 13px var(--mono);border:1px solid var(--frame-dim);padding:2px 7px;white-space:nowrap}.wv-set i{font-style:normal;color:var(--muted);font-weight:500}" +
-      ".wv-eff{font:700 11px var(--mono);letter-spacing:.05em;text-align:right;color:var(--muted)}.wv-eff.hard{color:var(--warn)}.wv-eff.easy{color:var(--done)}" +
+      ".wv-eff{font:700 11px var(--mono);letter-spacing:.05em;text-align:right;color:var(--muted)}.wv-eff.easy{color:var(--ice)}.wv-eff.normal{color:var(--done)}.wv-eff.hard{color:var(--gold)}" +
       ".wv-fl{grid-column:2 / -1;display:flex;flex-direction:column;gap:3px;font:500 13px/1.4 var(--body)}" +
-      ".wv-fl .wv-up{color:var(--gold)}.wv-fl .wv-down{color:var(--ice)}.wv-fl .wv-pr{color:var(--done);font-weight:700}.wv-fl .wv-pain{color:var(--warn);font-weight:600}" +
+      ".wv-fl .wv-up{color:var(--gold)}.wv-fl .wv-down{color:var(--ice)}.wv-fl .wv-pr{color:var(--gold);font-weight:700}.wv-fl .wv-pr.wv-first{color:var(--ice)}.wv-fl .wv-pain{color:var(--warn);font-weight:600}" +
       ".wv-fl .wv-note{color:var(--text);font-style:italic}.wv-fl .wv-vid{color:var(--ice)}" +
       ".wv-sec h2{margin-bottom:8px}.wv-msg{padding:7px 0;border-top:1px solid var(--frame-dim);font:400 14px/1.45 var(--body);white-space:pre-line;overflow-wrap:anywhere}" +
       ".wv-msg:first-of-type{border-top:0}.wv-msg small{display:block;font:500 11px var(--mono);color:var(--muted)}" +
@@ -77,7 +79,7 @@
       ".wv-cal-d{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0;border:1px solid rgba(77,186,255,.12)}.wv-cal-d.out{opacity:.25}" +
       ".wv-cal-d small{font:500 10px var(--mono);color:var(--muted)}" +
       ".wv-cal-d i,.wv-key{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle}.wv-cal-d i.dot,.wv-key.dot{background:var(--done)}" +
-      ".wv-cal-d i.miss,.wv-key.miss{border:2px solid var(--warn);width:8px;height:8px}" +
+      ".wv-cal-d i.miss,.wv-key.miss{border:2px solid var(--ice);width:8px;height:8px}" +
       ".wv-prog{list-style:none;margin:0;padding:0;display:grid;gap:4px}.wv-prog li{display:grid;grid-template-columns:minmax(10rem,16rem) 1fr auto;gap:10px;padding:7px 0;border-top:1px solid var(--frame-dim);font:500 14px var(--mono)}" +
       ".wv-prog li:first-child{border-top:0}.wv-prog b{font:700 14px var(--body)}.wv-prog .up{color:var(--done)}.wv-prog .down{color:var(--ice)}.wv-prog small{color:var(--muted);font:500 11px var(--mono)}" +
       ".wv>*{min-width:0}.wv-once{margin:6px 0 0;font:400 14px/1.6 var(--body);color:var(--text)}.wv-once b{font:700 11px var(--mono);letter-spacing:.06em;color:var(--muted)}" +
@@ -197,6 +199,15 @@
   }
   var SAME_PLAN = 30 * 60000;
   function liveAt(p, t) { return t >= p.from && (!p.to || t < p.to); }
+  // D3 (27 Dec 2026): a plan without weekday names that is more than one session ("Day 1 / Day 2 / Day 3", "Workout A /
+  // Workout B") or a weekly target ("do this 3 times a week") has no planned days to count: one workout read as the whole
+  // week ("1 of 1"), or "0 of 0". Such a plan gives no slots; Tom sees the workouts logged instead. (Later: read "Day N"
+  // as sessions and "x times a week" as a weekly target.) A single workout without day names still counts once.
+  var SESSION_HEAD = /^\s*(?:day|session|workout)\s*(?:\d{1,2}|one|two|three|four|five|six|seven|[a-f])\b/i;
+  var PER_WEEK = /\b(?:\d|one|two|three|four|five|six|seven)\s*(?:x|times|days|sessions|workouts)\s*(?:a|per|each|every|this)\s+week\b|\b(?:once|twice)\s+(?:a|per|each|every)\s+week\b/i;
+  function unscheduled(r, text) {
+    return r.planLines(text).filter(function (l) { return SESSION_HEAD.test(l); }).length >= 2 || PER_WEEK.test(String(text || ""));
+  }
   function exLines(lines) { return (lines || []).filter(function (l) { return /[a-z]{3}/i.test(l) && !/^\s*(?:rest|take)\b.*\d/i.test(l); }); }
   // Planned sessions in [a, b): one per named day of the plan in effect that day (each weekday falls once in 7 days), or
   // one for a plan without day names (sent in the window, or still open from before it).
@@ -209,6 +220,7 @@
       if (!days.length) {
         var lines = r.planLines(p.text), one = lines.length > 1 ? r.dayLine(lines[0]) : null;
         if (one && one.dow >= 0) days = [{ name: one.name, dow: one.dow, sub: one.sub, lines: one.lines.concat(lines.slice(1)) }];
+        else if (unscheduled(r, p.text)) return;  // D3: sessions without days, or a weekly target: nothing to count as planned
         else {
           var ex = exLines(lines);
           if (!ex.length) return;
@@ -225,14 +237,18 @@
           var dd = new Date(t + DAY / 2);
           if (dd.getDay() !== d.dow) continue;
           var s0 = dayStart(dd.getTime()), s1 = s0 + DAY;
-          if (s0 < a) continue;  // a range from the time of a call: that day's plan day isn't in it
-          if (p.from < s1 && (!p.to || p.to > s0)) out.push({ plan: p, day: d.name, dow: d.dow, sub: d.sub, lines: exLines(d.lines), date: s0 });
+          if (s0 + DAY <= a) continue;  // a range from the time of a call: its day's plan day is kept, window_ decides (D21)
+          // D24 (27 Dec 2026): the plan's own send day, when it went out after noon (next week's plan sent on Sunday evening
+          // with a Sunday in it): only a workout that fills it makes it count (sentLate; window_ drops it otherwise).
+          var noon = new Date(s0); noon.setHours(12, 0, 0, 0);
+          if (p.from < s1 && (!p.to || p.to > s0)) out.push({ plan: p, day: d.name, dow: d.dow, sub: d.sub, lines: exLines(d.lines), date: s0, sentLate: p.from >= noon.getTime() });
         }
       });
     });
-    // A day two plans both cover (replaced that day): keep the newer plan's slot.
+    // A day two plans both cover (replaced that day): keep the newer plan's slot, unless it came after noon (D24): then
+    // the day was the older plan's.
     var seen = {};
-    out = out.sort(function (x, y) { return x.date - y.date || y.plan.from - x.plan.from; }).filter(function (s) {
+    out = out.sort(function (x, y) { return x.date - y.date || (x.sentLate ? 1 : 0) - (y.sentLate ? 1 : 0) || y.plan.from - x.plan.from; }).filter(function (s) {
       if (s.one) return true;
       var k = s.date + ":" + s.dow; if (seen[k]) return false; seen[k] = 1; return true;
     });
@@ -356,6 +372,10 @@
     } catch (e) {}
     return dayStart(now);
   }
+  // D21 (27 Dec 2026): a range from the time of a call ("Since last call"). The call day's plan day counts as after the
+  // call when its workout was logged after the call (a morning call, an evening workout); not done, or done before the
+  // call, it stays before it. Used by the counts (window_), the strip and Your plan (view), so all three agree.
+  function afterFrom(x, a) { return x.date >= a || (x.date === dayStart(a) && !!x.by && x.by.at >= a); }
   function pending(x) { return !x.by && x.t0 != null && x.date >= x.t0; }
   // One window's numbers: planned sessions and how many were done.
   // Every range is read the same way (27 Dec 2026): plan days and reports are matched over whole weeks around it (from the
@@ -366,7 +386,8 @@
     match(h, sl, ses.filter(function (s) { return s.at >= A && s.at < b + 3 * DAY; }));
     var inWin = ses.filter(function (s) { return s.at >= a && s.at < b; });
     var mine = sl.filter(function (x) {
-      if (!x.one) return x.date >= a && x.date < b;
+      if (x.sentLate && !x.by) return false;  // D24: its send day, after noon, not filled
+      if (!x.one) return afterFrom(x, a) && x.date < b;
       if (x.by) return x.by.at >= a && x.by.at < b;  // a plan without day names: the range it was done in
       if (x.plan.from >= b || (x.plan.to && x.plan.to <= a)) return false;
       x.date = Math.max(x.date, dayStart(a)); return true;  // still open in this range
@@ -378,28 +399,42 @@
 
   // --- Sets --------------------------------------------------------------------------------------------------------------
   // "95 lb × 7, 8, 5 · RIR 2, 1, 0", "95 lb × 7; 100 lb × 5", "bodyweight × 8, 8", "7, 8, 5 reps", "30, 30 sec each side".
+  // D27 (27 Dec 2026): "12, 12 reps each side" and "20 lb × 15, 15 each side" (kind "side") count as sets; a loaded hold
+  // ("20 lb × 30, 30 sec", plancards.js setsText) is timed (kind "sec"), never reps in the weight moved.
   function setsOf(did) {
     var t = String(did || ""), rir = [], m = /\s·\s*RIR\s+(.+)$/.exec(t), out = [];
     if (m) { rir = m[1].split(/,\s*/); t = t.slice(0, m.index); }
     t = t.trim();
-    var kind = /sec each side$/.test(t) ? "each" : /\bsec$/.test(t) ? "sec" : "reps";
-    if (/ × /.test(t)) t.split(/;\s*/).forEach(function (grp) {
+    var kind = /sec each side$/.test(t) ? "each" : /\bsec$/.test(t) ? "sec" : /\beach side$/.test(t) ? "side" : "reps";
+    var body = t.replace(/\s*(?:sec each side|reps each side|each side|sec|reps)$/, "");
+    if (/ × /.test(body)) body.split(/;\s*/).forEach(function (grp) {
       var x = /^(\d+(?:\.\d+)?|bodyweight)\s*(lb|kg)?\s*×\s*(.+)$/.exec(grp.trim());
       if (x) x[3].split(/,\s*/).forEach(function (r) { out.push({ w: x[1] === "bodyweight" ? 0 : parseFloat(x[1]), u: x[2] || "lb", r: r.trim() }); });
     });
-    else if (/\d\s*×\s*\d/.test(t)) {
-      var u = /\bkg\b/.test(t) ? "kg" : "lb";
-      (t.match(/\d+(?:\.\d+)?\s*×\s*\d+/g) || []).forEach(function (x) { var p = x.split(/\s*×\s*/); out.push({ w: parseFloat(p[0]), u: u, r: p[1] }); });
-    } else if (/^[\d✓.,\s]+(?:reps|sec each side|sec)$/.test(t)) t.replace(/\s*(?:reps|sec each side|sec)$/, "").split(/,\s*/).forEach(function (r) { if (r.trim()) out.push({ w: 0, u: "", r: r.trim() }); });
+    else if (/\d\s*×\s*\d/.test(body)) {
+      var u = /\bkg\b/.test(body) ? "kg" : "lb";
+      (body.match(/\d+(?:\.\d+)?\s*×\s*\d+/g) || []).forEach(function (x) { var p = x.split(/\s*×\s*/); out.push({ w: parseFloat(p[0]), u: u, r: p[1] }); });
+    } else if (body !== t && /^[\d✓.,\s]+$/.test(body)) body.split(/,\s*/).forEach(function (r) { if (r.trim()) out.push({ w: 0, u: "", r: r.trim() }); });
     out.forEach(function (s, i) { s.rir = rir[i] && rir[i] !== "–" ? rir[i] : ""; });
     return { sets: out, kind: kind };
   }
-  function lbs(s) { var n = parseFloat(s.r); return s.w > 0 && n > 0 ? (s.u === "kg" ? s.w * 2.20462 : s.w) * n : 0; }
-  // An exercise Tom planned as all-out (AMRAP, to failure, max reps): never above or below plan.
+  // Weight moved: weight × reps, for sets of reps only (a timed set's number is seconds, D27).
+  function lbs(s, kind) { var n = parseFloat(s.r); return kind !== "sec" && kind !== "each" && s.w > 0 && n > 0 ? (s.u === "kg" ? s.w * 2.20462 : s.w) * n : 0; }
+  // A report from before loaded holds said "sec" ("20 lb × 30, 30"): Tom's plan line says it was timed.
+  function kindOf(r, name, did, slot) {
+    var st = setsOf(did);
+    if (st.kind !== "reps" || !slot || !r.planOf) return st.kind;
+    var line = slot.lines.filter(function (l) { return r.sameEx(name, l); })[0];
+    return line && r.planOf(line).kind === "sec" ? (r.planOf(line).sides ? "each" : "sec") : st.kind;
+  }
+  // An exercise Tom planned as all-out (AMRAP, to failure, max reps) in every set: never above or below plan.
+  // D25 (27 Dec 2026): the report card's rule (plancards.js amrapOf), so "2x20 with barbell 1xAMRAP with 95lb" (an extra
+  // AMRAP set after the planned ones) keeps its below-plan flag here as on the report card and in Needs a look.
   var ALLOUT = /AMRAP\b|\bmax(?:imum)?\s+(?:set|reps?|effort)\b|\bmax\s+out\b|\b(?:to|till|til|until)\s+(?:complete\s+|total\s+|full\s+)?failure\b|\bas\s+many\s+(?:reps\s+)?as\s+(?:possible|you\s+can)\b/i;
   function allOut(r, name, slot) {
     var line = slot ? slot.lines.filter(function (l) { return r.sameEx(name, l); })[0] : "";
     var t = String(line || name);
+    if (r.amrapOf && r.planOf) return r.amrapOf(t, line ? r.planOf(t).end : 0) === "all";
     return ALLOUT.test(t) && !/\b(?:last|final)\s+set\b|\bthen\b|\bplus\b|\+/i.test(t);
   }
   // The rest of a report line: effort, note, flags, PR, pain, videos.
@@ -413,9 +448,19 @@
         else if (/^🎥 \d+ form videos?$/.test(x)) o.vids = parseInt(x.replace(/^🎥 /, ""), 10);
         else if (/^(Easy|Normal|Hard|Right)$/.test(x)) o.eff = x === "Right" ? "Normal" : x; else if (x.trim()) o.other.push(x.trim());
       });
+      // Above / below plan by today's rules when the name is Tom's line (plancards.js liveFlags): a stale stored flag from
+      // before the AMRAP fix isn't shown, as on the report card and in Needs a look.
+      var lf = R && R.liveFlags ? R.liveFlags(o.name, o.did) : null;
+      if (lf) { o.above = lf.above; o.below = lf.below; }
       return o;
     });
   }
+
+  // D8 (27 Dec 2026): a note that reads as pain ("Lower back felt arched") counts as pain, as Needs a look counts it
+  // (plancards.js notePain); not a PR when the planned reps were missed (a below-plan flag Tom sees).
+  function painOf(x) { return !!x.pain || !!(x.note && g.HMFPlan && g.HMFPlan.notePain && g.HMFPlan.notePain(x.note)); }
+  // D48: one PR definition with Progress (plancards.js isPr): the report's own 🏆 PR, not where planned reps were missed.
+  function prOf(r, x, slot) { return !!x.pr && !(x.below && !allOut(r, x.name, slot)); }
 
   // --- The view ------------------------------------------------------------------------------------------------------
   // o: {it, name, back, setBack(n), close(), video(m) → the dashboard's form-video hooks for one report, or null}
@@ -428,7 +473,7 @@
     var pre = null;
     if (sp.kind === "since") {
       var S = { a: weekOf(sp.a), b: addDays(weekOf(now), 7) }, wAll = window_(h, it, S.a, Math.min(S.b, addDays(dayStart(now), 1)), all);
-      var inSince = function (x) { return x.one ? (x.by ? x.by.at >= sp.a : !x.plan.to || x.plan.to > sp.a) : x.date >= sp.a; };
+      var inSince = function (x) { return x.one ? (x.by ? x.by.at >= sp.a : !x.plan.to || x.plan.to > sp.a) : afterFrom(x, sp.a); };
       pre = { call: sp.a, S: S, allSlots: wAll.slots, allSes: wAll.ses, slots: wAll.slots.filter(function (x) { return !inSince(x); }),
         ses: wAll.ses.filter(function (s) { return s.at < sp.a; }) };
       long = S.b - S.a > 21 * DAY;
@@ -436,11 +481,11 @@
     var ses = w.ses, sl = w.slots;
     var reps = ses.filter(function (s) { return s.kind === "report"; }), logs = ses.filter(function (s) { return s.kind === "log"; });
     // Totals.
-    var nSets = 0, moved = 0, nPr = 0, nPain = 0, nVid = 0, nEx = 0;
+    var nSets = 0, moved = 0, nPr = 0, nFirst = 0, nPain = 0, nVid = 0, nEx = 0;
     reps.forEach(function (s) { parts(s.text).forEach(function (x) {
       if (x.did && x.did !== "not done") nEx++;
-      var st = setsOf(x.did).sets; nSets += st.length; st.forEach(function (q) { moved += lbs(q); });
-      if (x.pr || x.first) nPr++; if (x.pain) nPain++; nVid += x.vids;
+      var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); nSets += st.length; st.forEach(function (q) { moved += lbs(q, kd); });
+      if (prOf(r, x, s.slot)) nPr++; else if (x.first) nFirst++; if (painOf(x)) nPain++; nVid += x.vids;
     }); });
     var vids = (it.videos || []).filter(function (v) { return v.msg_ids && ses.some(function (s) { return v.msg_ids.indexOf(s.m.id) !== -1; }); });
     if (vids.length > nVid) nVid = vids.length;
@@ -457,12 +502,12 @@
 
     var planned = w.planned, dueNow = w.today ? " · " + w.today + " due today" : "";
     var totals = h("div", { class: "wv-tot" }, [
-      planned ? tot(w.done + " of " + planned, "Planned sessions done" + dueNow) : w.today ? tot(w.today, "Plan day" + (w.today === 1 ? "" : "s") + " due today")
-        : tot(String(reps.filter(function (s) { return !s.custom; }).length), "Workouts"),
-      tot(reps.length + logs.length, "Sessions logged"),
+      // D53: the card's words (rateLine); "Workouts logged" is the card's workout count (D28).
+      planned ? tot(w.done + " of " + planned, "Planned days done" + dueNow) : w.today ? tot(w.today, plural(w.today, "planned day").replace(/^\d+ /, "") + " due today") : null,
+      tot(reps.length + logs.length, "Workouts logged"),
       tot(nSets, "Sets"),
       tot(moved ? Math.round(moved).toLocaleString("en-US") + " lb" : "–", "Total weight moved"),
-      tot(nPr, "PRs and firsts"),
+      tot(nPr, nFirst ? "PRs · " + nFirst + (nFirst === 1 ? " first time" : " first times") : "PRs"),  // D48: PRs as Progress counts them; first times apart
       tot(nPain, "Pain notes", nPain ? "warn" : ""),
       tot(nVid, "Form videos", nVid ? "ice" : "")]);
 
@@ -521,7 +566,7 @@
 
     return h("div", { class: "wv" }, [
       h("button", { type: "button", class: "back", text: o.backLabel || "← Back", onclick: o.close }),
-      top, totals, preNote,
+      top, totals, h("p", { class: "note", style: "margin:-8px 0 0", text: RATE_NOTE }), preNote,
       long ? null : h("div", { class: "wv-days", "aria-label": "Each day" }, days),
       long ? weekTable(h, r, sp, sl, ses) : null,
       long ? calendar(h, sp, sl, ses, now) : null,
@@ -547,16 +592,17 @@
       var q = /^Before: "(.*)"$/.exec(l); if (q) kids.push(h("p", { class: "wv-q", text: "Before: “" + q[1] + "”" }));
     });
     parts(s.text).forEach(function (e) {
-      var skip = !e.did || e.did === "not done", st = setsOf(e.did), fl = [], ao = allOut(r, e.name, x);
+      var skip = !e.did || e.did === "not done", st = setsOf(e.did), kd = kindOf(r, e.name, e.did, x), fl = [], ao = allOut(r, e.name, x);
       var sets = skip ? [h("span", { class: "wv-set", text: "not done" })] : st.sets.length ? st.sets.map(function (q, i) {
-        var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (st.kind === "reps" ? (q.w > 0 ? "" : " reps") : st.kind === "each" ? " sec each side" : " sec");
+        var rp = q.r === "1" ? " rep" : " reps";  // D53: plurals right ("1 rep")
+        var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (kd === "reps" ? (q.w > 0 ? "" : rp) : kd === "side" ? (q.w > 0 ? "" : rp) + " each side" : kd === "each" ? " sec each side" : " sec");
         return h("span", { class: "wv-set", title: "Set " + (i + 1) }, [main, q.rir ? h("i", { text: " · RIR " + q.rir }) : null]);
       }) : [h("span", { class: "wv-set", text: e.did })];
       if (e.above && !ao) fl.push(h("span", { class: "wv-up", text: "⬆ Above plan: " + e.above }));
       if (e.below && !ao) fl.push(h("span", { class: "wv-down", text: "⬇ Below plan: " + e.below }));
-      if (e.pr) fl.push(h("span", { class: "wv-pr", text: "🏆 PR · " + e.pr })); else if (e.first) fl.push(h("span", { class: "wv-pr", text: "🆕 First time" }));
+      if (prOf(r, e, x)) fl.push(h("span", { class: "wv-pr", text: "🏆 PR · " + e.pr })); else if (e.first) fl.push(h("span", { class: "wv-pr wv-first", text: "🆕 First time" }));
       if (e.pain) fl.push(h("span", { class: "wv-pain", text: "⚠ Pain: " + e.pain }));
-      if (e.note) fl.push(h("span", { class: "wv-note", text: "“" + e.note + "”" }));
+      if (e.note) fl.push(h("span", { class: painOf(e) && !e.pain ? "wv-pain" : "wv-note", text: (painOf(e) && !e.pain ? "⚠ " : "") + "“" + e.note + "”" }));
       if (e.other.length) fl.push(h("span", { class: "wv-note", text: e.other.join(" · ") }));
       if (e.vids) fl.push((hooks && hooks.videoBox && hooks.videoBox(e.n, e.vids, e.name, e.did)) || h("span", { class: "wv-vid", text: "🎥 " + e.vids + " form video" + (e.vids === 1 ? "" : "s") + " (no longer kept)" }));
       kids.push(h("div", { class: "wv-ex" + (skip ? " wv-skip" : "") }, [h("span", { class: "wv-n", text: String(e.n) }), h("span", { class: "wv-nm", text: e.name }),
@@ -603,11 +649,11 @@
       var ps = sl.filter(function (x) { return x.date >= wk.a && x.date < wk.b && !pending(x); }), mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
       var sets = 0, lb = 0, pr = 0, pain = 0;
       mine.filter(function (s) { return s.kind === "report"; }).forEach(function (s) { parts(s.text).forEach(function (x) {
-        var st = setsOf(x.did).sets; sets += st.length; st.forEach(function (q) { lb += lbs(q); }); if (x.pr || x.first) pr++; if (x.pain) pain++; }); });
+        var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); sets += st.length; st.forEach(function (q) { lb += lbs(q, kd); }); if (prOf(r, x, s.slot)) pr++; if (painOf(x)) pain++; }); });
       return { wk: wk, planned: ps.length, done: ps.filter(function (x) { return x.by; }).length, n: mine.length, sets: sets, lb: lb, pr: pr, pain: pain };
     });
     return h("div", { class: "win wv-sec" }, [h("h2", { text: "WEEK BY WEEK" }), h("div", { class: "wv-scroll" }, [h("table", { class: "wv-tab" }, [
-      h("thead", {}, [h("tr", {}, ["Week of", "Plan done", "Sessions", "Sets", "Weight moved", "PRs", "Pain"].map(function (t) { return h("th", { text: t }); }))]),
+      h("thead", {}, [h("tr", {}, ["Week of", "Planned days done", "Workouts", "Sets", "Weight moved", "PRs", "Pain"].map(function (t) { return h("th", { text: t }); }))]),
       h("tbody", {}, rows.map(function (x) {
         return h("tr", {}, [h("td", { text: dShort(x.wk.mon) }), h("td", { class: x.planned && x.done === x.planned ? "wv-ok" : "", text: x.planned ? x.done + " of " + x.planned : "–" }),
           h("td", { text: String(x.n) }), h("td", { text: String(x.sets) }), h("td", { text: x.lb ? Math.round(x.lb).toLocaleString("en-US") + " lb" : "–" }),
@@ -634,10 +680,11 @@
   // Progress matches them: HMFCanon). Warm-ups and cool-downs left out; an exercise done once shows its best set.
   function bestSet(did) {
     var st = setsOf(did), best = null, sc = 0;
-    st.sets.forEach(function (q) { var n = parseFloat(q.r); if (!(n > 0)) return; var v = q.w > 0 ? (q.u === "kg" ? q.w * 2.20462 : q.w) * (1 + n / 30) : n;
+    var timed = st.kind === "sec" || st.kind === "each";  // D27: a loaded hold is judged by its seconds
+    st.sets.forEach(function (q) { var n = parseFloat(q.r); if (!(n > 0)) return; var v = q.w > 0 && !timed ? (q.u === "kg" ? q.w * 2.20462 : q.w) * (1 + n / 30) : n;
       if (v > sc) { sc = v; best = q; } });
     if (!best) return null;
-    return { score: sc, text: best.w > 0 ? best.w + " " + best.u + " × " + best.r : best.r + (st.kind === "reps" ? " reps" : " sec") };
+    return { score: sc, text: (best.w > 0 ? best.w + " " + best.u + " × " : "") + best.r + (timed ? " sec" : best.w > 0 ? "" : " reps") + (st.kind === "side" || st.kind === "each" ? " each side" : "") };
   }
   function progressRows(r, ses) {
     var by = {}, order = [];
@@ -671,20 +718,35 @@
     if (!ON_WEEK) return null;
     return h("button", { type: "button", class: "wk-open" + (big ? " big" : ""), "aria-label": "Their training: " + name, text: big ? "📅 Their training · everything in one view" : "📅 Their training ▸", onclick: go });
   }
+  // D22 (27 Dec 2026): the card counts over Their training's own ranges, This week (Monday to today) and Last 4 weeks,
+  // through the same rangeOf and window_, so the card and the view one tap later give the same numbers (rolling 7 and 28
+  // days gave 9 of 12 on the card and 7 of 10 in the view on a Monday). d7/t7: this week; d28/t28: the last 4 weeks.
   function rateOf(h, it, now) {
-    var all = sessions(h, it), a7 = span(0, now), a28 = { a: a7.b - 28 * DAY, b: a7.b };
-    var w7 = window_(h, it, a7.a, a7.b, all, now), w28 = window_(h, it, a28.a, a28.b, all, now);
-    return { d7: w7.done, t7: w7.planned, d28: w28.done, t28: w28.planned, today: w7.today };
+    now = now || Date.now();
+    var all = sessions(h, it), wk = rangeOf(it, now, { kind: "week" }), m4 = rangeOf(it, now, { kind: "4w" });
+    var w7 = window_(h, it, wk.a, wk.b, all, now), w28 = window_(h, it, m4.a, m4.b, all, now);
+    // D28: n7/n28, the workouts logged in each range, as Their training's "Workouts logged" counts them (window_'s ses:
+    // reports, custom workouts and other training, each on the day it was done).
+    return { d7: w7.done, t7: w7.planned, d28: w28.done, t28: w28.planned, today: w7.today, n7: w7.ses.length, n28: w28.ses.length };
   }
+  // D53 (27 Dec 2026): one wording on the card and in Their training, its meaning on screen (phones can't hover):
+  // "This week: 2 workouts · 1 of 2 planned days done · 1 planned day due today". No "0 of 0"; plurals right.
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+  function rateLine(n, done, planned, today) {
+    return [plural(n, "workout")].concat(planned ? [done + " of " + planned + " planned days done"] : [], today ? [plural(today, "planned day") + " due today"] : []).join(" · ");
+  }
+  var RATE_NOTE = "Planned days done: days in your plan with a workout logged for them. A day done on another day still counts, and today's counts once it's logged or the day is over. Workouts: every workout and other training they logged, their own workouts too.";
+  function rateNote(h) { return ON_RATE ? h("p", { class: "note wk-note", style: "margin:8px 0 0", text: RATE_NOTE }) : null; }
   function rate(h, it) {
-    if (!ON_RATE || !it.training || !rd(h)) return null;
+    if (!ON_RATE || !rd(h)) return null;
     var x = rateOf(h, it);
-    if (!x.t28 && !x.today) return null;
-    if (!x.t28) return h("span", { class: "wk-rate", title: "Planned sessions done" }, [h("i", { text: "Plan · " }), x.today + " due today"]);
-    return h("span", { class: "wk-rate", title: "Planned sessions done" }, [h("i", { text: "Plan done · " }), "7 days " + x.d7 + " of " + x.t7,
-      h("i", { text: " · " }), "4 weeks " + x.d28 + " of " + x.t28].concat(x.today ? [h("i", { text: " · " }), x.today + " due today"] : []));
+    if (!it.training && !x.n28) return null;
+    return h("span", { class: "wk-rate" }, [
+      h("span", { class: "wk-rl" }, [h("i", { text: "This week: " }), rateLine(x.n7, x.d7, x.t7, x.today)]),
+      h("span", { class: "wk-rl" }, [h("i", { text: "Last 4 weeks: " }), rateLine(x.n28, x.d28, x.t28, 0)])]);
   }
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
-    _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, clientToday: clientToday, slotState: slotState } };
+    counts: function () { return ON_RATE; }, rateNote: rateNote,
+    _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState } };
 })(window);

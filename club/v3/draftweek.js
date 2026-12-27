@@ -31,7 +31,7 @@
     st.textContent =
       ".dw-ch{margin:0 0 10px;padding:0;list-style:none;display:grid;gap:6px}" +
       ".dw-ch li{font:400 14px/1.4 var(--body);color:var(--text);border-left:3px solid var(--frame-dim);padding-left:8px}" +
-      ".dw-ch li.max{border-color:var(--ice)}.dw-ch li.up{border-color:var(--done)}.dw-ch li.hold{border-color:var(--gold)}.dw-ch li.down,.dw-ch li.pain{border-color:var(--warn)}" +
+      ".dw-ch li.max{border-color:var(--ice)}.dw-ch li.up{border-color:var(--done)}.dw-ch li.hold{border-color:var(--gold)}.dw-ch li.down{border-color:var(--ice)}.dw-ch li.pain{border-color:var(--warn)}" +  // D47: red only for pain
       ".dw-ch li b{font-weight:700}.dw-ch li small{display:block;font:500 11px var(--mono);color:var(--muted)}" +
       "textarea.dw-t{width:100%;min-height:220px;resize:vertical;background:rgba(3,5,11,.6);color:var(--text);border:1px solid var(--gold-dim);padding:10px;font:400 15px/1.5 var(--body)}" +
       ".dw-acts{display:grid;gap:8px;margin-top:10px}.dw-err{color:var(--warn);font:600 13px var(--body)}.dw-ok{color:var(--done);font:600 14px var(--body)}";
@@ -113,6 +113,11 @@
         else if (/^⬆ Above plan: /.test(x)) it.above = x.replace(/^⬆ Above plan: /, "");
         else if (/^(Easy|Normal|Hard)$/.test(x)) it.eff = x;
       });
+      // Above / below plan by today's rules when the name is Tom's line (plancards.js liveFlags, the same helper as the
+      // report card, Needs a look and Their training): a stale stored flag from before the AMRAP fix ("Below plan: did 9,
+      // plan 20" on "2x20 with barbell 1xAMRAP") can't make a hold or a lighter week. Without plancards.js: as stored.
+      var lf = g.HMFPlan && g.HMFPlan.liveFlags ? g.HMFPlan.liveFlags(it.name, it.did) : null;
+      if (lf) { it.above = lf.above; it.below = lf.below; }
       return it;
     });
   }
