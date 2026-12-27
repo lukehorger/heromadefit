@@ -544,15 +544,15 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // it starts and again when it ends, and r.writing counts the ones still out. The minute refresh throws away a list
   // that started before one of them finished (it would put back the old plan or drop the new message) and asks again.
   var READS = { coach_list: 1, coach_avatar: 1, coach_video: 1, coach_seen: 1, coach_video_watched: 1, coach_push_sub: 1 };
-  r.gen = 0; r.writing = 0; r.listSeq = 0; r.listing = 0; r.again = 0; r.mine = {}; r.cids = {};
+  r.gen = 0; r.writing = 0; r.listSeq = 0; r.listing = 0; r.again = 0; r.lastList = ""; r.mine = {}; r.cids = {};
   function call(fields) {
     var write = !READS[fields.action];
     if (fields.action === "coach_message") fields = withCid(fields);
-    if (write) { r.gen++; r.writing++; }
+    if (write) { r.gen++; r.writing++; r.lastList = ""; }
     var p = fetch(ENDPOINT, { method: "POST", body: new URLSearchParams(Object.assign({ coach: KEY }, fields)) }).then(function (res) { return res.json(); });
     if (!write) return p;
     var done = function () {
-      r.gen++; r.writing = Math.max(0, r.writing - 1);
+      r.gen++; r.writing = Math.max(0, r.writing - 1); r.lastList = "";
       if (!r.writing && r.again && !r.listing) { var a = r.again; r.again = 0; setTimeout(function () { load(a === 1); }, 0); }
     };
     return p.then(function (reply) { done(); if (fields.action === "coach_message") sentMsg(fields, reply); return reply; }, function (e) { done(); throw e; });
@@ -588,8 +588,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     return e || fallback;
   }
   // quiet: the minute-by-minute check for new messages; it doesn't flash "Loading" or redraw while he's typing.
-  // D38 (27 Dec 2026): one list call at a time (another ask waits for it), given up after LIST_MS; a reply that
-  // started before a change finished is thrown away and asked for again.
+  // D38/D10 (27 Dec 2026): one list call at a time (another ask waits for it), given up after LIST_MS; a reply that
+  // started before a change finished is thrown away and asked for again; a quiet reply identical to the last one
+  // changes nothing on screen.
   var LIST_MS = 45000;
   function load(quiet) {
     if (r.listing) { r.again = Math.max(r.again, quiet ? 1 : 2); return; }
@@ -608,6 +609,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       after();
       r.loading = false;
       if (!reply || !reply.ok) { if (!quiet) { r.error = why(reply, "Your clients didn't load. Please try again."); renderReal(); } return; }
+      var sig = JSON.stringify(reply);
+      if (quiet && sig === r.lastList && !r.dirty && !Object.keys(r.mine).length) return;  // nothing new: no redraw (D10)
+      r.lastList = sig;
       if (reply.video_keep_max > 0) r.keepMax = reply.video_keep_max;  // Keep for progress: the most kept per client
       if (window.HMFTom) HMFTom.coachTake(reply);  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
       r.checkin = reply.checkin && Array.isArray(reply.checkin.questions) ? reply.checkin : null;  // Tom's check-in questions (flag checkin)
@@ -1575,10 +1579,45 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }).catch(function () { delete r.busy[t]; r.err["del" + t] = "That didn't go through. Check your connection and try again."; renderReal(); });
   }
   // A hero arriving mustn't redraw the page while Tom is typing a plan (it would close a phone's keyboard).
-  function quietRender() {
+  // D10 (27 Dec 2026): any field he can type or pick in counts (search, date pickers, menus, text boxes); what was held
+  // back shows on the next quiet redraw (r.dirty). A quiet redraw keeps his place: the page's scroll, each inner box's
+  // scroll (a report list, a message thread) and which sections are open.
+  function typing() {
     var a = document.activeElement;
-    if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type === "text"))) return; // the art shows on the next redraw (send, back, refresh); a text box: the check-in questions (25 Dec 2026)
+    if (!a || a === document.body || a === document.documentElement) return false;
+    if (a.isContentEditable || a.tagName === "TEXTAREA" || a.tagName === "SELECT") return true;
+    return a.tagName === "INPUT" && !/^(button|submit|reset|checkbox|radio|file|range|color|image|hidden)$/i.test(a.type || "text");
+  }
+  function quietRender() {
+    if (typing()) { r.dirty = true; return; }
+    r.dirty = false;
+    var spot = place();
     renderReal();
+    putBack(spot); setTimeout(function () { putBack(spot); }, 0);  // again after the message thread's own scroll-to-end
+  }
+  // Each element in #main gets a name from its tag and class and its place among those (a section by its title).
+  function placeNames(fn) {
+    var n = {}, m = document.getElementById("main");
+    Array.prototype.forEach.call(m.querySelectorAll("*"), function (el) {
+      var sum = el.tagName === "DETAILS" && el.querySelector("summary"), k = el.tagName + "." + (el.getAttribute("class") || "") + (sum ? "|" + sum.textContent.replace(/\(\d+\)/g, "") : "");
+      n[k] = (n[k] || 0) + 1; fn(el, k + "#" + n[k]);
+    });
+  }
+  function place() {
+    var out = { x: window.scrollX, y: window.scrollY, box: {}, open: {} };
+    placeNames(function (el, k) {
+      if (el.tagName === "DETAILS") out.open[k] = el.open;
+      if (el.scrollTop > 0 || el.scrollLeft > 0 || (/\bthread\b/.test(el.getAttribute("class") || "") && el.scrollHeight > el.clientHeight + 4)) out.box[k] = { t: el.scrollTop, l: el.scrollLeft, end: el.scrollTop + el.clientHeight >= el.scrollHeight - 4 };
+    });
+    return out;
+  }
+  function putBack(spot) {
+    placeNames(function (el, k) {
+      if (el.tagName === "DETAILS" && k in spot.open && el.open !== spot.open[k]) el.open = spot.open[k];
+      var b = spot.box[k];
+      if (b && !(b.end && /\bthread\b/.test(el.getAttribute("class") || "") && !/\breports\b/.test(el.getAttribute("class") || ""))) { el.scrollTop = b.t; el.scrollLeft = b.l; }  // a thread read to the end follows new messages
+    });
+    if (window.scrollX !== spot.x || window.scrollY !== spot.y) window.scrollTo(spot.x, spot.y);
   }
   function renderReal() {
     var it = r.open && find(r.open), m = document.getElementById("main"), wk = r.week && find(r.week.token);
