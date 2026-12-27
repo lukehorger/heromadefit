@@ -384,6 +384,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="checkin.js?v=20261226slim"></script>
 <script src="draftweek.js?v=20261225t3"></script>
 <script src="weekview.js?v=20261227wk"></script>
+<script src="logas.js?v=20261227la"></script>
 <script src="ideas.js?v=20261226qa"></script>
 <script src="fitshare.js?v=20261227d30"></script>
 <script src="templates.js?v=20261226qa"></script>
@@ -1146,6 +1147,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       look.replaceChildren.apply(look, text && window.HMFPlan ? [h("div", { class: "tp-look-h", text: "HOW " + name(it).toUpperCase() + " WILL SEE IT" })]
         .concat(HMFPlan(h).training("", { text: text }, true)) : []);
       look.style.display = text ? "" : "none";
+      // "Logs as" under each card (C1, 27 Dec 2026, logas.js): read from the client's own logger, a moment after typing stops.
+      clearTimeout(look._la);
+      if (text && window.HMFLogAs) look._la = setTimeout(function () { HMFLogAs.mark(h, look, text); }, 250);
     }
     box.addEventListener("input", redraw);
     redraw();
