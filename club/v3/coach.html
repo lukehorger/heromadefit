@@ -821,9 +821,23 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     });
   }
   // Messages (18 Nov 2026): the last one of theirs this phone has shown him, kept per client.
-  function lastSeen(it) { try { return localStorage.getItem("hmf-seen-" + it.token) || ""; } catch (e) { return ""; } }
+  // D30 (27 Dec 2026): kept under the client's link number, like drafts. The script now names clients by a coach-only id,
+  // never their sign-in token; markers this phone kept under a token (or an id) move to the number once, and the old ones go.
+  function num(it) { return String(it.token).split(".")[0]; }
+  function lastSeen(it) { try { return localStorage.getItem("hmf-seen-" + num(it)) || ""; } catch (e) { return ""; } }
   function unread(it) { var s = lastSeen(it); return it.messages.filter(function (m) { return m.from === "client" && m.at > s; }).length; }
-  function seen(it) { var last = it && it.messages.length ? it.messages[it.messages.length - 1].at : ""; if (last) try { localStorage.setItem("hmf-seen-" + it.token, last); } catch (e) {} }
+  function seen(it) { var last = it && it.messages.length ? it.messages[it.messages.length - 1].at : ""; if (last) try { localStorage.setItem("hmf-seen-" + num(it), last); } catch (e) {} }
+  function moveSeenKeys() {
+    try {
+      var old = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^hmf-seen-\d+\..+$/.test(k || "")) old.push(k); }
+      old.forEach(function (k) {
+        var to = "hmf-seen-" + k.slice(9).split(".")[0], v = localStorage.getItem(k) || "", have = localStorage.getItem(to) || "";
+        if (v > have) localStorage.setItem(to, v);
+        localStorage.removeItem(k);
+      });
+    } catch (e) {}
+  }
   // Unsent plan drafts (27 Dec 2026, Luke: fix all bugs). What Tom types in a plan box and hasn't sent is kept on this
   // phone as he types (per client and box, under the link's number, never its token), put back after a reload, and
   // shown as UNSENT DRAFT on his list until he sends or discards it. Each draft remembers the plan version it was
@@ -1906,6 +1920,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var foot = document.getElementById("foot");
     foot.textContent = CO.poss(CO.title) + " dashboard · your private link, please don't share it · made with Hero Made Fit ";
     foot.appendChild(h("button", { type: "button", class: "signout", text: "Sign out on this device", onclick: signOut }));
+    moveSeenKeys();  // D30: read markers kept under a client's token move to their link number
     load();
     // New messages: check every minute while the page is on screen, and right away when it comes back or a
     // notification is tapped (18 Nov 2026).
