@@ -913,6 +913,9 @@
   function refreshDays() { Object.keys(dayRefresh).forEach(function (k) { try { dayRefresh[k](); } catch (e) {} }); }
   // A video's answer (added, or why not), kept by plan week + day + exercise, so whichever page is on screen shows it.
   var fvErrs = {};
+  // R2-10 (27 Dec 2026): the Progress chart that's open (PG, by title) and the calendar's view, week and day (CAL, by key),
+  // kept outside HMFPlan so they last across redraws: Tom's dashboard redraws every minute, and each redraw calls HMFPlan again.
+  var PG = {}, CAL = {};
   var rangeTold = false;  // the "Logged 8 reps · tap the number to change it" hint, once per visit (27 Dec 2026)
   var nativeOff = false;  // the iPhone app's own video picker failed this visit: the file box from now on (nativepick.js)
 
@@ -2447,7 +2450,6 @@
       kids.push(svgEl("circle", { cx: x(vals.length - 1), cy: y(vals[vals.length - 1]), r: 2.6, fill: "#ffca57" }));
       return svgEl("svg", { class: "pg-spark", viewBox: "0 0 " + W + " " + H, width: W, height: H, "aria-hidden": "true", focusable: "false" }, kids);
     }
-    var PG = {};
     // opts.openFirst: the first row starts open (the first-time tour's example shows a chart).
     function progress(msgs, title, popts) {
       var ws = workouts(msgs);
@@ -2506,8 +2508,8 @@
     }
     // Calendar (Luke, 23 Dec 2026): calls on a week or month view, for Tom (every client's next call) and for a client
     // (their own). Tap a day for its calls and the Join button. events: [{start, title, link, open}] (open: a function
-    // for Tom, to open that client). key: where this phone keeps the view choice. The view keeps its state across redraws.
-    var CAL = {};
+    // for Tom, to open that client). key: where this phone keeps the view choice. The view keeps its state across redraws
+    // (CAL, outside HMFPlan: R2-10).
     function calendar(events, key) {
       var st = CAL[key] = CAL[key] || {}, root = h("div", { class: "cal" });
       try { st.view = st.view || localStorage.getItem("hmf-cal:" + key) || "week"; } catch (e) { st.view = st.view || "week"; }
