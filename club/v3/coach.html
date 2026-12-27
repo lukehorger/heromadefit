@@ -583,7 +583,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // D38 (27 Dec 2026): a call that changes something (a send, Undo, a message, Handled, a schedule…) moves r.gen on when
   // it starts and again when it ends, and r.writing counts the ones still out. The minute refresh throws away a list
   // that started before one of them finished (it would put back the old plan or drop the new message) and asks again.
-  var READS = { coach_list: 1, coach_avatar: 1, coach_video: 1, coach_seen: 1, coach_video_watched: 1, coach_push_sub: 1 };
+  var READS = { coach_list: 1, coach_avatar: 1, coach_video: 1, coach_seen: 1, coach_video_watched: 1, coach_push_sub: 1, coach_read: 1 };
   r.gen = 0; r.writing = 0; r.listSeq = 0; r.listing = 0; r.again = 0; r.lastList = ""; r.mine = {}; r.cids = {};
   function call(fields) {
     var write = !READS[fields.action];
@@ -660,6 +660,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       r.shares = Array.isArray(reply.fitcall_shares) ? reply.fitcall_shares : [];  // fit-call shares (flag fitcall_share)
       r.templates = Array.isArray(reply.templates) ? reply.templates : [];  // plan templates (flag templates)
       r.away = reply.away && reply.away.until ? reply.away : null;  // his away note (flag away)
+      r.readMarks = reply.read_marks === true;  // D52: the script keeps his read marks (coach_read); until then, none are sent
       r.items = (reply.items || []).map(function (it) {
         var card = it && it.card;
         if (typeof card === "string") { try { card = JSON.parse(card); } catch (e) { card = null; } } // stored as card_json
@@ -672,6 +673,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           booking: it.booking && it.booking.start ? it.booking : null,  // their next booked call (23 Dec 2026)
           code: /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(it.code || "")) ? String(it.code) : "",  // their personal code (23 Dec 2026)
           handled_at: String(it.handled_at || ""),  // Needs a look → Handled (23 Dec 2026)
+          read_at: String(it.read_at || ""),  // D52: the latest of their messages he has opened, on any device (once the script sends it)
           videos: Array.isArray(it.videos) ? it.videos : [],  // form-check videos (25 Dec 2026)
           scheduled: Array.isArray(it.scheduled) ? it.scheduled : [],  // plans waiting to go out (27 Dec 2026, flag scheduled)
           released: Array.isArray(it.released) ? it.released : [],  // scheduled plans that went out lately (27 Dec 2026, D44)
@@ -870,9 +872,16 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     });
   }
   // Messages (18 Nov 2026): the last one of theirs this phone has shown him, kept per client.
-  function lastSeen(it) { try { return localStorage.getItem("hmf-seen-" + it.token) || ""; } catch (e) { return ""; } }
+  // D52 (27 Dec 2026): and, once the script keeps it (Code.gs request: coach_read, read_at, read_marks), the last one he
+  // has opened on any of his devices, so a report read on the laptop isn't NEW again on the phone. Until then: this device.
+  function lastSeen(it) { var s = ""; try { s = localStorage.getItem("hmf-seen-" + it.token) || ""; } catch (e) {} return it.read_at && it.read_at > s ? it.read_at : s; }
   function unread(it) { var s = lastSeen(it); return it.messages.filter(function (m) { return m.from === "client" && m.at > s; }).length; }
-  function seen(it) { var last = it && it.messages.length ? it.messages[it.messages.length - 1].at : ""; if (last) try { localStorage.setItem("hmf-seen-" + it.token, last); } catch (e) {} }
+  function seen(it) {
+    var last = it && it.messages.length ? it.messages[it.messages.length - 1].at : "";
+    if (!last) return;
+    try { localStorage.setItem("hmf-seen-" + it.token, last); } catch (e) {}
+    if (r.readMarks && last > (it.read_at || "")) { it.read_at = last; call({ action: "coach_read", token: it.token, at: last }).catch(function () {}); }
+  }
   // Unsent plan drafts (27 Dec 2026, Luke: fix all bugs). What Tom types in a plan box and hasn't sent is kept on this
   // phone as he types (per client and box, under the link's number, never its token), put back after a reload, and
   // shown as UNSENT DRAFT on his list until he sends or discards it. Each draft remembers the plan version it was
@@ -955,7 +964,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         h("button", { type: "button", class: "btn", text: "Load the current plan", onclick: function () { dropDraft(it, kind); delete r.err[(kind === "training" ? "training" : "send") + it.token]; renderReal(); } }),
         h("button", { type: "button", class: "btn", text: "Keep mine", onclick: function () { r.base[k] = ver(cur); edit(it, kind, boxOf(kind)[it.token]); delete r.err[(kind === "training" ? "training" : "send") + it.token]; renderReal(); } })])]);
     return h("p", { class: "note", style: "margin:6px 0 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center" }, [
-      h("span", { text: "Unsent draft, kept on this phone" + (d && when(d.at) ? " (" + when(d.at) + ")" : "") + ". Nothing reaches " + name(it) + " until you send it." }),
+      h("span", { text: "Unsent draft, kept on this device" + (d && when(d.at) ? " (" + when(d.at) + ")" : "") + ". Nothing reaches " + name(it) + " until you send it." }),
       h("button", { type: "button", class: "btn", style: "padding:4px 10px", text: "Discard draft", onclick: function () { dropDraft(it, kind); renderReal(); } })]);
   }
   // D2 (27 Dec 2026): a question doesn't drop off his list once he has opened it. The client's messages (not workout
