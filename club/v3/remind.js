@@ -4,6 +4,8 @@
 // - adds the phone's time zone ("tz", an IANA name) to the notification sign-up the page already sends (push_sub), so
 //   the morning is the client's own morning;
 // - adds "remind": "off" to it when the client turns the Profile switch off (default on), and sends it again at once;
+//   R1-34 (27 Dec 2026): "remind": "on" otherwise, always explicit, so the script can tell this page's "on" from an old
+//   page's sign-up that says nothing (which keeps the phone's earlier choice and time zone);
 // - draws that switch on the Profile tab (index.html calls HMFRemind.box).
 // The setting is kept on this phone (localStorage "hmf-remind") and travels with its sign-up; the Mac skips a client
 // when any of their phones says off. No message text, nothing else about the client, goes anywhere.
@@ -19,14 +21,14 @@ window.HMFRemind = (function () {
       return z.length <= 40 && /^(?:UTC|[A-Za-z]+(?:\/[A-Za-z0-9_+\-]+){1,2})$/.test(z) ? z : "";
     } catch (e) { return ""; }
   }
-  // The sign-up JSON with this phone's time zone and, when switched off, remind: "off". Anything unreadable goes as is.
+  // The sign-up JSON with this phone's time zone and remind: "on" or "off". Anything unreadable goes as is.
   function tag(json) {
     try {
       var s = JSON.parse(json);
       if (!s || typeof s !== "object") return json;
       var z = zone();
       if (z) s.tz = z; else delete s.tz;
-      if (on()) delete s.remind; else s.remind = "off";
+      s.remind = on() ? "on" : "off";
       return JSON.stringify(s);
     } catch (e) { return json; }
   }
