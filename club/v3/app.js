@@ -68,7 +68,8 @@ window.HMFApp = (function () {
   function channel() {
     var P = pushPlugin();
     if (nativePlat() !== "android" || !P.createChannel) return Promise.resolve();
-    return P.createChannel({ id: "coach", name: "Coach Tom", description: "New messages and plans from Coach Tom", importance: 4, visibility: 0 })
+    var who = window.HMF_COACH && HMF_COACH.title || "Coach Tom";  // D46: the coach's name from coach.js (the same words for Tom)
+    return P.createChannel({ id: "coach", name: who, description: "New messages and plans from " + who, importance: 4, visibility: 0 })
       .catch(function () {});
   }
   function nativeToken() {

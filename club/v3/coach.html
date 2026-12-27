@@ -526,7 +526,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // ---------------------------------------------------------------------------------------------------------------
   // Real mode (15 Nov 2026, docs/club/v3-build-contract-2026-11-15.md section 5). Opened as coach.html#k=<key>, the
   // page loads Tom's real clients from the Apps Script with his coach key. Everything above is the demo and runs only
-  // without a key. The key stays in the address (Tom bookmarks it) and is never shown, logged or put in a query string.
+  // without a key. The key is never shown, logged or put in a query string. D34 (27 Dec 2026): once this device has kept
+  // it, it leaves the address bar and this tab's history (the address becomes #d=1, which opens his clients from the
+  // kept copy, also on reload); "Copy my dashboard link" at the foot gives him the full link for another device.
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbxQ6Q1wlhdCfulUkrFy5s0O0AaOgTHzVqmrI041qGEObuh-0-LXdc3r3a2hA9jnSKrsCg/exec"; // the v2 club page's script
   var KEY = (new URLSearchParams(location.hash.slice(1))).get("k") || "";
   // 18 Nov 2026: a home-screen app or a notification opens the page without #k=, so this phone keeps its own copy.
@@ -534,11 +536,28 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // adds #n=1). In a browser tab the plain address is the demo with made-up clients, always, even where the real
   // dashboard was opened before. "Sign out on this device" (real mode, at the foot) forgets the copy.
   function appOpen() {
-    return (new URLSearchParams(location.hash.slice(1))).get("n") === "1" || !!window.Capacitor ||
+    var q = new URLSearchParams(location.hash.slice(1));
+    return q.get("n") === "1" || q.get("d") === "1" || !!window.Capacitor ||
       !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
   }
   var KEPT = false;  // a copy of the key is on this device (the demo then says where his own clients are)
   try { if (KEY) localStorage.setItem("hmf-coach-key", KEY); else { KEPT = !!localStorage.getItem("hmf-coach-key"); if (appOpen()) KEY = localStorage.getItem("hmf-coach-key") || ""; } } catch (e) {}
+  // D34: only once the copy is surely kept (else a reload would lose his clients). Other parts of the address stay.
+  function stripKey() {
+    try {
+      var q = new URLSearchParams(location.hash.slice(1));
+      if (!q.get("k") || q.get("k") !== KEY || localStorage.getItem("hmf-coach-key") !== KEY || !history.replaceState) return false;
+      q.delete("k"); q.set("d", "1");
+      history.replaceState(history.state, "", location.pathname + location.search + "#" + q.toString());
+      return true;
+    } catch (e) { return false; }
+  }
+  stripKey();
+  function copyLink(btn) {
+    var link = location.origin + location.pathname + "#k=" + encodeURIComponent(KEY), was = btn.textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { btn.textContent = "Copied. Open it on your other device"; },
+      function () { btn.textContent = "Couldn't copy"; }).then(function () { setTimeout(function () { btn.textContent = was; }, 2500); });
+  }
   function signOut() {
     if (!confirm("Sign out on this device? This browser forgets your private link, and any unsent plan drafts kept on it. Your clients and everything you've sent stay as they are. To come back, open your private link again.")) return;
     try {
@@ -563,19 +582,32 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // D38 (27 Dec 2026): a call that changes something (a send, Undo, a message, Handled, a schedule…) moves r.gen on when
   // it starts and again when it ends, and r.writing counts the ones still out. The minute refresh throws away a list
   // that started before one of them finished (it would put back the old plan or drop the new message) and asks again.
-  var READS = { coach_list: 1, coach_avatar: 1, coach_video: 1, coach_seen: 1, coach_video_watched: 1, coach_push_sub: 1 };
+  var READS = { coach_list: 1, coach_avatar: 1, coach_video: 1, coach_seen: 1, coach_video_watched: 1, coach_push_sub: 1, coach_push_list: 1, coach_code: 1 };
   r.gen = 0; r.writing = 0; r.listSeq = 0; r.listing = 0; r.again = 0; r.lastList = ""; r.mine = {}; r.cids = {};
+  // D41 (27 Dec 2026): every call says which version of this page it is (pv). The script answers reload: true to a page
+  // older than it serves; a bar then asks Tom to reload (unsent plan drafts are kept on this phone). Raise PAGE_V with a
+  // change the script must be able to count on, and the script's COACH_MIN_PAGE with it.
+  var PAGE_V = "2026122701";
   function call(fields) {
     var write = !READS[fields.action];
     if (fields.action === "coach_message") fields = withCid(fields);
     if (write) { r.gen++; r.writing++; r.lastList = ""; }
-    var p = fetch(ENDPOINT, { method: "POST", body: new URLSearchParams(Object.assign({ coach: KEY }, fields)) }).then(function (res) { return res.json(); });
+    var p = fetch(ENDPOINT, { method: "POST", body: new URLSearchParams(Object.assign({ coach: KEY, pv: PAGE_V }, fields)) }).then(function (res) { return res.json(); })
+      .then(function (reply) { if (reply && reply.reload) reloadBar(); return reply; });
     if (!write) return p;
     var done = function () {
       r.gen++; r.writing = Math.max(0, r.writing - 1); r.lastList = "";
       if (!r.writing && r.again && !r.listing) { var a = r.again; r.again = 0; setTimeout(function () { load(a === 1); }, 0); }
     };
     return p.then(function (reply) { done(); if (fields.action === "coach_message") sentMsg(fields, reply); return reply; }, function (e) { done(); throw e; });
+  }
+  // The reload bar (D41): once, fixed at the top, outside the list so a redraw never removes it.
+  function reloadBar() {
+    if (document.getElementById("reload-bar")) return;
+    var bar = h("div", { id: "reload-bar", role: "alert", style: "position:fixed;left:0;right:0;top:0;z-index:98;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px 12px;background:#2a1e05;border-bottom:1px solid var(--gold);color:var(--gold);font:600 13px/1.4 var(--mono)" }, [
+      h("span", { text: "Your dashboard has been updated. Reload to keep going; unsent plans stay on this phone." }),
+      h("button", { type: "button", class: "btn", style: "width:auto;padding:4px 16px;font-size:13px", text: "Reload", onclick: function () { location.reload(); } })]);
+    document.body.appendChild(bar);
   }
   // Each message carries a client id (cid), the same one if the same text is sent again after a failed or lost reply,
   // so the script can tell a resend from a new message (it ignores the field until it learns to: Code.gs request, D38).
@@ -649,7 +681,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         return card && it.token ? { token: String(it.token), card: card, sent: s.plan ? { plan: s.plan, sent_at: s.sent_at, fixed_at: s.fixed_at || "" } : null,
           training: s.training ? { plan: s.training, sent_at: s.training_sent_at, fixed_at: s.training_fixed_at || "" } : null, has_avatar: !!it.has_avatar,
           earlier: Array.isArray(it.earlier) ? it.earlier : [], messages: Array.isArray(it.messages) ? it.messages : [],
-          booking: it.booking && it.booking.start ? it.booking : null,  // their next booked call (23 Dec 2026)
+          booking: it.booking && it.booking.start ? it.booking : null,  // their next booked call (23 Dec 2026); one Tom declined isn't sent (C3)
+          calls: Array.isArray(it.calls) ? it.calls.filter(function (c) { return c && c.start; }) : null,  // D29: past calls that went ahead, exact times (null: an older script)
           code: /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(it.code || "")) ? String(it.code) : "",  // their personal code (23 Dec 2026)
           handled_at: String(it.handled_at || ""),  // Needs a look → Handled (23 Dec 2026)
           videos: Array.isArray(it.videos) ? it.videos : [],  // form-check videos (25 Dec 2026)
@@ -658,6 +691,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           owner: !!it.owner, checkins: Array.isArray(it.checkins) ? it.checkins : [] } : null;  // Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
       }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       r.items.forEach(keepMine);  // a message just sent that this list doesn't have yet stays on screen (D38)
+      sweepLocal();  // D36: drafts and markers of clients no longer listed
       restoreDrafts();  // unsent plan drafts kept on this phone (27 Dec 2026)
       if (r.open && !find(r.open)) r.open = null;
       if (r.open) seen(find(r.open));
@@ -810,9 +844,23 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     });
   }
   // Messages (18 Nov 2026): the last one of theirs this phone has shown him, kept per client.
-  function lastSeen(it) { try { return localStorage.getItem("hmf-seen-" + it.token) || ""; } catch (e) { return ""; } }
+  // D30 (27 Dec 2026): kept under the client's link number, like drafts. The script now names clients by a coach-only id,
+  // never their sign-in token; markers this phone kept under a token (or an id) move to the number once, and the old ones go.
+  function num(it) { return String(it.token).split(".")[0]; }
+  function lastSeen(it) { try { return localStorage.getItem("hmf-seen-" + num(it)) || ""; } catch (e) { return ""; } }
   function unread(it) { var s = lastSeen(it); return it.messages.filter(function (m) { return m.from === "client" && m.at > s; }).length; }
-  function seen(it) { var last = it && it.messages.length ? it.messages[it.messages.length - 1].at : ""; if (last) try { localStorage.setItem("hmf-seen-" + it.token, last); } catch (e) {} }
+  function seen(it) { var last = it && it.messages.length ? it.messages[it.messages.length - 1].at : ""; if (last) try { localStorage.setItem("hmf-seen-" + num(it), last); } catch (e) {} }
+  function moveSeenKeys() {
+    try {
+      var old = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^hmf-seen-[^.]+\..+$/.test(k || "")) old.push(k); }
+      old.forEach(function (k) {
+        var to = "hmf-seen-" + k.slice(9).split(".")[0], v = localStorage.getItem(k) || "", have = localStorage.getItem(to) || "";
+        if (v > have) localStorage.setItem(to, v);
+        localStorage.removeItem(k);
+      });
+    } catch (e) {}
+  }
   // Unsent plan drafts (27 Dec 2026, Luke: fix all bugs). What Tom types in a plan box and hasn't sent is kept on this
   // phone as he types (per client and box, under the link's number, never its token), put back after a reload, and
   // shown as UNSENT DRAFT on his list until he sends or discards it. Each draft remembers the plan version it was
@@ -842,6 +890,18 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (text != null) boxOf(kind)[it.token] = text; else delete boxOf(kind)[it.token];
     delete r.base[kind + it.token];
     try { localStorage.removeItem(dkey(it, kind)); } catch (e) {}
+  }
+  // D36 (27 Dec 2026): a client's unsent drafts (they may name health details) and read marker go from this phone when Tom
+  // deletes them, and any left for someone no longer on his list (they deleted their account) go on the next list.
+  function forget(n) { try { ["hmf-draft-t-", "hmf-draft-n-", "hmf-seen-"].forEach(function (p) { localStorage.removeItem(p + n); }); } catch (e) {} }
+  function sweepLocal() {
+    if (!r.items.length) return;  // an empty list proves nothing; Delete clears its own client
+    var keep = {}, drop = [];
+    r.items.forEach(function (it) { keep[num(it)] = true; });
+    try {
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i), m = /^hmf-(?:draft-[tn]|seen)-([^.]+)$/.exec(k || ""); if (m && !keep[m[1]]) drop.push(k); }
+      drop.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
   }
   function restoreDrafts() {
     r.items.forEach(function (it) { ["training", "nutrition"].forEach(function (kind) {
@@ -901,7 +961,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     r.items.forEach(function (it) { Object.keys(it.card.csv || {}).forEach(function (k) { if (cols.indexOf(k) === -1) cols.push(k); }); });
     function cell(v) {
       var t = v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v);
-      if (/^[=+@\t\r]/.test(t) || /^-[^\d]/.test(t)) t = "'" + t; // a spreadsheet won't run it as a formula
+      // D45 (27 Dec 2026): anything starting with = + - @, a tab or a return is kept as text (a quote first), so a
+      // spreadsheet never runs it as a formula ("-2+3", "-1+cmd|…" got through before). Plain numbers like -5 stay numbers.
+      if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;
       return '"' + t.replace(/"/g, '""') + '"';
     }
     return [cols.map(cell).join(",")].concat(r.items.map(function (it) {
@@ -1127,15 +1189,51 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   // Personal code (Luke, 23 Dec 2026): instead of a link, Tom tells the client "download Hero Made Fit and enter your
   // code". The code opens only this client's page.
+  // D33 (27 Dec 2026): the code signs anyone in as this client, so it shows only on a tap (not on a shared screen),
+  // fetched from the script one client at a time (coach_code); it says whether it has been used, and New code replaces
+  // it (the old one stops working; anyone already signed in stays signed in). An older script still sends it.code.
+  // Redrawn quietly, so the open PROFILE section stays open.
   function codeBox(it) {
-    if (!it.code) return null;
-    var msg = "Your Hero Made Fit code is " + it.code + ". Open the Hero Made Fit app (or " + CO.site + ") and enter it under \"Already a client?\". You only do this once.";
+    var t = it.token, st = (r.codes = r.codes || {})[t] || (r.codes[t] = {});
+    var err = st.err ? h("div", { class: "err", style: "margin-top:6px", text: st.err }) : null;
+    var note = function (text) { return h("p", { class: "note", style: "margin:4px 0 8px", text: text }); };
+    if (!st.code) {
+      return h("div", { class: "codebox" }, [h("div", {}, [h("span", { class: "codebox-l", text: "APP CODE" })]),
+        note(name(it) + " enters their app code in the Hero Made Fit app to open their page. It's hidden so it doesn't show on a shared screen."),
+        h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px", text: st.busy ? "Loading…" : "Show app code", disabled: !!st.busy, onclick: function () { showCode(it); } }), err]);
+    }
+    var msg = "Your Hero Made Fit code is " + st.code + ". Open the Hero Made Fit app (or " + CO.site + ") and enter it under \"Already a client?\". You only do this once.";
     var b = h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px", text: "Copy a message with it", onclick: function () {
       (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy a message with it"; }, 1500); },
         function () { b.textContent = "Couldn't copy"; }); } });
-    return h("div", { class: "codebox" }, [h("div", {}, [h("span", { class: "codebox-l", text: "APP CODE" }), h("b", { class: "codebox-c", text: it.code })]),
-      h("p", { class: "note", style: "margin:4px 0 8px", text: name(it) + " enters this in the Hero Made Fit app to open their page. It works only for " + name(it) + "." }), b]);
+    var used = !st.server ? "" : st.first_used_at ? " First used " + day(st.first_used_at) + "." : " Not used yet.";
+    return h("div", { class: "codebox" }, [h("div", {}, [h("span", { class: "codebox-l", text: "APP CODE" }), h("b", { class: "codebox-c", text: st.code })]),
+      note(name(it) + " enters this in the Hero Made Fit app to open their page. It works only for " + name(it) + "." + used),
+      h("div", { class: "toolbar" }, [b,
+        h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: "Hide", onclick: function () { r.codes[t] = {}; quietRender(); } }),
+        st.server ? h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: st.busy ? "Making…" : "New code", disabled: !!st.busy, onclick: function () { newCode(it); } }) : null]), err]);
   }
+  function showCode(it) {
+    var t = it.token, st = r.codes[t];
+    if (it.code) { r.codes[t] = { code: it.code }; quietRender(); return; }  // an older script's list
+    st.busy = true; delete st.err; quietRender();
+    call({ action: "coach_code", token: t }).then(function (reply) {
+      r.codes[t] = reply && reply.ok && /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(reply.code || "")) ? { code: reply.code, first_used_at: String(reply.first_used_at || ""), server: true }
+        : { err: why(reply, "The code didn't load. Please try again.") };
+      quietRender();
+    }).catch(function () { r.codes[t] = { err: "The code didn't load. Check your connection and try again." }; quietRender(); });
+  }
+  function newCode(it) {
+    var t = it.token, st = r.codes[t];
+    if (!confirm("Make a new app code for " + name(it) + "? The old code stops working at once. If they're already signed in on their phone, they stay signed in.")) return;
+    st.busy = true; delete st.err; quietRender();
+    call({ action: "coach_code_new", token: t }).then(function (reply) {
+      if (reply && reply.ok && /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(reply.code || ""))) r.codes[t] = { code: reply.code, first_used_at: "", server: true };
+      else { st.busy = false; st.err = why(reply, "That didn't make a new code. Please try again."); }
+      quietRender();
+    }).catch(function () { st.busy = false; st.err = "That didn't make a new code. Check your connection and try again."; quietRender(); });
+  }
+
   // Upcoming calls (Tom, 23 Dec 2026): every client's next booked call, soonest first, with the call link.
   function callsBox() {
     var now = Date.now(), calls = r.items.filter(function (it) { return it.booking && Date.parse(it.booking.end || it.booking.start) > now; })
@@ -1225,8 +1323,62 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       return call({ action: "coach_template_delete", id: id }).then(function (reply) { if (reply && reply.ok && reply.templates) r.templates = reply.templates; return reply; }); } }));
     if (ciOn()) out.push(HMFCheckin.editor(h, { config: r.checkin, may: true, previewNote: HMFTom.previewNote, render: renderReal,  // his check-in questions (25 Dec 2026, flag)
       save: function (day, qs) { return call({ action: "coach_checkin_questions", day: String(day), questions: JSON.stringify(qs) }).then(function (reply) { if (reply && reply.ok && reply.checkin) r.checkin = reply.checkin; return reply; }); } }));
-    if (window.HMFApp) out.push(HMFApp.box(h, "coach", function (sub) { return call({ action: "coach_push_sub", sub: sub }); }, renderReal));
+    if (window.HMFApp) out.push(HMFApp.box(h, "coach", function (sub) { return call({ action: "coach_push_sub", sub: sub, again: "1" }).then(pushSaved); }, renderReal));
+    var dv = devicesBox(); if (dv) out.push(dv);
     return out;
+  }
+  // D35 (27 Dec 2026): the devices getting Tom's alerts, each with Remove. The script refuses a sixth (it used to drop his
+  // oldest, maybe his phone, without a word) and keeps a removed one off until he turns notifications on there again
+  // (again=1 from the button above; the quiet daily re-sign-up in app.js doesn't send it). An older script has no list:
+  // nothing shows.
+  var DEVICE_WORDS = { "iphone-app": "iPhone app", "android-app": "Android app", safari: "Safari (iPhone, iPad or Mac)", chrome: "Chrome or Android browser",
+    firefox: "Firefox", edge: "Edge", browser: "Web browser" };
+  function myPushId() { try { return localStorage.getItem("hmf-coach-push-id") || ""; } catch (e) { return ""; } }
+  function pushSaved(reply) {
+    var dv = r.dev = r.dev || {};
+    if (reply && reply.ok && reply.id) { try { localStorage.setItem("hmf-coach-push-id", String(reply.id)); } catch (e) {} dv.note = ""; loadDevices(); }
+    else if (reply && reply.full) { dv.note = reply.error; renderReal(); }
+    else if (reply && reply.removed) { offHere(); renderReal(); }  // taken off on another device: the box offers notifications again
+    return reply;
+  }
+  function offHere() { try { ["hmf-push-on", "hmf-npush-on", "hmf-coach-push-id"].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {} }
+  function loadDevices() {
+    var dv = r.dev = r.dev || {};
+    if (dv.busy) return;
+    dv.busy = true;
+    call({ action: "coach_push_list" }).then(function (reply) {
+      dv.busy = false; dv.loaded = true;
+      if (reply && reply.ok && Array.isArray(reply.items)) { dv.items = reply.items; dv.max = reply.max || 5; } else dv.items = null;
+      quietRender();
+    }).catch(function () { dv.busy = false; });
+  }
+  function devicesBox() {
+    var dv = r.dev = r.dev || {};
+    if (!dv.loaded) { if (!dv.busy) setTimeout(loadDevices, 0); return null; }
+    if (!dv.items || (!dv.items.length && !dv.note)) return null;
+    var mine = myPushId();
+    return h("div", { class: "win" }, [h("h2", { text: "DEVICES GETTING ALERTS · " + dv.items.length + " of " + (dv.max || 5) }),
+      h("p", { class: "note", style: "margin:0 0 8px", text: "Every device here gets a notification when a client messages you. Remove any you don't use or don't know." }),
+      dv.note ? h("div", { class: "err", style: "margin-bottom:8px", text: dv.note }) : null,
+      h("div", {}, dv.items.map(function (d) {
+        var here = d.id === mine;
+        return h("div", { style: "display:flex;gap:10px;align-items:center;justify-content:space-between;margin:6px 0" }, [
+          h("span", { text: (DEVICE_WORDS[d.kind] || DEVICE_WORDS.browser) + " · added " + day(d.at) + (here ? " · this device" : "") }),
+          h("button", { type: "button", class: "btn", style: "width:auto;flex:0 0 auto;padding:4px 12px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: dv.removing === d.id ? "Removing…" : "Remove",
+            disabled: !!dv.removing, onclick: function () { removeDevice(d, here); } })]);
+      })),
+      dv.err ? h("div", { class: "err", style: "margin-top:6px", text: dv.err }) : null]);
+  }
+  function removeDevice(d, here) {
+    var dv = r.dev;
+    if (!confirm(here ? "Stop alerts on this device?" : "Stop alerts on this device: " + (DEVICE_WORDS[d.kind] || DEVICE_WORDS.browser) + ", added " + day(d.at) + "?")) return;
+    dv.removing = d.id; dv.err = ""; renderReal();
+    call({ action: "coach_push_remove", id: d.id }).then(function (reply) {
+      dv.removing = "";
+      if (reply && reply.ok && Array.isArray(reply.items)) { dv.items = reply.items; dv.note = ""; if (here) offHere(); }
+      else dv.err = why(reply, "That didn't remove it. Please try again.");
+      renderReal();
+    }).catch(function () { dv.removing = ""; dv.err = "That didn't remove it. Check your connection and try again."; renderReal(); });
   }
 
   function realDetail(it) {
@@ -1314,7 +1466,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
               it.sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.sent.sent_at) ? " " + day(it.sent.sent_at) : "") + ". A new plan goes on top and the earlier one stays on " + name(it) + "'s page. A fix replaces the current one." }) : null,
               ackBox, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, schedAsk(it, "nutrition"), undoRow(it, "nutrition"), sendBtn, fixBtn, schedEl]),
             earlier(it, "nutrition")]),
-          h("details", { class: "profile" }, [h("summary", { text: "PROFILE" + (it.code ? " · app code " + it.code : "") + " · summary, stats, hero, answers" }),
+          h("details", { class: "profile" }, [h("summary", { text: "PROFILE · app code · summary, stats, hero, answers" }),
             h("div", { style: "display:grid;gap:18px;margin-top:14px" }, [codeBox(it),
           h("div", { class: "win" }, [h("h2", { text: "AI SUMMARY" }),
             c.summary ? h("div", { class: "summary", text: c.summary }) : h("p", { class: "note", style: "margin:0", text: "The AI summary isn't ready yet; the Mac tries again on its next import." }),
@@ -1824,6 +1976,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       delete r.busy[t];
       if (reply && reply.ok) {
         r.items = r.items.filter(function (x) { return x.token !== t; });
+        forget(num(it)); delete r.plans[t]; delete r.tplans[t];  // D36: nothing of theirs stays on this phone
         r.gone.push(name(it)); r.open = null; r.confirm = null; window.scrollTo(0, 0);
       } else r.err["del" + t] = why(reply, "That didn't go through. Please try again.");
       renderReal();
@@ -1898,13 +2051,15 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var foot = document.getElementById("foot");
     foot.textContent = CO.poss(CO.title) + " dashboard · your private link, please don't share it · made with Hero Made Fit ";
     foot.appendChild(h("button", { type: "button", class: "signout", text: "Sign out on this device", onclick: signOut }));
+    foot.appendChild(h("button", { type: "button", class: "signout", text: "Copy my dashboard link", onclick: function (e) { copyLink(e.target); } }));  // D34
+    moveSeenKeys();  // D30: read markers kept under a client's token move to their link number
     load();
     // New messages: check every minute while the page is on screen, and right away when it comes back or a
     // notification is tapped (18 Nov 2026).
     setInterval(function () { if (document.visibilityState === "visible") load(true); }, 60000);
     document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") load(true); });
     if (window.HMFApp) { HMFApp.onRefresh(function () { load(true); });
-      HMFApp.refresh(function (sub) { return call({ action: "coach_push_sub", sub: sub }); }); }
+      HMFApp.refresh(function (sub) { return call({ action: "coach_push_sub", sub: sub }).then(pushSaved); }); }
     // A notice tapped in the app (24 Dec 2026): a client's message opens here; a client's own notice goes to the client page.
     if (window.HMFApp && HMFApp.onTap) HMFApp.onTap(function (d) { if (d && d.who === "client") location.href = "./"; else load(true); });
   } else {

@@ -39,14 +39,14 @@
   "use strict";
   var ALL = false;          // ← the one switch: false = Luke only, true = every free member
   var SHARE = true;         // false hides "Share my app data" for everyone, whatever the script's flag says
-  // Per coach (coach.js id), so a second coach is one more line. The link stays exactly as Tom's Instagram bot sends it.
-  var CALLS = { tom: "https://calendly.com/thomas-ashmanathletics/30min" };
+  // Per coach: the coach's introCall in coach.js (D46, 27 Dec 2026; it was a list here by coach id).
   var KEY = "hmf-fitcall";  // this device: {last, shown, until, no, pno, tap} (times in ms)
   var WEEK = 7 * 864e5, MONTH = 30 * 864e5, STAY = 3 * 36e5, FRESH = 2 * 36e5;
   var SKEY = "hmf-fitcall-share:";  // + link number: {shared_at, until} while a share runs (this device's copy)
   var REPORT = /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/;
   var F = window.HMFFitCall = { check: check, cards: cards, url: url, take: take, payload: payload, luke: false };
   var CO = window.HMF_COACH || { id: "tom", name: "Tom", title: "Coach Tom", his: "his" };
+  var CALLS = {}; if (CO.introCall) CALLS[CO.id] = CO.introCall;
   var previewFree = /[?&]preview=free(&|$)/.test(location.search);
   var hiddenNow = { profile: false, after: false };  // "Not now" under ?preview=free: for this visit only
   var ticked = null;     // the tick, for this visit (null: not touched yet → on while a share runs)
