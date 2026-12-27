@@ -44,11 +44,15 @@
   }
   // Does this plan line name this exercise? Every word of the exercise's name (minus barbell, standing …) in the line.
   // A superset tag in the report ("A1 Bench press") isn't part of the name.
-  function names(line, ex) {
+  // One word may be missing (a long name), but never a word that makes it another exercise (27 Dec 2026: "Weighted pull
+  // ups" was read under "Pull ups, 3 sets to failure" too).
+  var DISTINCT = /^(?:weighted|assisted|band|banded|negative|decline|incline|single|one|sumo|front|romanian|jefferson|hack|pistol|goblet|deficit|pause|paused|tempo|archer|diamond|wide|close|weight)$/;
+  function names(line, ex) { return fit(line, ex) > 0; }
+  function fit(line, ex) {  // 2: every word of the exercise in the line; 1: all but one ordinary word; 0: no
     var lw = words(line), ew = words(String(ex || "").replace(/^\s*[A-H]\d\s+/, ""));
-    if (!ew.length) return false;
-    var hit = ew.filter(function (w) { return lw.indexOf(w) !== -1; }).length;
-    return hit === ew.length || (ew.length >= 3 && hit >= ew.length - 1);
+    if (!ew.length) return 0;
+    var miss = ew.filter(function (w) { return lw.indexOf(w) === -1; });
+    return !miss.length ? 2 : ew.length >= 3 && miss.length === 1 && !DISTINCT.test(miss[0]) ? 1 : 0;
   }
   // Planned sets and reps on a line: "5x5", "3x8-10", "4 sets of 6-8", "3 rounds of 10", "work up to a 5x5".
   // 27 Dec 2026 (F12, F10): a number before kg / lb is the weight, not the reps ("3 sets of 34kg for 12 reps" is 3×12;
@@ -163,11 +167,14 @@
     function own(line) { return words(line.replace(TAG, "").replace(NUMBERING, "").replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0]).filter(function (w) { return !/\d/.test(w) && !/^(?:set|rep|round)$/.test(w); }); }
     var owners = lines.map(function (l) { var b = l.replace(TAG, ""); return (planned(b) || failure(b, null)) && !SKIP.test(b) ? { bare: b, own: own(b) } : null; });
     function extra(o, x) { var xw = words(String(x.name).replace(/^\s*[A-H]\d\s+/, "")); return o.own.filter(function (w) { return xw.indexOf(w) === -1; }).length; }
+    // Each report item feeds the plan line that names it best (every word over all but one, then the fewest words of
+    // the line missing from it); two lines that name it equally well (the same exercise on two days) both may.
     function pick(k, list) {
       var me = owners[k], c = list.filter(function (x) {
-        if (!names(me.bare, x.name)) return false;
+        var f = fit(me.bare, x.name);
+        if (!f) return false;
         var mine = extra(me, x);
-        return !owners.some(function (o, j) { return o && j !== k && names(o.bare, x.name) && extra(o, x) < mine; });
+        return !owners.some(function (o, j) { if (!o || j === k) return false; var fo = fit(o.bare, x.name); return fo > f || (fo === f && fo && extra(o, x) < mine); });
       });
       c.sort(function (a, b) { return words(b.name).length - words(a.name).length; });
       return c[0];
