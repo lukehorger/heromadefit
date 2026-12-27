@@ -20,6 +20,8 @@
   var R = null;  // plancards.js's plan and report readers (read-only)
   function rd(h) { if (!R && g.HMFPlan) g.HMFPlan(h, { read: function (x) { R = x; } }); return R; }
 
+  // D47 (27 Dec 2026): the report card's colours (plancards.js wr-tag, wr-ex): effort Easy ice, Normal green, Hard gold;
+  // above plan and PRs gold, below plan and first times ice; a plan day not done ice. Red is for pain only.
   (function css() {
     var st = document.createElement("style");
     st.textContent =
@@ -44,12 +46,12 @@
       ".wv-chip{font:600 12px/1.35 var(--body);padding:4px 6px;border:1px solid var(--frame-dim);color:var(--text)}" +
       ".wv-chip small{display:block;font:500 11px var(--mono);color:var(--muted)}.wv-chip.wv-done small{color:var(--muted)}" +
       ".wv-chip.wv-done{border-color:rgba(95,237,187,.6);color:var(--done)}.wv-chip.wv-moved{border-color:var(--gold-dim);color:var(--gold)}" +
-      ".wv-chip.wv-skip{border-color:rgba(255,85,104,.5);color:var(--warn)}.wv-chip.wv-wait{border-style:dashed;color:var(--muted)}" +
+      ".wv-chip.wv-skip{border-color:rgba(178,227,255,.55);color:var(--ice)}.wv-chip.wv-wait{border-style:dashed;color:var(--muted)}" +
       ".wv-chip.wv-extra{border-color:var(--frame-dim);color:var(--text)}" +
       ".wv-plan{display:grid;gap:6px;margin:0;padding:0;list-style:none}" +
       ".wv-plan li{display:grid;grid-template-columns:minmax(7rem,12rem) 1fr;gap:10px;padding:7px 0;border-top:1px solid var(--frame-dim);font:400 14px/1.45 var(--body)}" +
       ".wv-plan li:first-child{border-top:0}.wv-plan b{font-weight:700}" +
-      ".wv-st{font:700 12px var(--mono);letter-spacing:.04em}.wv-st.wv-done{color:var(--done)}.wv-st.wv-moved{color:var(--gold)}.wv-st.wv-skip{color:var(--warn)}.wv-st.wv-wait{color:var(--muted)}" +
+      ".wv-st{font:700 12px var(--mono);letter-spacing:.04em}.wv-st.wv-done{color:var(--done)}.wv-st.wv-moved{color:var(--gold)}.wv-st.wv-skip{color:var(--ice)}.wv-st.wv-wait{color:var(--muted)}" +
       ".wv-ses{border:1px solid rgba(77,186,255,.3);background:rgba(7,14,30,.55);padding:12px 14px}" +
       ".wv-ses h3{margin:0;font:700 16px var(--body);color:var(--text)}.wv-ses h3 small{font:500 12px var(--mono);color:var(--muted);margin-left:8px}" +
       ".wv-line{margin:6px 0 0;font:400 14px/1.45 var(--body);color:var(--muted)}.wv-line b{color:var(--text);font-weight:600}" +
@@ -59,9 +61,9 @@
       ".wv-n{font:700 13px var(--mono);color:var(--muted)}.wv-nm{font:700 14px/1.35 var(--body)}" +
       ".wv-sets{display:flex;flex-wrap:wrap;gap:5px}" +
       ".wv-set{font:600 13px var(--mono);border:1px solid var(--frame-dim);padding:2px 7px;white-space:nowrap}.wv-set i{font-style:normal;color:var(--muted);font-weight:500}" +
-      ".wv-eff{font:700 11px var(--mono);letter-spacing:.05em;text-align:right;color:var(--muted)}.wv-eff.hard{color:var(--warn)}.wv-eff.easy{color:var(--done)}" +
+      ".wv-eff{font:700 11px var(--mono);letter-spacing:.05em;text-align:right;color:var(--muted)}.wv-eff.easy{color:var(--ice)}.wv-eff.normal{color:var(--done)}.wv-eff.hard{color:var(--gold)}" +
       ".wv-fl{grid-column:2 / -1;display:flex;flex-direction:column;gap:3px;font:500 13px/1.4 var(--body)}" +
-      ".wv-fl .wv-up{color:var(--gold)}.wv-fl .wv-down{color:var(--ice)}.wv-fl .wv-pr{color:var(--done);font-weight:700}.wv-fl .wv-pain{color:var(--warn);font-weight:600}" +
+      ".wv-fl .wv-up{color:var(--gold)}.wv-fl .wv-down{color:var(--ice)}.wv-fl .wv-pr{color:var(--gold);font-weight:700}.wv-fl .wv-pr.wv-first{color:var(--ice)}.wv-fl .wv-pain{color:var(--warn);font-weight:600}" +
       ".wv-fl .wv-note{color:var(--text);font-style:italic}.wv-fl .wv-vid{color:var(--ice)}" +
       ".wv-sec h2{margin-bottom:8px}.wv-msg{padding:7px 0;border-top:1px solid var(--frame-dim);font:400 14px/1.45 var(--body);white-space:pre-line;overflow-wrap:anywhere}" +
       ".wv-msg:first-of-type{border-top:0}.wv-msg small{display:block;font:500 11px var(--mono);color:var(--muted)}" +
@@ -77,7 +79,7 @@
       ".wv-cal-d{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 0;border:1px solid rgba(77,186,255,.12)}.wv-cal-d.out{opacity:.25}" +
       ".wv-cal-d small{font:500 10px var(--mono);color:var(--muted)}" +
       ".wv-cal-d i,.wv-key{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle}.wv-cal-d i.dot,.wv-key.dot{background:var(--done)}" +
-      ".wv-cal-d i.miss,.wv-key.miss{border:2px solid var(--warn);width:8px;height:8px}" +
+      ".wv-cal-d i.miss,.wv-key.miss{border:2px solid var(--ice);width:8px;height:8px}" +
       ".wv-prog{list-style:none;margin:0;padding:0;display:grid;gap:4px}.wv-prog li{display:grid;grid-template-columns:minmax(10rem,16rem) 1fr auto;gap:10px;padding:7px 0;border-top:1px solid var(--frame-dim);font:500 14px var(--mono)}" +
       ".wv-prog li:first-child{border-top:0}.wv-prog b{font:700 14px var(--body)}.wv-prog .up{color:var(--done)}.wv-prog .down{color:var(--ice)}.wv-prog small{color:var(--muted);font:500 11px var(--mono)}" +
       ".wv>*{min-width:0}.wv-once{margin:6px 0 0;font:400 14px/1.6 var(--body);color:var(--text)}.wv-once b{font:700 11px var(--mono);letter-spacing:.06em;color:var(--muted)}" +
@@ -593,7 +595,7 @@
       }) : [h("span", { class: "wv-set", text: e.did })];
       if (e.above && !ao) fl.push(h("span", { class: "wv-up", text: "⬆ Above plan: " + e.above }));
       if (e.below && !ao) fl.push(h("span", { class: "wv-down", text: "⬇ Below plan: " + e.below }));
-      if (prOf(r, e, x)) fl.push(h("span", { class: "wv-pr", text: "🏆 PR · " + e.pr })); else if (e.first) fl.push(h("span", { class: "wv-pr", text: "🆕 First time" }));
+      if (prOf(r, e, x)) fl.push(h("span", { class: "wv-pr", text: "🏆 PR · " + e.pr })); else if (e.first) fl.push(h("span", { class: "wv-pr wv-first", text: "🆕 First time" }));
       if (e.pain) fl.push(h("span", { class: "wv-pain", text: "⚠ Pain: " + e.pain }));
       if (e.note) fl.push(h("span", { class: painOf(e) && !e.pain ? "wv-pain" : "wv-note", text: (painOf(e) && !e.pain ? "⚠ " : "") + "“" + e.note + "”" }));
       if (e.other.length) fl.push(h("span", { class: "wv-note", text: e.other.join(" · ") }));

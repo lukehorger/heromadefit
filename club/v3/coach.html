@@ -270,6 +270,7 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 /* Real mode (15 Nov 2026, #k=<key>): the same layout with Tom's real clients. Only classes the demo doesn't use. */
 .client .mini.big64 { width: 64px; height: 64px; }
 .status.warn { color: var(--warn); }
+.status.hold { color: var(--gold); }
 .check { border: 1px solid var(--gold-dim); padding: 10px 12px; margin: 0 0 10px; font: 500 13px/1.5 var(--body); }
 .check.bad { border-color: rgba(255,85,104,.6); color: var(--warn); }
 .check.good { border-color: rgba(95,237,187,.5); color: var(--done); }
@@ -880,7 +881,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       : news.some(function (m) { return /^✅ TRAINING LOG/.test(m.text); }) ? "TRAINING LOG" : "";  // other training (22 Dec 2026)
     if (n && tag) return [n === 1 ? tag : tag + " + " + (n - 1) + " MORE", " msg"];
     if (n) return [n === 1 ? "NEW MESSAGE" : n + " NEW MESSAGES", " msg"];
-    if (hasDraft(it)) return ["UNSENT DRAFT", " warn"];  // 27 Dec 2026
+    if (hasDraft(it)) return ["UNSENT DRAFT", " hold"];  // 27 Dec 2026; D47: gold, red is for pain, injury and allergy
     if (it.sent && it.training) return ["PLANS SENT", " sent"];
     if (it.sent || it.training) return ["PLAN SENT", " sent"];
     if (!it.card.nutrition_draft) return ["PLAN TO WRITE", ""];
