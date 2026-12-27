@@ -1048,6 +1048,7 @@
       ex.kind = timed ? (sides ? "each" : "sec") : "";
       ex.plan = plan ? plan[2].replace(/\s+/g, "") : "";  // Tom's reps or seconds ("6-8"), for the "above plan" flag
       ex.planSets = plan ? parseInt(plan[1], 10) || 0 : 0;  // how many sets the range is for ("2x20, then 1 set to failure": 2)
+      ex.amrap = amrapOf(line, plan ? plan.index + plan[0].length : 0);  // 27 Dec 2026: AMRAP sets are never above/below plan
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
@@ -1435,13 +1436,31 @@
         h("p", { class: "note", style: "margin:8px 0" }, ["Your own workout: it never counts toward " + CO.poss(CO.title) + " plan. Skip it any week and nothing nags you."]),
         h("div", { class: "cw-btns" }, btns.filter(Boolean)), msg]);
     }
+    // AMRAP (as many reps as possible; Luke, 27 Dec 2026): a set Tom wrote as AMRAP / a max set / to failure is never
+    // above or below plan, whatever the reps. How Tom writes it: "2x20 with barbell 1xAMRAP with 95lb", "5 sets till
+    // failure", "2 sets of chair dips to complete failure". planEnd = where his "2x20" ends in the line (0: none).
+    // Returns "all" (every set: no flag for the exercise), "last" (the last planned set), "extra" (only sets after the
+    // planned ones, already left out) or "" (none).
+    var AMRAP_RE = /AMRAP\b|\bmax(?:imum)?\s+(?:set|reps?|effort)\b|\bmax\s+out\b|\b(?:to|till|til|until|will)\s+(?:complete\s+|total\s+|full\s+)?failure\b|\bas\s+many\s+(?:reps\s+)?as\s+(?:possible|you\s+can)\b/i;
+    function amrapOf(line, planEnd) {
+      var s = String(line || ""), m = AMRAP_RE.exec(s);
+      if (!m) return "";
+      if (/\b(?:last|final)\s+set\b/i.test(s)) return "last";
+      // After the "2x20", a set count of its own ("1xAMRAP", "then 1 set to failure", "plus a max set") = an extra set.
+      if (planEnd > 0 && m.index >= planEnd &&
+        /\bthen\b|\bplus\b|\+|(?:\b\d+|\b(?:one|a|an))\s*(?:[x×]|(?:more\s+|extra\s+|max\s+)?sets?\b)/i.test(s.slice(planEnd, m.index + m[0].length))) return "extra";
+      return "all";
+    }
     // Outside Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"; and below it too), for reps
     // and seconds: {above: "did 10–12, plan 6–8 reps", below: "did 4–5, plan 6–8 reps"}, each only when it happened.
     function rangeFlags(ex) {
+      if (ex.amrap === "all") return {};
       var bounds = String(ex.plan || "").split(/[-–]/).map(Number).filter(function (n) { return n > 0; });
       // Only Tom's planned sets count (Luke, 26 Dec 2026): "2x20 with the bar, then a max set at 95" read the max set of 9
-      // as "Below plan: did 9, plan 20". Extra sets (a max set, a bonus set) are never above or below plan.
-      var vals = (ex.planSets > 0 ? (ex.sets || []).slice(0, ex.planSets) : (ex.sets || [])).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
+      // as "Below plan: did 9, plan 20". Extra sets (a max set, a bonus set) are never above or below plan; nor is a
+      // planned last set written as AMRAP ("3x10, last set AMRAP": the first 2 count).
+      var nPlan = ex.planSets > 0 ? ex.planSets - (ex.amrap === "last" ? 1 : 0) : 0;
+      var vals = (ex.planSets > 0 ? (ex.sets || []).slice(0, nPlan) : (ex.sets || [])).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
       if (!bounds.length || !vals.length) return {};
       var top = Math.max.apply(null, bounds), bottom = Math.min.apply(null, bounds), plan = ex.plan.replace(/-/g, "–") + (ex.kind ? " sec" : " reps");
       function span(list) { var hi = Math.max.apply(null, list), lo = Math.min.apply(null, list); return "did " + (lo === hi ? hi : lo + "–" + hi) + ", plan " + plan; }
