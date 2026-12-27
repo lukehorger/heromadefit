@@ -699,7 +699,7 @@
     opts = opts || {};
     function training(title, p, preview) {
       if (!p || !p.text) return [];
-      var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : weekLogKey(p.sent_at || "");
+      var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : weekLogKey(p.sent_at || ""), prevKey = preview ? null : prevWeekKey(p.sent_at || "");
       var when = preview ? h("p", { class: "tp-when", text: "Preview · how it looks on their page" })
         : p.sent_at ? h("p", { class: "tp-when", text: "From " + CO.title + " · " + sent.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) }) : null;
       var head = title ? h("h3", { style: "margin:14px 0 4px;font:700 13px/1.3 var(--body);letter-spacing:.12em;color:var(--gold)", text: title }) : null;
@@ -707,17 +707,19 @@
         var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
         if (one) lines = one.lines.concat(lines.slice(1));
         var label = one ? h("p", { class: "tp-day1", text: one.name + (one.sub ? " · " + one.sub : "") }) : null;
-        return [head, label, when].filter(Boolean).concat(exerciseList(lines, key, one ? one.name : ""));
+        var c1 = carryLog(key, prevKey, lines);  // last week's unsent workout (27 Dec 2026)
+        return [head, label, when, c1.carried ? carriedNote(one ? one.dow : -1) : null].filter(Boolean).concat(exerciseList(lines, c1.key, one ? one.name : ""));
       }
       var today = new Date().getDay();
       return [head, when].filter(Boolean).concat(days.map(function (d, i) {
-        var k = key && key + i + ":", reported = !preview && reportedThisWeek(d.lines);
-        function status() { var x = dayStatus(k, d.lines, d.dow, today); if (reported && x.st !== "done" && x.st !== "sending") x = { st: "done", at: m0(reported) }; return x; }
-        var st = status(), dk = key ? key + i : "", mem = dayOpenMap();
+        var cl = carryLog(key && key + i + ":", prevKey && prevKey + i + ":", d.lines), k = cl.key;  // last week's unsent workout (27 Dec 2026)
+        var reported = !preview && !cl.carried && reportedThisWeek(d.lines);
+        function status() { var x = dayStatus(k, d.lines, d.dow, today, cl.carried); if (reported && x.st !== "done" && x.st !== "sending") x = { st: "done", at: m0(reported) }; return x; }
+        var st = status(), dk = k ? k.slice(0, -1) : "", mem = dayOpenMap();
         var badge = dayBadge(st), sentLine = h("p", { class: "tp-sent", hidden: true }), summary;
         var box = h("details", { class: "tp-day" + (st.st === "done" ? " is-done" : "") }, [summary = h("summary", { onclick: function () { if (dk) rememberDay(dk, !box.open); } }, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null,
             badge, d.sub ? h("span", { class: "tp-focus", text: d.sub }) : null]),
-          d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null, sentLine].concat(exerciseList(d.lines, k, d.dow >= 0 ? d.name : "")));
+          d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null, cl.carried && st.st !== "done" && st.st !== "sending" ? carriedNote(d.dow) : null, sentLine].concat(exerciseList(d.lines, k, d.dow >= 0 ? d.name : "")));
         // The badge and the "Report sent" line follow ticks, saves and the videos without a redraw (25 Dec 2026).
         function refresh() {
           var x = status(), nb = dayBadge(x);
@@ -736,7 +738,7 @@
     //   and no report yet (any day), or a past day with ticks not touched today (the next-day nudge Tom likes; a day
     //   with no stamp yet goes by the old rule) · SENDING: sent, waiting in the outbox (for its form videos) · ✓ DONE:
     //   the report went. Free members (no reports): ✓ DONE once every exercise is ticked.
-    function dayStatus(k, lines, dow, today) {
+    function dayStatus(k, lines, dow, today, past) {
       if (!k) return { st: "" };
       var fb; try { fb = JSON.parse(localStorage.getItem(k + "fb") || "{}") || {}; } catch (e) { fb = {}; }
       var reports = !!opts.send;
@@ -760,7 +762,7 @@
       if (all) return { st: "unsent" };
       var t = 0; try { t = +localStorage.getItem(k + "t") || 0; } catch (e) {}
       if (t && new Date(t).toDateString() === new Date().toDateString()) return { st: "going" };
-      return dow >= 0 && (dow + 6) % 7 < (today + 6) % 7 ? { st: "unsent" } : { st: "going" };
+      return past || (dow >= 0 && (dow + 6) % 7 < (today + 6) % 7) ? { st: "unsent" } : { st: "going" };  // past: last week's log (carryLog)
     }
     function m0(at) { return /^\d{4}-/.test(String(at || "")) ? at : ""; }  // a pending outbox item's id isn't a time
     function dayBadge(x) {
@@ -819,6 +821,25 @@
         }
       } catch (e) {}
       return key;
+    }
+    // Last week's unsent workout (27 Dec 2026, F47): at midnight into Monday the log key moves to the new week, so a
+    // Sunday workout waiting for the next-day report (the nudge Tom likes) vanished. A day whose log from last week has
+    // sets or ticks, no report sent, queued or saved (on this phone, or a report from any device done that week), and was
+    // last changed under 2 days ago, keeps using last week's log until it's sent or 2 days old, while this week's log
+    // for that day is still empty. cur/prev: the day's log keys this week and last week; lines: its exercises.
+    // → the key to use, and carried = true when it's last week's.
+    function carryLog(cur, prev, lines) {
+      if (!cur || !prev || !opts.send || opts.custom) return { key: cur, carried: false };
+      if (dayState(cur) || dayState(prev) !== "going") return { key: cur, carried: false };
+      var t = 0; try { t = +localStorage.getItem(prev + "t") || 0; } catch (e) {}
+      if (!t || Date.now() - t > 2 * 86400000) return { key: cur, carried: false };
+      if (reportedIn(lines, monday(1).toISOString(), monday(0).toISOString())) return { key: cur, carried: false };
+      return { key: prev, carried: true };
+    }
+    function prevWeekKey(sentAt) { return "hmf-tp:" + sentAt + ":w" + ymdOf(monday(1)) + ":"; }
+    function carriedNote(dow) {
+      var day = dow >= 0 ? DAYS[dow].replace(/^./, function (c) { return c.toUpperCase(); }) : "";
+      return h("p", { class: "tp-sent", text: (day ? "Last " + day + "'s" : "Last week's") + " workout isn't sent yet. Send your report to " + CO.title + " below; it's kept here for 2 days." });
     }
     function planLines(text) {
       return String(text).split(/\n+/).map(function (l) { return l.replace(/^\s*(?:[•\-*·–]|\d+[.)])\s*/, "").trim(); }).filter(Boolean);
