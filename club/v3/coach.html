@@ -515,7 +515,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var dl = h("dl", { class: "tomrow" }, [].concat.apply([], c.answers.map(function (a) { return [h("dt", { text: a[0] }), h("dd", { text: a[1] })]; })));
     return [h("div", { class: "demo-banner", text: BANNER }),
       h("button", { type: "button", class: "back", text: "← All clients", onclick: function () { s.open = null; render(); window.scrollTo(0, 0); } }),
-      h("div", {}, [h("div", { class: "area", text: "Example client" }), h("h1", { text: c.name + ", " + c.rank + "-rank hero" }),
+      h("div", {}, [h("div", { class: "area", text: "Example client" }), h("h1", { text: c.name + " · Rank " + c.rank }),
         h("p", { class: "sub", text: c.age + " · " + c.sex + " · sent " + c.sent + ranked(c) })]),
       tags(c),
       h("div", { class: "two" }, [
@@ -778,9 +778,15 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (!on && stats(c).length) on = stats(c).map(function (x) { return x.name || NAMES[x.key] || x.key; }).join(" and ");
     return on && stats(c).length < 3 ? " · ranked on " + on : "";
   }
+  // D49 (27 Dec 2026): coach words for the game words: "Rank C · power 41 of 100", and a short "What do these mean?"
+  // where rank, power and the stat letters appear (the client list and STATS).
   function line(it) {
     var c = it.card;
-    return ["received " + day(c.received_at), c.power != null ? "power " + c.power : ""].filter(Boolean).join(" · ") + rankedOn(c);
+    return [c.rank ? "Rank " + c.rank : "", c.power != null ? "power " + c.power + " of 100" : "", "received " + day(c.received_at)].filter(Boolean).join(" · ") + rankedOn(c);
+  }
+  function explain() {
+    return h("details", { class: "earlier explain", style: "margin-top:8px;border-top:0;padding-top:0" }, [h("summary", { text: "What do rank, power and STR / AGI / END mean?" }),
+      h("p", { class: "note", style: "margin:8px 0 0;white-space:normal", text: "They come from the client's assessment. Each stat is a score out of 100: STR Strength, AGI Agility, END Endurance (SKL Skill, when it's scored). Power is the average of the stats they did. Their rank is that power as a letter, like a game rank: E under 20, D from 20, C from 40, B from 60, A from 75, S from 90. \"Ranked on Strength and Endurance\" means they skipped the others. The rank letter sits on each client's picture." })]);
   }
   // A flag is a string, or [text, kind]. Health and allergy flags are shown in red.
   function flagTags(c) {
@@ -1353,6 +1359,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       var wk = window.HMFWeek ? HMFWeek.openBtn(h, name(it), function () { openWeek(it); }) : null;
       return wk ? h("div", { class: "client-wrap" }, [card, wk]) : card;
     })));
+    out.push(explain());  // D49: under the cards, where the rank letters and power are
     out.push(tools);
     if (window.HMFFitShare && window.HMFTom && HMFTom.coachOn("fitcall_share")) {  // fit-call shares (25 Dec 2026, flag, off)
       var fs = HMFFitShare.coachBox(h, r.shares, function (text, at) { return window.HMFPlan ? HMFPlan(h).report(text, { at: at, history: [] }) : null; });
@@ -1433,7 +1440,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       : h("button", { type: "button", class: "btn danger", text: "Delete " + name(it), onclick: function () { r.confirm = t; renderReal(); } });
 
     return [h("button", { type: "button", class: "back", text: "← All clients", onclick: goBack }),
-      h("div", {}, [h("div", { class: "area", text: "Client" }), h("h1", { text: name(it) + (c.rank ? ", " + c.rank + "-rank hero" : "") }),
+      h("div", {}, [h("div", { class: "area", text: "Client" }), h("h1", { text: name(it) }),
         h("p", { class: "sub", text: line(it) })]),
       flagTags(c),
       window.HMFWeek ? HMFWeek.openBtn(h, name(it), function () { openWeek(it); }, true) : null,  // 27 Dec 2026, weekview.js
@@ -1460,8 +1467,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             c.summary ? h("div", { class: "summary", text: c.summary }) : h("p", { class: "note", style: "margin:0", text: "The AI summary isn't ready yet; the Mac tries again on its next import." }),
             c.summary ? h("p", { class: "note", style: "margin:12px 0 0", text: "Drafted by AI from the answers, for you only." }) : null]),
           h("div", { class: "win" }, [h("h2", { text: "STATS" }),
-            h("div", { class: "statrow" }, stats(c).map(function (x) { return h("span", {}, [x.key + " ", h("i", { text: String(x.value) + (x.rank ? " · " + x.rank : "") })]); })),
-            stats(c).length ? null : h("p", { class: "note", style: "margin:0", text: "No ranked stats." })]),  // no belts (Tommy, 18 Nov 2026)
+            h("div", { class: "statrow" }, stats(c).map(function (x) { return h("span", { title: x.key }, [(x.name || NAMES[x.key] || x.key) + " ", h("i", { text: String(x.value) + (x.rank ? " · rank " + x.rank : "") })]); })),
+            stats(c).length ? null : h("p", { class: "note", style: "margin:0", text: "No ranked stats." }), explain()]),  // no belts (Tommy, 18 Nov 2026)
           h("div", { class: "sheet" }, [h("h2", { text: "THEIR HERO" }), hero]),
           h("div", { class: "sheet" }, [h("h2", { text: "ALL ANSWERS" }), h("dl", { class: "tomrow" }, [].concat.apply([], (c.rows || []).filter(function (row) { return !/^Belt/.test(row[0] || row.label || ""); }).map(function (row) {
             return [h("dt", { text: String(row[0]) }), h("dd", { class: row[2] ? "new" : null, text: row[1] == null ? "" : String(row[1]) })]; // a third value marks a v3 (gold) row
