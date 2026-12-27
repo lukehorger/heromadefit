@@ -182,7 +182,14 @@
         var mine = extra(me, x);
         return !owners.some(function (o, j) { if (!o || j === k) return false; var fo = fit(o.bare, x.name); return fo > f || (fo === f && fo && extra(o, x) < mine); });
       });
-      c.sort(function (a, b) { return words(b.name).length - words(a.name).length; });
+      // R1-25: of several that fit, the one named earliest in the line ("5 sets of 20 spiderman push ups superset with 6
+      // superman towel pull ups" is the push ups' line: their 5x20), then the one with more of its words (F29).
+      var lw = words(me.bare), at = function (x) {
+        var ew = words(String(x.name).replace(/^\s*[A-H]\d\s+/, "")), i = lw.indexOf(ew[0]);
+        if (i < 0) ew.some(function (w) { i = lw.indexOf(w); return i >= 0; });
+        return i < 0 ? lw.length : i;
+      };
+      c.sort(function (a, b) { return at(a) - at(b) || words(b.name).length - words(a.name).length; });
       return c[0];
     }
     var out = lines.map(function (line, k) {
