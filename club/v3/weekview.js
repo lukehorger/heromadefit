@@ -698,9 +698,13 @@
     if (!ON_WEEK) return null;
     return h("button", { type: "button", class: "wk-open" + (big ? " big" : ""), "aria-label": "Their training: " + name, text: big ? "📅 Their training · everything in one view" : "📅 Their training ▸", onclick: go });
   }
+  // D22 (27 Dec 2026): the card counts over Their training's own ranges, This week (Monday to today) and Last 4 weeks,
+  // through the same rangeOf and window_, so the card and the view one tap later give the same numbers (rolling 7 and 28
+  // days gave 9 of 12 on the card and 7 of 10 in the view on a Monday). d7/t7: this week; d28/t28: the last 4 weeks.
   function rateOf(h, it, now) {
-    var all = sessions(h, it), a7 = span(0, now), a28 = { a: a7.b - 28 * DAY, b: a7.b };
-    var w7 = window_(h, it, a7.a, a7.b, all, now), w28 = window_(h, it, a28.a, a28.b, all, now);
+    now = now || Date.now();
+    var all = sessions(h, it), wk = rangeOf(it, now, { kind: "week" }), m4 = rangeOf(it, now, { kind: "4w" });
+    var w7 = window_(h, it, wk.a, wk.b, all, now), w28 = window_(h, it, m4.a, m4.b, all, now);
     return { d7: w7.done, t7: w7.planned, d28: w28.done, t28: w28.planned, today: w7.today };
   }
   function rate(h, it) {
@@ -708,8 +712,8 @@
     var x = rateOf(h, it);
     if (!x.t28 && !x.today) return null;
     if (!x.t28) return h("span", { class: "wk-rate", title: "Planned sessions done" }, [h("i", { text: "Plan · " }), x.today + " due today"]);
-    return h("span", { class: "wk-rate", title: "Planned sessions done" }, [h("i", { text: "Plan done · " }), "7 days " + x.d7 + " of " + x.t7,
-      h("i", { text: " · " }), "4 weeks " + x.d28 + " of " + x.t28].concat(x.today ? [h("i", { text: " · " }), x.today + " due today"] : []));
+    var bits = [x.t7 ? "This week " + x.d7 + " of " + x.t7 : "", "Last 4 weeks " + x.d28 + " of " + x.t28, x.today ? x.today + " due today" : ""].filter(Boolean);  // never "0 of 0" (D3)
+    return h("span", { class: "wk-rate", title: "Planned sessions done" }, [h("i", { text: "Plan done · " })].concat([].concat.apply([], bits.map(function (b, i) { return i ? [h("i", { text: " · " }), b] : [b]; }))));
   }
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
