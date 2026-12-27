@@ -624,7 +624,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   function why(reply, fallback) {
     var e = reply && reply.error;
-    if (e === "not allowed") return "This dashboard link isn't working. Ask Luke for a new one.";
+    if (e === "not allowed") return "This dashboard link isn't working. Ask " + CO.support + " for a new one.";
     return e || fallback;
   }
   // quiet: the minute-by-minute check for new messages; it doesn't flash "Loading" or redraw while he's typing.
@@ -1314,7 +1314,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function realList() {
     var out = [h("div", {}, [h("div", { class: "area", text: CO.title }), h("h1", { text: "Your clients" }),
       h("p", { class: "sub", text: "Who needs you first, then everyone else. Tap a client to open them." })])];
-    r.gone.forEach(function (n) { out.push(h("div", { class: "ok", text: "Delete requested for " + n + ". Their answers, photo, hero and plan are removed when the Mac next checks in, usually within a few minutes." })); });
+    r.gone.forEach(function (n) { out.push(h("div", { class: "ok", text: "Delete requested for " + n + ". Their answers, photo, hero and plan are removed within a few minutes." })); });
     if (r.loading && !r.items.length) return out.concat([h("div", { class: "sheet empty", text: "Loading your clients…" })]);
     if (r.error) out.push(h("div", { class: "err", text: r.error }));
     var tools = h("div", { class: "toolbar", style: "margin-top:18px" }, [
@@ -1364,7 +1364,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       var fs = HMFFitShare.coachBox(h, r.shares, function (text, at) { return window.HMFPlan ? HMFPlan(h).report(text, { at: at, history: [] }) : null; });
       if (fs) out.push(fs);
     }
-    if (window.HMFIdeas && window.HMFTom && HMFTom.coachOn("ideas")) out.push(HMFIdeas.coachBox(h, r.ideas));  // ideas from clients (25 Dec 2026, flag)
+    if (window.HMFIdeas && window.HMFTom && HMFTom.coachOn("ideas")) out.push(HMFIdeas.coachBox(h, r.ideas, CO));  // ideas from clients (25 Dec 2026, flag)
     if (window.HMFAway && window.HMFTom && HMFTom.coachOn("away")) out.push(HMFAway.editor(h, { away: r.away, render: renderReal,  // away note (25 Dec 2026, flag)
       save: function (text, until) { return call({ action: "coach_away", text: text, until: until }).then(function (reply) { if (reply && reply.ok) r.away = reply.away && reply.away.until ? reply.away : null; return reply; }); } }));
     if (tpOn()) out.push(HMFTemplates.listBox(h, { templates: r.templates, render: renderReal, del: function (id) {  // plan templates (25 Dec 2026, flag)
@@ -1419,7 +1419,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var check = null, terms = allergyTerms(a), checkedOn = it.sent ? day(it.sent.fixed_at || it.sent.sent_at) : "";
     if (it.sent) check = h("div", { class: "check" }, [h("b", { text: "SENT PLAN" }), "Sent plan, checked by you" + (checkedOn ? " on " + checkedOn : "") + "." +
       (terms.length ? " Their allergy or restriction list: " + terms.join(", ") + ". What you type below is checked against it." : "")]);
-    else if (!c.nutrition_draft) check = h("div", { class: "check", text: "The AI draft isn't ready for this client yet; the Mac tries again on its next import. You can write the plan yourself." });
+    else if (!c.nutrition_draft) check = h("div", { class: "check", text: "The AI draft isn't ready for this client yet. It's tried again automatically, usually within a few minutes; refresh to check. You can write the plan yourself." });
     else if (a && a.flagged) check = h("div", { class: "check bad" }, [h("b", { text: "ALLERGY CHECK: FIX BEFORE SENDING" }),
       "The AI draft names " + (a.hits.length ? a.hits.join(", ") : "something") + ", which is on their allergy or restriction list. Edit the plan, then tick the box below." + (a.note ? " " + a.note : "")]);
     else if (a) check = h("div", { class: "check good" }, [h("b", { text: "AI DRAFT CHECKED" }),
@@ -1485,7 +1485,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           h("details", { class: "profile" }, [h("summary", { text: "PROFILE" + (it.code ? " · app code " + it.code : "") + " · summary, stats, hero, answers" }),
             h("div", { style: "display:grid;gap:18px;margin-top:14px" }, [codeBox(it),
           h("div", { class: "win" }, [h("h2", { text: "AI SUMMARY" }),
-            c.summary ? h("div", { class: "summary", text: c.summary }) : h("p", { class: "note", style: "margin:0", text: "The AI summary isn't ready yet; the Mac tries again on its next import." }),
+            c.summary ? h("div", { class: "summary", text: c.summary }) : h("p", { class: "note", style: "margin:0", text: "The AI summary isn't ready yet. It's tried again automatically, usually within a few minutes; refresh to check." }),
             c.summary ? h("p", { class: "note", style: "margin:12px 0 0", text: "Drafted by AI from the answers, for you only." }) : null]),
           h("div", { class: "win" }, [h("h2", { text: "STATS" }),
             h("div", { class: "statrow" }, stats(c).map(function (x) { return h("span", { title: x.key }, [(x.name || NAMES[x.key] || x.key) + " ", h("i", { text: String(x.value) + (x.rank ? " · rank " + x.rank : "") })]); })),
@@ -1518,10 +1518,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           : h("span", { class: "note", text: empty })]);
     };
     return h("div", { class: "pk" }, [h("div", { class: "pk-h", text: "ADD A PACK · from your routines" }),
-      row("Warm-up", WARMUPS, "Coming: send Luke your warm-up routines and they show up here."),
+      row("Warm-up", WARMUPS, "Coming: send " + CO.support + " your warm-up routines and they show up here."),
       row("Cooldown", COOLDOWNS, ""),
-      h("p", { class: "note", style: "margin:6px 0 0", text: "Tap a pack: its lines go into the box where your cursor is (or at the end), then edit anything. Cooldown packs are drafts from your stretching routine until you mark the Google Doc." +
-        (WARMUPS.length ? " Warm-up packs are drafts made from moves in your plans, for your yes, changes or no." : "") })]);
+      h("p", { class: "note", style: "margin:6px 0 0", text: "Tap a pack: its lines go into the box where your cursor is (or at the end), then edit anything." +  // D51: notes about this coach's own packs come from coach.js
+        (CO.packNotes && CO.packNotes.cooldowns ? " " + CO.packNotes.cooldowns : "") + (WARMUPS.length && CO.packNotes && CO.packNotes.warmups ? " " + CO.packNotes.warmups : "") })]);
   }
   function trainingBox(it) {
     var t = it.token, busy = r.busy[t], sent = it.training && it.training.plan;
