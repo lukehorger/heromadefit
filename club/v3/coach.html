@@ -559,7 +559,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   var KEPT = false;  // a copy of the key is on this device (the demo then says where his own clients are)
   try { if (KEY) localStorage.setItem("hmf-coach-key", KEY); else { KEPT = !!localStorage.getItem("hmf-coach-key"); if (appOpen()) KEY = localStorage.getItem("hmf-coach-key") || ""; } } catch (e) {}
   function signOut() {
-    if (!confirm("Sign out on this device? This browser forgets your private link, and any unsent plan drafts kept on it. Your clients and everything you've sent stay as they are. To come back, open your private link again.")) return;
+    if (!confirm("Sign out on this device? This browser forgets your private link, and any unsent plan and message drafts kept on it. Your clients and everything you've sent stay as they are. To come back, open your private link again.")) return;
     try {
       var drop = [];
       for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k === "hmf-coach-key" || /^hmf-(draft|seen)-/.test(k)) drop.push(k); }
@@ -903,13 +903,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     try { localStorage.removeItem(dkey(it, kind)); } catch (e) {}
   }
   function restoreDrafts() {
-    r.items.forEach(function (it) { ["training", "nutrition"].forEach(function (kind) {
-      if (boxOf(kind)[it.token] != null) return;
-      var d = draftOf(it, kind);
-      if (!d) return;
-      if (!d.text.trim() || d.text.trim() === baseline(it, kind)) { try { localStorage.removeItem(dkey(it, kind)); } catch (e) {} return; }
-      boxOf(kind)[it.token] = d.text; r.base[kind + it.token] = String(d.base || "");
-    }); });
+    r.items.forEach(function (it) {
+      ["training", "nutrition"].forEach(function (kind) {
+        if (boxOf(kind)[it.token] != null) return;
+        var d = draftOf(it, kind);
+        if (!d) return;
+        if (!d.text.trim() || d.text.trim() === baseline(it, kind)) { try { localStorage.removeItem(dkey(it, kind)); } catch (e) {} return; }
+        boxOf(kind)[it.token] = d.text; r.base[kind + it.token] = String(d.base || "");
+      });
+      if (r.drafts[it.token] == null) try {  // D13: a message he was writing
+        var md = JSON.parse(localStorage.getItem(mkey(it.token)) || "null");
+        if (md && typeof md.text === "string" && md.text.trim()) r.drafts[it.token] = md.text;
+      } catch (e) {}
+    });
   }
   // The current plan is one Tom scheduled, gone out at its time (27 Dec 2026, D44: the script lists recent ones as it.released).
   function fromSchedule(it, kind) {
@@ -941,6 +947,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (n && tag) return [n === 1 ? tag : tag + " + " + (n - 1) + " MORE", " msg"];
     if (n) return [n === 1 ? "NEW MESSAGE" : n + " NEW MESSAGES", " msg"];
     if (hasDraft(it)) return ["UNSENT DRAFT", " warn"];  // 27 Dec 2026
+    if (String(r.drafts[it.token] || "").trim()) return ["UNSENT MESSAGE", " warn"];  // D13
     if (it.sent && it.training) return ["PLANS SENT", " sent"];
     if (it.sent || it.training) return ["PLAN SENT", " sent"];
     if (!it.card.nutrition_draft) return ["PLAN TO WRITE", ""];
@@ -1767,7 +1774,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       renderReal(); return;
     }
     var pre = "Re: " + head + (nm ? " · " + short(nm) + (dd && dd !== "not done" ? " (" + String(dd).split(" · RIR")[0].slice(0, 40) + ")" : "") : "") + " — ";
-    r.drafts[it.token] = pre; renderReal();
+    setMsg(it.token, pre); renderReal();
     var ta = document.querySelector("textarea.msg");
     if (ta) { ta.scrollIntoView({ block: "center" }); ta.focus(); try { ta.setSelectionRange(pre.length, pre.length); } catch (e) {} }
   }
@@ -1775,7 +1782,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function messageBox(it) {
     var t = it.token, busy = r.busy["m" + t];
     var area = h("textarea", { class: "msg", maxlength: "2000", "aria-label": "Message to " + name(it), placeholder: "Write to " + name(it) + "…",
-      oninput: function (e) { growBox(e.target); r.drafts[t] = e.target.value; btn.disabled = !e.target.value.trim() || !!busy; } });
+      oninput: function (e) { growBox(e.target); setMsg(t, e.target.value); btn.disabled = !e.target.value.trim() || !!busy; } });
     area.value = r.drafts[t] || "";
     var btn = h("button", { type: "button", class: "btn solid", text: busy ? "Sending…" : "Send message", onclick: function () { sendMessage(it); } });
     btn.disabled = !area.value.trim() || !!busy;
@@ -1789,17 +1796,29 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       ["Call me", "Thanks, " + name(it) + ". Let's talk this through on a call. Book a time on your page when it suits you."]].map(function (q) {
         return h("button", { type: "button", class: "quick-b", text: q[0], onclick: function () {
           if (toWatch(it).length && !r.fvGuard[t]) { r.fvGuard[t] = q; renderReal(); return; }  // unwatched form videos: ask first (25 Dec 2026)
-          r.drafts[t] = q[1]; area.value = q[1]; growBox(area); btn.disabled = !!busy; area.focus(); area.setSelectionRange(q[1].length, q[1].length); } });
+          var v = withMine(t, q[1]); setMsg(t, v); area.value = v; growBox(area); btn.disabled = !!busy; area.focus(); area.setSelectionRange(q[1].length, q[1].length); } });
       }));
     var gq = r.fvGuard[t], gn = toWatch(it).length;
     if (gq && !gn) { delete r.fvGuard[t]; gq = null; }
     var guard = gq ? h("div", { class: "fv-guard", role: "status" }, [(gn === 1 ? "This report has a form video" : "This report has " + gn + " form videos") + " you haven't watched.",
       h("div", {}, [h("button", { type: "button", class: "go", text: "Watch " + (gn === 1 ? "it" : "them") + " first", onclick: function () { delete r.fvGuard[t]; watchFirst(it); } }),
-        h("button", { type: "button", text: "Send anyway", onclick: function () { delete r.fvGuard[t]; r.drafts[t] = gq[1]; renderReal();
+        h("button", { type: "button", text: "Send anyway", onclick: function () { delete r.fvGuard[t]; setMsg(t, withMine(t, gq[1])); renderReal();
           var ta = document.querySelector("textarea.msg"); if (ta) { growBox(ta); ta.focus(); try { ta.setSelectionRange(gq[1].length, gq[1].length); } catch (e) {} } } })])]) : null;
     return h("div", { class: "win" }, [h("h2", { text: "MESSAGES" }), list, h("p", { class: "note", style: "margin:4px 0 6px", text: "One-tap reply: tap one to start your message, then edit and send." }), guard, quick, area,
       r.err["m" + t] ? h("div", { class: "err", style: "margin-top:8px", text: r.err["m" + t] }) : null,
       h("div", { style: "margin-top:8px" }, [btn])]);
+  }
+  // D13 (27 Dec 2026): a half-written message is kept on this device as he types (like the plan drafts, under the first
+  // part of the link's number), put back after a reload, and forgotten once it's sent or "Sign out on this device".
+  function mkey(t) { return "hmf-draft-m-" + tokPre(t); }
+  function setMsg(t, text) {
+    r.drafts[t] = text;
+    try { if (String(text || "").trim()) localStorage.setItem(mkey(t), JSON.stringify({ text: text, at: new Date().toISOString() })); else localStorage.removeItem(mkey(t)); } catch (e) {}
+  }
+  // A one-tap reply goes before what he has already typed, never over it.
+  function withMine(t, add) {
+    var mine = String(r.drafts[t] || ""), quick = [/^💪 Great work, /, /^Thanks for the report, /, /^Thanks, .*Let's talk this through/];
+    return !mine.trim() || quick.some(function (q) { return q.test(mine); }) ? add : add + "\n\n" + mine;
   }
   function when(iso) {
     var d = new Date(iso);
@@ -1811,7 +1830,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     r.busy["m" + t] = true; delete r.err["m" + t]; renderReal();
     call({ action: "coach_message", token: t, text: text }).then(function (reply) {
       delete r.busy["m" + t];
-      if (reply && reply.ok) { it.messages = reply.messages || it.messages.concat([reply.message]); r.drafts[t] = ""; seen(it); }
+      if (reply && reply.ok) { it.messages = reply.messages || it.messages.concat([reply.message]); setMsg(t, ""); seen(it); }
       else r.err["m" + t] = why(reply, "That didn't send. Please try again.");
       renderReal();
     }).catch(function () { delete r.busy["m" + t]; r.err["m" + t] = "That didn't send. Check your connection and try again."; renderReal(); });
