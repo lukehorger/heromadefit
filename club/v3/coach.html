@@ -1296,16 +1296,20 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     // D8 (27 Dec 2026): their notes too ("note", after below plan); a note that reads as pain comes as pain. A form check
     // shows alongside the client's top signal, never instead of it (a video hid "below plan").
     // D2 (27 Dec 2026): a message waiting for his reply ("reply", after form checks; one that names pain ranks as pain)
-    // takes the client's row when it ranks above their top report signal.
+    // takes the client's row when it ranks above their top report signal. R1-12: when a report signal ranks as high or
+    // higher (pain), the message gets a row of its own, so ✓ Handled (which clears all of a client's rows) never clears
+    // a question he hasn't seen here.
     var order = { pain: 0, video: 1, reply: 2, below: 3, note: 4, quiet: 5, above: 6 }, icon = { pain: "⚠", video: "🎥", reply: "✉", below: "⬇", note: "📝", quiet: "❚❚", above: "⬆" }, rows = [], who = 0;
     var snip = function (t) { t = String(t).replace(/\s+/g, " ").trim(); return "“" + (t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, "") + "…" : t) + "”"; };
     r.items.forEach(function (it) {
       var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).filter(function (x) { return x.kind in order; }).sort(function (a, b) { return order[a.kind] - order[b.kind]; })[0];
       var tw = toWatch(it);
       var aw = awaiting(it);  // D2: a message waiting for his reply
+      var also = null;
       if (aw) { var as = { kind: aw.pain ? "pain" : "reply", at: aw.at, text: (aw.pain ? "message mentions pain: " : "waiting for your reply: ") + snip(aw.text) };
-        if (!sg || order[as.kind] < order[sg.kind]) sg = as; }
+        if (!sg || order[as.kind] < order[sg.kind]) sg = as; else also = as; }
       if (sg) rows.push({ it: it, sg: sg });
+      if (also) rows.push({ it: it, sg: also });  // R1-12
       if (tw.length) rows.push({ it: it, sg: { kind: "video", text: "Form check · " + plural(tw.length, "video") + " to watch", at: tw[tw.length - 1].at } });
       if (sg || tw.length) who++;
     });
