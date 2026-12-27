@@ -610,6 +610,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // older than it serves; a bar then asks Tom to reload (unsent plan drafts are kept on this phone). Raise PAGE_V with a
   // change the script must be able to count on, and the script's COACH_MIN_PAGE with it.
   var PAGE_V = "2026122701";
+  var WRITE_MS = 60000;  // R1-4: how long a change counts as still out
   function call(fields) {
     var write = !READS[fields.action];
     if (fields.action === "coach_message") fields = withCid(fields);
@@ -617,10 +618,15 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var p = fetch(ENDPOINT, { method: "POST", body: new URLSearchParams(Object.assign({ coach: KEY, pv: PAGE_V }, fields)) }).then(function (res) { return res.json(); })
       .then(function (reply) { if (reply && reply.reload) reloadBar(); return reply; });
     if (!write) return p;
+    // R1-4 (27 Dec 2026): a change that never answers stops counting as out after WRITE_MS, so list updates and Refresh
+    // go on; the caller still gets its reply whenever it comes, and a late one still moves r.gen on.
+    var out = true;
     var done = function () {
-      r.gen++; r.writing = Math.max(0, r.writing - 1); r.lastList = "";
+      clearTimeout(late);
+      r.gen++; if (out) { out = false; r.writing = Math.max(0, r.writing - 1); } r.lastList = "";
       if (!r.writing && r.again && !r.listing) { var a = r.again; r.again = 0; setTimeout(function () { load(a === 1); }, 0); }
     };
+    var late = setTimeout(done, WRITE_MS);
     return p.then(function (reply) { done(); if (fields.action === "coach_message") sentMsg(fields, reply); return reply; }, function (e) { done(); throw e; });
   }
   // The reload bar (D41): once, fixed at the top, outside the list so a redraw never removes it.
@@ -738,6 +744,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   // Refresh (C5, 27 Dec 2026): it says it's working, then "Updated just now" or "Couldn't refresh" with Try again. load()
   // keeps its own failures quiet; a good reply always brings a new list, so an unchanged r.items means it didn't get one.
+  var SETTLE_MS = 50000;
   function refreshNow() {
     if (r.refresh === "busy") return;
     var t0 = Date.now();
@@ -749,7 +756,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       renderReal();
     }
     // A list already on its way (D38) answers this tap too: wait for it, and for the one asked for after it.
-    function settle() { if (r.listing || r.again) { setTimeout(settle, 300); return; } done(); }
+    // R1-4: never longer than SETTLE_MS; then it says how it went ("Couldn't refresh" unless a good list came meanwhile).
+    function settle() { if ((r.listing || r.again) && Date.now() - t0 < SETTLE_MS) { setTimeout(settle, 300); return; } if (r.refresh === "busy") done(); }
     var p = load(true);
     if (p && p.then) p.then(settle, settle); else { if (!r.again) r.again = 1; setTimeout(settle, 300); }
   }
