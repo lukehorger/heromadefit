@@ -524,7 +524,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // ---------------------------------------------------------------------------------------------------------------
   // Real mode (15 Nov 2026, docs/club/v3-build-contract-2026-11-15.md section 5). Opened as coach.html#k=<key>, the
   // page loads Tom's real clients from the Apps Script with his coach key. Everything above is the demo and runs only
-  // without a key. The key stays in the address (Tom bookmarks it) and is never shown, logged or put in a query string.
+  // without a key. The key is never shown, logged or put in a query string. D34 (27 Dec 2026): once this device has kept
+  // it, it leaves the address bar and this tab's history (the address becomes #d=1, which opens his clients from the
+  // kept copy, also on reload); "Copy my dashboard link" at the foot gives him the full link for another device.
   var ENDPOINT = "https://script.google.com/macros/s/AKfycbxQ6Q1wlhdCfulUkrFy5s0O0AaOgTHzVqmrI041qGEObuh-0-LXdc3r3a2hA9jnSKrsCg/exec"; // the v2 club page's script
   var KEY = (new URLSearchParams(location.hash.slice(1))).get("k") || "";
   // 18 Nov 2026: a home-screen app or a notification opens the page without #k=, so this phone keeps its own copy.
@@ -532,11 +534,28 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // adds #n=1). In a browser tab the plain address is the demo with made-up clients, always, even where the real
   // dashboard was opened before. "Sign out on this device" (real mode, at the foot) forgets the copy.
   function appOpen() {
-    return (new URLSearchParams(location.hash.slice(1))).get("n") === "1" || !!window.Capacitor ||
+    var q = new URLSearchParams(location.hash.slice(1));
+    return q.get("n") === "1" || q.get("d") === "1" || !!window.Capacitor ||
       !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
   }
   var KEPT = false;  // a copy of the key is on this device (the demo then says where his own clients are)
   try { if (KEY) localStorage.setItem("hmf-coach-key", KEY); else { KEPT = !!localStorage.getItem("hmf-coach-key"); if (appOpen()) KEY = localStorage.getItem("hmf-coach-key") || ""; } } catch (e) {}
+  // D34: only once the copy is surely kept (else a reload would lose his clients). Other parts of the address stay.
+  function stripKey() {
+    try {
+      var q = new URLSearchParams(location.hash.slice(1));
+      if (!q.get("k") || q.get("k") !== KEY || localStorage.getItem("hmf-coach-key") !== KEY || !history.replaceState) return false;
+      q.delete("k"); q.set("d", "1");
+      history.replaceState(history.state, "", location.pathname + location.search + "#" + q.toString());
+      return true;
+    } catch (e) { return false; }
+  }
+  stripKey();
+  function copyLink(btn) {
+    var link = location.origin + location.pathname + "#k=" + encodeURIComponent(KEY), was = btn.textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { btn.textContent = "Copied. Open it on your other device"; },
+      function () { btn.textContent = "Couldn't copy"; }).then(function () { setTimeout(function () { btn.textContent = was; }, 2500); });
+  }
   function signOut() {
     if (!confirm("Sign out on this device? This browser forgets your private link, and any unsent plan drafts kept on it. Your clients and everything you've sent stay as they are. To come back, open your private link again.")) return;
     try {
@@ -1920,6 +1939,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var foot = document.getElementById("foot");
     foot.textContent = CO.poss(CO.title) + " dashboard · your private link, please don't share it · made with Hero Made Fit ";
     foot.appendChild(h("button", { type: "button", class: "signout", text: "Sign out on this device", onclick: signOut }));
+    foot.appendChild(h("button", { type: "button", class: "signout", text: "Copy my dashboard link", onclick: function (e) { copyLink(e.target); } }));  // D34
     moveSeenKeys();  // D30: read markers kept under a client's token move to their link number
     load();
     // New messages: check every minute while the page is on screen, and right away when it comes back or a
