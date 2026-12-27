@@ -582,6 +582,25 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   function signOut() {
     if (!confirm("Sign out on this device? This browser forgets your private link, and any unsent plan and message drafts kept on it. Your clients and everything you've sent stay as they are. To come back, open your private link again.")) return;
+    var btn = document.querySelector("#foot .signout");  // this button (the footer's first)
+    if (btn) { btn.disabled = true; btn.textContent = "Signing out…"; }
+    // R1-3 (27 Dec 2026): this device stops getting his client alerts first: the script takes it off his list
+    // (coach_push_remove, as Remove under Devices getting alerts), and this browser drops its push sign-up. Each is tried
+    // for a few seconds at most; if neither worked, he is told to remove it from another device. A browser that never had
+    // his alerts (no push id) keeps its sign-up: it may be a client's, on the same site.
+    var id = myPushId(), off = { list: !id, sub: false };
+    var gone = id ? call({ action: "coach_push_remove", id: id }).then(function (reply) { off.list = !!(reply && reply.ok); }, function () {}) : Promise.resolve();
+    var unsub = id && (!window.HMFApp || !HMFApp.native || !HMFApp.native()) && "serviceWorker" in navigator && navigator.serviceWorker.getRegistration ?
+      navigator.serviceWorker.getRegistration().then(function (reg) { return reg && reg.pushManager && reg.pushManager.getSubscription(); })
+        .then(function (sub) { return sub ? sub.unsubscribe() : false; }).then(function (done) { off.sub = !!done; }, function () {}) : Promise.resolve();
+    var cap = new Promise(function (ok) { setTimeout(ok, 6000); });
+    Promise.race([Promise.all([gone, unsub]), cap]).then(function () {
+      offHere();
+      if (!off.list && !off.sub) alert("This device may still get alerts when a client messages you (it couldn't be reached just now). On another device, open your dashboard and remove it under Devices getting alerts.");
+      forgetHere();
+    });
+  }
+  function forgetHere() {
     try {
       var drop = [];
       for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k === "hmf-coach-key" || /^hmf-(draft|seen)-/.test(k)) drop.push(k); }
