@@ -685,7 +685,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (!reply || !reply.ok) { if (!quiet) { r.error = why(reply, "Your clients didn't load. Please try again."); renderReal(); } return; }
       r.lastOkAt = Date.now();  // a good list came back (Refresh reads this; an unchanged list isn't redrawn, D10)
       var sig = JSON.stringify(reply);
-      if (quiet && sig === r.lastList && !r.dirty && !Object.keys(r.mine).length) return;  // nothing new: no redraw (D10)
+      // R1-2 (27 Dec 2026): an unchanged list still redraws once the screen is a minute old, so labels that go by the clock
+      // ("Join now" before a call, "Updated just now") move on; otherwise nothing new means no redraw (D10).
+      if (quiet && sig === r.lastList && !r.dirty && !Object.keys(r.mine).length) { if (Date.now() - (r.drawnAt || 0) >= 55000) quietRender(); return; }
       r.lastList = sig;
       if (reply.video_keep_max > 0) r.keepMax = reply.video_keep_max;  // Keep for progress: the most kept per client
       if (window.HMFTom) HMFTom.coachTake(reply);  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
@@ -2258,6 +2260,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (window.scrollX !== spot.x || window.scrollY !== spot.y) window.scrollTo(spot.x, spot.y);
   }
   function renderReal() {
+    r.drawnAt = Date.now();  // R1-2: when the screen was last drawn
     var it = r.open && find(r.open), m = document.getElementById("main"), wk = r.week && find(r.week.token);
     if (r.week && !wk) r.week = null;
     var showWk = !!(wk && window.HMFWeek && HMFWeek.on());
