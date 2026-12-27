@@ -837,6 +837,12 @@
     });
     return changed ? out : (msgs || []);
   }
+  // D8 (27 Dec 2026): a client who writes discomfort in a note ("Lower back felt arched on the last sets") instead of
+  // tapping Pain. A note that names a joint, the back or the neck, or uses a pain word, counts as pain everywhere pain
+  // counts (Needs a look, the card's pain pill, the report card, Their training, Progress); the words stay theirs.
+  var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable)\b/i;
+  var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b/i;
+  function notePain(t) { t = String(t || ""); return !!t && (NOTE_HURT.test(t) || NOTE_BODY.test(t)); }
   function customLabel(l) { return CUSTOM_RX.test(String(l || "")) ? String(l) : "\u26A0\uFE0F CUSTOM WORKOUT · not part of " + CO.poss(CO.title) + " plan"; }
   var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
   function dayOpenMap() {
@@ -2047,10 +2053,13 @@
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return [];
       var date = (lines[0].split(" · ")[1] || "").trim();
       return lines.slice(1).map(function (l) { return /^(\d+)\. (.*)$/.exec(l); }).filter(Boolean).map(function (m) {
-        var p = m[2].split(" | "), it = { name: p[0], did: p[1] || "", date: date, pain: "", above: "", below: "", eff: "" };
+        var p = m[2].split(" | "), it = { name: p[0], did: p[1] || "", date: date, pain: "", above: "", below: "", eff: "", note: "", pr: "", first: false, notePain: false };
         p.slice(2).forEach(function (x) {
           if (/^⚠ Pain: /.test(x)) it.pain = x.replace(/^⚠ Pain: /, ""); else if (/^⬆ Above plan: /.test(x)) it.above = x.replace(/^⬆ Above plan: /, "");
-          else if (/^⬇ Below plan: /.test(x)) it.below = x.replace(/^⬇ Below plan: /, ""); else if (/^(Easy|Normal|Hard)$/.test(x)) it.eff = x; });
+          else if (/^⬇ Below plan: /.test(x)) it.below = x.replace(/^⬇ Below plan: /, ""); else if (/^(Easy|Normal|Hard)$/.test(x)) it.eff = x;
+          else if (/^📝 /.test(x)) it.note = x.replace(/^📝 /, "");  // D8: their note, and whether it reads as pain
+          else if (/^🏆 PR: /.test(x)) it.pr = x.replace(/^🏆 PR: /, ""); else if (/^🆕 First time$/.test(x)) it.first = true; });
+        it.notePain = !it.pain && typeof notePain === "function" && notePain(it.note);
         return it; });
     }
     function lastTime(history, name, before) {
@@ -2131,17 +2140,19 @@
       for (var k = wr.length - 1; k >= 0; k--) {
         if (!open(wr[k])) continue;
         reportItems(wr[k].text).forEach(function (x) {
-          if (!x.pain) return;
-          var t = "pain: " + short(x.pain, 48) + " (" + exOf(x) + ")";
+          if (!x.pain && !x.notePain) return;
+          // D8: a note that reads as pain ("Lower back felt arched") is pain here too, in their words.
+          var t = x.pain ? "pain: " + short(x.pain, 48) + " (" + exOf(x) + ")" : "note: " + short(x.note, 48) + " (" + exOf(x) + ")";
           if (seen[t]) return;  // the same pain in two reports: once, from the newer
           seen[t] = 1; out.push({ kind: "pain", at: wr[k].at, text: t });
         });
       }
       if (lastRep && open(lastRep)) {
         reportItems(lastRep.text).forEach(function (x) {
-          if (x.pain) return;  // shown above
+          if (x.pain || x.notePain) return;  // shown above
           if (x.below) out.push({ kind: "below", at: lastRep.at, text: "below plan on " + exOf(x) });
           else if (x.above) out.push({ kind: "above", at: lastRep.at, text: "above plan on " + exOf(x) });
+          if (x.note) out.push({ kind: "note", at: lastRep.at, text: "note: " + short(x.note, 48) + " (" + exOf(x) + ")" });  // D8: any other note
         });
       }
       var since = Math.max(last ? Date.parse(last.at) : 0, planAt ? Date.parse(planAt) : 0);
@@ -2331,7 +2342,7 @@
       function draw() {
         var u = unit(), conv = function (lb) { return u === "kg" ? Math.round(lb * 0.45359 * 2) / 2 : Math.round(lb * 2) / 2; };
         var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
-        var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain; }).length; }, 0);
+        var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain || x.notePain; }).length; }, 0);
         var series = allSeries(ws, msgs), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
         var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : "reps"; };
         var val = function (x, v) { return x.kind === "w" ? conv(v) : v; };
@@ -2436,7 +2447,7 @@
       var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
       var since = d.toISOString(), mine = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && doneAt(m) >= since; });
       var days = planText ? planDays(planText).filter(function (x) { return x.dow >= 0; }) : [];
-      var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain; }); });
+      var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain || x.notePain; }); });  // D8: a note that reads as pain too
       return { done: mine.filter(function (m) { return /^📋/.test(m.text); }).length, other: mine.filter(function (m) { return /^✅/.test(m.text); }).length, total: days.length, pain: pain };
     }
     // ctx (optional): {at, history}: this report's time and the client's messages, for "last time" on each exercise.
@@ -2485,6 +2496,11 @@
           if (eff === "Hard") tally.hard++;
           if (below) belows.push(name + " (" + below + ")");
           if (pain) pains.push(no + ". " + name + ": " + pain);
+          // D8: a note that reads as pain counts as pain here too (as in Needs a look), in their words.
+          var notePained = !pain && !!note && typeof notePain === "function" && notePain(note);
+          if (notePained) pains.push(no + ". " + name + ": “" + note + "”");
+          // D8: not a PR when Tom's planned reps were missed (a heavier set with fewer reps can still score higher).
+          if (pr && pr.kind === "pr" && below) pr = null;
           if (above) aboves.push(name + " (" + above + ")");
           rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") + (ctx.onPick ? " wr-pick" : ""), title: ctx.onPick ? "Tap to reply about this lift" : null,
             onclick: ctx.onPick ? (function (nm, dd) { return function () { ctx.onPick(nm, dd); }; })(name, did) : null }, [h("span", { class: "n", text: no }),
@@ -2492,7 +2508,7 @@
               below ? h("span", { class: "below", text: "⬇ Below plan: " + below }) : null,
               pr ? h("span", { class: "pr" + (pr.kind === "first" ? " first" : ""), text: pr.text }) : null,
               extra.length ? h("span", { class: "did", text: extra.join(" · ") }) : null,
-              pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note", text: "“" + note + "”" }) : null,
+              pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note" + (notePained ? " pain" : ""), text: (notePained ? "⚠ " : "") + "“" + note + "”" }) : null,
               vids ? (ctx.videoBox && ctx.videoBox(parseInt(m[1], 10), vids, name, did)) || h("span", { class: "vids", text: "🎥 " + vids + " form video" + (vids === 1 ? "" : "s") }) : null,
               (function () { var lt = ctx.history ? lastTime(ctx.history, name, ctx.at) : null; return lt ? h("span", { class: "last", text: "Last time (" + lt.date + "): " + lt.did }) : null; })()]),
             eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: (eff === "Right" ? "Normal" : eff).toUpperCase() }) : h("span")]) });
@@ -2942,7 +2958,8 @@
   window.HMFPlan.intervalsOn = timer.running;
   window.HMFPlan.latestReports = latestReports;  // D19: weekview.js, draftweek.js, draftnotes.js and coach.html count with it
   window.HMFPlan.replacedReports = replacedReports;
-  window.HMFPlan.unlabel = unlabel;  // D20: custom workouts as reports, for every count
+  window.HMFPlan.unlabel = unlabel;
+  window.HMFPlan.notePain = notePain;  // D8: a report note that reads as pain (weekview.js, draftnotes.js)  // D20: custom workouts as reports, for every count
   window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
   window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };
   window.HMFPlan.picking = busy;

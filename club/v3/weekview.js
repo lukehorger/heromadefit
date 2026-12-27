@@ -417,6 +417,11 @@
     });
   }
 
+  // D8 (27 Dec 2026): a note that reads as pain ("Lower back felt arched") counts as pain, as Needs a look counts it
+  // (plancards.js notePain); not a PR when the planned reps were missed (a below-plan flag Tom sees).
+  function painOf(x) { return !!x.pain || !!(x.note && g.HMFPlan && g.HMFPlan.notePain && g.HMFPlan.notePain(x.note)); }
+  function prOf(r, x, slot) { return !!x.pr && !(x.below && !allOut(r, x.name, slot)); }
+
   // --- The view ------------------------------------------------------------------------------------------------------
   // o: {it, name, back, setBack(n), close(), video(m) → the dashboard's form-video hooks for one report, or null}
   function view(h, o) {
@@ -440,7 +445,7 @@
     reps.forEach(function (s) { parts(s.text).forEach(function (x) {
       if (x.did && x.did !== "not done") nEx++;
       var st = setsOf(x.did).sets; nSets += st.length; st.forEach(function (q) { moved += lbs(q); });
-      if (x.pr || x.first) nPr++; if (x.pain) nPain++; nVid += x.vids;
+      if (prOf(r, x, s.slot) || x.first) nPr++; if (painOf(x)) nPain++; nVid += x.vids;
     }); });
     var vids = (it.videos || []).filter(function (v) { return v.msg_ids && ses.some(function (s) { return v.msg_ids.indexOf(s.m.id) !== -1; }); });
     if (vids.length > nVid) nVid = vids.length;
@@ -554,9 +559,9 @@
       }) : [h("span", { class: "wv-set", text: e.did })];
       if (e.above && !ao) fl.push(h("span", { class: "wv-up", text: "⬆ Above plan: " + e.above }));
       if (e.below && !ao) fl.push(h("span", { class: "wv-down", text: "⬇ Below plan: " + e.below }));
-      if (e.pr) fl.push(h("span", { class: "wv-pr", text: "🏆 PR · " + e.pr })); else if (e.first) fl.push(h("span", { class: "wv-pr", text: "🆕 First time" }));
+      if (prOf(r, e, x)) fl.push(h("span", { class: "wv-pr", text: "🏆 PR · " + e.pr })); else if (e.first) fl.push(h("span", { class: "wv-pr", text: "🆕 First time" }));
       if (e.pain) fl.push(h("span", { class: "wv-pain", text: "⚠ Pain: " + e.pain }));
-      if (e.note) fl.push(h("span", { class: "wv-note", text: "“" + e.note + "”" }));
+      if (e.note) fl.push(h("span", { class: painOf(e) && !e.pain ? "wv-pain" : "wv-note", text: (painOf(e) && !e.pain ? "⚠ " : "") + "“" + e.note + "”" }));
       if (e.other.length) fl.push(h("span", { class: "wv-note", text: e.other.join(" · ") }));
       if (e.vids) fl.push((hooks && hooks.videoBox && hooks.videoBox(e.n, e.vids, e.name, e.did)) || h("span", { class: "wv-vid", text: "🎥 " + e.vids + " form video" + (e.vids === 1 ? "" : "s") + " (no longer kept)" }));
       kids.push(h("div", { class: "wv-ex" + (skip ? " wv-skip" : "") }, [h("span", { class: "wv-n", text: String(e.n) }), h("span", { class: "wv-nm", text: e.name }),
@@ -603,7 +608,7 @@
       var ps = sl.filter(function (x) { return x.date >= wk.a && x.date < wk.b && !pending(x); }), mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
       var sets = 0, lb = 0, pr = 0, pain = 0;
       mine.filter(function (s) { return s.kind === "report"; }).forEach(function (s) { parts(s.text).forEach(function (x) {
-        var st = setsOf(x.did).sets; sets += st.length; st.forEach(function (q) { lb += lbs(q); }); if (x.pr || x.first) pr++; if (x.pain) pain++; }); });
+        var st = setsOf(x.did).sets; sets += st.length; st.forEach(function (q) { lb += lbs(q); }); if (prOf(r, x, s.slot) || x.first) pr++; if (painOf(x)) pain++; }); });
       return { wk: wk, planned: ps.length, done: ps.filter(function (x) { return x.by; }).length, n: mine.length, sets: sets, lb: lb, pr: pr, pain: pain };
     });
     return h("div", { class: "win wv-sec" }, [h("h2", { text: "WEEK BY WEEK" }), h("div", { class: "wv-scroll" }, [h("table", { class: "wv-tab" }, [
@@ -686,5 +691,5 @@
   }
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
-    _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, clientToday: clientToday, slotState: slotState } };
+    _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, clientToday: clientToday, slotState: slotState } };
 })(window);
