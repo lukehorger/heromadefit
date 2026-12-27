@@ -916,6 +916,12 @@
   // R2-10 (27 Dec 2026): the Progress chart that's open (PG, by title) and the calendar's view, week and day (CAL, by key),
   // kept outside HMFPlan so they last across redraws: Tom's dashboard redraws every minute, and each redraw calls HMFPlan again.
   var PG = {}, CAL = {};
+  // R2-6: the exercise row for log key + exercise i on the page now (a timer that ends after a redraw finds it here).
+  function liveRow(key, i) {
+    var all = document.querySelectorAll("li.tp-ex"), want = key + i;
+    for (var k = 0; k < all.length; k++) if (all[k].getAttribute("data-k") === want && all[k].isConnected) return all[k];
+    return null;
+  }
   var rangeTold = false;  // the "Logged 8 reps · tap the number to change it" hint, once per visit (27 Dec 2026)
   var nativeOff = false;  // the iPhone app's own video picker failed this visit: the file box from now on (nativepick.js)
 
@@ -1335,6 +1341,16 @@
             var res = { rounds: r.rounds, of: iv.n, mins: Math.max(1, Math.round(r.secs / 60)) };
             if (!key) { toast("Timer done · " + res.rounds + " of " + res.of + " rounds"); return; }
             var live = el.isConnected && fb;
+            // R2-6 (27 Dec 2026): redrawn meanwhile: the card on screen takes the rounds (its box, as typing them would) and
+            // its tick, so its own log (the one it saves) has them. Only with no such card does the log on the phone take them.
+            var row = live ? null : liveRow(key, j), rbox = row ? row.querySelector(".fb-ex-iv input") : null;
+            if (rbox) {
+              rbox.setAttribute("data-mins", String(res.mins)); rbox.value = String(res.rounds);
+              rbox.dispatchEvent(new Event("input", { bubbles: true }));
+              var tk = row.querySelector(".tick"); if (tk && tk.getAttribute("aria-pressed") !== "true") tk.click();
+              toast((r.finished ? "Timer done · " : "Timer stopped · ") + res.rounds + " of " + res.of + " rounds");
+              return;
+            }
             var f = live ? fb : loadFb(key);
             f.ex = f.ex || {}; f.ex[j] = f.ex[j] || {}; f.ex[j].ivDone = res;
             var tNow = Date.now(); if (!f.t0) f.t0 = tNow - r.secs * 1000; f.t1 = tNow;
@@ -1499,7 +1515,16 @@
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
-      function keep() { ex.sets = rows; if (typeof prior !== "undefined") notePr(); saveFb(key, fb); }
+      // R2-6 (27 Dec 2026): the log kept on the phone is read again and only this exercise (and the workout's first and last
+      // set times) goes into it, so a card the page has since redrawn can't wipe sets saved by the card now on screen.
+      function keep() {
+        ex.sets = rows; if (typeof prior !== "undefined") notePr();
+        if (!key) { saveFb(key, fb); return; }
+        var cur = loadFb(key); cur.ex = cur.ex || {}; cur.ex[i] = ex;
+        if (fb.t0 && (!cur.t0 || fb.t0 < cur.t0)) cur.t0 = fb.t0;
+        if (fb.t1 && (!cur.t1 || fb.t1 > cur.t1)) cur.t1 = fb.t1;
+        saveFb(key, cur);
+      }
       function above(j, f) { for (var k = j - 1; k >= 0; k--) if (String(rows[k][f] || "").trim()) return String(rows[k][f]).trim(); return ""; }
       // Release B (23 Dec 2026): set 1 (and any set with nothing above it) shows last session's weight for that set, in
       // the unit now in use; ticking takes it. Weight only: reps keep Tom's current target. Skipped after a pain flag.
@@ -1548,6 +1573,25 @@
       // Like Hevy (Luke, 22 Dec 2026): each set shows the set above (weight, reps, RIR) and ticking takes it as is.
       function repsShown(j) { return above(j, "r") || repsHint; }
       function repsFill(shown) { var m = /^(\d+)(?:\s*[-–]\s*\d+)?$/.exec(String(shown || "").trim()); return m ? m[1] : ""; }
+      // R2-6: a countdown that ends after a redraw: fill in set j's seconds on the card on screen and tick it there. With no
+      // such card on screen, the log kept on the phone takes the set and the page redraws.
+      function liveSet(j, n) {
+        var li = key ? liveRow(key, i) : null, sds = li ? li.querySelectorAll(".st-grid .sd") : [], b = sds[j];
+        if (b) {
+          var box = b.parentNode.querySelectorAll('.st-grid input[inputmode="numeric"]')[j];
+          if (box && !String(box.value || "").trim()) { box.value = String(n); box.dispatchEvent(new Event("input", { bubbles: true })); }
+          if (!b.classList.contains("on")) b.click();
+          return;
+        }
+        if (!key) return;
+        var cur = loadFb(key), e2 = (cur.ex = cur.ex || {})[i] = cur.ex[i] || {}, rs = e2.sets = e2.sets || rows.map(function () { return {}; });
+        while (rs.length <= j) rs.push({});
+        if (!String(rs[j].r || "").trim()) rs[j].r = String(n);
+        rs[j].done = true;
+        var tNow = Date.now(); if (!cur.t0) cur.t0 = tNow; cur.t1 = tNow;
+        saveFb(key, cur);
+        if (opts.redraw) opts.redraw();
+      }
       var refs = [];
       function hints() { refs.forEach(function (x, j) { x.w.placeholder = weightAbove(j) || "–"; x.r.placeholder = repsShown(j) || "–";
         if (x.s && x.s.classList.contains("st-rir")) { x.s.options[0].text = above(j, "rir") || "–"; x.s.value = rows[j].rir || ""; x.s.classList.toggle("ph", !rows[j].rir); } }); }
@@ -1577,7 +1621,11 @@
           if (timed) rir = h("button", { type: "button", class: "st-go", "aria-label": "Start set " + (j + 1) + " countdown", text: "▶", onclick: function () {
             var n = parseInt(String(r.r || "").trim() || repsHint, 10);
             if (!(n > 0 && n <= 900)) { rp.focus(); return; }
-            timer.work(n, name, sides, function () { if (!String(r.r || "").trim()) r.r = String(n); if (!r.done) sd.click(); else { keep(); draw(); } });
+            timer.work(n, name, sides, function () {
+              // R2-6 (27 Dec 2026): a message or Tom opening the page can redraw it mid-countdown. Then this set row is off the
+              // page, so the set goes to the same row on the card now on screen (as a tap there would), never this old one.
+              if (!sd.isConnected) { liveSet(j, n); return; }
+              if (!String(r.r || "").trim()) r.r = String(n); if (!r.done) sd.click(); else { keep(); draw(); } });
           } });
           var sd = h("button", { type: "button", class: "sd" + (r.done ? " on" : ""), "aria-pressed": r.done ? "true" : "false", "aria-label": "Set " + (j + 1) + " done", text: "✓", onclick: function () {
             pinScroll(sd);  // Luke, 26 Dec 2026: a set tick bounced him down the page; keep this exercise where it was on screen
@@ -1625,9 +1673,11 @@
       if (more.iv && more.ivBtn) {
         var said = h("p", { class: "tp-iv-said", hidden: !ex.ivDone, role: "status" });
         var rin = h("input", { type: "text", inputmode: "numeric", maxlength: "3", "aria-label": "Rounds done", placeholder: "–", oninput: function (e) {
-          var v = parseInt(e.target.value, 10);
-          if (v >= 0 && v <= 99) ex.ivDone = { rounds: v, of: more.iv.n, mins: (ex.ivDone && ex.ivDone.mins) || Math.round(more.iv.total / 60) }; else delete ex.ivDone;
-          saveFb(key, fb); } });
+          var v = parseInt(e.target.value, 10), tm = parseInt(e.target.getAttribute("data-mins"), 10);  // data-mins: from a timer (R2-6)
+          e.target.removeAttribute("data-mins");
+          if (v >= 0 && v <= 99) ex.ivDone = { rounds: v, of: more.iv.n, mins: tm > 0 ? tm : (ex.ivDone && ex.ivDone.mins) || Math.round(more.iv.total / 60) }; else delete ex.ivDone;
+          if (tm > 0 && ex.ivDone) { var tNow = Date.now(); if (!fb.t0) fb.t0 = tNow - tm * 60000; fb.t1 = tNow; }
+          saveFb(key, fb); if (tm > 0 && ex.ivDone) show(ex.ivDone); } });
         var show = function (r) { rin.value = String(r.rounds); said.hidden = false; said.textContent = "Done: " + r.rounds + " of " + r.of + " rounds, " + r.mins + " min. Change the number if it's off."; };
         if (ex.ivDone) show(ex.ivDone);
         ivEl = h("div", { class: "fb-ex-iv", style: "display:grid;gap:8px" }, [more.ivBtn(more.iv, i, show), h("label", { class: "tp-iv-row" }, ["Rounds done (of " + more.iv.n + ")", rin]), said]);
