@@ -124,9 +124,13 @@
     if (d.getTime() < sent.getTime() - 60 * DAY) d.setFullYear(d.getFullYear() + 1);  // booked in December for January
     return d.getTime();
   }
-  // Their last call with Tom before now: from the "📅 Booked a call" lines in their messages, less the cancelled ones.
-  // (The dashboard gets only the next booked call from the script; past calls are known from these lines.)
+  // Their last call with Tom before now. D29 (27 Dec 2026): the script sends their past calls that went ahead (it.calls:
+  // not cancelled, not declined, exact times), so a declined call never counts and the time is the same in every time
+  // zone. From an older script (no it.calls): the "📅 Booked a call" lines in their messages, less the cancelled ones.
   function lastCall(it, now) {
+    if (Array.isArray(it.calls)) {
+      return it.calls.map(function (c) { return ms(c && c.start); }).filter(function (t) { return t && t < now; }).sort(function (a, b) { return b - a; })[0] || 0;
+    }
     var booked = {};
     (it.messages || []).filter(function (m) { return m && m.from === "client"; }).forEach(function (m) {
       var b = BOOKED.exec(m.text || ""), c = CANCELLED.exec(m.text || "");

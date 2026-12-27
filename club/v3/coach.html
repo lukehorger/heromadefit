@@ -679,7 +679,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         return card && it.token ? { token: String(it.token), card: card, sent: s.plan ? { plan: s.plan, sent_at: s.sent_at, fixed_at: s.fixed_at || "" } : null,
           training: s.training ? { plan: s.training, sent_at: s.training_sent_at, fixed_at: s.training_fixed_at || "" } : null, has_avatar: !!it.has_avatar,
           earlier: Array.isArray(it.earlier) ? it.earlier : [], messages: Array.isArray(it.messages) ? it.messages : [],
-          booking: it.booking && it.booking.start ? it.booking : null,  // their next booked call (23 Dec 2026)
+          booking: it.booking && it.booking.start ? it.booking : null,  // their next booked call (23 Dec 2026); one Tom declined isn't sent (C3)
+          calls: Array.isArray(it.calls) ? it.calls.filter(function (c) { return c && c.start; }) : null,  // D29: past calls that went ahead, exact times (null: an older script)
           code: /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(it.code || "")) ? String(it.code) : "",  // their personal code (23 Dec 2026)
           handled_at: String(it.handled_at || ""),  // Needs a look → Handled (23 Dec 2026)
           videos: Array.isArray(it.videos) ? it.videos : [],  // form-check videos (25 Dec 2026)
