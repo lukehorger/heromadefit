@@ -2471,7 +2471,8 @@
       for (var k in by) {
         var s = by[k];
         if (!s.raws || !s.raws.some(function (r) { return (me || cut.test(r)) && sameEx(raw, r); })) continue;
-        if (!me && s.raws.every(function (r) { return cut.test(r); })) s.name = c.name;
+        // R2-14 (27 Dec 2026): when every name so far is cut off, the full name wins, or else the longer cut-off one.
+        if (s.raws.every(function (r) { return cut.test(r); }) && (!me || String(c.name).length > String(s.name).length)) s.name = c.name;
         return { key: k, name: s.name, group: s.group || c.group };
       }
       return c;
