@@ -33,7 +33,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse 110% 55% at 50% 0%, rgba(77,130,255,.18), transparent 60%),
               radial-gradient(ellipse 80% 40% at 80% 100%, rgba(255,202,87,.06), transparent 70%); }
 .motes { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-.motes i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: var(--ice); animation: twinkle ease-in-out infinite; }
+.motes i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: var(--ice); }  /* still, no twinkle: battery (26 Dec 2026) */
 @keyframes twinkle { 50% { opacity: .1; } }
 @media (prefers-reduced-motion: reduce) { .motes i { animation: none; } }
 .app { position: relative; max-width: 30rem; margin: 0 auto; min-height: 100svh; display: flex; flex-direction: column;

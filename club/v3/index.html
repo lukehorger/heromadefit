@@ -33,12 +33,11 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse 110% 55% at 50% 0%, rgba(77,130,255,.18), transparent 60%),
               radial-gradient(ellipse 80% 40% at 80% 100%, rgba(255,202,87,.06), transparent 70%); }
 .motes { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
-.motes i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: var(--ice); animation: twinkle ease-in-out infinite; }
+.motes i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: var(--ice); }
+/* Still stars, no twinkle (Luke, 26 Dec 2026, battery): 46 endless twinkles kept the phone drawing frames nonstop while the
+   page just sat there (idle page ~8% of a CPU core headless; still stars ~0.3%). */
 @keyframes twinkle { 50% { opacity: .1; } }
 @media (prefers-reduced-motion: reduce) { .motes i { animation: none; } }
-/* Still stars, Luke-only for now (26 Dec 2026, battery): the 46 twinkles keep the phone drawing frames nonstop while the
-   page just sits there (idle page ~8% of a CPU core headless; still stars ~0.5%). Same stars, they just don't twinkle. */
-.still-stars .motes i { animation: none; }
 .app { position: relative; max-width: 30rem; margin: 0 auto; min-height: 100svh; display: flex; flex-direction: column;
   padding-block: max(14px, env(safe-area-inset-top, 0px)) 0;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
@@ -2407,7 +2406,6 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   if (window.HMFMeetTom && !preview && token && !FRIEND && !TEST_PHONE) HMFMeetTom.check(token, function () { if (s.done) softRender(); });  // 26 Dec 2026
   // Luke's default rest is 2:00 (26 Dec 2026, plancards.js HMFPlanRest); Tom's own rest in a line still wins.
   if (window.HMFPlanRest && window.HMFPrivate && HMFPrivate.mine && token && !preview) HMFPrivate.mine(token, function (yes) {
-    if (yes) document.documentElement.classList.add("still-stars");
     if (yes && HMFPlanRest.get() !== 120) { HMFPlanRest.set(120); if (s.done && !document.body.classList.contains("typing")) softRender(); }
   });
   if (window.HMFFitCall && !preview && token && !FRIEND && !TEST_PHONE) HMFFitCall.check(token, function redraw() {
