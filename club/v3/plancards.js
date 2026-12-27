@@ -2986,8 +2986,15 @@
   window.HMFPlan.intervalsOn = timer.running;
   window.HMFPlan.latestReports = latestReports;  // D19: weekview.js, draftweek.js, draftnotes.js and coach.html count with it
   window.HMFPlan.replacedReports = replacedReports;
-  window.HMFPlan.unlabel = unlabel;
-  window.HMFPlan.notePain = notePain;  // D8: a report note that reads as pain (weekview.js, draftnotes.js)  // D20: custom workouts as reports, for every count
+  window.HMFPlan.unlabel = unlabel;  // D20: custom workouts as reports, for every count
+  window.HMFPlan.notePain = notePain;  // D8: a report note that reads as pain (weekview.js, draftnotes.js)
+  // Above / below plan by today's rules from Tom's line (liveFlags, inside HMFPlan; D25 follow-up), for readers outside
+  // it: draftweek.js. One reader instance, made the first time it's asked for; changes nothing.
+  var flagReader = null;
+  window.HMFPlan.liveFlags = function (name, did) {
+    if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
+    return flagReader && flagReader.liveFlags ? flagReader.liveFlags(name, did) : null;
+  };
   window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
   window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };
   window.HMFPlan.picking = busy;

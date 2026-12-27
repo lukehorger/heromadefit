@@ -113,6 +113,11 @@
         else if (/^⬆ Above plan: /.test(x)) it.above = x.replace(/^⬆ Above plan: /, "");
         else if (/^(Easy|Normal|Hard)$/.test(x)) it.eff = x;
       });
+      // Above / below plan by today's rules when the name is Tom's line (plancards.js liveFlags, the same helper as the
+      // report card, Needs a look and Their training): a stale stored flag from before the AMRAP fix ("Below plan: did 9,
+      // plan 20" on "2x20 with barbell 1xAMRAP") can't make a hold or a lighter week. Without plancards.js: as stored.
+      var lf = g.HMFPlan && g.HMFPlan.liveFlags ? g.HMFPlan.liveFlags(it.name, it.did) : null;
+      if (lf) { it.above = lf.above; it.below = lf.below; }
       return it;
     });
   }
