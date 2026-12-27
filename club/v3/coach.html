@@ -1013,6 +1013,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         h("div", { class: "who" }, [h("b", { text: name(it) }), h("span", { text: line(it) }),
           (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })(),
           (function () { if (!it.training || !window.HMFPlan || !HMFPlan(h).weekStatus) return null; var w = HMFPlan(h).weekStatus(it.training.plan, it.messages);
+            if (window.HMFWeek && HMFWeek.oneRate && HMFWeek.oneRate(h, it)) return w.pain ? h("span", { class: "wk-pill", text: "Pain noted this week" }) : null;  // the plan-done line says the rest (weekview.js ON_ONE_RATE)
             return h("span", { class: "wk-pill", text: "This week " + w.done + (w.total ? " of " + w.total : "") + (w.pain ? " · pain noted" : "") }); })(),
           window.HMFWeek ? HMFWeek.rate(h, it) : null,  // plan completion, 7 days and 4 weeks (27 Dec 2026, weekview.js ON_RATE)
           fvBadge(it)]),

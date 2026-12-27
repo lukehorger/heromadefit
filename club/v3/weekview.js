@@ -12,6 +12,8 @@
   "use strict";
   var ON_WEEK = true;  // the "Last 7 days" buttons and view
   var ON_RATE = true;  // "Plan done · 7 days 3 of 4 · 4 weeks 11 of 16" on each client card (F36)
+  var ON_ONE_RATE = true;  // with the line above, the card's older "This week 4 of 4" pill goes (only "pain noted" stays)
+  var ON_NO_BOOKINGS = true;  // "Their messages" leaves out the "📅 Booked a call / Cancelled our call" lines
   var DAY = 86400000;
   var DOWS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -400,7 +402,8 @@
     var vids = (it.videos || []).filter(function (v) { return v.msg_ids && ses.some(function (s) { return v.msg_ids.indexOf(s.m.id) !== -1; }); });
     if (vids.length > nVid) nVid = vids.length;
     var cis = (it.checkins || []).filter(function (c) { var t = ms(c.at); return t >= sp.a && t < sp.b; });
-    var msgs = (it.messages || []).filter(function (m) { var t = ms(m.at); return m.from === "client" && t >= sp.a && t < sp.b && !/^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !CUSTOM.test(m.text || ""); });
+    var msgs = (it.messages || []).filter(function (m) { var t = ms(m.at); return m.from === "client" && t >= sp.a && t < sp.b && !/^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !CUSTOM.test(m.text || "")
+      && !(ON_NO_BOOKINGS && /^📅 (?:Booked a call|Cancelled our call)\b/.test(m.text || "")); });
     var tot = function (v, label, cls) { return h("div", { class: cls || "" }, [h("b", { text: String(v) }), h("span", { text: label })]); };
 
     var top = h("div", { class: "wv-top" }, [
@@ -627,6 +630,6 @@
       h("i", { text: " · " }), "4 weeks " + x.d28 + " of " + x.t28]);
   }
 
-  g.HMFWeek = { on: function () { return ON_WEEK; }, view: view, openBtn: openBtn, rate: rate,
+  g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
     _t: { rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut } };
 })(window);
