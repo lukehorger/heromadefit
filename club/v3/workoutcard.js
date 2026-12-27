@@ -1,5 +1,5 @@
 // "Share this workout" (Luke, 25 Dec 2026): after a workout, a picture of it to post (Instagram story or feed, the Skool
-// community): exercises, sets, total weight moved, up to 3 new bests, minutes when known, the hero art and rank, who
+// community): exercises, sets, total weight moved, up to 3 new bests, the hero art and rank, who
 // coaches them, heromadefit.com. Another way to draw attention to the app, like the hero rank picture (sharecard.js,
 // whose look, fonts and colours this follows). Drawn on the phone (canvas); nothing is sent anywhere by this file.
 //
@@ -194,7 +194,7 @@
       if (exs.length > MAXEX) { exMore = exs.length - (MAXEX - 1); exs = exs.slice(0, MAXEX - 1); }
       var tiles = [[String(sum.exercises), sum.exercises === 1 ? "EXERCISE" : "EXERCISES"]];
       if (sum.sets) tiles.push([String(sum.sets), sum.sets === 1 ? "SET" : "SETS"]);  // ticked without logging sets: no tile
-      if (sum.minutes) tiles.push([sum.minutes >= 60 ? minText(sum.minutes).replace(" min", "m").replace(" h", "h") : String(sum.minutes), sum.minutes >= 60 ? "TIME" : "MINUTES"]);
+      // No time tile (Luke, 26 Dec 2026: no card needs it; it was first to last ticked set, and only newer workouts had it).
 
       // Sizes scale with k; a long workout (a two-line name, 3 bests) shrinks k until it fits under the brand chip.
       var footerH, rowH, bestsH, bigH, tilesH, titleH, tl, exRowH, exH;
@@ -353,7 +353,7 @@
     if (sum.sets) bits.push(sum.sets + (sum.sets === 1 ? " set" : " sets"));
     if (st.weights && sum.volume > 0) bits.push(volText(sum) + " moved");
     else if (sum.reps > 0) bits.push(fmt(sum.reps) + " reps");
-    if (sum.minutes) bits.push(minText(sum.minutes));
+    // no minutes in the captions either (Luke, 26 Dec 2026)
     return bits;
   }
   function bestBits(sum) { return st.bests ? sum.bests.map(function (b) { return "New best: " + bestText(b, st.weights); }) : []; }
