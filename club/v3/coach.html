@@ -551,7 +551,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // quiet: the minute-by-minute check for new messages; it doesn't flash "Loading" or redraw while he's typing.
   function load(quiet) {
     if (!quiet) { r.loading = true; r.error = ""; renderReal(); }
-    call({ action: "coach_list" }).then(function (reply) {
+    return call({ action: "coach_list" }).then(function (reply) {  // returned: Refresh shows how it went (C5)
       r.loading = false;
       if (!reply || !reply.ok) { if (!quiet) { r.error = why(reply, "Your clients didn't load. Please try again."); renderReal(); } return; }
       if (reply.video_keep_max > 0) r.keepMax = reply.video_keep_max;  // Keep for progress: the most kept per client
@@ -583,6 +583,25 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (quiet) quietRender(); else renderReal();
       loadAvatars();
     }).catch(function () { r.loading = false; if (!quiet) { r.error = "Couldn't reach your clients. Check your connection and try again."; renderReal(); } });
+  }
+  // Refresh (C5, 27 Dec 2026): it says it's working, then "Updated just now" or "Couldn't refresh" with Try again. load()
+  // keeps its own failures quiet; a good reply always brings a new list, so an unchanged r.items means it didn't get one.
+  function refreshNow() {
+    if (r.refresh === "busy") return;
+    var before = r.items;
+    r.refresh = "busy"; renderReal();
+    Promise.resolve(load(true)).then(function () {
+      var ok = r.items !== before;
+      r.refresh = ok ? "ok" : "fail"; r.refreshAt = Date.now(); r.refreshItems = r.items;
+      if (ok) r.error = "";
+      renderReal();
+    });
+  }
+  function refreshFailed() { return r.refresh === "fail" && r.refreshItems === r.items; }  // until a later check gets through
+  function refreshNote() {
+    if (refreshFailed()) return h("span", { class: "note", role: "status", style: "align-self:center;color:var(--warn)", text: "Couldn't refresh. Check your connection." });
+    if (r.refresh === "ok" && Date.now() - r.refreshAt < 120000) return h("span", { class: "note", role: "status", style: "align-self:center", text: "Updated just now" });
+    return null;
   }
   // Hero heads, one at a time. Google's web app sometimes loses a reply with a picture in it (23 Oct 2026), so retry.
   function loadAvatars() {
@@ -984,7 +1003,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (r.error) out.push(h("div", { class: "err", text: r.error }));
     var tools = h("div", { class: "toolbar", style: "margin-top:18px" }, [
       h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Download sheet (CSV)", disabled: !r.items.length, onclick: download }),
-      h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: r.loading ? "Refreshing…" : "Refresh", disabled: r.loading, onclick: load })]);
+      h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: r.loading || r.refresh === "busy" ? "Refreshing…" : refreshFailed() ? "Try again" : "Refresh",
+        disabled: r.loading || r.refresh === "busy", onclick: refreshNow }), refreshNote()]);
     if (!r.items.length) out.push(tools);
     if (!r.items.length) return out.concat(r.error ? [] : [h("div", { class: "sheet empty", text: "No clients yet. Your clients show up here after they send the assessment and the Mac has scored it." })]);
     var nb = needsBox(); if (nb) out.push(nb);
