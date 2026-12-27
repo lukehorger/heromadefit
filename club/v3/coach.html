@@ -439,7 +439,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   document.querySelector(".top .brand").textContent = CO.club.toUpperCase();
   document.getElementById("foot").textContent = "Demo of " + CO.poss(CO.title) + " dashboard · made with Hero Made Fit";
   var CLIENTS = [
-    { id: "marcus", name: "Marcus", age: 32, sex: "Male", sent: "Mon 9 Nov", rank: "B", stats: [["STR", 56], ["AGI", 54], ["END", 41]],
+    { id: "marcus", name: "Marcus", age: 32, sex: "Male", sent: "Mon, Nov 9", rank: "B", stats: [["STR", 56], ["AGI", 54], ["END", 41]],
       tags: [], belts: "Pulling Yellow · Pushing Yellow · Legs White · Weighted Yellow · Kettlebell White",
       outfit: "Armoured knight", way: "Full-body photo",
       answers: [["Basics", "32 yrs, Male, 5 ft 11 in, 185 lb"], ["Health", "None"], ["Recovery", "Sleep 7–8 h · stress medium"],
@@ -450,7 +450,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         ["Endurance", "5K 23:40 · Longest run 13.1 mi"], ["Food", "No restrictions · Budget $125–200 a week\nLikes: steak, eggs, rice, berries\nDislikes: tofu"]],
       summary: "Experienced lifter and runner, B-rank, no injuries. Strong upper body; lower-body strength is the gap.\n\nGoal: get stronger while training for a half marathon in March. He trains 5–6 days at a full gym, so time isn't the issue; staying consistent is. He likes numbers and data and wants check-ins a few times a week.\n\nWhere to start: 3 strength days (legs first in the week) plus 2–3 runs, building weekly mileage toward March. Track his lifts and run paces so he can see the numbers move.",
       plan: "Daily targets\n• Protein: about 150–185 g a day (a palm or two at each meal).\n• Carbs around runs and leg days: rice, potatoes, fruit.\n• Water: about 3 litres, more on long-run days.\n\n" + CO.poss(CO.name) + " staples\n• Grass-fed red meat 3–4 times a week (steak, ground beef).\n• Eggs most mornings.\n• Season with salt, black pepper, garlic, smoked paprika and fresh herbs.\n\nSample recipe: steak and rice bowl\n• 8 oz grass-fed sirloin, seasoned with salt, pepper, garlic powder and smoked paprika.\n• Sear 3–4 min a side in a hot cast-iron pan; rest 5 min, slice.\n• Serve over 1 cup jasmine rice with sautéed peppers and a handful of berries on the side.\n\nNo tofu, as he asked.\n\nNot medical or dietitian advice." },
-    { id: "priya", name: "Priya", age: 41, sex: "Female", sent: "Tue 10 Nov", rank: "E", stats: [["STR", 5]],
+    { id: "priya", name: "Priya", age: 41, sex: "Female", sent: "Tue, Nov 10", rank: "E", stats: [["STR", 5]],
       tags: [["Injury: knee", "warn"], ["High stress", ""], ["No cardio", ""], ["Bodyweight only", ""], ["Short on time", ""]],
       belts: "Pushing White · Legs White", outfit: "Wanderer", way: "Description only",
       answers: [["Basics", "41 yrs, Female, 5 ft 4 in"], ["Health", "Knee\nOld left knee injury, sore on stairs."], ["Recovery", "Sleep 6–7 h · stress high"],
@@ -461,7 +461,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         ["Food", "Vegetarian · Budget under $75 a week\nLikes: lentils, paneer, mango\nDislikes: mushrooms"]],
       summary: "Brand new to training, 41, ranked on Strength only (E). An old left knee injury, sore on stairs, so no jumping and no deep knee bends to start. High stress and 6–7 hours of sleep.\n\nGoals: lose fat and move better. She has under 20 minutes, 3–4 days a week, with no equipment. Her nemesis is time and not knowing what to do, so short, clear sessions matter most. She wants encouragement and a weekly check-in. Not into cardio.\n\nWhere to start: three 15–20 minute home sessions: kneeling push-ups, glute bridges, squats to a chair (pain-free range), planks and a mobility flow. Celebrate small wins, like her first full push-up.",
       plan: "Daily targets\n• Protein at every meal: a palm-sized portion of paneer, Greek yoghurt, eggs, lentils or beans.\n• Half the plate vegetables; a fist of rice or roti.\n• Easy, cheap staples to stay under $75 a week: dry lentils, eggs, frozen vegetables, oats, bananas, mango in season.\n\nVegetarian, so no red meat in this plan.\n\nSeasonings: cumin, turmeric, garam masala, ginger, garlic, chilli and lemon.\n\nSample recipe: 20-minute lentil and paneer curry\n• Fry 1 onion, 2 garlic cloves and a thumb of ginger in a spoon of oil.\n• Add 1 tsp each cumin and turmeric, 1 tsp garam masala, 1 can chopped tomatoes and 1 cup red lentils with 2 cups water.\n• Simmer 15 min, add 150 g cubed paneer for the last 5. Finish with lemon and coriander. Serves 3.\n\nNo mushrooms, as she asked.\n\nNot medical or dietitian advice." },
-    { id: "jordan", name: "Jordan", age: 26, sex: "Male", sent: "Wed 11 Nov", rank: "D", stats: [["STR", 28], ["AGI", 36]],
+    { id: "jordan", name: "Jordan", age: 26, sex: "Male", sent: "Wed, Nov 11", rank: "D", stats: [["STR", 28], ["AGI", 36]],
       tags: [["Injury: shoulder", "warn"], ["Allergies: nuts, shellfish, sesame", "warn"], ["Wants to start cardio", ""], ["Short on sleep", ""]],
       belts: "Pulling White · Pushing White · Legs White · Kettlebell White", outfit: "Martial artist", way: "Selfie plus a short description",
       answers: [["Basics", "26 yrs, Male, 5 ft 8 in, 160 lb"], ["Health", "Shoulder\nLeft shoulder gets sore after BJJ."], ["Recovery", "Sleep under 6 h · stress medium"],
@@ -534,7 +534,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             h("p", { class: "note", style: "margin:0 0 8px", text: "Drafted by AI with your rules, and checked against their allergies. Edit anything, then send. Nothing reaches the client until you do." }),
             plan,
             h("div", { style: "display:grid;gap:10px;margin-top:12px" }, s.sent[c.id] ?
-              [h("p", { class: "promise", text: "Sent (demo). In the real version it now shows on " + c.name + "'s results link." }),
+              [h("p", { class: "promise", text: "Sent (demo). In the real version it now shows in " + c.name + "'s app." }),
                 h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Undo (demo)", onclick: function () { delete s.sent[c.id]; render(); } })] :
               [h("button", { type: "button", class: "btn", style: "background:var(--gold);color:#1a1405", text: "Send to " + c.name, onclick: function () { s.sent[c.id] = true; render(); } })])]),
           h("div", { class: "sheet" }, [h("h2", { text: "ALL ANSWERS" }), dl])])])];
@@ -764,9 +764,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     });
   }
   function name(it) { return it.card.first_name || "this client"; }
+  // D54 (27 Dec 2026): one date style everywhere on the dashboard, the same as the workout reports: "Sat, Dec 26",
+  // "Dec 26, 9:00 AM", "Sat, Dec 26, 9:00 AM".
+  var DATES = "en-US";
   function day(iso) {
     var d = iso ? new Date(iso) : null;
-    return d && !isNaN(d) ? d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "";
+    return d && !isNaN(d) ? d.toLocaleDateString(DATES, { weekday: "short", day: "numeric", month: "short" }) : "";
   }
   function stats(c) { return (c.stats || []).filter(function (x) { return x && x.in_rank !== false; }); }
   function rankedOn(c) {
@@ -1116,7 +1119,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       del.textContent = keepErr ? keepErr
         : sure ? "It's over 30 days old, so un-keeping deletes it for good within minutes. Tap again to un-keep."
         : full ? r.keepMax + " kept for " + name(it) + ", the most there's room for: they can't send new form videos until you un-keep some."
-        : on ? "" : past ? "Deleted within minutes" : "Deleted on " + new Date(when).toLocaleDateString([], { month: "short", day: "numeric" });
+        : on ? "" : past ? "Deleted within minutes" : "Deleted on " + new Date(when).toLocaleDateString(DATES, { month: "short", day: "numeric" });
     }
     function toggleKeep() {
       if (keepBtn.disabled) return;
@@ -1265,7 +1268,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy a message with it"; }, 1500); },
         function () { b.textContent = "Couldn't copy"; }); } });
     return h("div", { class: "codebox" }, [h("div", {}, [h("span", { class: "codebox-l", text: "APP CODE" }), h("b", { class: "codebox-c", text: it.code })]),
-      h("p", { class: "note", style: "margin:4px 0 8px", text: name(it) + " enters this in the Hero Made Fit app to open their page. It works only for " + name(it) + "." }), b]);
+      h("p", { class: "note", style: "margin:4px 0 8px", text: name(it) + " enters this once in the Hero Made Fit app to sign in. It works only for " + name(it) + "." }), b]);
   }
   // Upcoming calls (Tom, 23 Dec 2026): every client's next booked call, soonest first, with the call link.
   function callsBox() {
@@ -1273,12 +1276,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       .sort(function (a, b) { return a.booking.start < b.booking.start ? -1 : 1; });
     if (!calls.length) return null;
     var dayOf = function (iso) { var d = new Date(iso), t = new Date(), k = function (x) { return x.toDateString(); };
-      return k(d) === k(t) ? "Today" : k(d) === k(new Date(t.getTime() + 86400000)) ? "Tomorrow" : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }); };
+      return k(d) === k(t) ? "Today" : k(d) === k(new Date(t.getTime() + 86400000)) ? "Tomorrow" : day(iso); };
     return h("div", { class: "win calls" }, [h("h2", { text: "UPCOMING CALLS · " + calls.length }),
       h("div", { class: "call-list" }, calls.map(function (it) {
         var b = it.booking, st = new Date(b.start), live = Date.parse(b.start) - now < 15 * 60000;
         return h("div", { class: "call-row" + (live ? " soon" : "") }, [
-          h("div", { class: "call-when" }, [h("b", { text: dayOf(b.start) }), h("span", { text: st.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) })]),
+          h("div", { class: "call-when" }, [h("b", { text: dayOf(b.start) }), h("span", { text: st.toLocaleTimeString(DATES, { hour: "numeric", minute: "2-digit" }) })]),
           h("button", { type: "button", class: "call-who", text: name(it), onclick: function () { openClient(it); } }),
           b.link && /^https:\/\//.test(b.link) ? h("a", { class: "call-join", href: b.link, target: "_blank", rel: "noopener", text: live ? "Join now" : "Call link" }) : h("span", { class: "note", text: "Link in your calendar" }),
           fvCallNote(it) ? h("span", { class: "call-note", text: fvCallNote(it) }) : null]);
@@ -1288,10 +1291,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         return { start: it.booking.start, title: name(it), link: it.booking.link, note: fvCallNote(it), open: function () { openClient(it); } };
       }), "coach-calls")) : null]);
   }
-  // D17 (27 Dec 2026): on a phone the calendar folds behind "Show calendar", so his clients are on the first screen.
-  // His choice is kept on this device. On a wider screen it shows as before.
+  // D17 (27 Dec 2026): the calendar folds behind "Show calendar", so on a phone his clients are on the first screen, and
+  // (D54) each call is listed once: in the list above, with its Join link. His choice is kept on this device.
   function calFold(cal) {
-    if (!(window.matchMedia && matchMedia("(max-width: 899px)").matches)) return cal;
     var open = false; try { open = localStorage.getItem("hmf-cal-open") === "1"; } catch (e) {}
     var d = h("details", { class: "earlier calfold", open: open || null }, [h("summary", { text: "Show calendar" }), cal]);
     d.addEventListener("toggle", function () { try { localStorage.setItem("hmf-cal-open", d.open ? "1" : "0"); } catch (e) {} });
@@ -1301,7 +1303,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function fvCallNote(it) {
     var b = it.booking, n = toWatch(it).length;
     if (!b || !n || Date.parse(b.start) - Date.now() > 3 * 86400000) return "";
-    return "🎥 " + (n === 1 ? "Form video" : n + " form videos") + " to watch before your call on " + new Date(b.start).toLocaleDateString([], { weekday: "short" });
+    return "🎥 " + (n === 1 ? "Form video" : n + " form videos") + " to watch before your call on " + new Date(b.start).toLocaleDateString(DATES, { weekday: "short" });
   }
   function realList() {
     var out = [h("div", {}, [h("div", { class: "area", text: CO.title }), h("h1", { text: "Your clients" }),
@@ -1415,7 +1417,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 
     var art = r.avatars[t];
     var hero = art ? h("figure", { style: "margin:0" }, [h("img", { class: "heroart", src: art, alt: name(it) + "'s anime hero" }),
-      h("figcaption", { class: "note", style: "margin-top:6px", text: "Their hero, as shown on their results link." })])
+      h("figcaption", { class: "note", style: "margin-top:6px", text: "Their hero, as shown in their app." })])
       : h("p", { class: "note", style: "margin:0", text: it.has_avatar ? (art === null ? "The hero art didn't load. Refresh to try again." : "Loading their hero…") : "Their hero art isn't drawn yet. It shows here once it's ready." });
 
     var belts = c.belts && !Array.isArray(c.belts) && c.belts.belts ? c.belts.belts : c.belts; // the belts list, or the club card holding it
@@ -1424,7 +1426,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }) : typeof belts === "string" && belts ? [h("li", { text: belts })] : [];
 
     var del = r.confirm === t
-      ? h("div", { style: "display:grid;gap:10px" }, [h("p", { class: "promise", text: "Delete " + name(it) + "? Their answers, photo, hero and plan are removed for good, and their results link stops working. This can't be undone." }),
+      ? h("div", { style: "display:grid;gap:10px" }, [h("p", { class: "promise", text: "Delete " + name(it) + "? Their answers, photo, hero and plan are removed for good, and they can no longer open their plans in the app. This can't be undone." }),
           r.err["del" + t] ? h("div", { class: "err", text: r.err["del" + t] }) : null,
           h("button", { type: "button", class: "btn danger", text: busy === "delete" ? "Deleting…" : "Yes, delete " + name(it), disabled: !!busy, onclick: function () { remove(it); } }),
           h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Cancel", disabled: !!busy, onclick: function () { r.confirm = null; delete r.err["del" + t]; renderReal(); } })])
@@ -1449,7 +1451,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             h("p", { class: "note", style: "margin:0 0 8px", text: "Drafted by AI with your rules, and checked against their allergies. Edit anything, then send. Nothing reaches " + name(it) + " until you do." }),
             check, plan, swapNote(it, "nutrition"), live, draftNote(it, "nutrition"),
             h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
-              it.sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.sent.sent_at) ? " " + day(it.sent.sent_at) : "") + ". A new plan goes on top and the earlier one stays on " + name(it) + "'s page. A fix replaces the current one." }) : null,
+              it.sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.sent.sent_at) ? " " + day(it.sent.sent_at) : "") + ". A new plan goes on top and the earlier one stays in " + name(it) + "'s app. A fix replaces the current one." }) : null,
               ackBox, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, schedAsk(it, "nutrition"), undoRow(it, "nutrition"), sendBtn, fixBtn, schedEl]),
             earlier(it, "nutrition")]),
           h("details", { class: "profile" }, [h("summary", { text: "PROFILE" + (it.code ? " · app code " + it.code : "") + " · summary, stats, hero, answers" }),
@@ -1538,10 +1540,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       split = h("div", { class: "tp-split show-" + view }, [seg, h("div", { class: "tp-edit" }, editPart), h("div", { class: "tp-prev" }, [look])]);
     }
     return h("div", { class: "win" + (ON_PLAN_LAYOUT ? " tp-wide" : "") }, [h("h2", { text: "TRAINING PLAN" }),
-      h("p", { class: "note", style: "margin:0 0 8px", text: "Your training plan for " + name(it) + ". It shows on their results link with the nutrition plan. Nothing reaches them until you send it." })]
+      h("p", { class: "note", style: "margin:0 0 8px", text: "Your training plan for " + name(it) + ". It shows in their app with the nutrition plan. Nothing reaches them until you send it." })]
       .concat(split ? [split] : editPart.concat([look])).concat([restAsk(it),
       h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
-        sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.training.sent_at) ? " " + day(it.training.sent_at) : "") + ". For the next day or week, edit it and send it as a new plan: this one stays on " + name(it) + "'s page under Earlier plans. To correct a typo or a number, use Fix: it replaces the current one and sends them no new-plan notice, and what " + name(it) + " has logged stays with each exercise. Adding, removing or moving exercises needs a new plan." }) : null,
+        sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.training.sent_at) ? " " + day(it.training.sent_at) : "") + ". For the next day or week, edit it and send it as a new plan: this one stays in " + name(it) + "'s app under Earlier plans. To correct a typo or a number, use Fix: it replaces the current one and sends them no new-plan notice, and what " + name(it) + " has logged stays with each exercise. Adding, removing or moving exercises needs a new plan." }) : null,
         r.err["training" + t] ? h("div", { class: "err", text: r.err["training" + t] }) : null, fixAsk(it), schedAsk(it, "training"), undoRow(it, "training"), btn, fix, schedBox(it, "training")]),
       earlier(it, "training")]));
   }
@@ -1596,7 +1598,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // Scheduled plans (F4, 27 Dec 2026; flag scheduled in the script): "Send later…" picks a date and time; the plan waits
   // and goes out then like a send (the client sees it and gets the alert only then). Waiting ones are listed with Cancel.
   function schedOn() { return !!(window.HMFTom && HMFTom.coachOn("scheduled")); }
-  function whenLong(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  function whenLong(iso) { var d = new Date(iso); return isNaN(d) ? "" : day(iso) + ", " + d.toLocaleTimeString(DATES, { hour: "numeric", minute: "2-digit" }); }
   var KEPT_SAID = "The scheduled plan still goes out at its time and replaces this one.";
   function localInput(d) { var pad = function (n) { return ("0" + n).slice(-2); }; return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
   function waitingFor(it, kind) { return (it.scheduled || []).filter(function (x) { return x.kind === kind && !x.released_at; }); }
@@ -1866,11 +1868,11 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var msgs = it.messages.filter(function (m) { return !isReport(m); });  // reports have their own window (Tom, 23 Dec 2026)
     var list = h("div", { class: "thread" }, msgs.length ? msgs.slice(-50).map(function (m) {
       return h("div", { class: "bubble" + (m.from === "coach" ? " me" : "") }, [m.text, h("small", { text: (m.from === "coach" ? "You" : name(it)) + " · " + when(m.at) })]);
-    }) : [h("p", { class: "note", style: "margin:0", text: "No messages yet. " + name(it) + " can write to you from their results page, and you can write first." })]);
+    }) : [h("p", { class: "note", style: "margin:0", text: "No messages yet. " + name(it) + " can write to you from their app, and you can write first." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
     var quick = h("div", { class: "quick" }, [["💪 Great work", "💪 Great work, " + name(it) + "! Keep it up."],
       ["Let's adjust", "Thanks for the report, " + name(it) + ". Let's adjust a few things for next time: "],
-      ["Call me", "Thanks, " + name(it) + ". Let's talk this through on a call. Book a time on your page when it suits you."]].map(function (q) {
+      ["Call me", "Thanks, " + name(it) + ". Let's talk this through on a call. Book a time in the app when it suits you."]].map(function (q) {
         return h("button", { type: "button", class: "quick-b", text: q[0], onclick: function () {
           if (toWatch(it).length && !r.fvGuard[t]) { r.fvGuard[t] = q; renderReal(); return; }  // unwatched form videos: ask first (25 Dec 2026)
           var v = withMine(t, q[1]); setMsg(t, v); area.value = v; growBox(area); btn.disabled = !!busy; area.focus(); area.setSelectionRange(q[1].length, q[1].length); } });
@@ -1899,7 +1901,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   function when(iso) {
     var d = new Date(iso);
-    return isNaN(d) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return isNaN(d) ? "" : d.toLocaleDateString(DATES, { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString(DATES, { hour: "numeric", minute: "2-digit" });
   }
   function sendMessage(it) {
     var t = it.token, text = (r.drafts[t] || "").trim();
@@ -1939,7 +1941,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (!q) return null;
     var go = function () { delete r.restAsk[it.token]; if (q.go) q.go(); else send(it, "training", q.mode, true, q.sched); }, verb = q.verb || "Send";  // q.go: Schedule this plan (C1)
     return h("div", { class: "promise", style: "margin-top:10px" }, [
-      h("p", { style: "margin:0 0 8px", text: verb + " without rest times? " + name(it) + "'s page has a rest timer, and these have no rest written: " + q.missing.slice(0, 6).join(", ") + (q.missing.length > 6 ? " and " + (q.missing.length - 6) + " more" : "") + ". Without one, their timer uses 1:30." }),
+      h("p", { style: "margin:0 0 8px", text: verb + " without rest times? " + name(it) + "'s app has a rest timer, and these have no rest written: " + q.missing.slice(0, 6).join(", ") + (q.missing.length > 6 ? " and " + (q.missing.length - 6) + " more" : "") + ". Without one, their timer uses 1:30." }),
       h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
         h("button", { type: "button", class: "btn solid", text: verb + " anyway", onclick: go }),
         h("button", { type: "button", class: "btn", text: "Add rest first", onclick: function () { delete r.restAsk[it.token]; renderReal(); var b = document.getElementById("training-" + it.token); if (b) b.focus(); } }),
