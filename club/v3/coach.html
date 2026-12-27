@@ -1829,6 +1829,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var mine = waitingFor(it, kind);
     if (st.editing && !mine.some(function (x) { return x.id === st.editing; })) delete st.editing;
     if (st.said === KEPT_SAID && !mine.length) delete st.said;  // it went out: that note is done
+    // R1-21 (27 Dec 2026): "Scheduled: …" / "Changed: …" goes once the plan it names is no longer waiting (it went out).
+    if (st.saidFor && /^(Scheduled|Changed): /.test(st.said || "") && !mine.some(function (x) { return st.saidFor.indexOf(x.id) >= 0; })) { delete st.said; delete st.saidFor; }
     function boxText() {
       return String((kind === "training" ? r.tplans[t] != null ? r.tplans[t] : it.training ? it.training.plan : "" : r.plans[t] != null ? r.plans[t] : it.sent ? it.sent.plan : it.card.nutrition_draft || "") || "").trim();
     }
@@ -1902,9 +1904,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         if (kind === "nutrition" && ackNeed(it, text)) fields.ack = "1";  // he ticked it (the gate above); the script checks too
         st.busy = true; delete st.err; renderReal();
         call(fields).then(function (reply) {
+          var before = waitingFor(it, kind).map(function (x) { return x.id; });
           st.busy = false; takeSched(it, kind, reply && reply.scheduled);
           if (reply && reply.ok) {
             st.open = false; delete st.at; st.said = (st.editing ? "Changed: it goes to " : "Scheduled: it goes to ") + name(it) + " " + whenLong(when.toISOString()) + ". Until then they keep their current plan.";
+            var now = waitingFor(it, kind).map(function (x) { return x.id; }), added = now.filter(function (id) { return before.indexOf(id) < 0; });
+            st.saidFor = added.length ? added : now;  // R1-21: the plan this note is about
             delete st.editing; dropDraft(it, kind);  // the box goes back to the current plan
           } else {
             if (reply && reply.gone) delete st.editing;
