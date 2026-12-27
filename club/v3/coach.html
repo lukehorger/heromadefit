@@ -898,9 +898,28 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     } catch (e) {}
   }
   function dropDraft(it, kind, text) {  // sent (text: what went) or discarded
+    if (r.swapped) delete r.swapped[kind + it.token];
     if (text != null) boxOf(kind)[it.token] = text; else delete boxOf(kind)[it.token];
     delete r.base[kind + it.token];
     try { localStorage.removeItem(dkey(it, kind)); } catch (e) {}
+  }
+  // D39 (27 Dec 2026): putting a whole plan into a box (Copy into the box, a template, Draft next week, a cancelled
+  // scheduled plan) never loses what he had typed there: his unsent draft is kept, with "Put my draft back" under the box.
+  function putInBox(it, kind, text) {
+    var k = kind + it.token, cur = boxOf(kind)[it.token];
+    r.swapped = r.swapped || {};
+    if (hasDraft(it, kind) && String(cur).trim() !== String(text || "").trim()) r.swapped[k] = String(cur); else delete r.swapped[k];
+    edit(it, kind, text);
+  }
+  function swapNote(it, kind) {
+    var k = kind + it.token, old = r.swapped && r.swapped[k];
+    if (old == null) return null;
+    var small = "width:auto;padding:6px 12px";
+    return h("div", { class: "promise", role: "status", style: "margin-top:8px" }, [
+      h("p", { style: "margin:0 0 8px", text: "Your unsent draft was replaced by the plan you just put in the box. It's kept here until you send." }),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
+        h("button", { type: "button", class: "btn", style: small, text: "Put my draft back", onclick: function () { delete r.swapped[k]; edit(it, kind, old); renderReal(); } }),
+        h("button", { type: "button", class: "btn", style: small + ";border-color:var(--frame-dim);color:var(--muted)", text: "Keep the new one", onclick: function () { delete r.swapped[k]; renderReal(); } })])]);
   }
   function restoreDrafts() {
     r.items.forEach(function (it) {
@@ -1396,7 +1415,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           window.HMFPlan && HMFPlan(h).progress ? HMFPlan(h).progress(it.messages, "PROGRESS · " + name(it).toUpperCase()) : null,
           h("div", { class: "win" }, [h("h2", { text: "NUTRITION DRAFT" }),
             h("p", { class: "note", style: "margin:0 0 8px", text: "Drafted by AI with your rules, and checked against their allergies. Edit anything, then send. Nothing reaches " + name(it) + " until you do." }),
-            check, plan, live, draftNote(it, "nutrition"),
+            check, plan, swapNote(it, "nutrition"), live, draftNote(it, "nutrition"),
             h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
               it.sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.sent.sent_at) ? " " + day(it.sent.sent_at) : "") + ". A new plan goes on top and the earlier one stays on " + name(it) + "'s page. A fix replaces the current one." }) : null,
               ackBox, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, schedAsk(it, "nutrition"), undoRow(it, "nutrition"), sendBtn, fixBtn, schedEl]),
@@ -1473,7 +1492,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }
     box.addEventListener("input", redraw);
     redraw();
-    var editPart = [box, draftNote(it, "training"), packsBox(box, function () { edit(it, "training", box.value); btn.disabled = !canSend(); if (fix) fix.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(box); }),
+    var editPart = [box, swapNote(it, "training"), draftNote(it, "training"), packsBox(box, function () { edit(it, "training", box.value); btn.disabled = !canSend(); if (fix) fix.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(box); }),
       h("p", { class: "note", style: "margin:6px 0 0", text: "Tip: one exercise per line; each line becomes its own card with a Done tick. For a whole week, put each day's name on its own line (Monday:). Rest: write it on the line (\"rest 90 sec\") or on a line of its own (\"Rest 2 min between sets\"); the client's rest timer uses it. Supersets: start the lines A1, A2 (then B1, B2), or put \"Superset:\" on the line before the two. Next week similar? Your last plan is already in the box: edit it and send it as a new plan." })];
     // F8: side by side on a wide screen; Edit / Preview on a narrower one (his choice kept while the page is open).
     var view = (r.tpView = r.tpView || {})[t] || "edit", split = null;
@@ -1502,7 +1521,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     return h("details", { class: "earlier" }, [h("summary", { text: "Earlier " + (kind === "training" ? "training" : "nutrition") + " plans (" + old.length + ")" })].concat(old.map(function (p) {
       return h("div", { class: "old" }, [h("div", { class: "note", style: "display:flex;flex-wrap:wrap;gap:8px;align-items:center" }, ["Sent " + day(p.sent_at),
         ON_PLAN_RESTORE ? h("button", { type: "button", class: "btn", style: "width:auto;padding:4px 10px;font-size:13px", text: "Copy into the box", onclick: function () {
-          edit(it, kind, p.text); renderReal();  // an unsent draft: he checks it, then sends it as a new plan
+          putInBox(it, kind, p.text); renderReal();  // an unsent draft: he checks it, then sends it as a new plan (D39: his own draft is kept)
           var b = document.getElementById((kind === "training" ? "training-" : "plan-") + it.token); if (b) { b.scrollIntoView({ block: "center" }); b.focus(); } } }) : null]), p.text]);
     })));
   }
@@ -1607,8 +1626,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         h("button", { type: "button", class: "btn", style: small, text: "Back", onclick: function () { delete st.editAsk; renderReal(); } })])]));
     if (st.said) kids.push(h("p", { class: "ok", text: st.said }));
     if (st.kept) kids.push(h("div", { class: "promise" }, [h("div", { class: "note", style: "white-space:pre-line;margin:0 0 8px", text: st.kept }),
-      h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [h("button", { type: "button", class: "btn", style: small, text: "Put it in the box (replaces what's there)", onclick: function () {
-          edit(it, kind, st.kept); delete st.kept; delete st.said; renderReal(); toBox(); } }),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [h("button", { type: "button", class: "btn", style: small, text: "Put it in the box", onclick: function () {
+          putInBox(it, kind, st.kept); delete st.kept; delete st.said; renderReal(); toBox(); } }),
         h("button", { type: "button", class: "btn", style: small, text: "Dismiss", onclick: function () { delete st.kept; delete st.said; renderReal(); } })])]));
     if (st.err) kids.push(h("div", { class: "err", text: st.err }));
     if (!st.open) kids.push(h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--ice)", text: "Send later…", onclick: function () { st.open = true; delete st.said; delete st.err; renderReal(); } }));
@@ -1685,7 +1704,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     it.earlier.forEach(function (p) { sent.push({ label: "Earlier " + (p.kind === "training" ? "training" : "nutrition") + " plan (" + day(p.sent_at) + ")", kind: p.kind === "training" ? "training" : "nutrition", text: p.text }); });
     return HMFTemplates.clientBox(h, { name: name(it), templates: r.templates, sent: sent, st: st, render: renderReal,
       use: function (kind, text) {
-        edit(it, kind === "nutrition" ? "nutrition" : "training", text);
+        putInBox(it, kind === "nutrition" ? "nutrition" : "training", text);  // D39
         renderReal();
         var b = document.getElementById((kind === "nutrition" ? "plan-" : "training-") + t); if (b) { b.scrollIntoView({ block: "center" }); b.focus(); }
       },
@@ -1710,7 +1729,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         });
       },
       toBox: function (text) {
-        edit(it, "training", text); renderReal();
+        putInBox(it, "training", text); renderReal();  // D39
         var b = document.getElementById("training-" + t); if (b) { b.scrollIntoView({ block: "center" }); b.focus(); }
       } });
     // Their own notes, pain and latest check-in beside the suggestions (F37, 27 Dec 2026, draftnotes.js).
