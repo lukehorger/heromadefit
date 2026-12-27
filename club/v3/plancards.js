@@ -1552,7 +1552,7 @@
       var lt = opts.history ? lastTime(opts.history(), name) : null;
       var prior = opts.history ? best(opts.history(), name, timed) : null;
       var fromTest = prior && opts.assessed ? assessedBest(opts.assessed(), name, timed) : null;
-      if (fromTest !== null) { prior.seen = true; prior.score = Math.max(prior.score, fromTest); }
+      if (fromTest !== null) { prior.seen = true; prior.score = Math.max(prior.score, fromTest); if (fromTest > 0) prior.scored = true; }
       function rowScore(r) { var n = parseFloat(String(r.r || "").trim()), w = parseFloat(String(r.w || "").trim()) || 0;
         return setScore(unit() === "kg" ? w * 2.2046 : w, n, timed); }
       // The one set this session that earns a badge: the best done set if it beats every earlier report ("PR"), or the
@@ -1563,6 +1563,8 @@
         rows.forEach(function (r, j) { if (!r.done) return; if (first < 0) first = j; var sc = rowScore(r); if (sc > bs) { bs = sc; bi = j; } });
         if (first < 0) return null;
         if (!prior.seen) return { j: first, kind: "first" };
+        // R2-15 (27 Dec 2026): done before but never with a number (only ticks): nothing to beat, so no PR badge.
+        if (!prior.scored) return null;
         if (bi >= 0 && bs > prior.score + 1e-9) { var r = rows[bi], u = unit();
           return { j: bi, kind: "pr", text: timed ? String(r.r).trim() + " sec" : (parseFloat(r.w) > 0 ? String(r.w).trim() + " " + u + " × " + String(r.r).trim() : String(r.r).trim() + " reps") }; }
         return null;
@@ -2250,10 +2252,10 @@
           out.seen = true;
           var sets = setList(x.did);
           if (!sets.length) sets = plainNums(x.did).map(function (n) { return { w: 0, r: n }; });
-          sets.forEach(function (st) { out.score = Math.max(out.score, setScore(st.w, st.r, timed)); });
+          sets.forEach(function (st) { var sc = setScore(st.w, st.r, timed); if (sc > 0) out.scored = true; out.score = Math.max(out.score, sc); });
         });
       });
-      return out;
+      return out;  // R2-15: scored = an earlier set had a number (a bare tick doesn't)
     }
     // The assessment comes first (Luke, 24 Dec 2026): what the person reported (push-ups, pull-ups, bench, squat, deadlift)
     // is the bar a logged set has to beat for a PR, and a lift they reported is never "First time".
