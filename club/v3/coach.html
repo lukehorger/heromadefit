@@ -1803,6 +1803,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         if (training) it.training = back; else it.sent = back;
         if (Array.isArray(reply.earlier)) it.earlier = reply.earlier;
         dropDraft(it, kind); edit(it, kind, String(reply.undone || ""));  // what he sent is back in the box, unsent
+        var sst = r.sched && r.sched[k];  // R1-X2 (27 Dec 2026): "still goes out … and replaces this one" was about the plan just undone
+        if (sst && sst.said === KEPT_SAID) delete sst.said;
         r.undoSaid[k] = "Undone. " + name(it) + " wasn't alerted" + (back ? " and still has the plan from " + day(back.sent_at) : "") + ". What you sent is back in the box.";
         setTimeout(function () { delete r.undoSaid[k]; quietRender(); }, 8000);
       } else r.err[(training ? "training" : "send") + it.token] = reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't undo. Please try again.");
