@@ -1198,7 +1198,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       var card = h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }, [
         face(it),
         h("div", { class: "who" }, [h("b", { text: name(it) }), h("span", { text: line(it) }),
-          (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })(),
+          // D28: the plan line below counts the workouts (as Their training does), so the highlight keeps only the lift.
+          (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages, { noCount: !!(window.HMFWeek && HMFWeek.counts && HMFWeek.counts()) }) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })(),
           (function () { if (!it.training || !window.HMFPlan || !HMFPlan(h).weekStatus) return null; var w = HMFPlan(h).weekStatus(it.training.plan, it.messages);
             if (window.HMFWeek && HMFWeek.oneRate && HMFWeek.oneRate(h, it)) return w.pain ? h("span", { class: "wk-pill", text: "Pain noted this week" }) : null;  // the plan-done line says the rest (weekview.js ON_ONE_RATE)
             return h("span", { class: "wk-pill", text: "This week " + w.done + (w.total ? " of " + w.total : "") + (w.pain ? " · pain noted" : "") }); })(),
@@ -1210,6 +1211,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       var wk = window.HMFWeek ? HMFWeek.openBtn(h, name(it), function () { openWeek(it); }) : null;
       return wk ? h("div", { class: "client-wrap" }, [card, wk]) : card;
     })));
+    if (shown.length && window.HMFWeek && HMFWeek.rateNote) out.push(HMFWeek.rateNote(h));  // D53: what the cards' plan line means, on screen
     out.push(tools);
     if (window.HMFFitShare && window.HMFTom && HMFTom.coachOn("fitcall_share")) {  // fit-call shares (25 Dec 2026, flag, off)
       var fs = HMFFitShare.coachBox(h, r.shares, function (text, at) { return window.HMFPlan ? HMFPlan(h).report(text, { at: at, history: [] }) : null; });

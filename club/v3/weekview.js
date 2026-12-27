@@ -11,7 +11,7 @@
 (function (g) {
   "use strict";
   var ON_WEEK = true;  // the "Last 7 days" buttons and view
-  var ON_RATE = true;  // "Plan done · 7 days 3 of 4 · 4 weeks 11 of 16" on each client card (F36)
+  var ON_RATE = true;  // "This week: 3 workouts · 3 of 4 planned days done" and the last 4 weeks, on each client card (F36, D53)
   var ON_ONE_RATE = true;  // with the line above, the card's older "This week 4 of 4" pill goes (only "pain noted" stays)
   var ON_NO_BOOKINGS = true;  // "Their messages" leaves out the "📅 Booked a call / Cancelled our call" lines
   var DAY = 86400000;
@@ -27,7 +27,7 @@
         "font:700 13px var(--body);padding:9px 14px;cursor:pointer}" +
       ".wk-open:hover,.wk-open:focus-visible{background:rgba(77,186,255,.12);outline:none}" +
       ".wk-open.big{text-align:center;border-top:1px solid rgba(77,186,255,.35);font-size:15px;padding:12px}" +
-      ".wk-rate{display:block;color:var(--text);font:600 12px/1.5 var(--mono)}.wk-rate i{font-style:normal;color:var(--muted);font-weight:500}" +
+      ".wk-rate{display:block;color:var(--text);font:600 12px/1.5 var(--mono)}.wk-rate i{font-style:normal;color:var(--muted);font-weight:500}.wk-rate .wk-rl{display:block}" +
       ".wv{display:grid;gap:18px}" +
       ".wv-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}" +
       ".wv-seg{display:inline-grid;grid-auto-flow:column;border:1px solid var(--gold-dim)}" +
@@ -484,9 +484,9 @@
 
     var planned = w.planned, dueNow = w.today ? " · " + w.today + " due today" : "";
     var totals = h("div", { class: "wv-tot" }, [
-      planned ? tot(w.done + " of " + planned, "Planned sessions done" + dueNow) : w.today ? tot(w.today, "Plan day" + (w.today === 1 ? "" : "s") + " due today")
-        : tot(String(reps.filter(function (s) { return !s.custom; }).length), "Workouts"),
-      tot(reps.length + logs.length, "Sessions logged"),
+      // D53: the card's words (rateLine); "Workouts logged" is the card's workout count (D28).
+      planned ? tot(w.done + " of " + planned, "Planned days done" + dueNow) : w.today ? tot(w.today, plural(w.today, "planned day").replace(/^\d+ /, "") + " due today") : null,
+      tot(reps.length + logs.length, "Workouts logged"),
       tot(nSets, "Sets"),
       tot(moved ? Math.round(moved).toLocaleString("en-US") + " lb" : "–", "Total weight moved"),
       tot(nPr, "PRs and firsts"),
@@ -548,7 +548,7 @@
 
     return h("div", { class: "wv" }, [
       h("button", { type: "button", class: "back", text: o.backLabel || "← Back", onclick: o.close }),
-      top, totals, preNote,
+      top, totals, h("p", { class: "note", style: "margin:-8px 0 0", text: RATE_NOTE }), preNote,
       long ? null : h("div", { class: "wv-days", "aria-label": "Each day" }, days),
       long ? weekTable(h, r, sp, sl, ses) : null,
       long ? calendar(h, sp, sl, ses, now) : null,
@@ -634,7 +634,7 @@
       return { wk: wk, planned: ps.length, done: ps.filter(function (x) { return x.by; }).length, n: mine.length, sets: sets, lb: lb, pr: pr, pain: pain };
     });
     return h("div", { class: "win wv-sec" }, [h("h2", { text: "WEEK BY WEEK" }), h("div", { class: "wv-scroll" }, [h("table", { class: "wv-tab" }, [
-      h("thead", {}, [h("tr", {}, ["Week of", "Plan done", "Sessions", "Sets", "Weight moved", "PRs", "Pain"].map(function (t) { return h("th", { text: t }); }))]),
+      h("thead", {}, [h("tr", {}, ["Week of", "Planned days done", "Workouts", "Sets", "Weight moved", "PRs", "Pain"].map(function (t) { return h("th", { text: t }); }))]),
       h("tbody", {}, rows.map(function (x) {
         return h("tr", {}, [h("td", { text: dShort(x.wk.mon) }), h("td", { class: x.planned && x.done === x.planned ? "wv-ok" : "", text: x.planned ? x.done + " of " + x.planned : "–" }),
           h("td", { text: String(x.n) }), h("td", { text: String(x.sets) }), h("td", { text: x.lb ? Math.round(x.lb).toLocaleString("en-US") + " lb" : "–" }),
@@ -705,17 +705,28 @@
     now = now || Date.now();
     var all = sessions(h, it), wk = rangeOf(it, now, { kind: "week" }), m4 = rangeOf(it, now, { kind: "4w" });
     var w7 = window_(h, it, wk.a, wk.b, all, now), w28 = window_(h, it, m4.a, m4.b, all, now);
-    return { d7: w7.done, t7: w7.planned, d28: w28.done, t28: w28.planned, today: w7.today };
+    // D28: n7/n28, the workouts logged in each range, as Their training's "Workouts logged" counts them (window_'s ses:
+    // reports, custom workouts and other training, each on the day it was done).
+    return { d7: w7.done, t7: w7.planned, d28: w28.done, t28: w28.planned, today: w7.today, n7: w7.ses.length, n28: w28.ses.length };
   }
+  // D53 (27 Dec 2026): one wording on the card and in Their training, its meaning on screen (phones can't hover):
+  // "This week: 2 workouts · 1 of 2 planned days done · 1 planned day due today". No "0 of 0"; plurals right.
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+  function rateLine(n, done, planned, today) {
+    return [plural(n, "workout")].concat(planned ? [done + " of " + planned + " planned days done"] : [], today ? [plural(today, "planned day") + " due today"] : []).join(" · ");
+  }
+  var RATE_NOTE = "Planned days done: days in your plan with a workout logged for them. A day done on another day still counts, and today's counts once it's logged or the day is over. Workouts: every workout and other training they logged, their own workouts too.";
+  function rateNote(h) { return ON_RATE ? h("p", { class: "note wk-note", style: "margin:8px 0 0", text: RATE_NOTE }) : null; }
   function rate(h, it) {
-    if (!ON_RATE || !it.training || !rd(h)) return null;
+    if (!ON_RATE || !rd(h)) return null;
     var x = rateOf(h, it);
-    if (!x.t28 && !x.today) return null;
-    if (!x.t28) return h("span", { class: "wk-rate", title: "Planned sessions done" }, [h("i", { text: "Plan · " }), x.today + " due today"]);
-    var bits = [x.t7 ? "This week " + x.d7 + " of " + x.t7 : "", "Last 4 weeks " + x.d28 + " of " + x.t28, x.today ? x.today + " due today" : ""].filter(Boolean);  // never "0 of 0" (D3)
-    return h("span", { class: "wk-rate", title: "Planned sessions done" }, [h("i", { text: "Plan done · " })].concat([].concat.apply([], bits.map(function (b, i) { return i ? [h("i", { text: " · " }), b] : [b]; }))));
+    if (!it.training && !x.n28) return null;
+    return h("span", { class: "wk-rate" }, [
+      h("span", { class: "wk-rl" }, [h("i", { text: "This week: " }), rateLine(x.n7, x.d7, x.t7, x.today)]),
+      h("span", { class: "wk-rl" }, [h("i", { text: "Last 4 weeks: " }), rateLine(x.n28, x.d28, x.t28, 0)])]);
   }
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
+    counts: function () { return ON_RATE; }, rateNote: rateNote,
     _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, clientToday: clientToday, slotState: slotState } };
 })(window);
