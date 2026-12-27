@@ -621,12 +621,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }
     if (!quiet) { r.loading = true; r.error = ""; renderReal(); }
     var late = new Promise(function (ok, no) { setTimeout(function () { no(new Error("timeout")); }, LIST_MS); });
-    Promise.race([call({ action: "coach_list" }), late]).then(function (reply) {
+    return Promise.race([call({ action: "coach_list" }), late]).then(function (reply) {  // returned: Refresh shows how it went (C5)
       if (r.listSeq !== seq) return;
       if (r.gen !== gen0 || r.writing) { r.again = Math.max(r.again, quiet ? 1 : 2); after(); return; }  // out of date: ask again
       after();
       r.loading = false;
       if (!reply || !reply.ok) { if (!quiet) { r.error = why(reply, "Your clients didn't load. Please try again."); renderReal(); } return; }
+      r.lastOkAt = Date.now();  // a good list came back (Refresh reads this; an unchanged list isn't redrawn, D10)
       var sig = JSON.stringify(reply);
       if (quiet && sig === r.lastList && !r.dirty && !Object.keys(r.mine).length) return;  // nothing new: no redraw (D10)
       r.lastList = sig;
@@ -651,6 +652,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           handled_at: String(it.handled_at || ""),  // Needs a look → Handled (23 Dec 2026)
           videos: Array.isArray(it.videos) ? it.videos : [],  // form-check videos (25 Dec 2026)
           scheduled: Array.isArray(it.scheduled) ? it.scheduled : [],  // plans waiting to go out (27 Dec 2026, flag scheduled)
+          released: Array.isArray(it.released) ? it.released : [],  // scheduled plans that went out lately (27 Dec 2026, D44)
           owner: !!it.owner, checkins: Array.isArray(it.checkins) ? it.checkins : [] } : null;  // Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
       }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       r.items.forEach(keepMine);  // a message just sent that this list doesn't have yet stays on screen (D38)
@@ -660,6 +662,29 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (quiet) quietRender(); else renderReal();
       loadAvatars();
     }).catch(function () { if (r.listSeq !== seq) return; after(); r.loading = false; if (!quiet) { r.error = "Couldn't reach your clients. Check your connection and try again."; renderReal(); } });
+  }
+  // Refresh (C5, 27 Dec 2026): it says it's working, then "Updated just now" or "Couldn't refresh" with Try again. load()
+  // keeps its own failures quiet; a good reply always brings a new list, so an unchanged r.items means it didn't get one.
+  function refreshNow() {
+    if (r.refresh === "busy") return;
+    var t0 = Date.now();
+    r.refresh = "busy"; renderReal();
+    function done() {
+      var ok = (r.lastOkAt || 0) >= t0;
+      r.refresh = ok ? "ok" : "fail"; r.refreshAt = Date.now(); r.refreshItems = r.items;
+      if (ok) r.error = "";
+      renderReal();
+    }
+    // A list already on its way (D38) answers this tap too: wait for it, and for the one asked for after it.
+    function settle() { if (r.listing || r.again) { setTimeout(settle, 300); return; } done(); }
+    var p = load(true);
+    if (p && p.then) p.then(settle, settle); else { if (!r.again) r.again = 1; setTimeout(settle, 300); }
+  }
+  function refreshFailed() { return r.refresh === "fail" && r.refreshItems === r.items; }  // until a later check gets through
+  function refreshNote() {
+    if (refreshFailed()) return h("span", { class: "note", role: "status", style: "align-self:center;color:var(--warn)", text: "Couldn't refresh. Check your connection." });
+    if (r.refresh === "ok" && Date.now() - r.refreshAt < 120000) return h("span", { class: "note", role: "status", style: "align-self:center", text: "Updated just now" });
+    return null;
   }
   // Hero heads, one at a time. Google's web app sometimes loses a reply with a picture in it (23 Oct 2026), so retry.
   function loadAvatars() {
@@ -708,6 +733,80 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (!Array.isArray(checked)) checked = [String(checked)];
     return { flagged: a.flagged === true || a.ok === false || a.ready === false || hits.length > 0, hits: hits, checked: checked, note: a.note || a.message || "" };
   }
+  // C1 + C2 (27 Dec 2026): the Mac's check covers the AI draft only, so what Tom types is checked here, as he types,
+  // against the same words (the list it checked, and what it found: "walnuts (tree nuts)" gives walnuts and tree nuts).
+  // A plan that names one needs his tick, again whenever a new one appears; so does a flagged AI draft before its first
+  // send. Send, Fix and Schedule all go through the same tick.
+  function allergyTerms(a) {
+    var out = [];
+    (a ? a.checked.concat(a.hits) : []).forEach(function (t) {
+      String(t || "").toLowerCase().split(/[()\/,;]+/).forEach(function (w) {
+        w = w.replace(/^\s*(?:no|avoid|allerg(?:y|ic)(?: to)?:?)\s+/, "").replace(/\s+/g, " ").trim();
+        if (w.length >= 3 && !/^(?:none|nothing|n\/a)$/.test(w) && out.indexOf(w) === -1) out.push(w);
+      });
+    });
+    return out;
+  }
+  function namesAllergy(text, terms) {  // → the terms the text names ("peanut butter" names peanuts)
+    var s = String(text || "");
+    return (terms || []).filter(function (t) {
+      var forms = [t, t.replace(/s$/, ""), t.replace(/es$/, ""), t.replace(/ies$/, "y")].filter(function (f, i, all) { return f.length >= 3 && all.indexOf(f) === i; });
+      var alt = forms.map(function (f) { return f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+"); }).join("|");
+      return new RegExp("(?:^|[^a-z])(?:" + alt + ")(?:s|es)?(?![a-z])", "i").test(s);
+    });
+  }
+  // → null when no tick is needed, else {draft: a flagged AI draft that hasn't gone yet, hits: allergy words the text names}
+  function ackNeed(it, text) {
+    var a = allergy(it.card);
+    if (!a) return null;
+    var hits = namesAllergy(text, allergyTerms(a)), draft = !!a.flagged && !it.sent;
+    return draft || hits.length ? { draft: draft, hits: hits } : null;
+  }
+  function ackOk(need, ack) {  // ack: what he ticked for ({draft, hits}); a word named since needs the tick again
+    return !need || (!!ack && (!need.draft || !!ack.draft) && need.hits.every(function (w) { return (ack.hits || []).indexOf(w) !== -1; }));
+  }
+  // D1 (27 Dec 2026): a Fix keeps the plan's sent_at, and a client's ticks, sets and videos are kept by place (each day's
+  // lines, plancards.js logShape). A Fix that adds, removes or moves an exercise line would put them on the wrong exercise,
+  // so it goes as a new plan instead (the old plan keeps its log). Wording and numbers within a line are fine.
+  var logShapeFn = null;
+  function shapeOf(text) {
+    if (!logShapeFn && window.HMFPlan) HMFPlan(h, { shape: function (f) { logShapeFn = f; } });
+    return logShapeFn ? logShapeFn(text) : null;
+  }
+  function exWords(n) {
+    return String(n || "").toLowerCase().replace(/\S*\d\S*/g, " ").replace(/[^a-z\s]/g, " ")
+      .replace(/\b(?:x|sets?|reps?|lbs?|kg|secs?|seconds?|mins?|minutes?|each|side|of|the|an?|and|with|at|for|rest)\b/g, " ").split(/\s+/).filter(Boolean);
+  }
+  function lettersApart(a, b) {
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) { d[i] = [i]; for (j = 1; j <= b.length; j++) d[i][j] = i ? Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : j; }
+    return d[a.length][b.length];
+  }
+  function sameExName(a, b) {  // the same exercise, maybe reworded: a typo, or most of its words kept
+    var wa = exWords(a), wb = exWords(b), sa = wa.join(" "), sb = wb.join(" ");
+    if (sa === sb) return true;
+    if (!sa || !sb) return false;
+    if (lettersApart(sa, sb) <= Math.max(1, Math.floor(Math.max(sa.length, sb.length) / 4))) return true;
+    var all = wa.concat(wb.filter(function (w) { return wa.indexOf(w) === -1; })), both = wa.filter(function (w) { return wb.indexOf(w) !== -1; });
+    return both.length / all.length >= 0.5;
+  }
+  function fixMovesLogs(oldText, newText) {
+    var a = shapeOf(oldText), b = shapeOf(newText);
+    if (!a || !b) {  // no plan reader: the same number of lines, or it goes as a new plan
+      var n = function (s) { return String(s || "").split("\n").filter(function (l) { return l.trim(); }).length; };
+      return n(oldText) !== n(newText);
+    }
+    if (a.length !== b.length) return true;
+    return a.some(function (g, d) {
+      var o = g.ex, nw = b[d].ex;
+      if (g.k !== b[d].k || o.length !== nw.length) return true;
+      return o.some(function (x, j) {
+        if (x.i !== nw[j].i || !sameExName(x.name, nw[j].name)) return true;
+        var key = exWords(nw[j].name).join(" ");  // two exercises swapped: this place now has another line's exercise
+        return key !== exWords(x.name).join(" ") && o.some(function (y, q) { return q !== j && exWords(y.name).join(" ") === key; });
+      });
+    });
+  }
   // Messages (18 Nov 2026): the last one of theirs this phone has shown him, kept per client.
   function lastSeen(it) { try { return localStorage.getItem("hmf-seen-" + it.token) || ""; } catch (e) { return ""; } }
   function unread(it) { var s = lastSeen(it); return it.messages.filter(function (m) { return m.from === "client" && m.at > s; }).length; }
@@ -751,13 +850,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       boxOf(kind)[it.token] = d.text; r.base[kind + it.token] = String(d.base || "");
     }); });
   }
+  // The current plan is one Tom scheduled, gone out at its time (27 Dec 2026, D44: the script lists recent ones as it.released).
+  function fromSchedule(it, kind) {
+    var cur = planOf(it, kind);
+    return !!cur && !cur.fixed_at && (it.released || []).some(function (x) { return x.kind === kind && String(x.sent_at) === String(cur.sent_at); });
+  }
   // A draft edited from an older version of the plan than the one now current.
   function stale(it, kind) { var k = kind + it.token; return hasDraft(it, kind) && k in r.base && r.base[k] !== ver(planOf(it, kind)); }
   function draftNote(it, kind) {
     if (!hasDraft(it, kind)) return null;
-    var d = draftOf(it, kind), cur = planOf(it, kind), k = kind + it.token;
-    if (stale(it, kind)) return h("div", { class: "check bad" }, [h("b", { text: "THIS PLAN CHANGED ON ANOTHER DEVICE" }),
-      (cur ? "The current plan was " + (cur.fixed_at ? "fixed " + when(cur.fixed_at) : "sent " + when(cur.sent_at)) + ", after you started this draft." : "The plan you started from isn't there any more.") +
+    var d = draftOf(it, kind), cur = planOf(it, kind), k = kind + it.token, rel = fromSchedule(it, kind);
+    if (stale(it, kind)) return h("div", { class: "check bad" }, [h("b", { text: rel ? "YOUR SCHEDULED PLAN WENT OUT" : "THIS PLAN CHANGED ON ANOTHER DEVICE" }),
+      (rel ? "Your scheduled plan went out " + whenLong(cur.sent_at) + ", after you started this draft." :  // D44: not another device
+        cur ? "The current plan was " + (cur.fixed_at ? "fixed " + when(cur.fixed_at) : "sent " + when(cur.sent_at)) + ", after you started this draft." : "The plan you started from isn't there any more.") +
         " Your text is still in the box. Load the current plan, or send yours anyway.",
       h("div", { style: "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px" }, [
         h("button", { type: "button", class: "btn", text: "Load the current plan", onclick: function () { dropDraft(it, kind); delete r.err[(kind === "training" ? "training" : "send") + it.token]; renderReal(); } }),
@@ -1061,7 +1166,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (r.error) out.push(h("div", { class: "err", text: r.error }));
     var tools = h("div", { class: "toolbar", style: "margin-top:18px" }, [
       h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Download sheet (CSV)", disabled: !r.items.length, onclick: download }),
-      h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: r.loading ? "Refreshing…" : "Refresh", disabled: r.loading, onclick: load })]);
+      h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: r.loading || r.refresh === "busy" ? "Refreshing…" : refreshFailed() ? "Try again" : "Refresh",
+        disabled: r.loading || r.refresh === "busy", onclick: refreshNow }), refreshNote()]);
     if (!r.items.length) out.push(tools);
     if (!r.items.length) return out.concat(r.error ? [] : [h("div", { class: "sheet empty", text: "No clients yet. Your clients show up here after they send the assessment and the Mac has scored it." })]);
     var nb = needsBox(); if (nb) out.push(nb);
@@ -1120,29 +1226,47 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var c = it.card, t = it.token, a = allergy(c), busy = r.busy[t];
     var sentPlan = it.sent && it.sent.plan, start = r.plans[t] != null ? r.plans[t] : sentPlan != null ? sentPlan : (c.nutrition_draft || "");
     var plan = h("textarea", { class: "plan" + (ON_PLAN_LAYOUT ? " grow" : ""), id: "plan-" + t, maxlength: "10000", "aria-label": "Nutrition plan for " + name(it),
-      placeholder: c.nutrition_draft ? "" : "Write their nutrition plan here.", oninput: function (e) { edit(it, "nutrition", e.target.value); sendBtn.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(e.target); } });
+      placeholder: c.nutrition_draft ? "" : "Write their nutrition plan here.", oninput: function (e) { edit(it, "nutrition", e.target.value); gates(); if (ON_PLAN_LAYOUT) growBox(e.target); } });
     plan.value = start;
     if (ON_PLAN_LAYOUT) setTimeout(function () { if (plan.isConnected) growBox(plan); }, 0);
+    function boxText() { return String(r.plans[t] != null ? r.plans[t] : start).trim(); }
     function canSend() {
-      var v = (r.plans[t] != null ? r.plans[t] : start).trim();
+      var v = boxText();
       if (!v || busy) return false;
-      if (a && a.flagged && !r.ack[t] && !it.sent) return false; // a flagged draft isn't offered as ready
+      if (!ackOk(ackNeed(it, v), r.ack[t])) return false;  // a flagged AI draft, or a plan naming their allergies, needs his tick (C1, C2)
       return !(it.sent && v === String(sentPlan || "").trim());   // nothing new to send
     }
     var sendBtn = h("button", { type: "button", class: "btn solid", text: busy === "send" ? "Sending…" : it.sent ? "Send as a new plan" : "Send to " + name(it), onclick: function () { send(it, "nutrition", "new"); } });
-    sendBtn.disabled = !canSend();
     var fixBtn = it.sent ? h("button", { type: "button", class: "btn", text: busy === "fix" ? "Sending…" : "Fix the current plan instead", onclick: function () { send(it, "nutrition", "fix"); } }) : null;
-    if (fixBtn) fixBtn.disabled = !canSend();
-    plan.addEventListener("input", function () { if (fixBtn) fixBtn.disabled = !canSend(); });
 
-    var check = null;
-    if (!c.nutrition_draft) check = h("div", { class: "check", text: "The AI draft isn't ready for this client yet; the Mac tries again on its next import. You can write the plan yourself." });
+    // C2 (27 Dec 2026): the Mac's badge says what it checked (the AI draft); once a plan has gone, a calm line says who
+    // checked it. What's in the box is checked live (live), and the tick (ackBox) is asked for whenever it's needed.
+    var check = null, terms = allergyTerms(a), checkedOn = it.sent ? day(it.sent.fixed_at || it.sent.sent_at) : "";
+    if (it.sent) check = h("div", { class: "check" }, [h("b", { text: "SENT PLAN" }), "Sent plan, checked by you" + (checkedOn ? " on " + checkedOn : "") + "." +
+      (terms.length ? " Their allergy or restriction list: " + terms.join(", ") + ". What you type below is checked against it." : "")]);
+    else if (!c.nutrition_draft) check = h("div", { class: "check", text: "The AI draft isn't ready for this client yet; the Mac tries again on its next import. You can write the plan yourself." });
     else if (a && a.flagged) check = h("div", { class: "check bad" }, [h("b", { text: "ALLERGY CHECK: FIX BEFORE SENDING" }),
-      "The draft names " + (a.hits.length ? a.hits.join(", ") : "something") + ", which is on their allergy or restriction list. Edit the plan, then tick the box below." + (a.note ? " " + a.note : "")]);
-    else if (a) check = h("div", { class: "check good" }, [h("b", { text: "ALLERGY CHECK: PASSED" }),
-      (a.checked.length ? "Checked against: " + a.checked.join(", ") + "." : "Nothing on their allergy or restriction list is named in the draft.") + (a.note ? " " + a.note : "")]);
-    var ack = a && a.flagged && !it.sent ? h("label", { class: "ack" }, [h("input", { type: "checkbox", checked: !!r.ack[t], onchange: function (e) { r.ack[t] = e.target.checked; sendBtn.disabled = !canSend(); } }),
-      "I've fixed the plan for their allergies and checked it myself."]) : null;
+      "The AI draft names " + (a.hits.length ? a.hits.join(", ") : "something") + ", which is on their allergy or restriction list. Edit the plan, then tick the box below." + (a.note ? " " + a.note : "")]);
+    else if (a) check = h("div", { class: "check good" }, [h("b", { text: "AI DRAFT CHECKED" }),
+      (a.checked.length ? "AI draft checked against: " + a.checked.join(", ") + "." : "The AI draft names nothing on their allergy or restriction list.") + (a.note ? " " + a.note : "") +
+        " What you type is checked as you type."]);
+    var live = h("div"), ackBox = h("div");
+    function gates(keepAck) {
+      var need = ackNeed(it, boxText());
+      var asDrafted = !it.sent && a && a.flagged && boxText() === String(c.nutrition_draft || "").trim();  // the red AI banner says it already
+      live.replaceChildren.apply(live, need && need.hits.length && !asDrafted ? [h("div", { class: "check bad", role: "status" }, [h("b", { text: "CHECK THEIR ALLERGIES" }),
+        "The plan in the box names " + need.hits.join(", ") + (need.hits.length > 1 ? ", which are" : ", which is") + " on their allergy or restriction list. Check it's right for them, then tick the box below."])] : []);
+      if (!keepAck) ackBox.replaceChildren.apply(ackBox, need ? [h("label", { class: "ack" }, [h("input", { type: "checkbox", checked: ackOk(need, r.ack[t]), onchange: function (e) {
+          var n = ackNeed(it, boxText());
+          if (e.target.checked && n) r.ack[t] = { draft: n.draft, hits: n.hits.slice() }; else delete r.ack[t];
+          gates(true); } }),
+        need.hits.length ? (need.draft ? "I've fixed the plan for their allergies and checked it myself: " : "I've checked the plan myself: ") + "mentioning " + need.hits.join(", ") + " is right for them (for example, \"no " + need.hits[0] + "\")."
+          : "I've fixed the plan for their allergies and checked it myself."])] : []);
+      sendBtn.disabled = !canSend(); if (fixBtn) fixBtn.disabled = !canSend();
+      var sc = r.sched && r.sched["nutrition" + t]; if (sc && sc.regate) sc.regate();
+    }
+    var schedEl = schedBox(it, "nutrition", function (v) { return ackOk(ackNeed(it, v), r.ack[t]) ? "" : "Tick the allergy box above first."; });
+    gates();
 
     var art = r.avatars[t];
     var hero = art ? h("figure", { style: "margin:0" }, [h("img", { class: "heroart", src: art, alt: name(it) + "'s anime hero" }),
@@ -1178,10 +1302,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           window.HMFPlan && HMFPlan(h).progress ? HMFPlan(h).progress(it.messages, "PROGRESS · " + name(it).toUpperCase()) : null,
           h("div", { class: "win" }, [h("h2", { text: "NUTRITION DRAFT" }),
             h("p", { class: "note", style: "margin:0 0 8px", text: "Drafted by AI with your rules, and checked against their allergies. Edit anything, then send. Nothing reaches " + name(it) + " until you do." }),
-            check, plan, draftNote(it, "nutrition"),
+            check, plan, live, draftNote(it, "nutrition"),
             h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
               it.sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.sent.sent_at) ? " " + day(it.sent.sent_at) : "") + ". A new plan goes on top and the earlier one stays on " + name(it) + "'s page. A fix replaces the current one." }) : null,
-              ack, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, undoRow(it, "nutrition"), sendBtn, fixBtn, schedBox(it, "nutrition")]),
+              ackBox, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, schedAsk(it, "nutrition"), undoRow(it, "nutrition"), sendBtn, fixBtn, schedEl]),
             earlier(it, "nutrition")]),
           h("details", { class: "profile" }, [h("summary", { text: "PROFILE" + (it.code ? " · app code " + it.code : "") + " · summary, stats, hero, answers" }),
             h("div", { style: "display:grid;gap:18px;margin-top:14px" }, [codeBox(it),
@@ -1232,7 +1356,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       return !!v && !busy && !(sent && v === String(sent).trim());
     }
     var box = h("textarea", { class: "plan" + (ON_PLAN_LAYOUT ? " grow" : ""), id: "training-" + t, maxlength: "10000", "aria-label": "Training plan for " + name(it),
-      placeholder: "Write or paste their training plan here.", oninput: function (e) { edit(it, "training", e.target.value); btn.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(e.target); } });
+      placeholder: "Write or paste their training plan here.", oninput: function (e) { edit(it, "training", e.target.value); btn.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(e.target);
+        if (r.fixAsk && r.fixAsk[t]) { delete r.fixAsk[t]; var fa = document.getElementById("fixask-" + t); if (fa) fa.remove(); } } });
     box.value = start;
     if (ON_PLAN_LAYOUT) setTimeout(function () { if (box.isConnected) growBox(box); }, 0);
     var btn = h("button", { type: "button", class: "btn solid", text: busy === "training" ? "Sending…" : sent ? "Send as a new plan" : "Send the training plan to " + name(it),
@@ -1271,8 +1396,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("p", { class: "note", style: "margin:0 0 8px", text: "Your training plan for " + name(it) + ". It shows on their results link with the nutrition plan. Nothing reaches them until you send it." })]
       .concat(split ? [split] : editPart.concat([look])).concat([restAsk(it),
       h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
-        sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.training.sent_at) ? " " + day(it.training.sent_at) : "") + ". For the next day or week, edit it and send it as a new plan: this one stays on " + name(it) + "'s page under Earlier plans. To correct a typo, use Fix: it replaces the current one, keeps what " + name(it) + " has logged on it, and sends them no new-plan notice." }) : null,
-        r.err["training" + t] ? h("div", { class: "err", text: r.err["training" + t] }) : null, undoRow(it, "training"), btn, fix, schedBox(it, "training")]),
+        sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.training.sent_at) ? " " + day(it.training.sent_at) : "") + ". For the next day or week, edit it and send it as a new plan: this one stays on " + name(it) + "'s page under Earlier plans. To correct a typo or a number, use Fix: it replaces the current one and sends them no new-plan notice, and what " + name(it) + " has logged stays with each exercise. Adding, removing or moving exercises needs a new plan." }) : null,
+        r.err["training" + t] ? h("div", { class: "err", text: r.err["training" + t] }) : null, fixAsk(it), schedAsk(it, "training"), undoRow(it, "training"), btn, fix, schedBox(it, "training")]),
       earlier(it, "training")]));
   }
 
@@ -1293,7 +1418,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function undoRow(it, kind) {
     var k = kind + it.token, u = (r.undo = r.undo || {})[k], said = (r.undoSaid = r.undoSaid || {})[k];
     if (said) return h("p", { class: "ok", text: said });
-    if (!u || Date.now() >= u.until || !undoOn()) { if (u) delete r.undo[k]; return null; }
+    var cur = planOf(it, kind);  // D44: after a Fix (or a plan that went out since) the plan isn't the one he sent, so no Undo
+    if (!u || Date.now() >= u.until || !undoOn() || !cur || String(cur.sent_at) !== String(u.sent_at) || cur.fixed_at) { if (u) delete r.undo[k]; return null; }
     var left = h("span"), btn = h("button", { type: "button", class: "btn", style: "width:auto;padding:6px 14px", text: u.busy ? "Undoing…" : "Undo", disabled: !!u.busy, onclick: function () { undo(it, kind); } });
     var row = h("div", { class: "promise", style: "display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between" }, [left, btn]);
     function tick() {
@@ -1326,50 +1452,126 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // and goes out then like a send (the client sees it and gets the alert only then). Waiting ones are listed with Cancel.
   function schedOn() { return !!(window.HMFTom && HMFTom.coachOn("scheduled")); }
   function whenLong(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
-  function schedBox(it, kind) {
+  var KEPT_SAID = "The scheduled plan still goes out at its time and replaces this one.";
+  function localInput(d) { var pad = function (n) { return ("0" + n).slice(-2); }; return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function waitingFor(it, kind) { return (it.scheduled || []).filter(function (x) { return x.kind === kind && !x.released_at; }); }
+  function takeSched(it, kind, list) { if (Array.isArray(list)) it.scheduled = (it.scheduled || []).filter(function (y) { return y.kind !== kind; }).concat(list.filter(function (y) { return y.kind === kind; })); }
+  // gate(text) → "" or why it can't be scheduled yet (the nutrition plan's allergy tick, C1). A training plan gets the
+  // same rest-time check as Send (C1). D5 (27 Dec 2026): each waiting plan can be read in full, edited (its text goes into
+  // the box; Schedule this plan then replaces it) or cancelled (its text comes back into the box, never lost). One the
+  // script held, because the client's plan changed after it was scheduled, says so and waits for him.
+  function schedBox(it, kind, gate) {
     if (!schedOn()) return null;
     var t = it.token, k = kind + t, st = (r.sched = r.sched || {})[k] || (r.sched[k] = {});
-    var mine = (it.scheduled || []).filter(function (x) { return x.kind === kind; });
+    st.show = st.show || {};
+    delete st.regate;
+    var mine = waitingFor(it, kind);
+    if (st.editing && !mine.some(function (x) { return x.id === st.editing; })) delete st.editing;
+    if (st.said === KEPT_SAID && !mine.length) delete st.said;  // it went out: that note is done
+    function boxText() {
+      return String((kind === "training" ? r.tplans[t] != null ? r.tplans[t] : it.training ? it.training.plan : "" : r.plans[t] != null ? r.plans[t] : it.sent ? it.sent.plan : it.card.nutrition_draft || "") || "").trim();
+    }
+    function toBox() { var b = document.getElementById((kind === "training" ? "training-" : "plan-") + t); if (b) { b.scrollIntoView({ block: "center" }); b.focus(); } }
+    function editRow(x, sure) {
+      if (!sure && hasDraft(it, kind) && boxText() !== String(x.plan || "").trim()) { st.editAsk = x.id; renderReal(); return; }  // his unsent text first
+      delete st.editAsk; delete st.said; delete st.err; delete st.kept;
+      edit(it, kind, String(x.plan || "")); st.editing = x.id; st.open = true;
+      var due = new Date(x.due_at); st.at = !isNaN(due) && due.getTime() > Date.now() + 120000 ? localInput(due) : undefined;
+      renderReal(); toBox();
+    }
+    function cancelRow(x) {
+      st.cancel = x.id; delete st.said; delete st.err; delete st.kept; renderReal();
+      call({ action: "coach_schedule_cancel", token: t, id: x.id }).then(function (reply) {
+        delete st.cancel; takeSched(it, kind, reply && reply.scheduled);
+        if (reply && reply.ok) {
+          var back = String((reply.cancelled && reply.cancelled.plan) || x.plan || ""), was = st.editing === x.id;
+          if (was) { delete st.editing; st.open = false; st.said = "Cancelled. Your edited text is still in the box: nothing goes to " + name(it) + " unless you send or schedule it."; }
+          else if (!hasDraft(it, kind) || boxText() === back.trim()) { edit(it, kind, back); st.said = "Cancelled. Its text is back in the box: nothing goes to " + name(it) + " unless you send or schedule it."; }
+          else { st.kept = back; st.said = "Cancelled. The box already has text you haven't sent, so the cancelled plan is kept here:"; }
+        } else st.err = (reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't cancel. Please try again."));
+        renderReal(); })
+        .catch(function () { delete st.cancel; st.err = "That didn't cancel. Check your connection and try again."; renderReal(); });
+    }
+    var small = "width:auto;padding:6px 12px";
     var rows = mine.map(function (x) {
-      var first = String(x.plan || "").split("\n").filter(function (l) { return l.trim(); })[0] || "";
-      return h("div", { class: "call-row", style: "grid-template-columns:1fr auto" }, [h("div", {}, [h("b", { style: "display:block;font:700 14px var(--body)", text: "Goes out " + whenLong(x.due_at) }),
-          h("span", { class: "note", text: first.slice(0, 80) })]),
-        h("button", { type: "button", class: "btn", style: "width:auto;padding:6px 12px", text: st.cancel === x.id ? "…" : "Cancel", onclick: function () {
-          st.cancel = x.id; renderReal();
-          call({ action: "coach_schedule_cancel", token: t, id: x.id }).then(function (reply) { delete st.cancel; if (reply && Array.isArray(reply.scheduled)) it.scheduled = (it.scheduled || []).filter(function (y) { return y.kind !== kind; }).concat(reply.scheduled.filter(function (y) { return y.kind === kind; }));
-            if (!reply || !reply.ok) st.err = (reply && reply.error) || "That didn't cancel. Please try again."; renderReal(); })
-            .catch(function () { delete st.cancel; st.err = "That didn't cancel. Check your connection and try again."; renderReal(); }); } })]);
+      var lines = String(x.plan || "").split("\n").filter(function (l) { return l.trim(); }), held = !!x.held_at, open = !!st.show[x.id];
+      return h("div", { class: "call-row", style: "grid-template-columns:1fr auto" + (held ? ";border-left:3px solid var(--warn);padding-left:8px" : "") }, [h("div", {}, [
+          h("b", { style: "display:block;font:700 14px var(--body)" + (held ? ";color:var(--warn)" : ""), text: held ? "Held, not sent (it was due " + whenLong(x.due_at) + ")" : "Goes out " + whenLong(x.due_at) }),
+          held ? h("span", { class: "note", style: "display:block", text: name(it) + "'s plan changed after you scheduled this, so it didn't replace it. Edit it to send or schedule it again, or cancel it." }) : null,
+          st.editing === x.id ? h("span", { class: "note", style: "display:block;color:var(--gold)", text: "It's in the box above for editing. Schedule this plan below replaces this one; until then it " + (held ? "stays held." : "still goes out as it was.") }) : null,
+          open ? h("div", { class: "note", style: "white-space:pre-line;margin-top:6px", text: String(x.plan || "") }) : h("span", { class: "note", text: (lines[0] || "").slice(0, 80) + (lines.length > 1 ? " (+" + plural(lines.length - 1, "more line") + ")" : "") })]),
+        h("div", { style: "display:flex;flex-direction:column;gap:6px" }, [
+          lines.length > 1 ? h("button", { type: "button", class: "btn", style: small, text: open ? "Hide" : "Show all", "aria-expanded": open ? "true" : "false", onclick: function () { st.show[x.id] = !open; renderReal(); } }) : null,
+          h("button", { type: "button", class: "btn", style: small, text: "Edit", disabled: !!st.cancel, onclick: function () { editRow(x); } }),
+          h("button", { type: "button", class: "btn", style: small, text: st.cancel === x.id ? "…" : "Cancel", disabled: !!st.cancel, onclick: function () { cancelRow(x); } })])]);
     });
     var kids = [];
-    if (rows.length) kids.push(h("p", { class: "note", style: "margin:6px 0 0", text: "Waiting to go out (" + name(it) + " sees each one, and gets the alert, only then):" }), h("div", { class: "call-list" }, rows));
+    if (rows.length) kids.push(h("p", { class: "note", style: "margin:6px 0 0", text: "Scheduled (" + name(it) + " sees each one, and gets the alert, only when it goes out):" }), h("div", { class: "call-list" }, rows));
+    var ea = st.editAsk && mine.filter(function (x) { return x.id === st.editAsk; })[0];
+    if (ea) kids.push(h("div", { class: "promise" }, [h("p", { style: "margin:0 0 8px", text: "The box has text you haven't sent. Put the scheduled plan in its place?" }),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [h("button", { type: "button", class: "btn solid", style: small, text: "Replace my text", onclick: function () { editRow(ea, true); } }),
+        h("button", { type: "button", class: "btn", style: small, text: "Back", onclick: function () { delete st.editAsk; renderReal(); } })])]));
     if (st.said) kids.push(h("p", { class: "ok", text: st.said }));
+    if (st.kept) kids.push(h("div", { class: "promise" }, [h("div", { class: "note", style: "white-space:pre-line;margin:0 0 8px", text: st.kept }),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [h("button", { type: "button", class: "btn", style: small, text: "Put it in the box (replaces what's there)", onclick: function () {
+          edit(it, kind, st.kept); delete st.kept; delete st.said; renderReal(); toBox(); } }),
+        h("button", { type: "button", class: "btn", style: small, text: "Dismiss", onclick: function () { delete st.kept; delete st.said; renderReal(); } })])]));
     if (st.err) kids.push(h("div", { class: "err", text: st.err }));
     if (!st.open) kids.push(h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--ice)", text: "Send later…", onclick: function () { st.open = true; delete st.said; delete st.err; renderReal(); } }));
     else {
-      var pad = function (n) { return ("0" + n).slice(-2); }, d0 = new Date(Date.now() + 86400000); d0.setHours(6, 0, 0, 0);
+      var d0 = new Date(Date.now() + 86400000); d0.setHours(6, 0, 0, 0);
       var input = h("input", { type: "datetime-local", class: "csearch", style: "margin:0", "aria-label": "When it goes out",
-        value: st.at || d0.getFullYear() + "-" + pad(d0.getMonth() + 1) + "-" + pad(d0.getDate()) + "T06:00", oninput: function (e) { st.at = e.target.value; } });
-      var go = h("button", { type: "button", class: "btn solid", text: st.busy ? "Scheduling…" : "Schedule this plan", disabled: !!st.busy, onclick: function () {
-        var text = String((kind === "training" ? r.tplans[t] != null ? r.tplans[t] : it.training ? it.training.plan : "" : r.plans[t] != null ? r.plans[t] : it.sent ? it.sent.plan : it.card.nutrition_draft || "") || "").trim();
-        var when = new Date(input.value);
+        value: st.at || localInput(d0), oninput: function (e) { st.at = e.target.value; } });
+      var gateNote = h("p", { class: "note", style: "margin:0;color:var(--warn)" });
+      var go = h("button", { type: "button", class: "btn solid", text: st.busy ? "Scheduling…" : st.editing ? "Schedule this plan (replaces the waiting one)" : "Schedule this plan", disabled: !!st.busy, onclick: function () { schedule(false); } });
+      st.regate = function () { var m = gate ? gate(boxText()) : ""; go.disabled = !!st.busy || !!m; gateNote.textContent = m; gateNote.style.display = m ? "" : "none"; };
+      st.regate();
+      var schedule = function (restOk) {
+        var text = boxText(), when = new Date(st.at || input.value);
         if (!text) { st.err = "Write the plan first."; renderReal(); return; }
         if (isNaN(when)) { st.err = "Pick a date and time."; renderReal(); return; }
+        var g = gate ? gate(text) : ""; if (g) { st.err = g; renderReal(); return; }  // C1: the same tick as Send
+        st.at = st.at || input.value;
+        if (kind === "training" && !restOk && !noRestAsk() && window.HMFPlan && HMFPlan(h).restCheck) {  // C1: the same rest check as Send
+          var missing = HMFPlan(h).restCheck(text);
+          if (missing.length) { (r.restAsk = r.restAsk || {})[t] = { verb: "Schedule", missing: missing, go: function () { schedule(true); } }; renderReal(); return; }
+        }
+        var fields = { action: "coach_schedule", token: t, kind: kind, plan: text, due_at: when.toISOString() };
+        if (st.editing) fields.replace = st.editing;
+        if (kind === "nutrition" && ackNeed(it, text)) fields.ack = "1";  // he ticked it (the gate above); the script checks too
         st.busy = true; delete st.err; renderReal();
-        call({ action: "coach_schedule", token: t, kind: kind, plan: text, due_at: when.toISOString() }).then(function (reply) {
-          st.busy = false;
+        call(fields).then(function (reply) {
+          st.busy = false; takeSched(it, kind, reply && reply.scheduled);
           if (reply && reply.ok) {
-            it.scheduled = (it.scheduled || []).filter(function (y) { return y.kind !== kind; }).concat((reply.scheduled || []).filter(function (y) { return y.kind === kind; }));
-            st.open = false; delete st.at; st.said = "Scheduled: it goes to " + name(it) + " " + whenLong(when.toISOString()) + ". Until then they keep their current plan.";
-            dropDraft(it, kind);  // the box goes back to the current plan
-          } else st.err = reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't schedule. Please try again.");
+            st.open = false; delete st.at; st.said = (st.editing ? "Changed: it goes to " : "Scheduled: it goes to ") + name(it) + " " + whenLong(when.toISOString()) + ". Until then they keep their current plan.";
+            delete st.editing; dropDraft(it, kind);  // the box goes back to the current plan
+          } else {
+            if (reply && reply.gone) delete st.editing;
+            st.err = reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't schedule. Please try again.");
+          }
           renderReal();
         }).catch(function () { st.busy = false; st.err = "That didn't schedule. Check your connection and try again."; renderReal(); });
-      } });
+      };
       kids.push(h("div", { style: "display:grid;gap:8px;margin-top:4px;border:1px dashed var(--frame-dim);padding:10px" }, [
-        h("label", { class: "note", text: "Send what's in the box at (your time):" }), input, go,
+        h("label", { class: "note", text: "Send what's in the box at (your time):" }), input, go, gateNote,
         h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Not now", onclick: function () { st.open = false; delete st.err; renderReal(); } })]));
     }
     return h("div", { style: "display:grid;gap:8px" }, kids);
+  }
+  // D5 (27 Dec 2026): Send or Fix while a plan is waiting asks first: keep it (it still goes out then, and replaces this
+  // one) or cancel it (its text is kept to copy back). A plan the script already held isn't asked about.
+  function schedAsk(it, kind) {
+    var k = kind + it.token, q = r.schedAsk && r.schedAsk[k];
+    if (!q) return null;
+    var n = q.rows.length, one = n === 1;
+    var go = function (choice) { delete r.schedAsk[k]; send(it, kind, q.mode, q.restOk, { choice: choice, ids: q.rows.map(function (x) { return x.id; }) }); };
+    return h("div", { class: "promise", role: "status" }, [
+      h("p", { style: "margin:0 0 8px", text: (one ? "A plan is scheduled for " + whenLong(q.rows[0].due_at) + ": keep it or cancel it?" : n + " plans are scheduled, the first for " + whenLong(q.rows[0].due_at) + ": keep them or cancel them?") +
+        " If you keep " + (one ? "it, it" : "them, they") + " still go" + (one ? "es" : "") + " out then and replace" + (one ? "s" : "") + " the plan you " + (q.mode === "fix" ? "fix" : "send") + " now." }),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
+        h("button", { type: "button", class: "btn solid", text: one ? "Keep it" : "Keep them", onclick: function () { go("keep"); } }),
+        h("button", { type: "button", class: "btn", text: one ? "Cancel it" : "Cancel them", onclick: function () { go("cancel"); } }),
+        h("button", { type: "button", class: "btn", text: "Back", onclick: function () { delete r.schedAsk[k]; renderReal(); } })])]);
   }
   // The message box grows with the text (Luke, 7 Dec 2026: pasting a long message left a tiny box to edit in).
   function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
@@ -1530,35 +1732,51 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 
   // kind "training" sends the training plan; otherwise the nutrition plan. mode "new" keeps the one it replaces
   // on their page under Earlier plans (18 Nov 2026); "fix" replaces it in place (27 Dec 2026: keeping its sent_at, so
-  // the client's logged sets stay and no new-plan notice goes; the script keeps the replaced text in the Sheet).
+  // the client's logged sets stay, by place, and no new-plan notice goes; the script keeps the replaced text in the Sheet).
+  //
+  // D1 (27 Dec 2026): a Fix that adds, removes or moves exercise lines would move the client's log: it goes as a new plan.
+  function fixAsk(it) {
+    if (!(r.fixAsk && r.fixAsk[it.token])) return null;
+    return h("div", { class: "promise", id: "fixask-" + it.token, role: "status" }, [
+      h("p", { style: "margin:0 0 8px", text: "This changes the exercises, so send it as a new plan (" + name(it) + "'s log for the old plan is kept)." }),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
+        h("button", { type: "button", class: "btn solid", text: "Send as new", onclick: function () { delete r.fixAsk[it.token]; send(it, "training", "new"); } }),
+        h("button", { type: "button", class: "btn", text: "Keep editing", onclick: function () { delete r.fixAsk[it.token]; renderReal(); var b = document.getElementById("training-" + it.token); if (b) b.focus(); } })])]);
+  }
   // Rest check (Luke, 22 Dec 2026): before a training plan goes out, exercises with sets but no rest time are listed,
   // with Send anyway / Add rest first / Don't ask again (kept on this phone).
   function noRestAsk() { try { return localStorage.getItem("hmf-no-rest-ask") === "1"; } catch (e) { return false; } }
   function restAsk(it) {
     var q = r.restAsk && r.restAsk[it.token];
     if (!q) return null;
-    var go = function () { delete r.restAsk[it.token]; send(it, "training", q.mode, true); };
+    var go = function () { delete r.restAsk[it.token]; if (q.go) q.go(); else send(it, "training", q.mode, true, q.sched); }, verb = q.verb || "Send";  // q.go: Schedule this plan (C1)
     return h("div", { class: "promise", style: "margin-top:10px" }, [
-      h("p", { style: "margin:0 0 8px", text: "Send without rest times? " + name(it) + "'s page has a rest timer, and these have no rest written: " + q.missing.slice(0, 6).join(", ") + (q.missing.length > 6 ? " and " + (q.missing.length - 6) + " more" : "") + ". Without one, their timer uses 1:30." }),
+      h("p", { style: "margin:0 0 8px", text: verb + " without rest times? " + name(it) + "'s page has a rest timer, and these have no rest written: " + q.missing.slice(0, 6).join(", ") + (q.missing.length > 6 ? " and " + (q.missing.length - 6) + " more" : "") + ". Without one, their timer uses 1:30." }),
       h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
-        h("button", { type: "button", class: "btn solid", text: "Send anyway", onclick: go }),
+        h("button", { type: "button", class: "btn solid", text: verb + " anyway", onclick: go }),
         h("button", { type: "button", class: "btn", text: "Add rest first", onclick: function () { delete r.restAsk[it.token]; renderReal(); var b = document.getElementById("training-" + it.token); if (b) b.focus(); } }),
         h("button", { type: "button", class: "btn", text: "Don't ask again", onclick: function () { try { localStorage.setItem("hmf-no-rest-ask", "1"); } catch (e) {} go(); } })])]);
   }
-  function send(it, kind, mode, restOk) {
-
+  // sched (D5): {choice: "keep" | "cancel", ids} once he has answered the question about plans waiting to go out.
+  function send(it, kind, mode, restOk, sched) {
     var t = it.token, training = kind === "training", errKey = (training ? "training" : "send") + t;
     var text = (training ? (r.tplans[t] != null ? r.tplans[t] : it.training ? it.training.plan : "")
       : (r.plans[t] != null ? r.plans[t] : it.sent ? it.sent.plan : it.card.nutrition_draft || "")).trim();
     if (!text || r.busy[t]) return;
     if (text.length > 10000) { r.err[errKey] = "That plan is too long (10,000 characters at most)."; renderReal(); return; }
+    if (training && mode === "fix" && it.training && fixMovesLogs(it.training.plan, text)) { (r.fixAsk = r.fixAsk || {})[t] = true; renderReal(); return; }  // D1
+    if (!training && !ackOk(ackNeed(it, text), r.ack[t])) { r.err[errKey] = "Tick the allergy box first."; renderReal(); return; }  // C1, C2 (the buttons wait for it too)
+    var waiting = waitingFor(it, kind).filter(function (x) { return !x.held_at; });
+    if (waiting.length && !sched && schedOn()) { (r.schedAsk = r.schedAsk || {})[kind + t] = { mode: mode, restOk: restOk, rows: waiting }; renderReal(); return; }  // D5
     if (training && mode === "new" && !restOk && !noRestAsk() && window.HMFPlan && HMFPlan(h).restCheck) {
       var missing = HMFPlan(h).restCheck(text);
-      if (missing.length) { (r.restAsk = r.restAsk || {})[t] = { mode: mode, missing: missing }; renderReal(); return; }
+      if (missing.length) { (r.restAsk = r.restAsk || {})[t] = { mode: mode, missing: missing, sched: sched }; renderReal(); return; }
     }
     var fields = training ? { action: "coach_send", token: t, kind: "training", plan: text } : { action: "coach_send", token: t, plan: text };
     if (mode === "new") fields.mode = "new";
     fields.base = (kind + t) in r.base ? r.base[kind + t] : ver(planOf(it, kind));  // the version this text was edited from (27 Dec 2026)
+    if (sched) { fields.sched = sched.choice; fields.sched_ids = sched.ids.join(","); }  // D5: what happens to the plans waiting to go out
+    if (!training && ackNeed(it, text)) fields.ack = "1";  // he ticked the allergy box (checked above)
     r.busy[t] = mode === "fix" ? (training ? "tfix" : "fix") : training ? "training" : "send"; delete r.err[errKey]; renderReal();
     call(fields).then(function (reply) {
       delete r.busy[t];
@@ -1569,7 +1787,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         dropDraft(it, kind, text);
         if (Array.isArray(reply.earlier)) it.earlier = reply.earlier;
         if (mode === "new" && !reply.fixed && undoOn()) (r.undo = r.undo || {})[kind + t] = { sent_at: done.sent_at, until: Date.now() + 60000 };  // F5: Undo for a minute
+        else if (r.undo) delete r.undo[kind + t];  // D44: a Fix can't be undone, so no Undo after one
         if (r.undoSaid) delete r.undoSaid[kind + t];
+        takeSched(it, kind, reply.scheduled);  // D5
+        var gone = (reply.cancelled || []).map(function (x) { return String(x.plan || ""); }).filter(Boolean), sst = (r.sched = r.sched || {})[kind + t] || (r.sched[kind + t] = {});
+        if (gone.length) { sst.kept = gone.join("\n\n"); sst.said = "The scheduled plan was cancelled. Its text is kept here, in case you want it:"; }
+        else if (sched && sched.choice === "keep") sst.said = KEPT_SAID;
       } else if (reply && reply.changed) {
         // Sent or fixed on another device since this text was started: show that plan; his text stays in the box.
         if (reply.current !== undefined) {
@@ -1578,7 +1801,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         }
         if (!((kind + t) in r.base)) r.base[kind + t] = fields.base;  // sent unedited (the AI draft): still from the old version
         edit(it, kind, text);
-        r.err[errKey] = "This plan changed on another device · your text is still here.";
+        r.err[errKey] = reply.current && reply.current.from_schedule ? "Your scheduled plan went out " + whenLong(reply.current.sent_at) + " · your text is still here."  // D44
+          : "This plan changed on another device · your text is still here.";
         load(true);
       }
       else r.err[errKey] = reply && reply.error && reply.error !== "not allowed" ? "That didn't send: " + reply.error : why(reply, "That didn't send. Please try again.");

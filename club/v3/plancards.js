@@ -2811,6 +2811,24 @@
         return first.charAt(0).toUpperCase() + first.slice(1);
       });
     }
+    // Where a client's ticks, sets and videos are kept (27 Dec 2026, D1): a Fix keeps the plan's sent_at, so they stay by
+    // place. → one entry per day as training() lays them out (k: the day's part of the log key, "" for a one-day plan,
+    // else "0:", "1:", …), each with its exercise lines' places (i, as exerciseList counts them, notes included) and names.
+    // Tom's dashboard compares a Fix with the plan it replaces (HMFPlan(h, {shape: fn}) hands this over). Changes nothing.
+    function logShape(text) {
+      var days = planDays(text), out = [];
+      function one(k, lines) {
+        var gp = layout(lines), ex = [];
+        gp.lines.forEach(function (l, i) { if (!gp.kind[i]) ex.push({ i: i, name: exName(noLinks(l)) }); });
+        out.push({ k: k, ex: ex });
+      }
+      if (days.length < 2) {
+        var lines = planLines(text), d1 = lines.length > 1 ? dayLine(lines[0]) : null;
+        one("", d1 ? d1.lines.concat(lines.slice(1)) : lines);
+      } else days.forEach(function (d, i) { one(i + ":", d.lines); });
+      return out;
+    }
+    if (typeof opts.shape === "function") opts.shape(logShape);
     // Workout tracks (Luke-only until Tom agrees, private.js): one workout's cards with the same logger, rest timer and
     // report, kept under key (weekKey gives this week's), and its done / in-progress state.
     // day ("Monday", My week in private.js): today's set grids start open, other days folded, and the report names the day.
