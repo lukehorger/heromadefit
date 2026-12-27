@@ -236,13 +236,17 @@
           if (dd.getDay() !== d.dow) continue;
           var s0 = dayStart(dd.getTime()), s1 = s0 + DAY;
           if (s0 + DAY <= a) continue;  // a range from the time of a call: its day's plan day is kept, window_ decides (D21)
-          if (p.from < s1 && (!p.to || p.to > s0)) out.push({ plan: p, day: d.name, dow: d.dow, sub: d.sub, lines: exLines(d.lines), date: s0 });
+          // D24 (27 Dec 2026): the plan's own send day, when it went out after noon (next week's plan sent on Sunday evening
+          // with a Sunday in it): only a workout that fills it makes it count (sentLate; window_ drops it otherwise).
+          var noon = new Date(s0); noon.setHours(12, 0, 0, 0);
+          if (p.from < s1 && (!p.to || p.to > s0)) out.push({ plan: p, day: d.name, dow: d.dow, sub: d.sub, lines: exLines(d.lines), date: s0, sentLate: p.from >= noon.getTime() });
         }
       });
     });
-    // A day two plans both cover (replaced that day): keep the newer plan's slot.
+    // A day two plans both cover (replaced that day): keep the newer plan's slot, unless it came after noon (D24): then
+    // the day was the older plan's.
     var seen = {};
-    out = out.sort(function (x, y) { return x.date - y.date || y.plan.from - x.plan.from; }).filter(function (s) {
+    out = out.sort(function (x, y) { return x.date - y.date || (x.sentLate ? 1 : 0) - (y.sentLate ? 1 : 0) || y.plan.from - x.plan.from; }).filter(function (s) {
       if (s.one) return true;
       var k = s.date + ":" + s.dow; if (seen[k]) return false; seen[k] = 1; return true;
     });
@@ -380,6 +384,7 @@
     match(h, sl, ses.filter(function (s) { return s.at >= A && s.at < b + 3 * DAY; }));
     var inWin = ses.filter(function (s) { return s.at >= a && s.at < b; });
     var mine = sl.filter(function (x) {
+      if (x.sentLate && !x.by) return false;  // D24: its send day, after noon, not filled
       if (!x.one) return afterFrom(x, a) && x.date < b;
       if (x.by) return x.by.at >= a && x.by.at < b;  // a plan without day names: the range it was done in
       if (x.plan.from >= b || (x.plan.to && x.plan.to <= a)) return false;
