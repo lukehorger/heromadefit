@@ -49,7 +49,7 @@
     var n = parseInt(hint, 10);
     if (!timed && n > 30) warn.push(n + " reads as reps");
     if (/\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:kg|kgs|lb|lbs|pounds?)\b/i.test(line)) warn.push("the number after × is read as reps, not weight");
-    if (!timed && hint && /\d\s*(?:sec|secs|seconds?)\b/i.test(line)) warn.push("seconds are written but it logs reps (write \"3 sets of 45 sec\" for a countdown)");
+    if (!timed && hint && /\d\s*(?:sec|secs|seconds?)\b/i.test(line.replace(/\b(?:rest|break)\b[^.;,]*|\d+\s*(?:sec|secs|seconds?)\s+(?:of\s+)?(?:rest|break)\b/gi, ""))) warn.push("seconds are written but it logs reps (write \"" + rows + " sets of " + hint + " sec\" for a countdown)");
     if (/\brounds?\b/i.test(line)) warn.push("rounds aren't counted, only sets");
     return { say: say + (rest ? " · " + rest : ""), warn: warn };
   }
