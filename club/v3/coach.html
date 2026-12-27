@@ -383,6 +383,11 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 .status.msg { color: var(--gold); border-color: var(--gold); }
 .ok { border: 1px solid rgba(95,237,187,.5); color: var(--done); padding: 10px; font: 500 13px/1.5 var(--mono); }
 .beltlist { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font: 500 13px/1.45 var(--mono); }
+/* D11 (27 Dec 2026): every box he types or picks in is 16px on a phone or tablet, so iPhone Safari doesn't zoom the page
+   when he taps into one (plan boxes, date and time fields, template and check-in fields). Zoom itself is never blocked. */
+@media (max-width: 899px), (pointer: coarse) {
+  #main textarea, #main select, #main input:not([type=checkbox]):not([type=radio]):not([type=range]) { font-size: 16px !important; }
+}
 </style>
 <div class="motes" id="motes" aria-hidden="true"></div>
 <div class="app wide">
