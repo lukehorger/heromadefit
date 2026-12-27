@@ -1775,10 +1775,11 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     return h("div", { class: "win" }, [h("h2", { text: "WORKOUT REPORTS" }),
       reps.length ? h("div", { class: "thread reports" }, reps.map(function (m) {
         var fresh = m.at > s0, was = old.indexOf(m) !== -1;
-        return h("div", { class: "bubble report" + (fresh ? " fresh" : ""), style: was ? "opacity:.6" : null }, [fresh ? h("span", { class: "newtag", text: "NEW" }) : null,
+        return h("div", { class: "bubble report" + (fresh ? " fresh" : ""), "data-mid": m.id || null, style: was ? "opacity:.6" : null }, [fresh ? h("span", { class: "newtag", text: "NEW" }) : null,
           was ? h("p", { class: "note", style: "margin:0 0 6px", text: name(it) + " sent an update of this report later. Only the update above counts." }) : null,
           HMFPlan(h).report(m.text, Object.assign({ at: m.at, history: it.messages, onPick: function (nm, dd) { replyAbout(it, m, nm, dd); } }, fvReport(it, m))) || m.text,
           h("div", { class: "rep-foot" }, [h("small", { text: name(it) + " · " + when(m.at) }), h("button", { type: "button", class: "rep-reply", text: "Reply", onclick: function () { replyAbout(it, m); } })]),
+          replyNote(it, m),
           srOn() ? srUnder(it, m) : null]);  // seen mark, replies and the reply box under this report (25 Dec 2026, flag)
       })) : h("p", { class: "note", style: "margin:0", text: "No workout reports yet. When " + name(it) + " finishes a workout from your plan and taps Send, the report shows here." })]);
   }
@@ -1787,15 +1788,40 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function replyAbout(it, m, nm, dd) {
     var head = String(m.text || "").split("\n").filter(function (l) { return !/^\u26A0\uFE0F?\s*CUSTOM WORKOUT/.test(l); })[0].replace(/^📋\s*WORKOUT REPORT\s*·\s*/, "").replace(/^✅\s*TRAINING LOG\s*·\s*/, "").split(" · ")[0];
     var short = function (x) { return String(x || "").replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").slice(0, 40); };
+    var t = it.token;
+    (r.replyFrom = r.replyFrom || {})[t] = m.id;  // D14: once it's sent, back to this report
     if (srOn()) {  // 25 Dec 2026 (flag seen_replies): the reply box under this report, starting with the lift if he tapped one
       r.srOpen[m.id] = true; r.srFocus = m.id;
       if (nm && !(r.srDraft[m.id] || "").trim()) r.srDraft[m.id] = short(nm) + (dd && dd !== "not done" ? " (" + String(dd).split(" · RIR")[0].slice(0, 40) + ")" : "") + ": ";
-      renderReal(); return;
+      keepRender(); return;
     }
     var pre = "Re: " + head + (nm ? " · " + short(nm) + (dd && dd !== "not done" ? " (" + String(dd).split(" · RIR")[0].slice(0, 40) + ")" : "") : "") + " — ";
-    setMsg(it.token, pre); renderReal();
+    var had = String(r.drafts[t] || ""), mine = had.replace(/^Re: [^\n]*? — /, "");  // what he'd typed stays, after the new "Re:"
+    setMsg(t, pre + mine);
+    // D14 (27 Dec 2026): on a phone, tapping a lift while reading starts the reply but keeps him where he is (no jump, no
+    // keyboard, the report list keeps its scroll); "Write it now" under the report takes him to the message box.
+    if (nm && window.matchMedia && matchMedia("(max-width: 899px), (pointer: coarse)").matches) {
+      r.replyNote = { t: t, mid: m.id, prev: had, nm: short(nm) };
+      keepRender(); return;
+    }
+    delete r.replyNote;
+    renderReal();
     var ta = document.querySelector("textarea.msg");
     if (ta) { ta.scrollIntoView({ block: "center" }); ta.focus(); try { ta.setSelectionRange(pre.length, pre.length); } catch (e) {} }
+  }
+  function keepRender() { var spot = place(); renderReal(); putBack(spot); }  // redraw where he is: page and inner scrolls
+  function replyNote(it, m) {
+    var q = r.replyNote;
+    if (!q || q.t !== it.token || q.mid !== m.id) return null;
+    var small = "width:auto;padding:6px 12px";
+    return h("div", { class: "promise", role: "status", style: "margin-top:8px" }, [
+      h("p", { style: "margin:0 0 8px", text: "Reply about " + q.nm + " started in the message box." }),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
+        h("button", { type: "button", class: "btn solid", style: small, text: "Write it now", onclick: function () {
+          delete r.replyNote; renderReal();
+          var ta = document.querySelector("textarea.msg"), v = ta ? ta.value : "";
+          if (ta) { ta.scrollIntoView({ block: "center" }); ta.focus(); try { ta.setSelectionRange(v.length, v.length); } catch (e) {} } } }),
+        h("button", { type: "button", class: "btn", style: small, text: "Undo", onclick: function () { setMsg(q.t, q.prev); delete r.replyNote; delete r.replyFrom[q.t]; keepRender(); } })])]);
   }
   // Messages with one client (18 Nov 2026): the thread, oldest first, and a box to reply.
   function messageBox(it) {
@@ -1849,9 +1875,14 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     r.busy["m" + t] = true; delete r.err["m" + t]; renderReal();
     call({ action: "coach_message", token: t, text: text }).then(function (reply) {
       delete r.busy["m" + t];
-      if (reply && reply.ok) { it.messages = reply.messages || it.messages.concat([reply.message]); setMsg(t, ""); seen(it); }
+      var back = null;
+      if (reply && reply.ok) { it.messages = reply.messages || it.messages.concat([reply.message]); setMsg(t, ""); seen(it); back = r.replyFrom && r.replyFrom[t]; if (r.replyFrom) delete r.replyFrom[t]; delete r.replyNote; }
       else r.err["m" + t] = why(reply, "That didn't send. Please try again.");
       renderReal();
+      if (back && r.open === t) {  // D14: sent a reply about a report: back to that report
+        var el = [].filter.call(document.querySelectorAll(".bubble.report"), function (b) { return b.getAttribute("data-mid") === back; })[0];
+        if (el) el.scrollIntoView({ block: "center" });
+      }
     }).catch(function () { delete r.busy["m" + t]; r.err["m" + t] = "That didn't send. Check your connection and try again."; renderReal(); });
   }
 
