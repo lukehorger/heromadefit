@@ -561,19 +561,32 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // D38 (27 Dec 2026): a call that changes something (a send, Undo, a message, Handled, a schedule…) moves r.gen on when
   // it starts and again when it ends, and r.writing counts the ones still out. The minute refresh throws away a list
   // that started before one of them finished (it would put back the old plan or drop the new message) and asks again.
-  var READS = { coach_list: 1, coach_avatar: 1, coach_video: 1, coach_seen: 1, coach_video_watched: 1, coach_push_sub: 1 };
+  var READS = { coach_list: 1, coach_avatar: 1, coach_video: 1, coach_seen: 1, coach_video_watched: 1, coach_push_sub: 1, coach_push_list: 1, coach_code: 1 };
   r.gen = 0; r.writing = 0; r.listSeq = 0; r.listing = 0; r.again = 0; r.lastList = ""; r.mine = {}; r.cids = {};
+  // D41 (27 Dec 2026): every call says which version of this page it is (pv). The script answers reload: true to a page
+  // older than it serves; a bar then asks Tom to reload (unsent plan drafts are kept on this phone). Raise PAGE_V with a
+  // change the script must be able to count on, and the script's COACH_MIN_PAGE with it.
+  var PAGE_V = "2026122701";
   function call(fields) {
     var write = !READS[fields.action];
     if (fields.action === "coach_message") fields = withCid(fields);
     if (write) { r.gen++; r.writing++; r.lastList = ""; }
-    var p = fetch(ENDPOINT, { method: "POST", body: new URLSearchParams(Object.assign({ coach: KEY }, fields)) }).then(function (res) { return res.json(); });
+    var p = fetch(ENDPOINT, { method: "POST", body: new URLSearchParams(Object.assign({ coach: KEY, pv: PAGE_V }, fields)) }).then(function (res) { return res.json(); })
+      .then(function (reply) { if (reply && reply.reload) reloadBar(); return reply; });
     if (!write) return p;
     var done = function () {
       r.gen++; r.writing = Math.max(0, r.writing - 1); r.lastList = "";
       if (!r.writing && r.again && !r.listing) { var a = r.again; r.again = 0; setTimeout(function () { load(a === 1); }, 0); }
     };
     return p.then(function (reply) { done(); if (fields.action === "coach_message") sentMsg(fields, reply); return reply; }, function (e) { done(); throw e; });
+  }
+  // The reload bar (D41): once, fixed at the top, outside the list so a redraw never removes it.
+  function reloadBar() {
+    if (document.getElementById("reload-bar")) return;
+    var bar = h("div", { id: "reload-bar", role: "alert", style: "position:fixed;left:0;right:0;top:0;z-index:98;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px 12px;background:#2a1e05;border-bottom:1px solid var(--gold);color:var(--gold);font:600 13px/1.4 var(--mono)" }, [
+      h("span", { text: "Your dashboard has been updated. Reload to keep going; unsent plans stay on this phone." }),
+      h("button", { type: "button", class: "btn", text: "Reload", onclick: function () { location.reload(); } })]);
+    document.body.appendChild(bar);
   }
   // Each message carries a client id (cid), the same one if the same text is sent again after a failed or lost reply,
   // so the script can tell a resend from a new message (it ignores the field until it learns to: Code.gs request, D38).
