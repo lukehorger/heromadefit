@@ -94,7 +94,7 @@
       if (!kind) return null;
       var at = ms(r ? r.doneAt({ at: m.at, text: text }) : m.at) || ms(m.at);
       var head = text.split("\n")[0], dm = /·\s*([A-Za-z]+)'s plan\b/.exec(head);
-      return { m: m, text: text, kind: kind, custom: custom, at: at, sentAt: ms(m.at), planDay: dm ? dm[1] : "",
+      return { it: it, m: m, text: text, kind: kind, custom: custom, at: at, sentAt: ms(m.at), planDay: dm ? dm[1] : "",
         items: kind === "report" && r ? r.reportItems(text) : [] };
     }).filter(Boolean).sort(function (x, y) { return x.at - y.at; });
   }
@@ -104,9 +104,13 @@
       .map(function (p) { return { text: String(p.text), from: ms(p.sent_at), to: ms(p.replaced_at) }; });
     if (it.training && it.training.plan) list.push({ text: String(it.training.plan), from: ms(it.training.sent_at), to: 0, current: true });
     list.sort(function (a, b) { return a.from - b.from; });
+    // A plan replaced within 30 minutes (sent again with a fix, 27 Dec 2026) is the same plan: only the later one counts.
+    list = list.filter(function (p, i) { var nx = list[i + 1]; return !(nx && nx.from - p.from < SAME_PLAN); });
     list.forEach(function (p, i) { var nx = list[i + 1]; if (nx && (!p.to || p.to > nx.from)) p.to = nx.from; });
     return list;
   }
+  var SAME_PLAN = 30 * 60000;
+  function liveAt(p, t) { return t >= p.from && (!p.to || t < p.to); }
   function exLines(lines) { return (lines || []).filter(function (l) { return /[a-z]{3}/i.test(l) && !/^\s*(?:rest|take)\b.*\d/i.test(l); }); }
   // Planned sessions in [a, b): one per named day of the plan in effect that day (each weekday falls once in 7 days), or
   // one for a plan without day names (sent in the window, or still open from before it).
@@ -122,8 +126,8 @@
         else {
           var ex = exLines(lines);
           if (!ex.length) return;
-          if (p.from < a) {  // from before the window: only while not yet done
-            var doneBefore = ses.some(function (s) { return s.kind === "report" && !s.custom && s.at >= p.from && s.at < a && overlap(r, s, ex) >= Math.max(1, Math.ceil(ex.length / 2)); });
+          if (p.from < a) {  // from before the window: only while not yet done (a workout reported while it was the plan)
+            var doneBefore = ses.some(function (s) { return s.kind === "report" && !s.custom && s.at < a && liveAt(p, s.at); });
             if (doneBefore) return;
           }
           out.push({ plan: p, day: "", dow: -1, sub: one ? one.name : "", lines: ex, date: Math.max(dayStart(p.from), a), one: true });
@@ -147,9 +151,10 @@
     });
     return out;
   }
+  // How many of these plan lines the report did. A report names each exercise as its card does (exName), "A1 " first in a superset.
   function overlap(r, s, lines) {
-    var done = s.items.filter(function (x) { return x.did && x.did !== "not done"; });
-    return lines.filter(function (l) { return done.some(function (x) { return r.sameEx(x.name, l); }); }).length;
+    var done = s.items.filter(function (x) { return x.did && x.did !== "not done"; }).map(function (x) { return String(x.name).replace(/^[A-H]\d\s+/, ""); });
+    return lines.filter(function (l) { var nm = r.exName ? r.exName(l) : l; return done.some(function (x) { return r.sameEx(x, nm) || r.sameEx(x, l); }); }).length;
   }
   // Each report to at most one planned session: the day it names ("Monday's plan") first, then the most exercises in
   // common (at least half the day's), then the nearest day. Custom workouts and other training never count toward the plan.
@@ -161,15 +166,29 @@
       sl.forEach(function (x) {
         if (x.by) return;
         var named = s.planDay && x.day && s.planDay.toLowerCase() === x.day.toLowerCase() && s.at >= x.plan.from - DAY && (!x.plan.to || s.at < x.plan.to + 7 * DAY);
+        // A plan without day names: any workout reported while it was the plan is its session (27 Dec 2026).
+        var live = x.one && !s.planDay && liveAt(x.plan, s.at);
         var hit = x.lines.length ? overlap(r, s, x.lines) : 0, need = Math.max(1, Math.ceil(x.lines.length / 2));
-        if (!named && hit < need) return;
-        var score = (named ? 1000 : 0) + (x.lines.length ? 100 * hit / x.lines.length : 0) - Math.abs(s.at - x.date) / DAY;
+        if (!named && !live && hit < need) return;
+        var score = (named ? 1000 : 0) + (live ? 500 : 0) + (x.lines.length ? 100 * hit / x.lines.length : 0) - Math.abs(s.at - x.date) / DAY;
         if (score > bestScore || !best) { best = x; bestScore = score; }
       });
-      if (best) { best.by = s; s.slot = best; }
+      if (best) { best.by = s; s.slot = best; return; }
+      // A day of the plan that came before the plan did (sent Wednesday: Monday and Tuesday weren't planned this week), done
+      // later anyway ("Tuesday's plan" on Friday): it counts as planned and done, shown as moved to the day it was done.
+      var p = plans(s.it).filter(function (q) { return liveAt(q, s.at); })[0];
+      if (!p) return;
+      var days = r.planDays(p.text).filter(function (d) { return d.dow >= 0; }), d = null;
+      if (s.planDay) d = days.filter(function (x) { return x.name.toLowerCase() === s.planDay.toLowerCase(); })[0];
+      if (!d) d = days.filter(function (x) { var ls = exLines(x.lines); return ls.length && overlap(r, s, ls) >= Math.max(1, Math.ceil(ls.length / 2)); })[0];
+      if (!d || sl.some(function (x) { return x.plan.from === p.from && x.dow === d.dow; })) return;
+      var late = { plan: p, day: d.name, dow: d.dow, sub: d.sub, lines: exLines(d.lines), date: dayStart(s.at), late: true, by: s };
+      sl.push(late); s.slot = late;
     });
+    sl.sort(function (x, y) { return x.date - y.date || x.dow - y.dow; });
   }
   function slotState(x, now) {
+    if (x.late) return "moved";
     if (x.by) return dayStart(x.by.at) === x.date || x.one ? "done" : "moved";
     var today = dayStart(now || Date.now());
     return x.date < today ? "skip" : "wait";
@@ -264,12 +283,12 @@
     for (var t = sp.a; t < sp.b; t += DAY) (function (t0) {
       var kids = [h("h4", { text: dDay(t0) + (t0 === dayStart(now) ? " · today" : "") })];
       sl.filter(function (x) { return (x.one && x.by ? dayStart(x.by.at) : x.date) === t0; }).forEach(function (x) {
-        var st = slotState(x, now), lab = x.one ? "Plan" : x.day + (x.sub ? " · " + x.sub : "");
-        kids.push(h("div", { class: "wv-chip wv-" + st }, [lab, h("small", { text: st === "done" ? "✓ done" : st === "moved" ? "done " + dDay(x.by.at) : st === "skip" ? "not done" : "not logged yet" })]));
+        var st = slotState(x, now), lab = x.one ? "Your plan of " + dDay(x.plan.from) : x.day + (x.sub ? " · " + x.sub : "");
+        kids.push(h("div", { class: "wv-chip wv-" + st }, [lab, h("small", { text: st === "done" ? "✓ done" : x.late ? "✓ done (moved here)" : st === "moved" ? "done " + dDay(x.by.at) : st === "skip" ? "not done" : "not logged yet" })]));
       });
       ses.filter(function (s) { return dayStart(s.at) === t0; }).forEach(function (s) {
         var x = s.slot;
-        if (x && (x.one || (slotState(x, now) === "done" && x.date === t0))) return;  // shown as its plan day above
+        if (x && (x.one || x.late || (slotState(x, now) === "done" && x.date === t0))) return;  // shown as its plan day above
         kids.push(h("div", { class: "wv-chip wv-" + (x ? "moved" : "extra") }, [s.kind === "log" ? logTitle(s) : s.custom ? "Own workout" : x ? (x.one ? "Plan" : x.day) : "Extra workout",
           h("small", { text: x ? "moved here" : s.custom ? "not your plan" : s.kind === "log" ? "other training" : "not in your plan" })]));
       });
@@ -283,12 +302,12 @@
       planBox = h("div", { class: "win wv-sec" }, [h("h2", { text: "YOUR PLAN AGAINST WHAT " + nm.toUpperCase() + " DID" }),
         h("ul", { class: "wv-plan" }, sl.map(function (x) {
           var st = slotState(x, now);
-          var said = st === "done" ? "✓ Done " + dShort(x.by.at) : st === "moved" ? "Moved · done " + dShort(x.by.at) + " instead of " + dShort(x.date) : st === "skip" ? "Not done" : "Today · not logged yet";
-          return h("li", {}, [h("span", {}, [h("b", { text: x.one ? "Your plan" + (x.sub ? " · " + x.sub : "") : x.day + " " + dDay(x.date).replace(/^\w+\s/, "") }),
+          var said = x.late ? "Done " + dShort(x.by.at) + " · your plan came " + dShort(x.plan.from) + ", after " + x.day : st === "done" ? "✓ Done " + dShort(x.by.at) : st === "moved" ? "Moved · done " + dShort(x.by.at) + " instead of " + dShort(x.date) : st === "skip" ? "Not done" : "Today · not logged yet";
+          return h("li", {}, [h("span", {}, [h("b", { text: x.one ? "Your plan of " + dShort(x.plan.from) + (x.sub ? " · " + x.sub : "") : x.late ? x.day : x.day + " " + dDay(x.date).replace(/^\w+\s/, "") }),
               x.sub && !x.one ? h("span", { class: "note", text: " · " + x.sub }) : null]),
             h("span", {}, [h("span", { class: "wv-st wv-" + st, text: said }),
-              h("span", { class: "note", style: "display:block", text: x.lines.length + (x.lines.length === 1 ? " exercise" : " exercises") +
-                (x.by ? " · " + x.by.items.filter(function (y) { return y.did && y.did !== "not done"; }).length + " done" : "") })])]);
+              h("span", { class: "note", style: "display:block", text: x.by ? x.by.items.filter(function (y) { return y.did && y.did !== "not done"; }).length + " of " + x.by.items.length + " exercises done"
+                : x.lines.length + (x.lines.length === 1 ? " exercise" : " exercises") })])]);
         })),
         changed.length ? h("p", { class: "note", style: "margin:8px 0 0", text: (changed.length === 1 ? "New plan sent " : "New plans sent ") + changed.map(function (p) { return dShort(p.from); }).join(", ") + "." } ) : null]);
     } else planBox = h("p", { class: "note", style: "margin:0", text: it.training ? "Your plan has no set days for these dates, so each workout is listed as it came." : "No training plan sent yet." });
@@ -322,7 +341,7 @@
   }
   function sessionCard(h, r, s, o) {
     var lines = s.text.split("\n"), head = lines[0], x = s.slot, hooks = o.video ? o.video(s.m) : null;
-    var what = s.custom ? "Their own workout · not your plan" : x ? (x.one ? "Your plan" : x.day + "'s plan") + (dayStart(s.at) !== x.date && !x.one ? " · moved from " + dDay(x.date) : "") : s.planDay ? s.planDay + "'s plan" : "Not matched to a plan day";
+    var what = s.custom ? "Their own workout · not your plan" : x ? (x.one ? "Your plan of " + dDay(x.plan.from) : x.day + "'s plan") + (x.late ? " · done later (your plan came " + dDay(x.plan.from) + ")" : dayStart(s.at) !== x.date && !x.one ? " · moved from " + dDay(x.date) : "") : s.planDay ? s.planDay + "'s plan" : "Not matched to a plan day";
     var kids = [h("h3", {}, [dShort(s.at), h("small", { text: what })])];
     if (dayStart(s.sentAt) !== dayStart(s.at)) kids.push(h("p", { class: "wv-line", text: "Sent " + dShort(s.sentAt) + ", " + clockOf(s.sentAt) }));
     lines.slice(1).forEach(function (l) {
