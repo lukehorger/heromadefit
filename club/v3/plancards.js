@@ -448,7 +448,8 @@
   var tcOpen = null;  // Watch Coach Tom: closes the one open player (preview only)
   // 27 Dec 2026 (F10, F12, F15): "N rounds of" too, "of a 60 second", a weight after it ("6x 100lb sandbag" → "sandbag"),
   // and a bare hold time ("45 second hollow hold"; not "10 minutes of …", an EMOM). A number before kg/lb is never reps.
-  var PRESCRIPTION = /^(?:\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?(?![\d.]|\s*(?:kgs?|lbs?|pounds?)\b)(?:\s*-?\s*(?:seconds?|secs?|minutes?|mins?|reps?)\b)?|\d+(?:\s*[-–]\s*\d+)?\s+(?:sets?|rounds?)\s+of(?:\s+(?:an?\s+)?\d+(?:\s*[-–]\s*\d+)?(?![\d.]|\s*(?:kgs?|lbs?|pounds?)\b)(?:\s*-?\s*(?:seconds?|secs?|minutes?|mins?|reps?)\b)?)?|\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:seconds?|secs?|minutes?|mins?)\b(?!\s+(?:of|circuit|emom|amrap|run|jog|walk|rest|break)\b)|\d+\s*[x×](?=\s))\s*(?:\d+(?:\.\d+)?\s*(?:kgs?|lbs?|pounds?)\b\s*)?/i;
+  // D7: "3xAMRAP", "3 x max reps", "3x to failure" too ("3 x AMRAP push ups" → "Push ups").
+  var PRESCRIPTION = /^(?:(?:[2-9]|\d{2,})\s*(?:sets?\s*)?[x×]\s*(?:AMRAP|max(?:\s+reps?)?|(?:to\s+)?failure)\b|\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?(?![\d.]|\s*(?:kgs?|lbs?|pounds?)\b)(?:\s*-?\s*(?:seconds?|secs?|minutes?|mins?|reps?)\b)?|\d+(?:\s*[-–]\s*\d+)?\s+(?:sets?|rounds?)\s+of(?:\s+(?:an?\s+)?\d+(?:\s*[-–]\s*\d+)?(?![\d.]|\s*(?:kgs?|lbs?|pounds?)\b)(?:\s*-?\s*(?:seconds?|secs?|minutes?|mins?|reps?)\b)?)?|\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:seconds?|secs?|minutes?|mins?)\b(?!\s+(?:of|circuit|emom|amrap|run|jog|walk|rest|break)\b)|\d+\s*[x×](?=\s))\s*(?:\d+(?:\.\d+)?\s*(?:kgs?|lbs?|pounds?)\b\s*)?/i;
 
   // --- One name per exercise (Luke, 25 Dec 2026: "instead of saying 5 sets till failure perfect pull-ups, it knows to
   // match that to pull-ups… grouped by muscle category… Hevy organizes in a cooler way") ---------------------------------
@@ -1382,6 +1383,8 @@
         if ((t = new RegExp("^\\s+(?:an?\\s+)?(?:" + PLAN_WT + "\\s*)?(?:for\\s+)?" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(tail))) {
           reps = t[1]; unit = t[2] || ""; end += t[0].length;
         } else if ((t = /(\d+(?:\s*[-–]\s*\d+)?)\s*reps?\b/i.exec(tail))) { reps = t[1]; end += t.index + t[0].length; }  // "of 34kg for 12 reps"
+      } else if ((m = /(?:^|[^\w.])(\d+)\s*(?:sets?\s*)?[x×]\s*(?=AMRAP\b|max\b|(?:to\s+|till?\s+|until\s+)?failure\b)/i.exec(s))) {
+        sets = +m[1]; at = m.index;                                                                                    // D7: "3xAMRAP", "3 x AMRAP", "3x max": 3 sets, no rep target
       } else if ((m = new RegExp("(?:^|[^\\w.])(\\d+)\\s*[x×](?=\\s|$)|(?:^|\\s)[x×]\\s*(\\d+)\\b" + PLAN_NW + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {  // "6x 100lb sandbag", "swing x30", "plank x 45 sec"
         reps = m[1] || m[2]; unit = m[2] ? m[3] || "" : ""; at = m.index; end = m.index + m[0].length;
       }
@@ -1860,7 +1863,7 @@
     // failure", "2 sets of chair dips to complete failure". planEnd = where his "2x20" ends in the line (0: none).
     // Returns "all" (every set: no flag for the exercise), "last" (the last planned set), "extra" (only sets after the
     // planned ones, already left out) or "" (none).
-    var AMRAP_RE = /AMRAP\b|\bmax(?:imum)?\s+(?:set|reps?|effort)\b|\bmax\s+out\b|\b(?:to|till|til|until|will)\s+(?:complete\s+|total\s+|full\s+)?failure\b|\bas\s+many\s+(?:reps\s+)?as\s+(?:possible|you\s+can)\b/i;
+    var AMRAP_RE = /AMRAP\b|\b\d+\s*(?:sets?\s*)?[x×]\s*(?:max|failure)\b|\bmax(?:imum)?\s+(?:set|reps?|effort)\b|\bmax\s+out\b|\b(?:to|till|til|until|will)\s+(?:complete\s+|total\s+|full\s+)?failure\b|\bas\s+many\s+(?:reps\s+)?as\s+(?:possible|you\s+can)\b/i;
     function amrapOf(line, planEnd) {
       var s = String(line || ""), m = AMRAP_RE.exec(s);
       if (!m) return "";
