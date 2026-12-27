@@ -907,7 +907,7 @@
         return [head, label, when, preview ? notesSaid([lines]) : null, c1.carried ? carriedNote(one ? one.dow : -1) : null].filter(Boolean)
           .concat(exerciseList(lines, c1.key, one ? one.name : "", { hideTitle: !!(one && one.keep) }));
       }
-      var today = new Date().getDay();
+      var today = new Date().getDay(), numOpen = false;  // D4: the first "Day N" not done yet starts open
       if (!preview) autoUnit(p.text);
       return [head, when, preview ? notesSaid(days.map(function (d) { return d.lines; })) : null].filter(Boolean).concat(days.map(function (d, i) {
         var cl = carryLog(key && key + i + ":", prevKey && prevKey + i + ":", d.lines), k = cl.key;  // last week's unsent workout (27 Dec 2026)
@@ -917,7 +917,7 @@
         var badge = dayBadge(st), sentLine = h("p", { class: "tp-sent", hidden: true }), summary;
         var box = h("details", { class: "tp-day" + (st.st === "done" ? " is-done" : "") }, [summary = h("summary", { onclick: function () { if (dk) rememberDay(dk, !box.open); } }, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null,
             badge, d.sub ? h("span", { class: "tp-focus", text: d.sub }) : null]),
-          d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null, cl.carried && st.st !== "done" && st.st !== "sending" ? carriedNote(d.dow) : null, sentLine].concat(exerciseList(d.lines, k, d.dow >= 0 ? d.name : "")));
+          d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null, cl.carried && st.st !== "done" && st.st !== "sending" ? carriedNote(d.dow) : null, sentLine].concat(exerciseList(d.lines, k, d.dow >= 0 || d.num ? d.name : "")));
         // The badge and the "Report sent" line follow ticks, saves and the videos without a redraw (25 Dec 2026).
         function refresh() {
           var x = status(), nb = dayBadge(x);
@@ -928,6 +928,7 @@
         if (k) dayRefresh[k] = refresh;
         if (dk && dk in mem) box.open = !!mem[dk];  // what they chose this session (25 Dec 2026)
         else if (d.dow === today || (preview && i === 0)) box.open = true;
+        else if (!preview && d.num && d.dow < 0 && !numOpen && st.st !== "done" && st.st !== "sending") box.open = numOpen = true;
         return box;
       }));
     }
@@ -1061,7 +1062,31 @@
       return d[a.length][b.length];
     }
     // "Tuesday: Easy run" → {name "Tuesday", sub "Easy run"}; a longer or numbered rest becomes its first exercise.
+    // 27 Dec 2026 (D4): "Day 1: Push", "Day 2 - Pull", "Day 3", "Workout A", "Session 2 (Friday)", "Day 1 upper body" are
+    // day headings too, not exercises. → {name "Day 1", dow -1, sub "Push", lines: [], num 1} (num: Tom's order, A = 1).
+    // A weekday named with it gives the day its weekday ("Day 1 - Monday", "Day 1 (Mon): Push", "Monday - Day 1: Push"
+    // → name "Monday", dow 1, sub "Day 1 · Push", num 1). A plain "Day N" has no weekday (dow -1): whoever counts the
+    // week maps num onto it. Nothing else changes: a line with Tom's numbers after "Day 1:" is its first exercise.
     function dayLine(l) {
+      var NUM_DAY = /^(day|workout|session)\s*#?\s*(\d{1,2}|[a-f])(?![\w'])\s*(?:\(\s*([a-z]+)\.?\s*\))?\s*(?:([:\-\u2013\u2014.)])\s*(.*?)|\s+(.*?))?\s*$/i;
+      function numDay(l) {
+        var m = NUM_DAY.exec(String(l || "").trim());
+        if (!m) return null;
+        var num = /\d/.test(m[2]) ? parseInt(m[2], 10) : m[2].toLowerCase().charCodeAt(0) - 96, rest = (m[5] != null ? m[5] : m[6] || "").trim();
+        if (!(num >= 1 && num <= 14) || (/^[a-f]$/i.test(m[2]) && !/^(?:workout|session)$/i.test(m[1]))) return null;  // "Day A": not a day
+        // No colon or dash ("Day 1 upper body"): only a short label, never a sentence ("Day 2 of the plan, rest 3 minutes").
+        if (m[6] != null && (/[\d,;!?]/.test(rest) || rest.split(/\s+/).length > 4)) return null;
+        if (/[-\u2013]/.test(m[4] || "") && /^\d/.test(rest)) return null;  // "Day 1-3 …": a range, not a heading
+        var dw = function (w) { w = String(w || "").toLowerCase(); return /^(sun|mon|tues?|wed|thur?s?|fri|sat)$/.test(w) || DAYS.indexOf(w) >= 0 ? DOW.indexOf(w.slice(0, 3)) : -1; };
+        var dow = dw(m[3]), wd = /^([a-z]+)\b\s*(?:[:\-\u2013\u2014,.]\s*)?(.*)$/i.exec(rest);
+        if (dow < 0 && wd && dw(wd[1]) >= 0) { dow = dw(wd[1]); rest = wd[2].trim(); }
+        var label = m[1].replace(/^./, function (c) { return c.toUpperCase(); }).replace(/^(.)(.*)$/, function (_, a, b) { return a + b.toLowerCase(); }) + " " + m[2].toUpperCase();
+        var d = { name: label, dow: dow, sub: "", lines: [], num: num };
+        if (rest) { if (rest.length <= 40 && !/\d/.test(rest)) d.sub = rest.replace(/^./, function (c) { return c.toUpperCase(); }); else d.lines.push(rest); }
+        if (dow >= 0) { d.sub = label + (d.sub ? " · " + d.sub : ""); d.name = DAYS[dow].replace(/^./, function (c) { return c.toUpperCase(); }); }
+        return d;
+      }
+      var nd = numDay(l); if (nd) return nd;  // D4
       var m = /^([a-z]+)'?s?\.?\s*(?:[:\-\u2013\u2014]\s*(.*))?$/i.exec(l);
       if (!m || !(m[2] != null || l.length <= 12)) return null;
       var w = m[1].toLowerCase(), dow = -1;
@@ -1072,7 +1097,8 @@
       }
       if (dow < 0) return null;
       var d = { name: w.length >= 5 ? DAYS[dow].replace(/^./, function (c) { return c.toUpperCase(); }) : m[1].replace(/^./, function (c) { return c.toUpperCase(); }), dow: dow, sub: "", lines: [] };
-      var rest = (m[2] || "").trim();
+      var rest = (m[2] || "").trim(); nd = rest ? numDay(rest) : null;
+      if (nd && nd.dow < 0 && !nd.lines.length) { d.sub = nd.name + (nd.sub ? " · " + nd.sub : ""); d.num = nd.num; return d; }  // "Monday - Day 1: Push" (D4)
       if (rest) { if (rest.length <= 40 && !/\d/.test(rest)) d.sub = rest.replace(/^./, function (c) { return c.toUpperCase(); }); else d.lines.push(rest); }
       return d;
     }
@@ -1084,7 +1110,7 @@
         else if (cur) cur.lines.push(l);
         else { cur = { name: "Before the week", dow: -1, sub: "", lines: [l] }; out.push(cur); }
       });
-      return out.filter(function (d) { return d.dow >= 0; }).length >= 2 ? out : [];
+      return out.filter(function (d) { return d.dow >= 0 || d.num > 0; }).length >= 2 ? out : [];  // D4: "Day 1", "Day 2" count
     }
     // "Next go into decline push ups, elevate…" → bold "Decline push ups", then the rest; numbers in gold.
     // 27 Dec 2026 (F15): "Now do 3 rounds of …", "Begin with …", "Burn out with …", "Exercise 3 is a 45 second hollow hold".
@@ -1132,6 +1158,10 @@
         k = key; x = dayStatus(k, lines, dow, t);
       } else {
         var di = -1; days.forEach(function (d, j) { if (di < 0 && d.dow === t) di = j; });
+        if (di < 0) days.forEach(function (d, j) {  // D4: a "Day 2" with no weekday: the one ticked today
+          var st = 0; try { st = +localStorage.getItem(key + j + ":t") || 0; } catch (e) {}
+          if (di < 0 && d.num && d.dow < 0 && st && new Date(st).toDateString() === new Date().toDateString()) di = j;
+        });
         if (di < 0) return null;
         k = key + di + ":"; lines = days[di].lines; x = dayStatus(k, lines, t, t);
         if (x.st === "going" && reportedThisWeek(lines)) return null;  // the badge says ✓ DONE
@@ -1152,7 +1182,8 @@
     // 27 Dec 2026: Tom's notes, headings and a round block's header keep their places but aren't exercises (layout()).
     function exerciseList(raw, key, day, lo) {
       // Release B (23 Dec 2026): today's set grids start open (fewer taps mid-workout); other days start folded.
-      var openDefault = !day || DOW.indexOf(String(day).slice(0, 3).toLowerCase()) === new Date().getDay();
+      // A "Day 1" (D4) has no weekday, so its grids start open as a one-day plan's do.
+      var openDefault = !day || /^(?:day|workout|session)\s/i.test(day) || DOW.indexOf(String(day).slice(0, 3).toLowerCase()) === new Date().getDay();
       var gp = layout(raw), lines = gp.lines, kind = gp.kind;
       var done = lines.map(function (_, i) { try { return !!key && !kind[i] && localStorage.getItem(key + i) === "1"; } catch (e) { return false; } });
       var fb = key && opts.send ? loadFb(key) : null;
@@ -2882,7 +2913,7 @@
           var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
           var loose = !one && lines.length > 1 && typeof looseDay === "function" ? looseDay(lines[0]) : null, nm = one ? one.name : loose ? loose.name : "";  // F3
           list = [{ name: nm, day: nm, lines: one ? one.lines.concat(lines.slice(1)) : lines, sfx: "" }];
-        } else list = days.map(function (d, i) { return { name: d.name, day: d.dow >= 0 ? d.name : "", lines: d.lines, sfx: i + ":" }; });
+        } else list = days.map(function (d, i) { return { name: d.name, day: d.dow >= 0 || d.num ? d.name : "", lines: d.lines, sfx: i + ":" }; });  // D4: "Day 2" too
         mons.forEach(function (mon, w) { list.forEach(function (d) {
           var k = "hmf-tp:" + p.sent_at + ":w" + mon + ":" + d.sfx;
           if (seen[k] || dayState(k) !== "going" || (!w && reportedThisWeek(d.lines))) return;
