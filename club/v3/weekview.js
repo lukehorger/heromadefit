@@ -197,6 +197,15 @@
   }
   var SAME_PLAN = 30 * 60000;
   function liveAt(p, t) { return t >= p.from && (!p.to || t < p.to); }
+  // D3 (27 Dec 2026): a plan without weekday names that is more than one session ("Day 1 / Day 2 / Day 3", "Workout A /
+  // Workout B") or a weekly target ("do this 3 times a week") has no planned days to count: one workout read as the whole
+  // week ("1 of 1"), or "0 of 0". Such a plan gives no slots; Tom sees the workouts logged instead. (Later: read "Day N"
+  // as sessions and "x times a week" as a weekly target.) A single workout without day names still counts once.
+  var SESSION_HEAD = /^\s*(?:day|session|workout)\s*(?:\d{1,2}|one|two|three|four|five|six|seven|[a-f])\b/i;
+  var PER_WEEK = /\b(?:\d|one|two|three|four|five|six|seven)\s*(?:x|times|days|sessions|workouts)\s*(?:a|per|each|every|this)\s+week\b|\b(?:once|twice)\s+(?:a|per|each|every)\s+week\b/i;
+  function unscheduled(r, text) {
+    return r.planLines(text).filter(function (l) { return SESSION_HEAD.test(l); }).length >= 2 || PER_WEEK.test(String(text || ""));
+  }
   function exLines(lines) { return (lines || []).filter(function (l) { return /[a-z]{3}/i.test(l) && !/^\s*(?:rest|take)\b.*\d/i.test(l); }); }
   // Planned sessions in [a, b): one per named day of the plan in effect that day (each weekday falls once in 7 days), or
   // one for a plan without day names (sent in the window, or still open from before it).
@@ -209,6 +218,7 @@
       if (!days.length) {
         var lines = r.planLines(p.text), one = lines.length > 1 ? r.dayLine(lines[0]) : null;
         if (one && one.dow >= 0) days = [{ name: one.name, dow: one.dow, sub: one.sub, lines: one.lines.concat(lines.slice(1)) }];
+        else if (unscheduled(r, p.text)) return;  // D3: sessions without days, or a weekly target: nothing to count as planned
         else {
           var ex = exLines(lines);
           if (!ex.length) return;
