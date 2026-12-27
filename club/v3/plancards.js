@@ -1047,6 +1047,7 @@
       var secs = plan && plan[3] ? "SEC" : "REPS", timed = secs === "SEC", sides = timed && /\b(?:each|per|every)\s+(?:side|arm|leg)\b|\bboth sides\b/i.test(line || "");
       ex.kind = timed ? (sides ? "each" : "sec") : "";
       ex.plan = plan ? plan[2].replace(/\s+/g, "") : "";  // Tom's reps or seconds ("6-8"), for the "above plan" flag
+      ex.planSets = plan ? parseInt(plan[1], 10) || 0 : 0;  // how many sets the range is for ("2x20, then 1 set to failure": 2)
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
@@ -1438,7 +1439,9 @@
     // and seconds: {above: "did 10–12, plan 6–8 reps", below: "did 4–5, plan 6–8 reps"}, each only when it happened.
     function rangeFlags(ex) {
       var bounds = String(ex.plan || "").split(/[-–]/).map(Number).filter(function (n) { return n > 0; });
-      var vals = (ex.sets || []).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
+      // Only Tom's planned sets count (Luke, 26 Dec 2026): "2x20 with the bar, then a max set at 95" read the max set of 9
+      // as "Below plan: did 9, plan 20". Extra sets (a max set, a bonus set) are never above or below plan.
+      var vals = (ex.planSets > 0 ? (ex.sets || []).slice(0, ex.planSets) : (ex.sets || [])).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
       if (!bounds.length || !vals.length) return {};
       var top = Math.max.apply(null, bounds), bottom = Math.min.apply(null, bounds), plan = ex.plan.replace(/-/g, "–") + (ex.kind ? " sec" : " reps");
       function span(list) { var hi = Math.max.apply(null, list), lo = Math.min.apply(null, list); return "did " + (lo === hi ? hi : lo + "–" + hi) + ", plan " + plan; }
