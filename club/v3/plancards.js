@@ -1298,7 +1298,8 @@
     var PLAN_TU = "(seconds?|secs?|s|minutes?|mins?)\\b";
     function planOf(line, gSets) {
       var s = String(line || ""), m, t, sets = 0, reps = "", unit = "", end = 0, at = -1, N = "(\\d+(?:\\s*[-–]\\s*\\d+)?)" + PLAN_NW;
-      if ((m = new RegExp("(\\d+)\\s*[x×]\\s*" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {          // 3x8, 3x6-8, 3x30 sec
+      // 27 Dec 2026: "3 sets x 45 sec" too (it logged 45 reps); "3 x 45 sec", "3 × 45 s", "3x45secs" were already timed.
+      if ((m = new RegExp("(\\d+)\\s*(?:(?:sets?|rounds?)\\s*)?[x×]\\s*" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {          // 3x8, 3x6-8, 3x30 sec
         sets = +m[1]; reps = m[2]; unit = m[3] || ""; at = m.index; end = m.index + m[0].length;
       } else if ((m = /(\d+)\s+(?:sets?|rounds?)\s+of\b/i.exec(s))) {                                               // 3 sets / rounds of …
         sets = +m[1]; at = m.index; end = m.index + m[0].length;
@@ -1306,8 +1307,8 @@
         if ((t = new RegExp("^\\s+(?:an?\\s+)?(?:" + PLAN_WT + "\\s*)?(?:for\\s+)?" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(tail))) {
           reps = t[1]; unit = t[2] || ""; end += t[0].length;
         } else if ((t = /(\d+(?:\s*[-–]\s*\d+)?)\s*reps?\b/i.exec(tail))) { reps = t[1]; end += t.index + t[0].length; }  // "of 34kg for 12 reps"
-      } else if ((m = new RegExp("(?:^|[^\\w.])(\\d+)\\s*[x×](?=\\s|$)|(?:^|\\s)[x×]\\s*(\\d+)\\b" + PLAN_NW, "i").exec(s))) {  // "6x 100lb sandbag", "swing x30"
-        reps = m[1] || m[2]; at = m.index; end = m.index + m[0].length;
+      } else if ((m = new RegExp("(?:^|[^\\w.])(\\d+)\\s*[x×](?=\\s|$)|(?:^|\\s)[x×]\\s*(\\d+)\\b" + PLAN_NW + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {  // "6x 100lb sandbag", "swing x30", "plank x 45 sec"
+        reps = m[1] || m[2]; unit = m[2] ? m[3] || "" : ""; at = m.index; end = m.index + m[0].length;
       }
       if (!sets && (m = /(\d+)\s+(?:sets?|rounds?)\b/i.exec(s))) { sets = +m[1]; if (at < 0) at = m.index; }       // "Ring skullcrushers 3 sets", "for 3 rounds"
       if (!reps && (m = /(\d+(?:\s*[-–]\s*\d+)?)\s*reps?\b/i.exec(s))) { reps = m[1]; end = m.index + m[0].length; if (at < 0) at = m.index; }  // "Upright row 15 reps"
@@ -2738,7 +2739,7 @@
     // kg plans log in kg (F13, 27 Dec 2026): a phone that never picked lb or kg, with nothing logged in lb (no set typed
     // on it, no report saying "lb ×"), takes kg once when most of Tom's weights are in kg. The LB ⇄ KG switch still works.
     function autoUnit(text) {
-      if (typeof ON_WEIGHT === "undefined" || !ON_WEIGHT) return;
+      if (typeof ON_WEIGHT === "undefined" || !ON_WEIGHT || !opts.history) return;  // only the client's own page (not Tom's "Logs as" check)
       try {
         if (localStorage.getItem("hmf-unit")) return;
         var kg = (String(text).match(/\d\s*(?:kgs?|kilos?)\b/gi) || []).length, lb = (String(text).match(/\d\s*(?:lbs?|pounds?)\b/gi) || []).length;
