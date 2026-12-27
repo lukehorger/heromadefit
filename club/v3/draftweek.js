@@ -10,8 +10,14 @@
 // Each changed line keeps Tom's words and gets " — this week: …" added (a second draft replaces that part). Lines with
 // no report (or warm-ups, cool-downs, runs and timed holds) stay as they are. Nothing goes to the client until he taps
 // Send (coach_send with via 'draft'); "Put it in the plan box" moves it to his normal training plan box instead.
+// Sets to failure and AMRAP sets (F34, 27 Dec 2026): judged by their own reps, never as "reps to spare" or as below a
+// rep target. "5 sets till failure perfect pull ups" → "beat 36 total reps" (last: 9, 8, 7, 6, 6 = 36 reps, before 33);
+// "2x20 with barbell 1xAMRAP with 95lbs" → the 2x20 by the usual rules at its own weight, then "max set: beat 9 reps at
+// 95 lb". Tom's numbers stay as he wrote them; a lighter load only ever comes from pain or the planned sets.
 (function (g) {
   "use strict";
+  // On/off switches (27 Dec 2026; set false and bump ?v= to switch one off):
+  var ON_FAILURE = true;  // F34: sets to failure and AMRAP sets get their own progression (above)
   var REPORT = /^📋 WORKOUT REPORT/;
   var SKIP = /\b(warm[\s-]?up|cool[\s-]?down|stretch|mobility|run|jog|walk|ride|bike|swim|row(?:ing)? machine|rest day)\b/i;
   var TAG = /\s+—\s+this week:.*$/;
@@ -25,7 +31,7 @@
     st.textContent =
       ".dw-ch{margin:0 0 10px;padding:0;list-style:none;display:grid;gap:6px}" +
       ".dw-ch li{font:400 14px/1.4 var(--body);color:var(--text);border-left:3px solid var(--frame-dim);padding-left:8px}" +
-      ".dw-ch li.up{border-color:var(--done)}.dw-ch li.hold{border-color:var(--gold)}.dw-ch li.down,.dw-ch li.pain{border-color:var(--warn)}" +
+      ".dw-ch li.max{border-color:var(--ice)}.dw-ch li.up{border-color:var(--done)}.dw-ch li.hold{border-color:var(--gold)}.dw-ch li.down,.dw-ch li.pain{border-color:var(--warn)}" +
       ".dw-ch li b{font-weight:700}.dw-ch li small{display:block;font:500 11px var(--mono);color:var(--muted)}" +
       "textarea.dw-t{width:100%;min-height:220px;resize:vertical;background:rgba(3,5,11,.6);color:var(--text);border:1px solid var(--gold-dim);padding:10px;font:400 15px/1.5 var(--body)}" +
       ".dw-acts{display:grid;gap:8px;margin-top:10px}.dw-err{color:var(--warn);font:600 13px var(--body)}.dw-ok{color:var(--done);font:600 14px var(--body)}";
@@ -62,7 +68,34 @@
       sets = m[1]; lo = t[1]; hi = t[2];
     } else return null;
     lo = parseInt(lo, 10); hi = hi ? parseInt(hi, 10) : lo;
-    return { sets: parseInt(sets, 10), lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
+    var out = { sets: parseInt(sets, 10), lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
+    Object.defineProperty(out, "end", { value: m.index + m[0].length + (t ? t.index + t[0].length : 0) });  // where the numbers end (F34)
+    return out;
+  }
+  // F34: an AMRAP / to-failure line, as the client's page reads it (plancards.js amrapOf). → {how "all" | "last" |
+  // "extra", sets (the line's set count)} or null. "all": every set ("5 sets till failure", "2 sets of chair dips to
+  // complete failure"); "last": "3x10, last set AMRAP"; "extra": a set after the planned ones ("2x20 … 1xAMRAP …").
+  var AMRAP_RE = /AMRAP\b|\bmax(?:imum)?\s+(?:set|reps?|effort)\b|\bmax\s+out\b|\b(?:to|till|til|until|will)\s+(?:complete\s+|total\s+|full\s+)?failure\b|\bas\s+many\s+(?:reps\s+)?as\s+(?:possible|you\s+can)\b/i;
+  function failure(line, pl) {
+    if (!ON_FAILURE) return null;
+    var s = String(line || ""), m = AMRAP_RE.exec(s), end = pl ? pl.end || 0 : 0, how = "all", n;
+    if (!m) return null;
+    if (/\b(?:last|final)\s+set\b/i.test(s)) how = "last";
+    else if (end > 0 && m.index >= end && /\bthen\b|\bplus\b|\+|(?:\b\d+|\b(?:one|a|an))\s*(?:[x×]|(?:more\s+|extra\s+|max\s+)?sets?\b)/i.test(s.slice(end, m.index + m[0].length))) how = "extra";
+    if (how !== "all") return pl ? { how: how, sets: pl.sets } : null;
+    n = /(\d+)\s*(?:[x×]\s*)?(?:sets?|rounds?)\b/i.exec(s) || /\b(\d+)\s*[x×]\s*(?:amrap|max|failure)\b/i.exec(s);
+    return { how: "all", sets: n ? parseInt(n[1], 10) : pl ? pl.sets : 0 };
+  }
+  // Each set's weight and reps from "45 lb × 20, 20; 95 lb × 9" → [{w, unit, r}], or null (timed, not done).
+  function perSet(did) {
+    var t = String(did || "").split(" · RIR")[0].trim(), out = [];
+    if (!t || /^(not done|done)$/i.test(t) || /\b(sec|min|km|mi)\b/i.test(t)) return null;
+    t.split(/;\s*/).forEach(function (gr) {
+      var m = /^(\d+(?:\.\d+)?|bodyweight)\s*(lb|kg)?\s*×\s*(.+)$/.exec(gr.trim());
+      var w = m && m[1] !== "bodyweight" ? parseFloat(m[1]) : 0, u = (m && m[2]) || (m && m[1] !== "bodyweight" ? "lb" : "");
+      ((m ? m[3] : gr).match(/\d+/g) || []).forEach(function (r) { out.push({ w: w, unit: u, r: parseInt(r, 10) }); });
+    });
+    return out.length ? out : null;
   }
   // One line of a report: "1. Squat | 100 lb × 5, 5, 5 · RIR 2, 2, 1 | Normal | ⚠ Pain: knee"
   function items(text) {
@@ -128,7 +161,7 @@
     // The most specific exercise (F29): a report's "Deadlift" belongs to the plan's "Deadlift 3x5" line, not to its
     // "Romanian deadlift 3x8" line; of two that fit one line, the one with more of its words.
     function own(line) { return words(line.replace(TAG, "").replace(NUMBERING, "").replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0]).filter(function (w) { return !/\d/.test(w) && !/^(?:set|rep|round)$/.test(w); }); }
-    var owners = lines.map(function (l) { var b = l.replace(TAG, ""); return planned(b) && !SKIP.test(b) ? { bare: b, own: own(b) } : null; });
+    var owners = lines.map(function (l) { var b = l.replace(TAG, ""); return (planned(b) || failure(b, null)) && !SKIP.test(b) ? { bare: b, own: own(b) } : null; });
     function extra(o, x) { var xw = words(String(x.name).replace(/^\s*[A-H]\d\s+/, "")); return o.own.filter(function (w) { return xw.indexOf(w) === -1; }).length; }
     function pick(k, list) {
       var me = owners[k], c = list.filter(function (x) {
@@ -141,14 +174,35 @@
     }
     var out = lines.map(function (line, k) {
       var hd = heading(line); if (hd >= 0) day = hd;
-      var bare = line.replace(TAG, ""), pl = planned(bare);
-      if (!pl || SKIP.test(bare)) return line;
+      var bare = line.replace(TAG, ""), pl = planned(bare), fl = failure(bare, pl);
+      if ((!pl && !fl) || SKIP.test(bare)) return line;
       var hit = null, prev = null;
       newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
       if (!hit) { var nm = short(bare.replace(NUMBERING, "").replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0].trim().slice(0, 40)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return line; }
       older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { prev = x; return true; } return false; });
       var x = hit.it, s = sets(x.did), ex = short(x.name);
       if (!s) { changes.push({ kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" }); return line; }
+      // F34: the max-effort sets on their own: their reps, the total, and last time's total.
+      var maxTxt = "", maxSay = "";
+      if (fl) {
+        var ps = perSet(x.did) || [], pp = prev ? perSet(prev.did) : null;
+        var nPlan = fl.how === "all" ? 0 : fl.how === "last" ? Math.max(0, fl.sets - 1) : fl.sets;
+        var mx = ps.slice(nPlan), pmx = pp ? pp.slice(nPlan) : [], sum = function (a) { return a.reduce(function (t, r) { return t + r.r; }, 0); };
+        var tot = sum(mx), ptot = sum(pmx), mw = mx.length ? mx[0].w : 0, mu = mx.length ? mx[0].unit : "";
+        maxTxt = mx.length ? (mx.length > 1 ? mx.map(function (r) { return r.r; }).join(", ") + " = " + tot + " reps" : tot + " reps") + (mw ? " at " + fmt(mw, mu) : "") + (ptot ? " (before " + ptot + ")" : "") : "";
+        maxSay = mx.length ? "beat " + tot + (mx.length > 1 ? " total reps" : " reps") + (mw ? " at " + fmt(mw, mu) : "") : "";
+        if (fl.how === "all") {
+          if (!mx.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return line; }
+          var fsay = x.pain ? (mw ? "go lighter (about " + fmt(round(mw * 0.9, mu), mu) + ") and stop if it hurts; tell me how it feels" : "an easier version or fewer reps, and stop if it hurts; tell me how it feels") : maxSay;
+          changes.push({ kind: x.pain ? "pain" : "max", ex: ex, why: (x.pain ? "pain flagged: " + x.pain + " · " : "sets to failure, judged by their total · ") + "last: " + maxTxt });
+          return bare + " — this week: " + fsay;
+        }
+        // "last" / "extra": the planned sets by the usual rules, at their own weight; the max set apart.
+        var plan = ps.slice(0, nPlan);
+        if (!plan.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return line; }
+        s = { w: plan[0].w, unit: plan[0].unit || s.unit, reps: plan.map(function (r) { return r.r; }), rir: s.rir.slice(0, nPlan) };
+        pl = { sets: nPlan, lo: pl.lo, hi: pl.hi };
+      }
       var did = s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : " reps") + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
       var all = s.reps.length >= pl.sets && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; });
       var top = all && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.hi; });
@@ -183,6 +237,7 @@
       } else {
         kind = "hold"; say = s.w ? "stay at " + fmt(s.w, s.unit) + ", same reps" : "same again"; why = "every rep done, but close to failure";
       }
+      if (maxSay) { say += "; max set: " + maxSay; did += "; max set " + maxTxt; }
       changes.push({ kind: kind, ex: ex, why: why + " · last: " + did });
       return bare + " — this week: " + say;
     });
@@ -204,7 +259,7 @@
     kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: d.reports ? "From " + d.reports + " report" + (d.reports === 1 ? "" : "s") + " since your plan. " + (moved.length ? "Suggested changes (only you see these notes):" : "Nothing to change from the reports.") :
       "No workout reports since your plan, so nothing changes yet. Send comes on once " + name + " sends a report; you can still put it in the plan box." }));
     if (d.reports && d.changes.length) kids.push(h("ul", { class: "dw-ch" }, d.changes.map(function (c) {
-      var lab = { up: "▲ Up", hold: "■ Hold", down: "▼ Lighter week", pain: "⚠ Go lighter", none: "Same" }[c.kind];
+      var lab = { up: "▲ Up", hold: "■ Hold", down: "▼ Lighter week", pain: "⚠ Go lighter", none: "Same", max: "● Beat it" }[c.kind];
       return h("li", { class: c.kind }, [h("b", { text: c.ex + " · " + lab }), h("small", { text: c.why })]);
     })));
     var none = !d.reports;  // nothing to go on since the last plan: Send stays off (25 Dec 2026); the plan box still works
@@ -227,5 +282,5 @@
     return h("div", { class: "win" }, kids);
   }
 
-  g.HMFDraft = { draft: draft, box: box, _planned: planned, _sets: sets, _names: names, _heading: heading, _reportDay: reportDay };
+  g.HMFDraft = { draft: draft, box: box, _planned: planned, _sets: sets, _names: names, _heading: heading, _reportDay: reportDay, _failure: failure, _perSet: perSet };
 })(typeof window !== "undefined" ? window : this);
