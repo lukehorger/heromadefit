@@ -289,6 +289,7 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .need-row.below .need-i { color: var(--ice); }
 .need-row.above .need-i { color: var(--gold); }
 .need-row.quiet .need-i { color: var(--muted); }
+.need-row.reply .need-i { color: var(--gold); }
 .need-when { font: 500 12px var(--mono); color: var(--muted); white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .need-ok { font: 700 12px var(--body); color: var(--done); border: 1px solid var(--done); background: none; padding: 6px 9px; cursor: pointer; }
 .need-ok.undo { color: var(--gold); border-color: var(--gold-dim); }
@@ -957,6 +958,20 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("span", { text: "Unsent draft, kept on this phone" + (d && when(d.at) ? " (" + when(d.at) + ")" : "") + ". Nothing reaches " + name(it) + " until you send it." }),
       h("button", { type: "button", class: "btn", style: "padding:4px 10px", text: "Discard draft", onclick: function () { dropDraft(it, kind); renderReal(); } })]);
   }
+  // D2 (27 Dec 2026): a question doesn't drop off his list once he has opened it. The client's messages (not workout
+  // reports or the automatic call notes) newer than his last message and his last Handled are waiting for his reply,
+  // until he replies or taps ✓ Handled. One that names pain goes with the pain rows at the top of Needs a look.
+  var PAIN_WORDS = /\b(?:pain|painful|hurts?|hurting|injur\w*|aches?|aching|sore|tweaked|strained|sprained|swollen|swelling|twinge|numb(?:ness)?|dizzy)\b/i;
+  function awaiting(it) {
+    var lastCoach = "";
+    it.messages.forEach(function (m) { if (m.from === "coach" && String(m.at || "") > lastCoach) lastCoach = String(m.at || ""); });
+    var mine = it.messages.filter(function (m) {
+      return m.from === "client" && !isReport(m) && !/^📅/.test(m.text || "") && String(m.at || "") > lastCoach && (!it.handled_at || String(m.at || "") > it.handled_at);
+    });
+    if (!mine.length) return null;
+    var last = mine[mine.length - 1], pained = mine.filter(function (m) { return PAIN_WORDS.test(m.text || ""); }).pop();
+    return { at: last.at, n: mine.length, pain: !!pained, text: String((pained || last).text || "") };
+  }
   function status(it) {
     var n = unread(it);
     var news = it.messages.filter(function (m) { return m.from === "client" && m.at > lastSeen(it); });
@@ -965,6 +980,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       : news.some(function (m) { return /^✅ TRAINING LOG/.test(m.text); }) ? "TRAINING LOG" : "";  // other training (22 Dec 2026)
     if (n && tag) return [n === 1 ? tag : tag + " + " + (n - 1) + " MORE", " msg"];
     if (n) return [n === 1 ? "NEW MESSAGE" : n + " NEW MESSAGES", " msg"];
+    var aw = awaiting(it);
+    if (aw) return aw.pain ? ["PAIN · AWAITING YOUR REPLY", " warn"] : ["AWAITING YOUR REPLY", " msg"];  // D2
     if (hasDraft(it)) return ["UNSENT DRAFT", " warn"];  // 27 Dec 2026
     if (String(r.drafts[it.token] || "").trim()) return ["UNSENT MESSAGE", " warn"];  // D13
     if (it.sent && it.training) return ["PLANS SENT", " sent"];
@@ -1185,18 +1202,22 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // Form videos (25 Dec 2026) come right after pain, and stay until he has watched them: Handled can't clear them.
   function needsBox() {
     if (!window.HMFPlan || !HMFPlan(h).signals) return null;
-    var order = { pain: 0, video: 1, below: 2, quiet: 3, above: 4 }, icon = { pain: "⚠", video: "🎥", below: "⬇", quiet: "❚❚", above: "⬆" }, rows = [];
+    var order = { pain: 0, video: 1, reply: 2, below: 3, quiet: 4, above: 5 }, icon = { pain: "⚠", video: "🎥", reply: "✉", below: "⬇", quiet: "❚❚", above: "⬆" }, rows = [];
+    var snip = function (t) { t = String(t).replace(/\s+/g, " ").trim(); return "“" + (t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, "") + "…" : t) + "”"; };
     r.items.forEach(function (it) {
       var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).sort(function (a, b) { return order[a.kind] - order[b.kind]; })[0];
       var tw = toWatch(it);
       if (tw.length && !(sg && sg.kind === "pain")) sg = { kind: "video", text: "Form check · " + plural(tw.length, "video") + " to watch", at: tw[tw.length - 1].at };
+      var aw = awaiting(it);  // D2: a message waiting for his reply
+      if (aw) { var as = { kind: aw.pain ? "pain" : "reply", at: aw.at, text: (aw.pain ? "message mentions pain: " : "waiting for your reply: ") + snip(aw.text) };
+        if (!sg || order[as.kind] < order[sg.kind]) sg = as; }
       if (sg) rows.push({ it: it, sg: sg });
     });
     if (!rows.length) return null;
     rows.sort(function (a, b) { return order[a.sg.kind] - order[b.sg.kind] || (a.sg.at < b.sg.at ? 1 : -1); });
     var ago = function (iso) { var d = Math.floor((Date.now() - Date.parse(iso)) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; };
     return h("div", { class: "win needs" }, [h("h2", { text: "NEEDS A LOOK · " + rows.length }),
-      h("p", { class: "note ph-hide", style: "margin:0 0 6px", text: "Who to message first, from their workout reports. Tap ✓ Handled once you've dealt with it; a new plan clears it too. Form videos stay here until you've watched them." }),
+      h("p", { class: "note ph-hide", style: "margin:0 0 6px", text: "Who to reply to first, from their messages and workout reports. ✓ Handled clears a row; so does your reply to their message, or a new plan after a report. Form videos stay here until you've watched them." }),
       h("div", {}, rows.slice(0, 8).map(function (x) {
         var t = x.it.token, hd = (r.handling = r.handling || {})[t], herr = (r.handErr = r.handErr || {})[t];
         // D16 (27 Dec 2026): ✓ Handled is its own button beside the row (not inside the one that opens the client), and it
@@ -1292,7 +1313,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       oninput: function (e) { r.q = e.target.value; var pos = e.target.selectionStart; renderReal(); var el = document.querySelector(".csearch"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (err) {} } } });
     if (r.items.length > 3) out.push(search);
     var last = function (it) { var m = it.messages.filter(function (x) { return x.from === "client"; }).pop(); return m ? m.at : (it.card.received_at || ""); };
-    var rank = function (it) { if (toWatch(it).length) return -1; if (unread(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).length ? 1 : 2; };
+    var rank = function (it) { if (toWatch(it).length) return -1; if (unread(it) || awaiting(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).length ? 1 : 2; };
     // Form checks first (25 Dec 2026), and a chip to show only them.
     var fvN = r.items.filter(function (it) { return toWatch(it).length; }).length;
     if (!fvN) r.fvOnly = false;
