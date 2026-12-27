@@ -228,6 +228,8 @@
         else {
           var ex = exLines(lines);
           if (!ex.length) return;
+          // R1-14: replaced before a workout was logged on it: never due, never missed (the newer plan takes over).
+          if (p.to && !ses.some(function (s) { return s.kind === "report" && !s.custom && liveAt(p, s.at); })) return;
           if (p.from < a) {  // from before the window: only while not yet done (a workout reported while it was the plan)
             var doneBefore = ses.some(function (s) { return s.kind === "report" && !s.custom && s.at < a && liveAt(p, s.at); });
             if (doneBefore) return;
