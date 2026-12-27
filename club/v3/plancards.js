@@ -1346,7 +1346,8 @@
       items = [].concat.apply([], items);
       tally();
       var list = h("ol", { class: "tp-list" }, items);
-      if (!fb) return [count, list];
+      // R1-16: a day of notes only (a greeting in "Before the week") has nothing to log or report: just the notes.
+      if (!fb || !nEx) return [count, list];
       fin = finish(fb, key, names, done, day);
       return [checkIn(fb, key), count, list, fin];
     }
@@ -2012,7 +2013,16 @@
     function sameEx(a, b) {
       var ka = exKey(a), kb = exKey(b);
       if (!ka || !kb) return false;
-      return ka === kb || canon(a).key === canon(b).key;
+      if (ka === kb || canon(a).key === canon(b).key) return true;
+      // R1-28: a name cut short ("…": an older report kept 57 letters of a long line) is the same exercise as a name it
+      // begins: its key (canon or exKey) is the start of the other's, so "Begin with 3 rounds of 30 second hollow holds to
+      // activate…" keeps its "Last time" and Progress history beside today's tidier "Hollow holds to activate your core".
+      var cut = /(?:…|\.\.\.)\s*$/;
+      function pre(c, o) {
+        var mine = [canon(c).key, exKey(c)], theirs = [canon(o).key, ckey(stripRx(o)), exKey(o)];
+        return mine.some(function (k) { return k.length >= 10 && theirs.some(function (t) { return t.indexOf(k) === 0; }); });
+      }
+      return (cut.test(a) && pre(a, b)) || (cut.test(b) && pre(b, a));
     }
     // A plan line (Tom's whole sentence) that names a report's exercise: one inside the other, as sameEx used to. Only for
     // "did this week's report cover this day" (reportedThisWeek), where the plan side is the raw line.
@@ -2280,7 +2290,7 @@
       var by = {};
       ws.forEach(function (w) { liftItems(w).forEach(function (x) {
         var top = Math.max.apply(null, setList(x.did).map(function (s) { return s.w; }).concat([0]));
-        if (top > 0) { var c = canon(x.name); (by[c.key] = by[c.key] || { name: c.name, pts: [] }).pts.push({ at: w.at, top: Math.round(top * 2) / 2 }); }
+        if (top > 0) { var c = cutJoin(by, x.name, canon(x.name)); (by[c.key] = by[c.key] || { name: c.name, pts: [], raws: [] }).pts.push({ at: w.at, top: Math.round(top * 2) / 2 }); by[c.key].raws.push(x.name); }
       }); });
       var best = null; Object.keys(by).forEach(function (k) { if (!best || by[k].pts.length > best.pts.length) best = by[k]; });
       return best && best.pts.length >= 2 ? best : null;
@@ -2377,17 +2387,32 @@
         return { at: at, type: String(what[0] || "").trim(), min: mins ? parseInt(mins[1], 10) : 0, custom: !!m.custom };
       }).filter(function (l) { return l.type; });
     }
+    // R1-28: a name cut short ("…", an older report) joins the series of the exercise it begins (sameEx), so it isn't
+    // listed twice in Progress; the series takes the whole name. by: series by key, each with .raws (the names in it).
+    function cutJoin(by, raw, c) {
+      if (by[c.key]) return c;
+      var cut = /(?:…|\.\.\.)\s*$/, me = cut.test(raw);
+      for (var k in by) {
+        var s = by[k];
+        if (!s.raws || !s.raws.some(function (r) { return (me || cut.test(r)) && sameEx(raw, r); })) continue;
+        if (!me && s.raws.every(function (r) { return cut.test(r); })) s.name = c.name;
+        return { key: k, name: s.name, group: s.group || c.group };
+      }
+      return c;
+    }
     function allSeries(ws, msgs) {
       var by = {}, order = [];
-      function add(c, at, m, group, custom, pr) {
+      function add(c, at, m, group, custom, pr, raw) {
+        if (raw) c = cutJoin(by, raw, c);
         var s = by[c.key];
-        if (!s) { s = by[c.key] = { key: c.key, name: c.name, group: group || c.group, entries: [] }; order.push(c.key); }
+        if (!s) { s = by[c.key] = { key: c.key, name: c.name, group: group || c.group, entries: [], raws: [] }; order.push(c.key); }
+        if (raw) s.raws.push(raw);
         s.entries.push({ at: at, m: m, pr: !!pr });
         if (!custom) s.notCustom = true;  // "CUSTOM" only on exercises that never came from anything else (25 Dec 2026)
       }
       ws.forEach(function (w) { liftItems(w).forEach(function (x) {
         if (!x.did || x.did === "not done") return;
-        add(canon(x.name), w.at, metricOf(x.did), null, w.custom, isPr(x));
+        add(canon(x.name), w.at, metricOf(x.did), null, w.custom, isPr(x), x.name);
       }); });
       trainingLogs(msgs).forEach(function (l) { add(canon(l.type), l.at, l.min > 0 ? { kind: "min", v: l.min, score: l.min } : null, "cond", l.custom); });
       return order.map(function (k) {
