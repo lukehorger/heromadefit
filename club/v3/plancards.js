@@ -336,7 +336,8 @@
   var ON_LINKS = true;   // C2: https links in a plan line or in Tom's messages are buttons that open outside the app
                          //   ("▶ Video from Coach Tom · youtube.com"). A line that is only a link goes under the card above.
 
-  // Which plan lines come right after a blank line (by their text, as planLines() leaves them): a round block ends there.
+  // Unused since R1-1 (27 Dec 2026): where the blank lines were is kept on each plan's own line list (lines.brk, see
+  // planLines), not page-wide by text. Left declared for the node test loaders that list it.
   var BRK = {};
 
   // C2: links. https only, no user:password@, opened outside the app (the phone's browser or the video's own app), the
@@ -931,7 +932,7 @@
       var head = title ? h("h3", { style: "margin:14px 0 4px;font:700 13px/1.3 var(--body);letter-spacing:.12em;color:var(--gold)", text: title }) : null;
       if (days.length < 2) {
         var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
-        if (one) lines = one.lines.concat(lines.slice(1));
+        if (one) lines = brkCat(one.lines, lines, 1);
         // 27 Dec 2026 (F3): "Monday upper intensive" is Monday too; that line keeps its place (as the title, not drawn).
         else if ((one = lines.length > 1 ? looseDay(lines[0]) : null)) one.keep = true;
         var label = one ? h("p", { class: "tp-day1", text: one.name + (one.sub ? " · " + one.sub : "") }) : null;
@@ -1082,10 +1083,20 @@
     function planLines(text) {
       // List numbering ("1. ", "2) ") comes off, a decimal doesn't ("1.5 mile easy run", F41 27 Dec 2026).
       var cut = function (l) { return l.replace(/^\s*(?:[•\-*·–]|\d+(?:\.(?!\d)|\)))\s*/, "").trim(); };
-      // 27 Dec 2026 (F14): the lines that follow a blank line are noted (BRK), so a round block stops there.
-      if (typeof BRK === "object" && typeof ON_BLOCKS !== "undefined" && ON_BLOCKS)
-        String(text).split("\n").reduce(function (gap, l) { var c = cut(l); if (!c) return true; if (gap) BRK[c] = 1; return false; }, false);
-      return String(text).split(/\n+/).map(cut).filter(Boolean);
+      // 27 Dec 2026 (F14): the lines that follow a blank line are noted, so a round block stops there. R1-1: on this list
+      // itself (out.brk[i] = 1, by place), not page-wide by text, so a blank line in one plan or day can't cut another's
+      // block short. brkCat, planDays and restCheck carry the marks into the lists they make; layout() reads them.
+      var out = [], brk = {}, gap = false;
+      String(text).split("\n").forEach(function (l) { var c = cut(l); if (!c) { gap = true; return; } if (gap) brk[out.length] = 1; gap = false; out.push(c); });
+      // The marks ride on the list unseen (not enumerable): it compares, copies and prints as a plain list of lines.
+      if (typeof ON_BLOCKS !== "undefined" && ON_BLOCKS) Object.defineProperty(out, "brk", { value: brk, writable: true, configurable: true });
+      return out;
+    }
+    // head + lines from place `from` on, with lines' blank-line marks moved along (R1-1): "Monday: Push" + the rest.
+    function brkCat(head, lines, from) {
+      var out = head.concat(lines.slice(from));
+      if (lines.brk) { var b = {}; Object.defineProperty(out, "brk", { value: b, writable: true, configurable: true }); Object.keys(lines.brk).forEach(function (k) { if (+k >= from) b[+k - from + head.length] = 1; }); }
+      return out;
     }
     var DOW = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
     var DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -1136,12 +1147,13 @@
       return d;
     }
     function planDays(text) {
-      var out = [], cur = null;
-      planLines(text).forEach(function (l) {
+      var out = [], cur = null, all = planLines(text), brk = all.brk;
+      all.forEach(function (l, li) {
         var d = dayLine(l) || (typeof looseDay === "function" ? looseDay(l) : null);  // + "Monday upper intensive" (F3, 27 Dec 2026)
-        if (d) out.push(cur = d);
-        else if (cur) cur.lines.push(l);
-        else { cur = { name: "Before the week", dow: -1, sub: "", lines: [l] }; out.push(cur); }
+        if (d) { out.push(cur = d); if (brk) Object.defineProperty(cur.lines, "brk", { value: {}, writable: true, configurable: true }); return; }
+        if (!cur) { cur = { name: "Before the week", dow: -1, sub: "", lines: [] }; if (brk) Object.defineProperty(cur.lines, "brk", { value: {}, writable: true, configurable: true }); out.push(cur); }
+        if (brk && brk[li]) cur.lines.brk[cur.lines.length] = 1;  // R1-1: the day keeps its own blank-line marks
+        cur.lines.push(l);
       });
       return out.filter(function (d) { return d.dow >= 0 || d.num > 0; }).length >= 2 ? out : [];  // D4: "Day 1", "Day 2" count
     }
@@ -1185,7 +1197,7 @@
       var key = weekLogKey(p.sent_at || ""), t = new Date().getDay(), days = planDays(p.text), k, lines, x;
       if (days.length < 2) {
         lines = planLines(p.text); var one = lines.length > 1 ? dayLine(lines[0]) : null, dow = -1;
-        if (one) { lines = one.lines.concat(lines.slice(1)); dow = one.dow; }
+        if (one) { lines = brkCat(one.lines, lines, 1); dow = one.dow; }
         else if ((one = lines.length > 1 ? looseDay(lines[0]) : null)) dow = one.dow;  // F3: its line keeps its place
         if (dow >= 0 && dow !== t) return null;
         k = key; x = dayStatus(k, lines, dow, t);
@@ -2632,11 +2644,12 @@
       return bits;
     }
     function groups(raw) {
-      var out = [], info = [], cur = null, left = 0, next = 0;
+      var out = [], info = [], cur = null, left = 0, next = 0, src = [], ri = 0;  // src[i]: the raw line out[i] came from (R1-1, R1-15)
       function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0, sets: 0 }; }
       // sets: the group's set count (the first member that gives one), for partners written without their own (F16)
-      function add(t) { out.push(cap(t).replace(/\s*[,;]\s*$/, "")); cur.size++; cur.rest = Math.max(cur.rest, restOf(t)); cur.sets = cur.sets || planOf(t).sets; info.push({ g: cur, pos: cur.size }); }
-      raw.forEach(function (l) {
+      function add(t) { out.push(cap(t).replace(/\s*[,;]\s*$/, "")); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(t)); cur.sets = cur.sets || planOf(t).sets; info.push({ g: cur, pos: cur.size }); }
+      raw.forEach(function (l, li) {
+        ri = li;
         var hd = SS_HEAD.exec(l), pair = hd && /^(?:this|these|them|it)\s+with\s+(\S.*)$/i.exec(hd[2].trim());
         // "Superset this with the tuck L sit. Sit in a tucked position, then press…" (F16): the card above and this one.
         if (pair && out.length && !(cur && cur.letter) && !left) {
@@ -2658,7 +2671,7 @@
         var a = /^\s*([A-H])([1-9])\s*[.):\-\u2013]?\s+(.+)$/.exec(l);
         if (a) {
           if (!cur || !cur.letter || cur.id !== a[1]) { cur = { id: a[1], size: 0, rest: 0, letter: true }; next = Math.max(next, "ABCDEFGH".indexOf(a[1]) + 1); }
-          left = 0; out.push(a[3]); cur.size++; cur.rest = Math.max(cur.rest, restOf(a[3])); info.push({ g: cur, pos: cur.size }); return;
+          left = 0; out.push(a[3]); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(a[3])); info.push({ g: cur, pos: cur.size }); return;
         }
         if (left > 0 && cur) { add(l); if (!--left) cur = null; return; }
         if (cur && cur.letter) cur = null;
@@ -2668,9 +2681,9 @@
           [inl[1]].concat(rest2.reduce(function (a, p) { return a.concat(partners(p)); }, [])).forEach(add);
           cur = null; return;
         }
-        out.push(l); info.push(null);
+        out.push(l); src.push(ri); info.push(null);
       });
-      return { lines: out, info: info };
+      return { lines: out, info: info, src: src };
     }
     // "Take 2-3 minutes resting", "Rest 90 sec", "1 min rest" → seconds (the lower end), else 0.
     // 27 Dec 2026 (F17): a clock too ("rest 2:00", "Rest: 1:30", "(2:00 rest)", "2:00 rest"), "90s rest", "60 sec between sets".
@@ -2753,14 +2766,17 @@
       var gp = groups(raw), lines = gp.lines, info = gp.info.slice(), kind = lines.map(function () { return ""; }), wt = [], head = [];
       // (typeof: the tests load these functions on their own, without the switches)
       var notes = typeof ON_NOTES !== "undefined" && ON_NOTES, blocks = typeof ON_BLOCKS !== "undefined" && ON_BLOCKS, links = typeof ON_LINKS !== "undefined" && ON_LINKS;
-      var brk = typeof BRK === "object" ? BRK : {};
+      // R1-1: a line right after a blank line, from this list's own marks (raw.brk, by place; planLines); as before, only
+      // a line drawn as Tom wrote it (not a part split off a superset line).
+      var rb = (raw && raw.brk) || {}, src = gp.src || [];
+      function brk(j) { return !!rb[src[j]] && lines[j] === raw[src[j]]; }
       if (!notes && !blocks && !links) return { lines: lines, info: info, kind: kind, wt: wt, head: head };
       var steps = false;
       lines.forEach(function (l, i) {
         if (info[i]) { steps = false; return; }  // in a superset: an exercise
         if (links && linksOf(l).length && !noLinks(l).replace(/[^a-z]/gi, "")) { kind[i] = i ? "link" : "note"; return; }
         if (!notes) return;
-        if (steps && !brk[l] && !/\d/.test(l) && !knownEx(l) && !(typeof ivOf === "function" && ivOf(l))) { kind[i] = "note"; return; }  // the steps under "The 8 steps of pull ups are"
+        if (steps && !brk(i) && !/\d/.test(l) && !knownEx(l) && !(typeof ivOf === "function" && ivOf(l))) { kind[i] = "note"; return; }  // the steps under "The 8 steps of pull ups are"
         steps = false;
         kind[i] = noteKind(l, i === 0);
         if (kind[i] === "head" && /\b(?:steps?|cues?|points?|tips?)\b/i.test(l) && !/\d+\s+(?:rounds?|sets?)/i.test(l)) steps = true;
@@ -2780,7 +2796,7 @@
           var g = { id: letters.shift() || "H", size: 0, rest: bh.rest, sets: bh.n, block: true, head: lines[i], norest: bh.norest, iv: bh.iv }, mem = [], j = i + 1;
           for (; j < lines.length; j++) {
             var lj = lines[j];
-            if (j > i + 1 && brk[lj]) break;                          // a blank line
+            if (j > i + 1 && brk(j)) break;                          // a blank line
             if (kind[j] === "link") continue;
             if (kind[j] === "rest") { kind[j] = "brest"; if (!g.norest) g.rest = g.rest || restOf(lj); continue; }
             if (info[j] || kind[j] || blockHead(lj) || planOf(lj).sets > 0 || (!g.iv && ivOf(lj)) ||
@@ -2797,7 +2813,7 @@
       if (typeof wtOf === "function") {
         var carry = null;
         lines.forEach(function (l, i) {
-          if (brk[l] || kind[i] === "note" || kind[i] === "title") carry = null;
+          if (brk(i) || kind[i] === "note" || kind[i] === "title") carry = null;
           if (kind[i] === "head" || kind[i] === "block") { var w = wtOf(l); carry = w && w.n === 1 ? w : null; return; }
           if (!kind[i] && carry && !wtOf(l)) wt[i] = carry;
         });
@@ -2908,7 +2924,11 @@
     }
     // Exercises with sets but no rest, for Tom's "send without rest times?" check. None if a line of its own sets a rest.
     function restCheck(text) {
-      var gp = layout(planLines(text).filter(function (l) { return !dayLine(l); })), lines = gp.lines;
+      var all = planLines(text), keep = [], raw0;
+      all.forEach(function (l, i) { if (!dayLine(l)) keep.push(i); });
+      raw0 = keep.map(function (i) { return all[i]; });
+      if (all.brk) { var b0 = {}; Object.defineProperty(raw0, "brk", { value: b0, writable: true, configurable: true }); keep.forEach(function (i, k) { if (all.brk[i]) b0[k] = 1; }); }  // R1-1
+      var gp = layout(raw0), lines = gp.lines;
       if (lines.some(function (l, i) { return !gp.info[i] && gp.kind[i] !== "brest" && /^\s*(?:rest|take)\b/i.test(l) && restOf(l); })) return [];
       var out = [];
       lines.forEach(function (l, i) {
@@ -2937,7 +2957,7 @@
       }
       if (days.length < 2) {
         var lines = planLines(text), d1 = lines.length > 1 ? dayLine(lines[0]) : null;
-        one("", d1 ? d1.lines.concat(lines.slice(1)) : lines);
+        one("", d1 ? brkCat(d1.lines, lines, 1) : lines);
       } else days.forEach(function (d, i) { one(i + ":", d.lines); });
       return out;
     }
@@ -2994,7 +3014,7 @@
         if (days.length < 2) {
           var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
           var loose = !one && lines.length > 1 && typeof looseDay === "function" ? looseDay(lines[0]) : null, nm = one ? one.name : loose ? loose.name : "";  // F3
-          list = [{ name: nm, day: nm, lines: one ? one.lines.concat(lines.slice(1)) : lines, sfx: "" }];
+          list = [{ name: nm, day: nm, lines: one ? brkCat(one.lines, lines, 1) : lines, sfx: "" }];
         } else list = days.map(function (d, i) { return { name: d.name, day: d.dow >= 0 || d.num ? d.name : "", lines: d.lines, sfx: i + ":" }; });  // D4: "Day 2" too
         mons.forEach(function (mon, w) { list.forEach(function (d) {
           var k = "hmf-tp:" + p.sent_at + ":w" + mon + ":" + d.sfx;
