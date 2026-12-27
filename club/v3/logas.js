@@ -24,6 +24,14 @@
     var line = "";  // its words, with a space between the parts the card draws separately ("3×12" "Rest 1:30")
     if (c) { var w = document.createTreeWalker(c, 4), nd; while ((nd = w.nextNode())) line += " " + nd.nodeValue; line = line.replace(/\s+/g, " ").trim(); }
     var restBtn = li.querySelector(".tp-rest-btn"), restTag = li.querySelector(".tp-rest");
+    // R1-13 (27 Dec 2026): an EMOM or on/off interval card has the ▶ Start timer and a rounds-done box, no set rows; its
+    // "⏱ EMOM 12:00" tag is the timer's length, not a rest. It read as "1 set, reps not set · rest 12:00".
+    var iv = li.querySelector(".fb-ex-iv");
+    if (iv) {
+      var go = txt(iv.querySelector(".tp-iv")).replace(/^▶\s*Start\s*/i, ""), of = /\(of (\d+)\)/.exec(txt(iv.querySelector(".tp-iv-row"))), nR = of ? +of[1] : 0;
+      var clk = /(\d+:\d\d)/.exec(go), rounds = nR + (nR === 1 ? " round" : " rounds");
+      return { say: (/^EMOM\b/i.test(go) ? "EMOM timer: " + rounds + " of 1:00" : "interval timer" + (clk ? " " + clk[1] : "") + ": " + rounds + " on and off") + ", logs the rounds done", warn: [] };
+    }
     if (!log) {
       var rs = /(\d+:\d\d)/.exec(txt(restTag));
       if (rs) return { say: "a rest line: sets the rest timer to " + rs[1], warn: [] };

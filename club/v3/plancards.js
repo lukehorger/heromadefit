@@ -336,7 +336,8 @@
   var ON_LINKS = true;   // C2: https links in a plan line or in Tom's messages are buttons that open outside the app
                          //   ("▶ Video from Coach Tom · youtube.com"). A line that is only a link goes under the card above.
 
-  // Which plan lines come right after a blank line (by their text, as planLines() leaves them): a round block ends there.
+  // Unused since R1-1 (27 Dec 2026): where the blank lines were is kept on each plan's own line list (lines.brk, see
+  // planLines), not page-wide by text. Left declared for the node test loaders that list it.
   var BRK = {};
 
   // C2: links. https only, no user:password@, opened outside the app (the phone's browser or the video's own app), the
@@ -931,7 +932,7 @@
       var head = title ? h("h3", { style: "margin:14px 0 4px;font:700 13px/1.3 var(--body);letter-spacing:.12em;color:var(--gold)", text: title }) : null;
       if (days.length < 2) {
         var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
-        if (one) lines = one.lines.concat(lines.slice(1));
+        if (one) lines = brkCat(one.lines, lines, 1);
         // 27 Dec 2026 (F3): "Monday upper intensive" is Monday too; that line keeps its place (as the title, not drawn).
         else if ((one = lines.length > 1 ? looseDay(lines[0]) : null)) one.keep = true;
         var label = one ? h("p", { class: "tp-day1", text: one.name + (one.sub ? " · " + one.sub : "") }) : null;
@@ -972,6 +973,7 @@
     //   the report went. Free members (no reports): ✓ DONE once every exercise is ticked.
     function dayStatus(k, lines, dow, today, past) {
       if (!k) return { st: "" };
+      if (typeof fixLog === "function") fixLog(k, lines);  // R1-15
       var fb; try { fb = JSON.parse(localStorage.getItem(k + "fb") || "{}") || {}; } catch (e) { fb = {}; }
       var reports = !!opts.send;
       if (reports && fb.queued && opts.queued) {
@@ -1082,10 +1084,20 @@
     function planLines(text) {
       // List numbering ("1. ", "2) ") comes off, a decimal doesn't ("1.5 mile easy run", F41 27 Dec 2026).
       var cut = function (l) { return l.replace(/^\s*(?:[•\-*·–]|\d+(?:\.(?!\d)|\)))\s*/, "").trim(); };
-      // 27 Dec 2026 (F14): the lines that follow a blank line are noted (BRK), so a round block stops there.
-      if (typeof BRK === "object" && typeof ON_BLOCKS !== "undefined" && ON_BLOCKS)
-        String(text).split("\n").reduce(function (gap, l) { var c = cut(l); if (!c) return true; if (gap) BRK[c] = 1; return false; }, false);
-      return String(text).split(/\n+/).map(cut).filter(Boolean);
+      // 27 Dec 2026 (F14): the lines that follow a blank line are noted, so a round block stops there. R1-1: on this list
+      // itself (out.brk[i] = 1, by place), not page-wide by text, so a blank line in one plan or day can't cut another's
+      // block short. brkCat, planDays and restCheck carry the marks into the lists they make; layout() reads them.
+      var out = [], brk = {}, gap = false;
+      String(text).split("\n").forEach(function (l) { var c = cut(l); if (!c) { gap = true; return; } if (gap) brk[out.length] = 1; gap = false; out.push(c); });
+      // The marks ride on the list unseen (not enumerable): it compares, copies and prints as a plain list of lines.
+      if (typeof ON_BLOCKS !== "undefined" && ON_BLOCKS) Object.defineProperty(out, "brk", { value: brk, writable: true, configurable: true });
+      return out;
+    }
+    // head + lines from place `from` on, with lines' blank-line marks moved along (R1-1): "Monday: Push" + the rest.
+    function brkCat(head, lines, from) {
+      var out = head.concat(lines.slice(from));
+      if (lines.brk) { var b = {}; Object.defineProperty(out, "brk", { value: b, writable: true, configurable: true }); Object.keys(lines.brk).forEach(function (k) { if (+k >= from) b[+k - from + head.length] = 1; }); }
+      return out;
     }
     var DOW = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
     var DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
@@ -1136,12 +1148,13 @@
       return d;
     }
     function planDays(text) {
-      var out = [], cur = null;
-      planLines(text).forEach(function (l) {
+      var out = [], cur = null, all = planLines(text), brk = all.brk;
+      all.forEach(function (l, li) {
         var d = dayLine(l) || (typeof looseDay === "function" ? looseDay(l) : null);  // + "Monday upper intensive" (F3, 27 Dec 2026)
-        if (d) out.push(cur = d);
-        else if (cur) cur.lines.push(l);
-        else { cur = { name: "Before the week", dow: -1, sub: "", lines: [l] }; out.push(cur); }
+        if (d) { out.push(cur = d); if (brk) Object.defineProperty(cur.lines, "brk", { value: {}, writable: true, configurable: true }); return; }
+        if (!cur) { cur = { name: "Before the week", dow: -1, sub: "", lines: [] }; if (brk) Object.defineProperty(cur.lines, "brk", { value: {}, writable: true, configurable: true }); out.push(cur); }
+        if (brk && brk[li]) cur.lines.brk[cur.lines.length] = 1;  // R1-1: the day keeps its own blank-line marks
+        cur.lines.push(l);
       });
       return out.filter(function (d) { return d.dow >= 0 || d.num > 0; }).length >= 2 ? out : [];  // D4: "Day 1", "Day 2" count
     }
@@ -1185,7 +1198,7 @@
       var key = weekLogKey(p.sent_at || ""), t = new Date().getDay(), days = planDays(p.text), k, lines, x;
       if (days.length < 2) {
         lines = planLines(p.text); var one = lines.length > 1 ? dayLine(lines[0]) : null, dow = -1;
-        if (one) { lines = one.lines.concat(lines.slice(1)); dow = one.dow; }
+        if (one) { lines = brkCat(one.lines, lines, 1); dow = one.dow; }
         else if ((one = lines.length > 1 ? looseDay(lines[0]) : null)) dow = one.dow;  // F3: its line keeps its place
         if (dow >= 0 && dow !== t) return null;
         k = key; x = dayStatus(k, lines, dow, t);
@@ -1200,6 +1213,7 @@
         if (x.st === "going" && reportedThisWeek(lines)) return null;  // the badge says ✓ DONE
       }
       if (x.st !== "going") return null;
+      fixLog(k, lines);  // R1-15 (dayStatus did already; once per log)
       var stamp = 0; try { stamp = +localStorage.getItem(k + "t") || 0; } catch (e) {}
       if (!stamp || new Date(stamp).toDateString() !== new Date().toDateString()) return null;  // not today's workout
       var lay0 = layout(lines), gl = lay0.lines, ex = [];
@@ -1217,6 +1231,7 @@
       // Release B (23 Dec 2026): today's set grids start open (fewer taps mid-workout); other days start folded.
       // A "Day 1" (D4) has no weekday, so its grids start open as a one-day plan's do.
       var openDefault = !day || /^(?:day|workout|session)\s/i.test(day) || DOW.indexOf(String(day).slice(0, 3).toLowerCase()) === new Date().getDay();
+      if (key) fixLog(key, raw);  // R1-15: a log kept under the older card numbering
       var gp = layout(raw), lines = gp.lines, kind = gp.kind;
       var done = lines.map(function (_, i) { try { return !!key && !kind[i] && localStorage.getItem(key + i) === "1"; } catch (e) { return false; } });
       var fb = key && opts.send ? loadFb(key) : null;
@@ -1415,6 +1430,8 @@
         if ((t = new RegExp("^\\s+(?:an?\\s+)?(?:" + PLAN_WT + "\\s*)?(?:for\\s+)?" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(tail))) {
           reps = t[1]; unit = t[2] || ""; end += t[0].length;
         } else if ((t = /(\d+(?:\s*[-–]\s*\d+)?)\s*reps?\b/i.exec(tail))) { reps = t[1]; end += t.index + t[0].length; }  // "of 34kg for 12 reps"
+      } else if ((m = new RegExp("(\\d+)\\s+sets?\\s+" + N + "(?!\\s*-?\\s*(?:seconds?|secs?|s|minutes?|mins?|m|sets?|rounds?|times)\\b)(?:\\s*reps?\\b)?", "i").exec(s))) {
+        sets = +m[1]; reps = m[2]; at = m.index; end = m.index + m[0].length;                                          // R1-17: "3 sets 10-15", "3 sets 12": sets × reps
       } else if ((m = /(?:^|[^\w.])(\d+)\s*(?:sets?\s*)?[x×]\s*(?=AMRAP\b|max\b|(?:to\s+|till?\s+|until\s+)?failure\b)/i.exec(s))) {
         sets = +m[1]; at = m.index;                                                                                    // D7: "3xAMRAP", "3 x AMRAP", "3x max": 3 sets, no rep target
       } else if ((m = new RegExp("(?:^|[^\\w.])(\\d+)\\s*[x×](?=\\s|$)|(?:^|\\s)[x×]\\s*(\\d+)\\b" + PLAN_NW + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {  // "6x 100lb sandbag", "swing x30", "plank x 45 sec"
@@ -1917,6 +1934,9 @@
     function liveFlags(name, did) {
       var nm = String(name || "").replace(/^[A-H]\d\s+/, ""), d = String(did || "");
       if (!nm || !d || d === "not done" || d === "done") return null;
+      // R1-24 (27 Dec 2026): a name cut short for the report ("…", exerciseList keeps 57 letters of a longer one) has lost
+      // part of Tom's line ("x30 (15 each side)" lost "(15 each side)" and read as 30 reps), so the stored flag stands.
+      if (/(?:…|\.\.\.)\s*$/.test(nm)) return null;
       var pl = planOf(nm), amrap = amrapOf(nm, pl.end);
       if (amrap === "all") return { above: "", below: "" };
       if (!pl.plan) return null;
@@ -2627,11 +2647,12 @@
       return bits;
     }
     function groups(raw) {
-      var out = [], info = [], cur = null, left = 0, next = 0;
+      var out = [], info = [], cur = null, left = 0, next = 0, src = [], ri = 0;  // src[i]: the raw line out[i] came from (R1-1, R1-15)
       function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0, sets: 0 }; }
       // sets: the group's set count (the first member that gives one), for partners written without their own (F16)
-      function add(t) { out.push(cap(t).replace(/\s*[,;]\s*$/, "")); cur.size++; cur.rest = Math.max(cur.rest, restOf(t)); cur.sets = cur.sets || planOf(t).sets; info.push({ g: cur, pos: cur.size }); }
-      raw.forEach(function (l) {
+      function add(t) { out.push(cap(t).replace(/\s*[,;]\s*$/, "")); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(t)); cur.sets = cur.sets || planOf(t).sets; info.push({ g: cur, pos: cur.size }); }
+      raw.forEach(function (l, li) {
+        ri = li;
         var hd = SS_HEAD.exec(l), pair = hd && /^(?:this|these|them|it)\s+with\s+(\S.*)$/i.exec(hd[2].trim());
         // "Superset this with the tuck L sit. Sit in a tucked position, then press…" (F16): the card above and this one.
         if (pair && out.length && !(cur && cur.letter) && !left) {
@@ -2653,7 +2674,7 @@
         var a = /^\s*([A-H])([1-9])\s*[.):\-\u2013]?\s+(.+)$/.exec(l);
         if (a) {
           if (!cur || !cur.letter || cur.id !== a[1]) { cur = { id: a[1], size: 0, rest: 0, letter: true }; next = Math.max(next, "ABCDEFGH".indexOf(a[1]) + 1); }
-          left = 0; out.push(a[3]); cur.size++; cur.rest = Math.max(cur.rest, restOf(a[3])); info.push({ g: cur, pos: cur.size }); return;
+          left = 0; out.push(a[3]); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(a[3])); info.push({ g: cur, pos: cur.size }); return;
         }
         if (left > 0 && cur) { add(l); if (!--left) cur = null; return; }
         if (cur && cur.letter) cur = null;
@@ -2663,9 +2684,77 @@
           [inl[1]].concat(rest2.reduce(function (a, p) { return a.concat(partners(p)); }, [])).forEach(add);
           cur = null; return;
         }
-        out.push(l); info.push(null);
+        out.push(l); src.push(ri); info.push(null);
       });
-      return { lines: out, info: info };
+      return { lines: out, info: info, src: src };
+    }
+    // --- Logs kept under the old card numbering (R1-15, 27 Dec 2026) ---------------------------------------------------
+    // A phone keeps ticks and sets by card place (key + i, fb.ex[i]). The superset reading that went live on 27 Dec 2026
+    // at 07:05:49 HST (F16: "superset these with …", partner lists, "Superset this with …") made some lines of Tom's
+    // plans into more or fewer cards, so a log begun before it put its sets on other cards from that card on (in one
+    // real plan the rope curls' sets landed on the pull ups). groupsV1 is the older reading, kept only to count its
+    // cards: → for each old card, the plan line it came from (as groups().src).
+    var SS_INLINE1 = new RegExp("^(.+?)\\s+(?:" + SS + ")s?(?:\\s+with)?\\s*[:\\-\u2013]?\\s+(.+)$", "i");
+    var SS_SPLIT1 = new RegExp("\\s+(?:" + SS + ")s?(?:\\s+with)?\\s+", "i");
+    function groupsV1(raw) {
+      var src = [], cur = null, left = 0;
+      raw.forEach(function (l, ri) {
+        var hd = SS_HEAD.exec(l), mark = function () { src.push(ri); };
+        if (hd && !(cur && cur.letter)) {
+          var size = /^tri/i.test(hd[1]) ? 3 : /^giant/i.test(hd[1]) ? 4 : 2, body = hd[2].trim();
+          var label = !body || /^[A-H1-9](?:[:.),]|\s|$)\s*(?:(?:rest|break)\b.*)?$/i.test(body) || /^(?:\(|rest\b|break\b|x\s*\d|\d+\s*(?:rounds?|sets?|x)\b|of\b|for\b|these\b|the next\b)/i.test(body);
+          if (label) { cur = {}; left = size; return; }
+          var parts = body.split(SS_SPLIT1).join(",").split(/\s*(?:,|\+|&|\s\/\s)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
+          cur = {};
+          if (parts.length >= 2) { parts.forEach(mark); left = 0; cur = null; return; }
+          mark(); left = size - 1; if (!left) cur = null; return;
+        }
+        var a = /^\s*([A-H])([1-9])\s*[.):\-\u2013]?\s+(.+)$/.exec(l);
+        if (a) { if (!cur || !cur.letter || cur.id !== a[1]) cur = { id: a[1], letter: true }; left = 0; mark(); return; }
+        if (left > 0 && cur) { mark(); if (!--left) cur = null; return; }
+        if (cur && cur.letter) cur = null;
+        var inl = SS_INLINE1.exec(l);
+        if (inl && /[a-z]{3}/i.test(inl[1]) && /[a-z]{3}/i.test(inl[2]) && !/\b(?:a|as|in|the|this|these|into|do)\s*$/i.test(inl[1])) {
+          [inl[1]].concat(inl[2].split(SS_SPLIT1)).forEach(mark); cur = null; return;
+        }
+        mark();
+      });
+      return src;
+    }
+    // A plan log (key: "hmf-tp:<sent_at>:w<Monday>:" + the day's part) begun before that reading, and its plan's lines
+    // (raw, as exerciseList gets them): when the old and new card lists differ, its ticks and sets move to the card that
+    // now shows the same plan line (an old card's line split in two: the first of them). Checked once per log (key+"lv"),
+    // only for a log with something in it; a plan sent, or a log begun, after the change is already by today's places.
+    // Changes nothing else and doesn't count as touching the day. exerciseList, dayStatus and today() call it first.
+    var LV_AT = Date.UTC(2026, 11, 27, 17, 5, 49);
+    function fixLog(key, raw) {
+      if (!key || !raw || !raw.length) return;
+      try {
+        if (localStorage.getItem(key + "lv")) return;
+        var sent = /^hmf-tp:(.+?):w\d{4}-\d\d-\d\d:/.exec(key);
+        if (!sent) return;
+        var fs0 = localStorage.getItem(key + "fb"), fb = fs0 ? JSON.parse(fs0) || {} : null, ex = (fb && fb.ex) || {};
+        var oldSrc = groupsV1(raw), newSrc = groups(raw).src, top = Math.max(oldSrc.length, newSrc.length), tk = [], any = Object.keys(ex).length > 0;
+        for (var i = 0; i < top; i++) { tk[i] = localStorage.getItem(key + i) === "1"; if (tk[i]) any = true; }
+        if (!any) return;  // nothing logged yet: whatever is logged from now on is by today's places
+        var t = (fb && +fb.t0) || +localStorage.getItem(key + "t") || 0;
+        if ((Date.parse(sent[1]) || 0) >= LV_AT || t >= LV_AT || oldSrc.join() === newSrc.join()) { localStorage.setItem(key + "lv", "2"); return; }
+        var to = oldSrc.map(function (r, i) {
+          var s = i - oldSrc.indexOf(r), c = []; newSrc.forEach(function (x, j) { if (x === r) c.push(j); });
+          return c.length ? c[Math.min(s, c.length - 1)] : -1;
+        });
+        var done = function (e) { return ((e && e.sets) || []).filter(function (r) { return r && r.done; }).length; };
+        var nt = {}, nx = {};
+        Object.keys(ex).forEach(function (k) { if (!(+k < oldSrc.length)) nx[k] = ex[k]; });  // past the old list: left where it is
+        oldSrc.forEach(function (_, i) {
+          var j = to[i]; if (j < 0) return;
+          if (tk[i]) nt[j] = 1;
+          if (ex[i] && (!nx[j] || done(ex[i]) > done(nx[j]))) nx[j] = ex[i];
+        });
+        for (i = 0; i < top; i++) { if (nt[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); }
+        if (fb) { fb.ex = nx; localStorage.setItem(key + "fb", JSON.stringify(fb)); }
+        localStorage.setItem(key + "lv", "2m");
+      } catch (e) {}
     }
     // "Take 2-3 minutes resting", "Rest 90 sec", "1 min rest" → seconds (the lower end), else 0.
     // 27 Dec 2026 (F17): a clock too ("rest 2:00", "Rest: 1:30", "(2:00 rest)", "2:00 rest"), "90s rest", "60 sec between sets".
@@ -2748,14 +2837,17 @@
       var gp = groups(raw), lines = gp.lines, info = gp.info.slice(), kind = lines.map(function () { return ""; }), wt = [], head = [];
       // (typeof: the tests load these functions on their own, without the switches)
       var notes = typeof ON_NOTES !== "undefined" && ON_NOTES, blocks = typeof ON_BLOCKS !== "undefined" && ON_BLOCKS, links = typeof ON_LINKS !== "undefined" && ON_LINKS;
-      var brk = typeof BRK === "object" ? BRK : {};
+      // R1-1: a line right after a blank line, from this list's own marks (raw.brk, by place; planLines); as before, only
+      // a line drawn as Tom wrote it (not a part split off a superset line).
+      var rb = (raw && raw.brk) || {}, src = gp.src || [];
+      function brk(j) { return !!rb[src[j]] && lines[j] === raw[src[j]]; }
       if (!notes && !blocks && !links) return { lines: lines, info: info, kind: kind, wt: wt, head: head };
       var steps = false;
       lines.forEach(function (l, i) {
         if (info[i]) { steps = false; return; }  // in a superset: an exercise
         if (links && linksOf(l).length && !noLinks(l).replace(/[^a-z]/gi, "")) { kind[i] = i ? "link" : "note"; return; }
         if (!notes) return;
-        if (steps && !brk[l] && !/\d/.test(l) && !knownEx(l) && !(typeof ivOf === "function" && ivOf(l))) { kind[i] = "note"; return; }  // the steps under "The 8 steps of pull ups are"
+        if (steps && !brk(i) && !/\d/.test(l) && !knownEx(l) && !(typeof ivOf === "function" && ivOf(l))) { kind[i] = "note"; return; }  // the steps under "The 8 steps of pull ups are"
         steps = false;
         kind[i] = noteKind(l, i === 0);
         if (kind[i] === "head" && /\b(?:steps?|cues?|points?|tips?)\b/i.test(l) && !/\d+\s+(?:rounds?|sets?)/i.test(l)) steps = true;
@@ -2775,7 +2867,7 @@
           var g = { id: letters.shift() || "H", size: 0, rest: bh.rest, sets: bh.n, block: true, head: lines[i], norest: bh.norest, iv: bh.iv }, mem = [], j = i + 1;
           for (; j < lines.length; j++) {
             var lj = lines[j];
-            if (j > i + 1 && brk[lj]) break;                          // a blank line
+            if (j > i + 1 && brk(j)) break;                          // a blank line
             if (kind[j] === "link") continue;
             if (kind[j] === "rest") { kind[j] = "brest"; if (!g.norest) g.rest = g.rest || restOf(lj); continue; }
             if (info[j] || kind[j] || blockHead(lj) || planOf(lj).sets > 0 || (!g.iv && ivOf(lj)) ||
@@ -2792,7 +2884,7 @@
       if (typeof wtOf === "function") {
         var carry = null;
         lines.forEach(function (l, i) {
-          if (brk[l] || kind[i] === "note" || kind[i] === "title") carry = null;
+          if (brk(i) || kind[i] === "note" || kind[i] === "title") carry = null;
           if (kind[i] === "head" || kind[i] === "block") { var w = wtOf(l); carry = w && w.n === 1 ? w : null; return; }
           if (!kind[i] && carry && !wtOf(l)) wt[i] = carry;
         });
@@ -2903,7 +2995,11 @@
     }
     // Exercises with sets but no rest, for Tom's "send without rest times?" check. None if a line of its own sets a rest.
     function restCheck(text) {
-      var gp = layout(planLines(text).filter(function (l) { return !dayLine(l); })), lines = gp.lines;
+      var all = planLines(text), keep = [], raw0;
+      all.forEach(function (l, i) { if (!dayLine(l)) keep.push(i); });
+      raw0 = keep.map(function (i) { return all[i]; });
+      if (all.brk) { var b0 = {}; Object.defineProperty(raw0, "brk", { value: b0, writable: true, configurable: true }); keep.forEach(function (i, k) { if (all.brk[i]) b0[k] = 1; }); }  // R1-1
+      var gp = layout(raw0), lines = gp.lines;
       if (lines.some(function (l, i) { return !gp.info[i] && gp.kind[i] !== "brest" && /^\s*(?:rest|take)\b/i.test(l) && restOf(l); })) return [];
       var out = [];
       lines.forEach(function (l, i) {
@@ -2932,7 +3028,7 @@
       }
       if (days.length < 2) {
         var lines = planLines(text), d1 = lines.length > 1 ? dayLine(lines[0]) : null;
-        one("", d1 ? d1.lines.concat(lines.slice(1)) : lines);
+        one("", d1 ? brkCat(d1.lines, lines, 1) : lines);
       } else days.forEach(function (d, i) { one(i + ":", d.lines); });
       return out;
     }
@@ -2989,7 +3085,7 @@
         if (days.length < 2) {
           var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
           var loose = !one && lines.length > 1 && typeof looseDay === "function" ? looseDay(lines[0]) : null, nm = one ? one.name : loose ? loose.name : "";  // F3
-          list = [{ name: nm, day: nm, lines: one ? one.lines.concat(lines.slice(1)) : lines, sfx: "" }];
+          list = [{ name: nm, day: nm, lines: one ? brkCat(one.lines, lines, 1) : lines, sfx: "" }];
         } else list = days.map(function (d, i) { return { name: d.name, day: d.dow >= 0 || d.num ? d.name : "", lines: d.lines, sfx: i + ":" }; });  // D4: "Day 2" too
         mons.forEach(function (mon, w) { list.forEach(function (d) {
           var k = "hmf-tp:" + p.sent_at + ":w" + mon + ":" + d.sfx;
