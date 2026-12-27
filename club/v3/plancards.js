@@ -1917,6 +1917,9 @@
     function liveFlags(name, did) {
       var nm = String(name || "").replace(/^[A-H]\d\s+/, ""), d = String(did || "");
       if (!nm || !d || d === "not done" || d === "done") return null;
+      // R1-24 (27 Dec 2026): a name cut short for the report ("…", exerciseList keeps 57 letters of a longer one) has lost
+      // part of Tom's line ("x30 (15 each side)" lost "(15 each side)" and read as 30 reps), so the stored flag stands.
+      if (/(?:…|\.\.\.)\s*$/.test(nm)) return null;
       var pl = planOf(nm), amrap = amrapOf(nm, pl.end);
       if (amrap === "all") return { above: "", below: "" };
       if (!pl.plan) return null;
