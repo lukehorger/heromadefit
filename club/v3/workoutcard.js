@@ -35,7 +35,7 @@
   var BG = "#03050b", GOLD = "#ffca57", ICE = "#b2e3ff", TEXT = "#e1edff", MUTED = "#9fb3d4", FRAME = "#4dbaff";
 
   // Kept across the page's redraws: the choices, which panels are open, the drawn pictures.
-  var st = { size: "story", weights: true, bests: true, hero: true, open: {}, cache: {}, imgs: {} };
+  var st = { size: "story", exercises: true, weights: true, bests: true, hero: true, open: {}, cache: {}, imgs: {} };
   var gate = { info: null, mine: null };
   var slots = [];
 
@@ -70,7 +70,7 @@
   // {exercises, sets, volume, bwReps, reps, minutes, bests:[{name, text, weighted}], unit, title, day, track, date, finished}
   function summary(w) {
     var fb = (w && w.fb) || {}, ex = fb.ex || {}, names = (w && w.names) || [], done = (w && w.done) || [];
-    var out = { exercises: 0, sets: 0, volume: 0, bwReps: 0, reps: 0, minutes: 0, bests: [], unit: w && w.unit === "kg" ? "kg" : "lb",
+    var out = { exercises: 0, sets: 0, volume: 0, bwReps: 0, reps: 0, minutes: 0, bests: [], list: [], unit: w && w.unit === "kg" ? "kg" : "lb",
       track: (w && w.track) || "", day: (w && w.day) || "", all: true, any: false };
     names.forEach(function (n, i) {
       if (isRestLine(n) && !(ex[i] && (ex[i].sets || []).length)) return;
@@ -80,12 +80,21 @@
       if (!did) return;
       out.any = true; out.exercises++;
       var timed = e.kind === "sec" || e.kind === "each", last = "";
+      // "Show exercises" (Luke, 26 Dec 2026): each exercise done, with its sets (cooldown stretches left out).
+      var one = /\bno rest\b/i.test(n) ? null : { name: canonName(n), kind: timed ? e.kind : "", sets: 0, top: null, same: true, sameR: true, first: null };
+      if (one) out.list.push(one);
       rows.forEach(function (r) {
         if (!r) return;
         var wt = String(r.w || "").trim() || last; last = wt;
         var reps = num(r.r);
         if (!(r.done || reps > 0)) return;
         out.sets++;
+        if (one) {
+          var cur = { w: timed ? 0 : num(wt), r: reps };
+          one.sets++;
+          if (!one.first) one.first = cur; else { if (cur.w !== one.first.w || cur.r !== one.first.r) one.same = false; if (cur.r !== one.first.r) one.sameR = false; }
+          if (!one.top || cur.w > one.top.w || (cur.w === one.top.w && cur.r > one.top.r)) one.top = cur;
+        }
         if (timed || !(reps > 0)) return;
         out.reps += reps;
         if (num(wt) > 0) out.volume += num(wt) * reps; else out.bwReps += reps;  // bodyweight moves: reps, not volume
@@ -114,6 +123,16 @@
   function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
   function volText(sum) { return fmt(sum.volume) + " " + sum.unit; }
   function minText(m) { return m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min"; }
+  // One exercise's sets for the card: "4 × 5 @ 185 lb" when every set matched, else "4 sets · best 185 lb × 5".
+  function exText(x, weights, unit) {
+    var t = x.top;
+    if (!x.sets || !t || !(t.r > 0)) return "\u2713";
+    var what = x.kind === "each" ? " sec each side" : x.kind === "sec" ? " sec" : "";
+    var wt = weights && t.w > 0 ? fmt(t.w) + " " + unit : "";
+    if (x.sets === 1) return wt ? wt + " \u00D7 " + fmt(t.r) + what : fmt(t.r) + (what || " reps");
+    if (wt ? x.same : x.sameR) return x.sets + " \u00D7 " + fmt(t.r) + what + (wt ? " @ " + wt : "");
+    return x.sets + " sets \u00B7 best " + (wt ? wt + " \u00D7 " + fmt(t.r) + what : fmt(t.r) + (what || " reps"));
+  }
   function bestText(b, weights) { return weights || !b.weighted ? b.name + " " + b.text : b.name; }
 
   // --- Drawing (as sharecard.js: Archivo / Inter, void navy, gold, the rank colours) -----------------------------------
@@ -153,7 +172,7 @@
     return { letter: top ? "S" : rank, label: top ? "WORLD CLASS" : "RANK " + rank, col: COLOUR[top ? "S" : rank] };
   }
 
-  // sum: summary() plus title; o: {size, weights, bests, hero, avatar, rank, coached}
+  // sum: summary() plus title; o: {size, exercises, weights, bests, hero, avatar, rank, coached}
   function draw(sum, o) {
     var story = o.size !== "square", H = story ? 1920 : 1080, k = story ? 1 : 0.8;
     var topPad = story ? 250 : 52, bottomPad = story ? 300 : 52, side = story ? 70 : 60;  // Instagram's own bars on a story
@@ -171,26 +190,29 @@
       if (o.weights && sum.volume > 0) big = { label: "TOTAL WEIGHT MOVED", value: volText(sum), sub: sum.bwReps ? "+ " + fmt(sum.bwReps) + " bodyweight reps" : "" };
       else if (sum.reps > 0) big = { label: o.weights ? "BODYWEIGHT REPS" : "TOTAL REPS", value: fmt(sum.reps) + " reps", sub: "" };
       var bests = o.bests ? sum.bests.slice(0, 3) : [];
+      var MAXEX = story ? 8 : 6, exs = o.exercises ? (sum.list || []) : [], exMore = 0;
+      if (exs.length > MAXEX) { exMore = exs.length - (MAXEX - 1); exs = exs.slice(0, MAXEX - 1); }
       var tiles = [[String(sum.exercises), sum.exercises === 1 ? "EXERCISE" : "EXERCISES"]];
       if (sum.sets) tiles.push([String(sum.sets), sum.sets === 1 ? "SET" : "SETS"]);  // ticked without logging sets: no tile
       if (sum.minutes) tiles.push([sum.minutes >= 60 ? minText(sum.minutes).replace(" min", "m").replace(" h", "h") : String(sum.minutes), sum.minutes >= 60 ? "TIME" : "MINUTES"]);
 
       // Sizes scale with k; a long workout (a two-line name, 3 bests) shrinks k until it fits under the brand chip.
-      var footerH, rowH, bestsH, bigH, tilesH, titleH, tl;
+      var footerH, rowH, bestsH, bigH, tilesH, titleH, tl, exRowH, exH;
       function measure() {
         footerH = 150 * k; rowH = 96 * k; bestsH = bests.length ? 64 * k + bests.length * rowH : 0;
+        exRowH = 62 * k; exH = exs.length ? 70 * k + (exs.length + (exMore ? 1 : 0)) * exRowH + 14 * k : 0;
         bigH = big ? (big.sub ? 245 : 210) * k : 0; tilesH = 190 * k; titleH = 264 * k;
         tl = lines2(ctx, sum.title, 900, Math.round(92 * k), ARCHIVO, W - side * 2, Math.round(56 * k));
         if (tl.lines.length > 1) titleH += tl.px * 1.05;
-        return titleH + tilesH + bigH + bestsH + footerH;
+        return titleH + tilesH + bigH + exH + bestsH + footerH;
       }
       var room = H - bottomPad - (topPad + 58 * k + 30 * k);
       for (var pass = 0; pass < 3; pass++) { var need = measure(); if (need <= room) break; k = k * room / need; }
-      var blockH = titleH + tilesH + bigH + bestsH + footerH;
+      var blockH = titleH + tilesH + bigH + exH + bestsH + footerH;
       var footerY = H - bottomPad - footerH;
       var spare = footerY + footerH - blockH - (topPad + 110 * k);  // room above the blocks, under the brand chip
       if (!hero && spare > 0) footerY -= spare / 2;  // no hero art: centre the blocks instead
-      var bestsY = footerY - bestsH, bigY = bestsY - bigH, tilesY = bigY - tilesH, titleY = tilesY - titleH;
+      var bestsY = footerY - bestsH, exY = bestsY - exH, bigY = exY - bigH, tilesY = bigY - tilesH, titleY = tilesY - titleH;
 
       // Hero art (a story: across the top; a square: the right side), faded into the navy.
       if (hero) {
@@ -272,6 +294,24 @@
         ctx.save(); ctx.fillStyle = GOLD; ctx.shadowColor = "rgba(255,202,87,.45)"; ctx.shadowBlur = 30;
         fit(ctx, big.value, 900, Math.round(132 * k), ARCHIVO, W - side * 2); ctx.fillText(big.value, side - 4, bigY + 175 * k); ctx.restore();
         if (big.sub) { ctx.fillStyle = TEXT; fit(ctx, big.sub, 600, Math.round(34 * k), INTER, W - side * 2); ctx.fillText(big.sub, side, bigY + 228 * k); }
+      }
+
+      // Exercises: each one done, its sets on the right (Luke, 26 Dec 2026).
+      if (exs.length) {
+        ctx.fillStyle = MUTED; ctx.font = "700 " + Math.round(30 * k) + "px " + INTER;
+        if (ctx.letterSpacing !== undefined) ctx.letterSpacing = Math.round(4 * k) + "px";
+        ctx.fillText("EXERCISES", side, exY + 46 * k);
+        if (ctx.letterSpacing !== undefined) ctx.letterSpacing = "0px";
+        var rows2 = exs.map(function (x) { return [x.name, exText(x, o.weights, sum.unit)]; });
+        if (exMore) rows2.push(["+ " + exMore + " more", ""]);
+        rows2.forEach(function (r, j) {
+          var cy = exY + 70 * k + j * exRowH + exRowH / 2, vx = W - side;
+          if (j) { ctx.strokeStyle = "rgba(77,186,255,.18)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(side, cy - exRowH / 2); ctx.lineTo(W - side, cy - exRowH / 2); ctx.stroke(); }
+          ctx.textBaseline = "middle"; ctx.textAlign = "right"; ctx.fillStyle = ICE;
+          var vw = 0; if (r[1]) { fit(ctx, r[1], 700, Math.round(34 * k), INTER, 430 * k); vw = ctx.measureText(r[1]).width; ctx.fillText(r[1], vx, cy + 1); }
+          ctx.textAlign = "left"; ctx.fillStyle = r[1] ? TEXT : MUTED; fit(ctx, r[0], 600, Math.round(36 * k), INTER, vx - side - vw - 28 * k); ctx.fillText(r[0], side, cy + 1);
+          ctx.textBaseline = "alphabetic";
+        });
       }
 
       // New bests: a gold PR pill, the lift, the set (the app's PR rule: plancards.js, Progress tab).
@@ -412,11 +452,11 @@
     function data() {
       var sum = summary(get()); sum.title = titleOf(sum, el);
       var me = info();
-      return { sum: sum, o: { size: st.size, weights: st.weights, bests: st.bests, hero: st.hero, avatar: me.avatar || "", rank: me.rank || "", coached: !sum.track } };
+      return { sum: sum, o: { size: st.size, exercises: st.exercises, weights: st.weights, bests: st.bests, hero: st.hero, avatar: me.avatar || "", rank: me.rank || "", coached: !sum.track } };
     }
     function ckey(d) {
       var s = d.sum, o = d.o;
-      return [key, o.size, o.weights, o.bests, o.hero, s.title, s.exercises, s.sets, s.volume, s.reps, s.minutes, s.unit, s.date,
+      return [key, o.size, o.exercises, JSON.stringify(s.list), o.weights, o.bests, o.hero, s.title, s.exercises, s.sets, s.volume, s.reps, s.minutes, s.unit, s.date,
         JSON.stringify(s.bests), o.rank, o.avatar.length, o.avatar.slice(-24)].join("|");
     }
     function say(t) { if (!els.status) return; els.status.textContent = t; clearTimeout(say.t); say.t = setTimeout(function () { if (els.status) els.status.textContent = ""; }, 4000); }
@@ -483,7 +523,7 @@
     var shareable = inApp() || canShareFiles();
     var panel = h("div", { class: "wsc-panel", hidden: !open }, [
       seg("Size", [["story", "Story"], ["square", "Square"]]),
-      h("div", { class: "wsc-tg" }, [toggle("Show weights", "weights"), toggle("Show new bests", "bests"), toggle("Show my hero", "hero")]),
+      h("div", { class: "wsc-tg" }, [toggle("Show exercises", "exercises"), toggle("Show weights", "weights"), toggle("Show new bests", "bests"), toggle("Show my hero", "hero")]),
       els.prev,
       h("div", { class: "share-acts" }, [
         shareable ? h("button", { type: "button", class: "btn-file go wide", text: "Share", onclick: share }) : null,
