@@ -2165,6 +2165,8 @@
     // with too few reports a part is left out.
     function setList(did) {
       var t = String(did || "").split(" · RIR")[0].trim(), out = [], kg = /\bkg\b/.test(t), f = kg ? 2.2046 : 1;
+      if (/\bsec\b/.test(t)) return out;  // D27: a loaded hold's numbers are seconds: no weight × reps (charted by its seconds)
+      t = t.replace(/\s+each side$/, "");
       if (/ × /.test(t)) t.split(/;\s*/).forEach(function (g) {
         var m = /^(\d+(?:\.\d+)?|bodyweight)\s*(?:lb|kg)?\s*×\s*(.+)$/.exec(g.trim()); if (!m) return;
         m[2].split(/,\s*/).forEach(function (r) { var n = parseInt(r, 10); if (n > 0) out.push({ w: m[1] === "bodyweight" ? 0 : parseFloat(m[1]) * f, r: n }); });
@@ -2749,6 +2751,7 @@
         out = groups.map(function (g) { return (g.w ? g.w + " " + u : "bodyweight") + " × " + g.reps.join(", "); }).join("; ");
       }
       if (kind === "side" && ws.some(Boolean)) out += " each side";  // "20 lb × 15, 15 each side" (F19)
+      if ((kind === "sec" || kind === "each") && ws.some(Boolean)) out += kind === "each" ? " sec each side" : " sec";  // D27: "20 lb × 30, 30 sec", a loaded hold, not reps
       if (list.some(function (r) { return r.rir; })) out += " · RIR " + list.map(function (r) { return r.rir || "–"; }).join(", ");
       return out;
     }

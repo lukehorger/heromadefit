@@ -397,23 +397,34 @@
 
   // --- Sets --------------------------------------------------------------------------------------------------------------
   // "95 lb × 7, 8, 5 · RIR 2, 1, 0", "95 lb × 7; 100 lb × 5", "bodyweight × 8, 8", "7, 8, 5 reps", "30, 30 sec each side".
+  // D27 (27 Dec 2026): "12, 12 reps each side" and "20 lb × 15, 15 each side" (kind "side") count as sets; a loaded hold
+  // ("20 lb × 30, 30 sec", plancards.js setsText) is timed (kind "sec"), never reps in the weight moved.
   function setsOf(did) {
     var t = String(did || ""), rir = [], m = /\s·\s*RIR\s+(.+)$/.exec(t), out = [];
     if (m) { rir = m[1].split(/,\s*/); t = t.slice(0, m.index); }
     t = t.trim();
-    var kind = /sec each side$/.test(t) ? "each" : /\bsec$/.test(t) ? "sec" : "reps";
-    if (/ × /.test(t)) t.split(/;\s*/).forEach(function (grp) {
+    var kind = /sec each side$/.test(t) ? "each" : /\bsec$/.test(t) ? "sec" : /\beach side$/.test(t) ? "side" : "reps";
+    var body = t.replace(/\s*(?:sec each side|reps each side|each side|sec|reps)$/, "");
+    if (/ × /.test(body)) body.split(/;\s*/).forEach(function (grp) {
       var x = /^(\d+(?:\.\d+)?|bodyweight)\s*(lb|kg)?\s*×\s*(.+)$/.exec(grp.trim());
       if (x) x[3].split(/,\s*/).forEach(function (r) { out.push({ w: x[1] === "bodyweight" ? 0 : parseFloat(x[1]), u: x[2] || "lb", r: r.trim() }); });
     });
-    else if (/\d\s*×\s*\d/.test(t)) {
-      var u = /\bkg\b/.test(t) ? "kg" : "lb";
-      (t.match(/\d+(?:\.\d+)?\s*×\s*\d+/g) || []).forEach(function (x) { var p = x.split(/\s*×\s*/); out.push({ w: parseFloat(p[0]), u: u, r: p[1] }); });
-    } else if (/^[\d✓.,\s]+(?:reps|sec each side|sec)$/.test(t)) t.replace(/\s*(?:reps|sec each side|sec)$/, "").split(/,\s*/).forEach(function (r) { if (r.trim()) out.push({ w: 0, u: "", r: r.trim() }); });
+    else if (/\d\s*×\s*\d/.test(body)) {
+      var u = /\bkg\b/.test(body) ? "kg" : "lb";
+      (body.match(/\d+(?:\.\d+)?\s*×\s*\d+/g) || []).forEach(function (x) { var p = x.split(/\s*×\s*/); out.push({ w: parseFloat(p[0]), u: u, r: p[1] }); });
+    } else if (body !== t && /^[\d✓.,\s]+$/.test(body)) body.split(/,\s*/).forEach(function (r) { if (r.trim()) out.push({ w: 0, u: "", r: r.trim() }); });
     out.forEach(function (s, i) { s.rir = rir[i] && rir[i] !== "–" ? rir[i] : ""; });
     return { sets: out, kind: kind };
   }
-  function lbs(s) { var n = parseFloat(s.r); return s.w > 0 && n > 0 ? (s.u === "kg" ? s.w * 2.20462 : s.w) * n : 0; }
+  // Weight moved: weight × reps, for sets of reps only (a timed set's number is seconds, D27).
+  function lbs(s, kind) { var n = parseFloat(s.r); return kind !== "sec" && kind !== "each" && s.w > 0 && n > 0 ? (s.u === "kg" ? s.w * 2.20462 : s.w) * n : 0; }
+  // A report from before loaded holds said "sec" ("20 lb × 30, 30"): Tom's plan line says it was timed.
+  function kindOf(r, name, did, slot) {
+    var st = setsOf(did);
+    if (st.kind !== "reps" || !slot || !r.planOf) return st.kind;
+    var line = slot.lines.filter(function (l) { return r.sameEx(name, l); })[0];
+    return line && r.planOf(line).kind === "sec" ? (r.planOf(line).sides ? "each" : "sec") : st.kind;
+  }
   // An exercise Tom planned as all-out (AMRAP, to failure, max reps) in every set: never above or below plan.
   // D25 (27 Dec 2026): the report card's rule (plancards.js amrapOf), so "2x20 with barbell 1xAMRAP with 95lb" (an extra
   // AMRAP set after the planned ones) keeps its below-plan flag here as on the report card and in Needs a look.
@@ -466,7 +477,7 @@
     var nSets = 0, moved = 0, nPr = 0, nPain = 0, nVid = 0, nEx = 0;
     reps.forEach(function (s) { parts(s.text).forEach(function (x) {
       if (x.did && x.did !== "not done") nEx++;
-      var st = setsOf(x.did).sets; nSets += st.length; st.forEach(function (q) { moved += lbs(q); });
+      var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); nSets += st.length; st.forEach(function (q) { moved += lbs(q, kd); });
       if (prOf(r, x, s.slot) || x.first) nPr++; if (painOf(x)) nPain++; nVid += x.vids;
     }); });
     var vids = (it.videos || []).filter(function (v) { return v.msg_ids && ses.some(function (s) { return v.msg_ids.indexOf(s.m.id) !== -1; }); });
@@ -574,9 +585,9 @@
       var q = /^Before: "(.*)"$/.exec(l); if (q) kids.push(h("p", { class: "wv-q", text: "Before: “" + q[1] + "”" }));
     });
     parts(s.text).forEach(function (e) {
-      var skip = !e.did || e.did === "not done", st = setsOf(e.did), fl = [], ao = allOut(r, e.name, x);
+      var skip = !e.did || e.did === "not done", st = setsOf(e.did), kd = kindOf(r, e.name, e.did, x), fl = [], ao = allOut(r, e.name, x);
       var sets = skip ? [h("span", { class: "wv-set", text: "not done" })] : st.sets.length ? st.sets.map(function (q, i) {
-        var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (st.kind === "reps" ? (q.w > 0 ? "" : " reps") : st.kind === "each" ? " sec each side" : " sec");
+        var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (kd === "reps" ? (q.w > 0 ? "" : " reps") : kd === "side" ? (q.w > 0 ? "" : " reps") + " each side" : kd === "each" ? " sec each side" : " sec");
         return h("span", { class: "wv-set", title: "Set " + (i + 1) }, [main, q.rir ? h("i", { text: " · RIR " + q.rir }) : null]);
       }) : [h("span", { class: "wv-set", text: e.did })];
       if (e.above && !ao) fl.push(h("span", { class: "wv-up", text: "⬆ Above plan: " + e.above }));
@@ -630,7 +641,7 @@
       var ps = sl.filter(function (x) { return x.date >= wk.a && x.date < wk.b && !pending(x); }), mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
       var sets = 0, lb = 0, pr = 0, pain = 0;
       mine.filter(function (s) { return s.kind === "report"; }).forEach(function (s) { parts(s.text).forEach(function (x) {
-        var st = setsOf(x.did).sets; sets += st.length; st.forEach(function (q) { lb += lbs(q); }); if (prOf(r, x, s.slot) || x.first) pr++; if (painOf(x)) pain++; }); });
+        var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); sets += st.length; st.forEach(function (q) { lb += lbs(q, kd); }); if (prOf(r, x, s.slot) || x.first) pr++; if (painOf(x)) pain++; }); });
       return { wk: wk, planned: ps.length, done: ps.filter(function (x) { return x.by; }).length, n: mine.length, sets: sets, lb: lb, pr: pr, pain: pain };
     });
     return h("div", { class: "win wv-sec" }, [h("h2", { text: "WEEK BY WEEK" }), h("div", { class: "wv-scroll" }, [h("table", { class: "wv-tab" }, [
@@ -661,10 +672,11 @@
   // Progress matches them: HMFCanon). Warm-ups and cool-downs left out; an exercise done once shows its best set.
   function bestSet(did) {
     var st = setsOf(did), best = null, sc = 0;
-    st.sets.forEach(function (q) { var n = parseFloat(q.r); if (!(n > 0)) return; var v = q.w > 0 ? (q.u === "kg" ? q.w * 2.20462 : q.w) * (1 + n / 30) : n;
+    var timed = st.kind === "sec" || st.kind === "each";  // D27: a loaded hold is judged by its seconds
+    st.sets.forEach(function (q) { var n = parseFloat(q.r); if (!(n > 0)) return; var v = q.w > 0 && !timed ? (q.u === "kg" ? q.w * 2.20462 : q.w) * (1 + n / 30) : n;
       if (v > sc) { sc = v; best = q; } });
     if (!best) return null;
-    return { score: sc, text: best.w > 0 ? best.w + " " + best.u + " × " + best.r : best.r + (st.kind === "reps" ? " reps" : " sec") };
+    return { score: sc, text: (best.w > 0 ? best.w + " " + best.u + " × " : "") + best.r + (timed ? " sec" : best.w > 0 ? "" : " reps") + (st.kind === "side" || st.kind === "each" ? " each side" : "") };
   }
   function progressRows(r, ses) {
     var by = {}, order = [];
@@ -728,5 +740,5 @@
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
     counts: function () { return ON_RATE; }, rateNote: rateNote,
-    _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, clientToday: clientToday, slotState: slotState } };
+    _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState } };
 })(window);
