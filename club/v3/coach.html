@@ -1183,15 +1183,50 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   // Personal code (Luke, 23 Dec 2026): instead of a link, Tom tells the client "download Hero Made Fit and enter your
   // code". The code opens only this client's page.
+  // D33 (27 Dec 2026): the code signs anyone in as this client, so it shows only on a tap (not on a shared screen),
+  // fetched from the script one client at a time (coach_code); it says whether it has been used, and New code replaces
+  // it (the old one stops working; anyone already signed in stays signed in). An older script still sends it.code.
   function codeBox(it) {
-    if (!it.code) return null;
-    var msg = "Your Hero Made Fit code is " + it.code + ". Open the Hero Made Fit app (or " + CO.site + ") and enter it under \"Already a client?\". You only do this once.";
+    var t = it.token, st = (r.codes = r.codes || {})[t] || (r.codes[t] = {});
+    var err = st.err ? h("div", { class: "err", style: "margin-top:6px", text: st.err }) : null;
+    var note = function (text) { return h("p", { class: "note", style: "margin:4px 0 8px", text: text }); };
+    if (!st.code) {
+      return h("div", { class: "codebox" }, [h("div", {}, [h("span", { class: "codebox-l", text: "APP CODE" })]),
+        note(name(it) + " enters their app code in the Hero Made Fit app to open their page. It's hidden so it doesn't show on a shared screen."),
+        h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px", text: st.busy ? "Loading…" : "Show app code", disabled: !!st.busy, onclick: function () { showCode(it); } }), err]);
+    }
+    var msg = "Your Hero Made Fit code is " + st.code + ". Open the Hero Made Fit app (or " + CO.site + ") and enter it under \"Already a client?\". You only do this once.";
     var b = h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px", text: "Copy a message with it", onclick: function () {
       (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy a message with it"; }, 1500); },
         function () { b.textContent = "Couldn't copy"; }); } });
-    return h("div", { class: "codebox" }, [h("div", {}, [h("span", { class: "codebox-l", text: "APP CODE" }), h("b", { class: "codebox-c", text: it.code })]),
-      h("p", { class: "note", style: "margin:4px 0 8px", text: name(it) + " enters this in the Hero Made Fit app to open their page. It works only for " + name(it) + "." }), b]);
+    var used = !st.server ? "" : st.first_used_at ? " First used " + day(st.first_used_at) + "." : " Not used yet.";
+    return h("div", { class: "codebox" }, [h("div", {}, [h("span", { class: "codebox-l", text: "APP CODE" }), h("b", { class: "codebox-c", text: st.code })]),
+      note(name(it) + " enters this in the Hero Made Fit app to open their page. It works only for " + name(it) + "." + used),
+      h("div", { class: "toolbar" }, [b,
+        h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: "Hide", onclick: function () { r.codes[t] = {}; renderReal(); } }),
+        st.server ? h("button", { type: "button", class: "btn", style: "padding:6px 12px;font-size:13px;border-color:var(--frame-dim);color:var(--muted)", text: st.busy ? "Making…" : "New code", disabled: !!st.busy, onclick: function () { newCode(it); } }) : null]), err]);
   }
+  function showCode(it) {
+    var t = it.token, st = r.codes[t];
+    if (it.code) { r.codes[t] = { code: it.code }; renderReal(); return; }  // an older script's list
+    st.busy = true; delete st.err; renderReal();
+    call({ action: "coach_code", token: t }).then(function (reply) {
+      r.codes[t] = reply && reply.ok && /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(reply.code || "")) ? { code: reply.code, first_used_at: String(reply.first_used_at || ""), server: true }
+        : { err: why(reply, "The code didn't load. Please try again.") };
+      renderReal();
+    }).catch(function () { r.codes[t] = { err: "The code didn't load. Check your connection and try again." }; renderReal(); });
+  }
+  function newCode(it) {
+    var t = it.token, st = r.codes[t];
+    if (!confirm("Make a new app code for " + name(it) + "? The old code stops working at once. If they're already signed in on their phone, they stay signed in.")) return;
+    st.busy = true; delete st.err; renderReal();
+    call({ action: "coach_code_new", token: t }).then(function (reply) {
+      if (reply && reply.ok && /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(reply.code || ""))) r.codes[t] = { code: reply.code, first_used_at: "", server: true };
+      else { st.busy = false; st.err = why(reply, "That didn't make a new code. Please try again."); }
+      renderReal();
+    }).catch(function () { st.busy = false; st.err = "That didn't make a new code. Check your connection and try again."; renderReal(); });
+  }
+
   // Upcoming calls (Tom, 23 Dec 2026): every client's next booked call, soonest first, with the call link.
   function callsBox() {
     var now = Date.now(), calls = r.items.filter(function (it) { return it.booking && Date.parse(it.booking.end || it.booking.start) > now; })
@@ -1368,7 +1403,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
               it.sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.sent.sent_at) ? " " + day(it.sent.sent_at) : "") + ". A new plan goes on top and the earlier one stays on " + name(it) + "'s page. A fix replaces the current one." }) : null,
               ackBox, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, schedAsk(it, "nutrition"), undoRow(it, "nutrition"), sendBtn, fixBtn, schedEl]),
             earlier(it, "nutrition")]),
-          h("details", { class: "profile" }, [h("summary", { text: "PROFILE" + (it.code ? " · app code " + it.code : "") + " · summary, stats, hero, answers" }),
+          h("details", { class: "profile" }, [h("summary", { text: "PROFILE · app code · summary, stats, hero, answers" }),
             h("div", { style: "display:grid;gap:18px;margin-top:14px" }, [codeBox(it),
           h("div", { class: "win" }, [h("h2", { text: "AI SUMMARY" }),
             c.summary ? h("div", { class: "summary", text: c.summary }) : h("p", { class: "note", style: "margin:0", text: "The AI summary isn't ready yet; the Mac tries again on its next import." }),
