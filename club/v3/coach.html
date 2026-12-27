@@ -899,7 +899,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     r.items.forEach(function (it) { Object.keys(it.card.csv || {}).forEach(function (k) { if (cols.indexOf(k) === -1) cols.push(k); }); });
     function cell(v) {
       var t = v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v);
-      if (/^[=+@\t\r]/.test(t) || /^-[^\d]/.test(t)) t = "'" + t; // a spreadsheet won't run it as a formula
+      // D45 (27 Dec 2026): anything starting with = + - @, a tab or a return is kept as text (a quote first), so a
+      // spreadsheet never runs it as a formula ("-2+3", "-1+cmd|…" got through before). Plain numbers like -5 stay numbers.
+      if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = "'" + t;
       return '"' + t.replace(/"/g, '""') + '"';
     }
     return [cols.map(cell).join(",")].concat(r.items.map(function (it) {
