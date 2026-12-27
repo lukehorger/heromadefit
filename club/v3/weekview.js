@@ -235,7 +235,7 @@
           var dd = new Date(t + DAY / 2);
           if (dd.getDay() !== d.dow) continue;
           var s0 = dayStart(dd.getTime()), s1 = s0 + DAY;
-          if (s0 < a) continue;  // a range from the time of a call: that day's plan day isn't in it
+          if (s0 + DAY <= a) continue;  // a range from the time of a call: its day's plan day is kept, window_ decides (D21)
           if (p.from < s1 && (!p.to || p.to > s0)) out.push({ plan: p, day: d.name, dow: d.dow, sub: d.sub, lines: exLines(d.lines), date: s0 });
         }
       });
@@ -366,6 +366,10 @@
     } catch (e) {}
     return dayStart(now);
   }
+  // D21 (27 Dec 2026): a range from the time of a call ("Since last call"). The call day's plan day counts as after the
+  // call when its workout was logged after the call (a morning call, an evening workout); not done, or done before the
+  // call, it stays before it. Used by the counts (window_), the strip and Your plan (view), so all three agree.
+  function afterFrom(x, a) { return x.date >= a || (x.date === dayStart(a) && !!x.by && x.by.at >= a); }
   function pending(x) { return !x.by && x.t0 != null && x.date >= x.t0; }
   // One window's numbers: planned sessions and how many were done.
   // Every range is read the same way (27 Dec 2026): plan days and reports are matched over whole weeks around it (from the
@@ -376,7 +380,7 @@
     match(h, sl, ses.filter(function (s) { return s.at >= A && s.at < b + 3 * DAY; }));
     var inWin = ses.filter(function (s) { return s.at >= a && s.at < b; });
     var mine = sl.filter(function (x) {
-      if (!x.one) return x.date >= a && x.date < b;
+      if (!x.one) return afterFrom(x, a) && x.date < b;
       if (x.by) return x.by.at >= a && x.by.at < b;  // a plan without day names: the range it was done in
       if (x.plan.from >= b || (x.plan.to && x.plan.to <= a)) return false;
       x.date = Math.max(x.date, dayStart(a)); return true;  // still open in this range
@@ -446,7 +450,7 @@
     var pre = null;
     if (sp.kind === "since") {
       var S = { a: weekOf(sp.a), b: addDays(weekOf(now), 7) }, wAll = window_(h, it, S.a, Math.min(S.b, addDays(dayStart(now), 1)), all);
-      var inSince = function (x) { return x.one ? (x.by ? x.by.at >= sp.a : !x.plan.to || x.plan.to > sp.a) : x.date >= sp.a; };
+      var inSince = function (x) { return x.one ? (x.by ? x.by.at >= sp.a : !x.plan.to || x.plan.to > sp.a) : afterFrom(x, sp.a); };
       pre = { call: sp.a, S: S, allSlots: wAll.slots, allSes: wAll.ses, slots: wAll.slots.filter(function (x) { return !inSince(x); }),
         ses: wAll.ses.filter(function (s) { return s.at < sp.a; }) };
       long = S.b - S.a > 21 * DAY;
