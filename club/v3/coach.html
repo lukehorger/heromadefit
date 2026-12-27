@@ -983,10 +983,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     } catch (e) {}
   }
   function dropDraft(it, kind, text) {  // sent (text: what went) or discarded
+    var was = boxOf(kind)[it.token];
     if (r.swapped) delete r.swapped[kind + it.token];
     if (text != null) boxOf(kind)[it.token] = text; else delete boxOf(kind)[it.token];
     delete r.base[kind + it.token];
-    try { localStorage.removeItem(dkey(it, kind)); } catch (e) {}
+    // R1-23 (27 Dec 2026): the draft kept on this device goes only if it is this tab's own (the text this box had). One
+    // saved since by another tab with the same client open stays, for that tab and the next reload.
+    try { var d = draftOf(it, kind); if (d && was != null && d.text === String(was)) localStorage.removeItem(dkey(it, kind)); } catch (e) {}
   }
   // D36 (27 Dec 2026): a client's unsent drafts (they may name health details; plan boxes and, D13, a half-written
   // message) and read marker go from this phone when Tom deletes them, and any left for someone no longer on his list
