@@ -448,6 +448,10 @@
         else if (/^🎥 \d+ form videos?$/.test(x)) o.vids = parseInt(x.replace(/^🎥 /, ""), 10);
         else if (/^(Easy|Normal|Hard|Right)$/.test(x)) o.eff = x === "Right" ? "Normal" : x; else if (x.trim()) o.other.push(x.trim());
       });
+      // Above / below plan by today's rules when the name is Tom's line (plancards.js liveFlags): a stale stored flag from
+      // before the AMRAP fix isn't shown, as on the report card and in Needs a look.
+      var lf = R && R.liveFlags ? R.liveFlags(o.name, o.did) : null;
+      if (lf) { o.above = lf.above; o.below = lf.below; }
       return o;
     });
   }

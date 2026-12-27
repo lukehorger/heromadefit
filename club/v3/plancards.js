@@ -911,7 +911,7 @@
     if (typeof opts.history === "function") { var hist0 = opts.history; opts = Object.assign({}, opts, { history: function () { return latestReports(hist0() || []); } }); }
     // Read-only: the plan and report readers, for Tom's "This week" view (weekview.js, 27 Dec 2026). Changes nothing.
     if (typeof opts.read === "function") opts.read({ reportItems: reportItems, planDays: planDays, planLines: planLines, dayLine: dayLine,
-      doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf });  // + the AMRAP rule (D25)
+      doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags });  // + the AMRAP rule (D25)
     function training(title, p, preview) {
       if (!p || !p.text) return [];
       var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : weekLogKey(p.sent_at || ""), prevKey = preview ? null : prevWeekKey(p.sent_at || "");
@@ -1863,6 +1863,24 @@
     }
     // Outside Tom's range (Luke, 22 Dec 2026: "he said 6 to 8, I actually did 10 to 12"; and below it too), for reps
     // and seconds: {above: "did 10–12, plan 6–8 reps", below: "did 4–5, plan 6–8 reps"}, each only when it happened.
+    // Above / below plan as Tom sees it (27 Dec 2026, after D25): reports keep the flag text written when they were logged,
+    // and reports from before the AMRAP fix carry stale ones ("Below plan: did 9, plan 20" on "2x20 with barbell 1xAMRAP",
+    // the AMRAP set itself). When the report's exercise name is Tom's line (it usually is: "Barbell back squat - 2x20 with
+    // barbell 1xAMRAP with 95lba"), the flags are worked out again from the reported sets with today's rules (planOf,
+    // amrapOf, rangeFlags), so an extra AMRAP set or an all-out exercise is never flagged. → {above, below}, or null when
+    // the name has no plan in it (or the sets have no counts): then the stored text stands. The report card, Needs a look
+    // (reportItems) and Their training (weekview.js, through read) all use it.
+    function liveFlags(name, did) {
+      var nm = String(name || "").replace(/^[A-H]\d\s+/, ""), d = String(did || "");
+      if (!nm || !d || d === "not done" || d === "done") return null;
+      var pl = planOf(nm), amrap = amrapOf(nm, pl.end);
+      if (amrap === "all") return { above: "", below: "" };
+      if (!pl.plan) return null;
+      var reps = plainNums(d);
+      if (!reps.length) return null;
+      var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, sets: reps.map(function (n) { return { r: String(n) }; }) });
+      return { above: f.above || "", below: f.below || "" };
+    }
     function rangeFlags(ex) {
       if (ex.amrap === "all") return {};
       var bounds = String(ex.plan || "").split(/[-–]/).map(Number).filter(function (n) { return n > 0; });
@@ -2061,6 +2079,8 @@
           else if (/^📝 /.test(x)) it.note = x.replace(/^📝 /, "");  // D8: their note, and whether it reads as pain
           else if (/^🏆 PR: /.test(x)) it.pr = x.replace(/^🏆 PR: /, ""); else if (/^🆕 First time$/.test(x)) it.first = true; });
         it.notePain = !it.pain && typeof notePain === "function" && notePain(it.note);
+        var lf = typeof liveFlags === "function" ? liveFlags(it.name, it.did) : null;  // today's rules over a stale stored flag
+        if (lf) { it.above = lf.above; it.below = lf.below; }
         return it; });
     }
     function lastTime(history, name, before) {
@@ -2499,6 +2519,7 @@
             else if (/^(Easy|Normal|Hard|Right)$/.test(x)) eff = x;
             else if (x.trim()) extra.push(x.trim()); });
           vidTotal += vids;
+          var lf = typeof liveFlags === "function" ? liveFlags(name, did) : null; if (lf) { above = lf.above; below = lf.below; }  // today's rules over a stale stored flag
           if (eff === "Hard") tally.hard++;
           if (below) belows.push(name + " (" + below + ")");
           if (pain) pains.push(no + ". " + name + ": " + pain);
