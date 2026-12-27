@@ -341,6 +341,7 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .profile > summary { cursor: pointer; font: 700 13px var(--mono); letter-spacing: .1em; color: var(--ice); padding: 12px 14px; border: 1px solid var(--frame-dim); list-style: none; }
 .profile[open] > summary { border-color: var(--ice); }
 .csearch { width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 12px; font: 400 16px var(--body); background: rgba(3,5,11,.6); color: var(--text); border: 1px solid var(--frame-dim); }
+.client-wrap { display: grid; }
 .client .who span.wk-pill { display: inline-block; margin-top: 4px; padding: 2px 8px; border: 1px solid var(--frame-dim); color: var(--text); font: 600 11px var(--mono); }
 .rep-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
 .rep-reply { background: none; border: 1px solid var(--gold-dim); color: var(--gold); font: 700 13px var(--body); padding: 6px 12px; cursor: pointer; }
@@ -382,6 +383,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="seenreply.js?v=20261225t1"></script>
 <script src="checkin.js?v=20261226slim"></script>
 <script src="draftweek.js?v=20261225t3"></script>
+<script src="weekview.js?v=20261227wk"></script>
 <script src="ideas.js?v=20261226qa"></script>
 <script src="fitshare.js?v=20261227d30"></script>
 <script src="templates.js?v=20261226qa"></script>
@@ -984,15 +986,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (q && !shown.length) out.push(h("p", { class: "note", text: "No client called \"" + r.q + "\"." }));
     out.push(h("div", { class: "clients" }, shown.map(function (it) {
       var st = status(it);
-      return h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }, [
+      var card = h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }, [
         face(it),
         h("div", { class: "who" }, [h("b", { text: name(it) }), h("span", { text: line(it) }),
           (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })(),
           (function () { if (!it.training || !window.HMFPlan || !HMFPlan(h).weekStatus) return null; var w = HMFPlan(h).weekStatus(it.training.plan, it.messages);
             return h("span", { class: "wk-pill", text: "This week " + w.done + (w.total ? " of " + w.total : "") + (w.pain ? " · pain noted" : "") }); })(),
+          window.HMFWeek ? HMFWeek.rate(h, it) : null,  // plan completion, 7 days and 4 weeks (27 Dec 2026, weekview.js ON_RATE)
           fvBadge(it)]),
         h("span", { class: "status" + st[1], text: st[0] }),
         flagTags(it.card)]);
+      // "Last 7 days" (27 Dec 2026, weekview.js ON_WEEK): one client's week in one view, under their card.
+      var wk = window.HMFWeek ? HMFWeek.openBtn(h, name(it), function () { openWeek(it); }) : null;
+      return wk ? h("div", { class: "client-wrap" }, [card, wk]) : card;
     })));
     out.push(tools);
     if (window.HMFFitShare && window.HMFTom && HMFTom.coachOn("fitcall_share")) {  // fit-call shares (25 Dec 2026, flag, off)
@@ -1058,6 +1064,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("div", {}, [h("div", { class: "area", text: "Client" }), h("h1", { text: name(it) + (c.rank ? ", " + c.rank + "-rank hero" : "") }),
         h("p", { class: "sub", text: line(it) })]),
       flagTags(c),
+      window.HMFWeek ? HMFWeek.openBtn(h, name(it), function () { openWeek(it); }, true) : null,  // 27 Dec 2026, weekview.js
       // Release B (23 Dec 2026, app review): this week's work first (reports, messages, the plan box), then progress and
       // nutrition; the profile (app code, AI summary, stats, hero, answers, Delete) folds away below.
       h("div", { style: "display:grid;gap:18px" }, [
@@ -1389,8 +1396,24 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     renderReal();
   }
   function renderReal() {
-    var it = r.open && find(r.open), m = document.getElementById("main");
+    var it = r.open && find(r.open), m = document.getElementById("main"), wk = r.week && find(r.week.token);
+    if (r.week && !wk) r.week = null;
+    var showWk = !!(wk && window.HMFWeek && HMFWeek.on());
+    m.classList.toggle("wide", showWk);  // the week view uses the full width on a laptop
+    if (showWk) { m.replaceChildren(weekView(wk)); return; }
     m.replaceChildren.apply(m, it ? realDetail(it) : realList());
+  }
+  // "Last 7 days" of one client (27 Dec 2026, weekview.js): their week in one full-width view; Back returns to where he was.
+  function openWeek(it) {
+    r.week = { token: it.token, back: 0, from: r.open || "" };
+    if (!r.open) { (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); }
+    renderReal(); window.scrollTo(0, 0);
+  }
+  function weekView(it) {
+    return HMFWeek.view(h, { it: it, name: name(it), back: r.week.back, backLabel: r.week.from ? "← Back to " + name(it) : "← All clients",
+      setBack: function (n) { r.week.back = n; renderReal(); },
+      close: function () { var from = r.week.from; r.week = null; r.open = from && find(from) ? from : null; renderReal(); window.scrollTo(0, 0); },
+      video: function (m) { return fvReport(it, m); } });
   }
 
   (function () { var m = document.getElementById("motes"); for (var i = 0; i < 46; i++) { var d = document.createElement("i");

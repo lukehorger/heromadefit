@@ -697,6 +697,9 @@
 
   window.HMFPlan = function (h, opts) {
     opts = opts || {};
+    // Read-only: the plan and report readers, for Tom's "This week" view (weekview.js, 27 Dec 2026). Changes nothing.
+    if (typeof opts.read === "function") opts.read({ reportItems: reportItems, planDays: planDays, planLines: planLines, dayLine: dayLine,
+      doneAt: doneAt, sameEx: sameEx, exName: exName });
     function training(title, p, preview) {
       if (!p || !p.text) return [];
       var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : weekLogKey(p.sent_at || ""), prevKey = preview ? null : prevWeekKey(p.sent_at || "");
