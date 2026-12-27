@@ -341,6 +341,20 @@ textarea.plan:focus { outline: 0; border-color: var(--gold); }
 .profile > summary { cursor: pointer; font: 700 13px var(--mono); letter-spacing: .1em; color: var(--ice); padding: 12px 14px; border: 1px solid var(--frame-dim); list-style: none; }
 .profile[open] > summary { border-color: var(--ice); }
 .csearch { width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 12px; font: 400 16px var(--body); background: rgba(3,5,11,.6); color: var(--text); border: 1px solid var(--frame-dim); }
+.client-wrap { display: grid; }
+textarea.plan.grow { min-height: 14rem; max-height: 70vh; overflow-y: auto; resize: none; }
+.tp-seg { display: none; margin: 0 0 10px; }
+.tp-split .tp-look { margin-top: 0; }
+@media (max-width: 1099px) {
+  .tp-seg { display: grid; }
+  .tp-split.show-edit .tp-prev, .tp-split.show-prev .tp-edit { display: none; }
+  .tp-split.show-prev .tp-look { margin-top: 0; }
+}
+@media (min-width: 1100px) {
+  .win.tp-wide { margin-inline: calc((100% - min(68rem, 100vw - 96px)) / 2); }
+  .tp-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .tp-prev { position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow-y: auto; }
+}
 .client .who span.wk-pill { display: inline-block; margin-top: 4px; padding: 2px 8px; border: 1px solid var(--frame-dim); color: var(--text); font: 600 11px var(--mono); }
 .rep-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
 .rep-reply { background: none; border: 1px solid var(--gold-dim); color: var(--gold); font: 700 13px var(--body); padding: 6px 12px; cursor: pointer; }
@@ -382,6 +396,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="seenreply.js?v=20261225t1"></script>
 <script src="checkin.js?v=20261226slim"></script>
 <script src="draftweek.js?v=20261227fix20"></script>
+<script src="weekview.js?v=20261227wk"></script>
+<script src="logas.js?v=20261227la"></script>
+<script src="draftnotes.js?v=20261227dn"></script>
 <script src="ideas.js?v=20261226qa"></script>
 <script src="fitshare.js?v=20261227d30"></script>
 <script src="templates.js?v=20261226qa"></script>
@@ -515,6 +532,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     watched: {}, vidEls: {}, fvGuard: {}, fvOnly: false, kept: {}, keepMax: 36,  // form videos (25 Dec 2026)
     srReq: {}, srOpen: {}, srDraft: {}, srBusy: {}, srErr: {}, srFocus: null };  // seen + reply (25 Dec 2026, seenreply.js)
   var NAMES = { STR: "Strength", AGI: "Agility", END: "Endurance", SKL: "Skill" };
+  // F8 (Luke said Yes, 27 Dec 2026): the plan boxes grow with the plan (up to 70% of the screen), and on a wide screen the
+  // live preview sits beside the training box; on a narrower one an Edit / Preview switch. false: as before.
+  var ON_PLAN_LAYOUT = true;
+  // F5 (27 Dec 2026): "Copy into the box" on each earlier plan. (Undo after Send and scheduled plans also need the script:
+  // they show only while its flags plan_undo / scheduled are on.) false: no copy button.
+  var ON_PLAN_RESTORE = true;
 
   // Every call is a form POST like the v2 club page, with Tom's key in the field "coach".
   function call(fields) {
@@ -551,6 +574,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           code: /^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(it.code || "")) ? String(it.code) : "",  // their personal code (23 Dec 2026)
           handled_at: String(it.handled_at || ""),  // Needs a look → Handled (23 Dec 2026)
           videos: Array.isArray(it.videos) ? it.videos : [],  // form-check videos (25 Dec 2026)
+          scheduled: Array.isArray(it.scheduled) ? it.scheduled : [],  // plans waiting to go out (27 Dec 2026, flag scheduled)
           owner: !!it.owner, checkins: Array.isArray(it.checkins) ? it.checkins : [] } : null;  // Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
       }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       restoreDrafts();  // unsent plan drafts kept on this phone (27 Dec 2026)
@@ -984,15 +1008,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (q && !shown.length) out.push(h("p", { class: "note", text: "No client called \"" + r.q + "\"." }));
     out.push(h("div", { class: "clients" }, shown.map(function (it) {
       var st = status(it);
-      return h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }, [
+      var card = h("button", { type: "button", class: "client", onclick: function () { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); } }, [
         face(it),
         h("div", { class: "who" }, [h("b", { text: name(it) }), h("span", { text: line(it) }),
           (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })(),
           (function () { if (!it.training || !window.HMFPlan || !HMFPlan(h).weekStatus) return null; var w = HMFPlan(h).weekStatus(it.training.plan, it.messages);
             return h("span", { class: "wk-pill", text: "This week " + w.done + (w.total ? " of " + w.total : "") + (w.pain ? " · pain noted" : "") }); })(),
+          window.HMFWeek ? HMFWeek.rate(h, it) : null,  // plan completion, 7 days and 4 weeks (27 Dec 2026, weekview.js ON_RATE)
           fvBadge(it)]),
         h("span", { class: "status" + st[1], text: st[0] }),
         flagTags(it.card)]);
+      // "Last 7 days" (27 Dec 2026, weekview.js ON_WEEK): one client's week in one view, under their card.
+      var wk = window.HMFWeek ? HMFWeek.openBtn(h, name(it), function () { openWeek(it); }) : null;
+      return wk ? h("div", { class: "client-wrap" }, [card, wk]) : card;
     })));
     out.push(tools);
     if (window.HMFFitShare && window.HMFTom && HMFTom.coachOn("fitcall_share")) {  // fit-call shares (25 Dec 2026, flag, off)
@@ -1013,9 +1041,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function realDetail(it) {
     var c = it.card, t = it.token, a = allergy(c), busy = r.busy[t];
     var sentPlan = it.sent && it.sent.plan, start = r.plans[t] != null ? r.plans[t] : sentPlan != null ? sentPlan : (c.nutrition_draft || "");
-    var plan = h("textarea", { class: "plan", id: "plan-" + t, maxlength: "10000", "aria-label": "Nutrition plan for " + name(it),
-      placeholder: c.nutrition_draft ? "" : "Write their nutrition plan here.", oninput: function (e) { edit(it, "nutrition", e.target.value); sendBtn.disabled = !canSend(); } });
+    var plan = h("textarea", { class: "plan" + (ON_PLAN_LAYOUT ? " grow" : ""), id: "plan-" + t, maxlength: "10000", "aria-label": "Nutrition plan for " + name(it),
+      placeholder: c.nutrition_draft ? "" : "Write their nutrition plan here.", oninput: function (e) { edit(it, "nutrition", e.target.value); sendBtn.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(e.target); } });
     plan.value = start;
+    if (ON_PLAN_LAYOUT) setTimeout(function () { if (plan.isConnected) growBox(plan); }, 0);
     function canSend() {
       var v = (r.plans[t] != null ? r.plans[t] : start).trim();
       if (!v || busy) return false;
@@ -1058,6 +1087,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("div", {}, [h("div", { class: "area", text: "Client" }), h("h1", { text: name(it) + (c.rank ? ", " + c.rank + "-rank hero" : "") }),
         h("p", { class: "sub", text: line(it) })]),
       flagTags(c),
+      window.HMFWeek ? HMFWeek.openBtn(h, name(it), function () { openWeek(it); }, true) : null,  // 27 Dec 2026, weekview.js
       // Release B (23 Dec 2026, app review): this week's work first (reports, messages, the plan box), then progress and
       // nutrition; the profile (app code, AI summary, stats, hero, answers, Delete) folds away below.
       h("div", { style: "display:grid;gap:18px" }, [
@@ -1073,7 +1103,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             check, plan, draftNote(it, "nutrition"),
             h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
               it.sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.sent.sent_at) ? " " + day(it.sent.sent_at) : "") + ". A new plan goes on top and the earlier one stays on " + name(it) + "'s page. A fix replaces the current one." }) : null,
-              ack, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, sendBtn, fixBtn]),
+              ack, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, undoRow(it, "nutrition"), sendBtn, fixBtn, schedBox(it, "nutrition")]),
             earlier(it, "nutrition")]),
           h("details", { class: "profile" }, [h("summary", { text: "PROFILE" + (it.code ? " · app code " + it.code : "") + " · summary, stats, hero, answers" }),
             h("div", { style: "display:grid;gap:18px;margin-top:14px" }, [codeBox(it),
@@ -1123,9 +1153,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       var v = (r.tplans[t] != null ? r.tplans[t] : start).trim();
       return !!v && !busy && !(sent && v === String(sent).trim());
     }
-    var box = h("textarea", { class: "plan", id: "training-" + t, maxlength: "10000", "aria-label": "Training plan for " + name(it),
-      placeholder: "Write or paste their training plan here.", oninput: function (e) { edit(it, "training", e.target.value); btn.disabled = !canSend(); } });
+    var box = h("textarea", { class: "plan" + (ON_PLAN_LAYOUT ? " grow" : ""), id: "training-" + t, maxlength: "10000", "aria-label": "Training plan for " + name(it),
+      placeholder: "Write or paste their training plan here.", oninput: function (e) { edit(it, "training", e.target.value); btn.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(e.target); } });
     box.value = start;
+    if (ON_PLAN_LAYOUT) setTimeout(function () { if (box.isConnected) growBox(box); }, 0);
     var btn = h("button", { type: "button", class: "btn solid", text: busy === "training" ? "Sending…" : sent ? "Send as a new plan" : "Send the training plan to " + name(it),
       onclick: function () { send(it, "training", "new"); } });
     btn.disabled = !canSend();
@@ -1139,18 +1170,32 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       look.replaceChildren.apply(look, text && window.HMFPlan ? [h("div", { class: "tp-look-h", text: "HOW " + name(it).toUpperCase() + " WILL SEE IT" })]
         .concat(HMFPlan(h).training("", { text: text }, true)) : []);
       look.style.display = text ? "" : "none";
+      // "Logs as" under each card (C1, 27 Dec 2026, logas.js): read from the client's own logger, a moment after typing stops.
+      clearTimeout(look._la);
+      if (text && window.HMFLogAs) look._la = setTimeout(function () { HMFLogAs.mark(h, look, text); }, 250);
     }
     box.addEventListener("input", redraw);
     redraw();
-    return h("div", { class: "win" }, [h("h2", { text: "TRAINING PLAN" }),
-      h("p", { class: "note", style: "margin:0 0 8px", text: "Your training plan for " + name(it) + ". It shows on their results link with the nutrition plan. Nothing reaches them until you send it." }),
-      box, draftNote(it, "training"), packsBox(box, function () { edit(it, "training", box.value); btn.disabled = !canSend(); if (fix) fix.disabled = !canSend(); }),
-      h("p", { class: "note", style: "margin:6px 0 0", text: "Tip: one exercise per line; each line becomes its own card with a Done tick. For a whole week, put each day's name on its own line (Monday:). Rest: write it on the line (\"rest 90 sec\") or on a line of its own (\"Rest 2 min between sets\"); the client's rest timer uses it. Supersets: start the lines A1, A2 (then B1, B2), or put \"Superset:\" on the line before the two. Next week similar? Your last plan is already in the box: edit it and send it as a new plan." }),
-      look, restAsk(it),
+    var editPart = [box, draftNote(it, "training"), packsBox(box, function () { edit(it, "training", box.value); btn.disabled = !canSend(); if (fix) fix.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(box); }),
+      h("p", { class: "note", style: "margin:6px 0 0", text: "Tip: one exercise per line; each line becomes its own card with a Done tick. For a whole week, put each day's name on its own line (Monday:). Rest: write it on the line (\"rest 90 sec\") or on a line of its own (\"Rest 2 min between sets\"); the client's rest timer uses it. Supersets: start the lines A1, A2 (then B1, B2), or put \"Superset:\" on the line before the two. Next week similar? Your last plan is already in the box: edit it and send it as a new plan." })];
+    // F8: side by side on a wide screen; Edit / Preview on a narrower one (his choice kept while the page is open).
+    var view = (r.tpView = r.tpView || {})[t] || "edit", split = null;
+    if (ON_PLAN_LAYOUT) {
+      var seg = h("div", { class: "seg tp-seg", role: "group", "aria-label": "Edit or preview" }, [["edit", "Edit"], ["prev", "Preview"]].map(function (v) {
+        return h("button", { type: "button", class: view === v[0] ? "on" : null, "aria-pressed": view === v[0] ? "true" : "false", text: v[1], onclick: function () {
+          r.tpView[t] = view = v[0]; split.className = "tp-split show-" + view;
+          [].forEach.call(seg.children, function (b, i) { var on = (i === 0) === (view === "edit"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+          if (view === "edit") { box.focus(); growBox(box); } } });
+      }));
+      split = h("div", { class: "tp-split show-" + view }, [seg, h("div", { class: "tp-edit" }, editPart), h("div", { class: "tp-prev" }, [look])]);
+    }
+    return h("div", { class: "win" + (ON_PLAN_LAYOUT ? " tp-wide" : "") }, [h("h2", { text: "TRAINING PLAN" }),
+      h("p", { class: "note", style: "margin:0 0 8px", text: "Your training plan for " + name(it) + ". It shows on their results link with the nutrition plan. Nothing reaches them until you send it." })]
+      .concat(split ? [split] : editPart.concat([look])).concat([restAsk(it),
       h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
         sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.training.sent_at) ? " " + day(it.training.sent_at) : "") + ". For the next day or week, edit it and send it as a new plan: this one stays on " + name(it) + "'s page under Earlier plans. To correct a typo, use Fix: it replaces the current one, keeps what " + name(it) + " has logged on it, and sends them no new-plan notice." }) : null,
-        r.err["training" + t] ? h("div", { class: "err", text: r.err["training" + t] }) : null, btn, fix]),
-      earlier(it, "training")]);
+        r.err["training" + t] ? h("div", { class: "err", text: r.err["training" + t] }) : null, undoRow(it, "training"), btn, fix, schedBox(it, "training")]),
+      earlier(it, "training")]));
   }
 
   // Earlier plans of one kind (18 Nov 2026), newest first, folded away.
@@ -1158,8 +1203,95 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var old = it.earlier.filter(function (p) { return p.kind === kind; });
     if (!old.length) return null;
     return h("details", { class: "earlier" }, [h("summary", { text: "Earlier " + (kind === "training" ? "training" : "nutrition") + " plans (" + old.length + ")" })].concat(old.map(function (p) {
-      return h("div", { class: "old" }, [h("div", { class: "note", text: "Sent " + day(p.sent_at) }), p.text]);
+      return h("div", { class: "old" }, [h("div", { class: "note", style: "display:flex;flex-wrap:wrap;gap:8px;align-items:center" }, ["Sent " + day(p.sent_at),
+        ON_PLAN_RESTORE ? h("button", { type: "button", class: "btn", style: "width:auto;padding:4px 10px;font-size:13px", text: "Copy into the box", onclick: function () {
+          edit(it, kind, p.text); renderReal();  // an unsent draft: he checks it, then sends it as a new plan
+          var b = document.getElementById((kind === "training" ? "training-" : "plan-") + it.token); if (b) { b.scrollIntoView({ block: "center" }); b.focus(); } } }) : null]), p.text]);
     })));
+  }
+  // Undo after Send (F5, 27 Dec 2026; flag plan_undo in the script): for a minute after a new plan goes, "Sent · Undo"
+  // puts back the plan it replaced. Its alert waits 90 seconds in the script, so an undone plan never pings the client.
+  function undoOn() { return !!(window.HMFTom && HMFTom.coachOn("plan_undo")); }
+  function undoRow(it, kind) {
+    var k = kind + it.token, u = (r.undo = r.undo || {})[k], said = (r.undoSaid = r.undoSaid || {})[k];
+    if (said) return h("p", { class: "ok", text: said });
+    if (!u || Date.now() >= u.until || !undoOn()) { if (u) delete r.undo[k]; return null; }
+    var left = h("span"), btn = h("button", { type: "button", class: "btn", style: "width:auto;padding:6px 14px", text: u.busy ? "Undoing…" : "Undo", disabled: !!u.busy, onclick: function () { undo(it, kind); } });
+    var row = h("div", { class: "promise", style: "display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between" }, [left, btn]);
+    function tick() {
+      var s = Math.ceil((u.until - Date.now()) / 1000);
+      if (s <= 0 || !row.isConnected && row._seen) { clearInterval(iv); if (s <= 0) { delete r.undo[k]; if (row.isConnected) row.remove(); } return; }
+      if (row.isConnected) row._seen = true;
+      left.textContent = "Sent to " + name(it) + " · you can undo for " + s + " s";
+    }
+    var iv = setInterval(tick, 1000); tick();
+    return row;
+  }
+  function undo(it, kind) {
+    var k = kind + it.token, u = r.undo && r.undo[k], training = kind === "training";
+    if (!u || u.busy) return;
+    u.busy = true; renderReal();
+    call({ action: "coach_undo", token: it.token, kind: training ? "training" : "nutrition", sent_at: u.sent_at }).then(function (reply) {
+      delete r.undo[k];
+      if (reply && reply.ok) {
+        var back = reply.sent ? { plan: String(reply.sent.plan || ""), sent_at: String(reply.sent.sent_at || ""), fixed_at: "" } : null;
+        if (training) it.training = back; else it.sent = back;
+        if (Array.isArray(reply.earlier)) it.earlier = reply.earlier;
+        dropDraft(it, kind); edit(it, kind, String(reply.undone || ""));  // what he sent is back in the box, unsent
+        r.undoSaid[k] = "Undone. " + name(it) + " wasn't alerted" + (back ? " and still has the plan from " + day(back.sent_at) : "") + ". What you sent is back in the box.";
+        setTimeout(function () { delete r.undoSaid[k]; quietRender(); }, 8000);
+      } else r.err[(training ? "training" : "send") + it.token] = reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't undo. Please try again.");
+      renderReal();
+    }).catch(function () { delete r.undo[k]; r.err[(training ? "training" : "send") + it.token] = "That didn't undo. Check your connection; if the plan went, send the one you want as a new plan."; renderReal(); });
+  }
+  // Scheduled plans (F4, 27 Dec 2026; flag scheduled in the script): "Send later…" picks a date and time; the plan waits
+  // and goes out then like a send (the client sees it and gets the alert only then). Waiting ones are listed with Cancel.
+  function schedOn() { return !!(window.HMFTom && HMFTom.coachOn("scheduled")); }
+  function whenLong(iso) { var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  function schedBox(it, kind) {
+    if (!schedOn()) return null;
+    var t = it.token, k = kind + t, st = (r.sched = r.sched || {})[k] || (r.sched[k] = {});
+    var mine = (it.scheduled || []).filter(function (x) { return x.kind === kind; });
+    var rows = mine.map(function (x) {
+      var first = String(x.plan || "").split("\n").filter(function (l) { return l.trim(); })[0] || "";
+      return h("div", { class: "call-row", style: "grid-template-columns:1fr auto" }, [h("div", {}, [h("b", { style: "display:block;font:700 14px var(--body)", text: "Goes out " + whenLong(x.due_at) }),
+          h("span", { class: "note", text: first.slice(0, 80) })]),
+        h("button", { type: "button", class: "btn", style: "width:auto;padding:6px 12px", text: st.cancel === x.id ? "…" : "Cancel", onclick: function () {
+          st.cancel = x.id; renderReal();
+          call({ action: "coach_schedule_cancel", token: t, id: x.id }).then(function (reply) { delete st.cancel; if (reply && Array.isArray(reply.scheduled)) it.scheduled = (it.scheduled || []).filter(function (y) { return y.kind !== kind; }).concat(reply.scheduled.filter(function (y) { return y.kind === kind; }));
+            if (!reply || !reply.ok) st.err = (reply && reply.error) || "That didn't cancel. Please try again."; renderReal(); })
+            .catch(function () { delete st.cancel; st.err = "That didn't cancel. Check your connection and try again."; renderReal(); }); } })]);
+    });
+    var kids = [];
+    if (rows.length) kids.push(h("p", { class: "note", style: "margin:6px 0 0", text: "Waiting to go out (" + name(it) + " sees each one, and gets the alert, only then):" }), h("div", { class: "call-list" }, rows));
+    if (st.said) kids.push(h("p", { class: "ok", text: st.said }));
+    if (st.err) kids.push(h("div", { class: "err", text: st.err }));
+    if (!st.open) kids.push(h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--ice)", text: "Send later…", onclick: function () { st.open = true; delete st.said; delete st.err; renderReal(); } }));
+    else {
+      var pad = function (n) { return ("0" + n).slice(-2); }, d0 = new Date(Date.now() + 86400000); d0.setHours(6, 0, 0, 0);
+      var input = h("input", { type: "datetime-local", class: "csearch", style: "margin:0", "aria-label": "When it goes out",
+        value: st.at || d0.getFullYear() + "-" + pad(d0.getMonth() + 1) + "-" + pad(d0.getDate()) + "T06:00", oninput: function (e) { st.at = e.target.value; } });
+      var go = h("button", { type: "button", class: "btn solid", text: st.busy ? "Scheduling…" : "Schedule this plan", disabled: !!st.busy, onclick: function () {
+        var text = String((kind === "training" ? r.tplans[t] != null ? r.tplans[t] : it.training ? it.training.plan : "" : r.plans[t] != null ? r.plans[t] : it.sent ? it.sent.plan : it.card.nutrition_draft || "") || "").trim();
+        var when = new Date(input.value);
+        if (!text) { st.err = "Write the plan first."; renderReal(); return; }
+        if (isNaN(when)) { st.err = "Pick a date and time."; renderReal(); return; }
+        st.busy = true; delete st.err; renderReal();
+        call({ action: "coach_schedule", token: t, kind: kind, plan: text, due_at: when.toISOString() }).then(function (reply) {
+          st.busy = false;
+          if (reply && reply.ok) {
+            it.scheduled = (it.scheduled || []).filter(function (y) { return y.kind !== kind; }).concat((reply.scheduled || []).filter(function (y) { return y.kind === kind; }));
+            st.open = false; delete st.at; st.said = "Scheduled: it goes to " + name(it) + " " + whenLong(when.toISOString()) + ". Until then they keep their current plan.";
+            dropDraft(it, kind);  // the box goes back to the current plan
+          } else st.err = reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't schedule. Please try again.");
+          renderReal();
+        }).catch(function () { st.busy = false; st.err = "That didn't schedule. Check your connection and try again."; renderReal(); });
+      } });
+      kids.push(h("div", { style: "display:grid;gap:8px;margin-top:4px;border:1px dashed var(--frame-dim);padding:10px" }, [
+        h("label", { class: "note", text: "Send what's in the box at (your time):" }), input, go,
+        h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Not now", onclick: function () { st.open = false; delete st.err; renderReal(); } })]));
+    }
+    return h("div", { style: "display:grid;gap:8px" }, kids);
   }
   // The message box grows with the text (Luke, 7 Dec 2026: pasting a long message left a tiny box to edit in).
   function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
@@ -1191,7 +1323,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function dwOn(it) { return !!(window.HMFDraft && window.HMFTom && HMFTom.coachOn("draft_week") && it.training && it.training.plan); }
   function dwBox(it) {
     var t = it.token, st = (r.dw = r.dw || {})[t] || (r.dw[t] = {});
-    return HMFDraft.box(h, { plan: it.training.plan, planAt: it.training.sent_at, msgs: it.messages, name: name(it), st: st, render: renderReal,
+    var el = HMFDraft.box(h, { plan: it.training.plan, planAt: it.training.sent_at, msgs: it.messages, name: name(it), st: st, render: renderReal,
       may: HMFTom.coachMay("draft_week", it), previewNote: HMFTom.previewNote,
       send: function (text) {
         return call({ action: "coach_send", token: t, kind: "training", mode: "new", plan: text, via: "draft", base: ver(it.training) }).then(function (reply) {
@@ -1207,6 +1339,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         edit(it, "training", text); renderReal();
         var b = document.getElementById("training-" + t); if (b) { b.scrollIntoView({ block: "center" }); b.focus(); }
       } });
+    // Their own notes, pain and latest check-in beside the suggestions (F37, 27 Dec 2026, draftnotes.js).
+    return window.HMFDraftNotes ? HMFDraftNotes.add(h, el, { planAt: it.training.sent_at, msgs: it.messages, checkins: it.checkins, st: st }) : el;
   }
   function ciOn() { return !!(window.HMFCheckin && window.HMFTom && HMFTom.coachOn("checkin") && r.checkin); }
   function srOn() { return !!(window.HMFSeen && window.HMFTom && HMFTom.coachOn("seen_replies")); }
@@ -1354,6 +1488,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         if (training) it.training = done; else it.sent = done;
         dropDraft(it, kind, text);
         if (Array.isArray(reply.earlier)) it.earlier = reply.earlier;
+        if (mode === "new" && !reply.fixed && undoOn()) (r.undo = r.undo || {})[kind + t] = { sent_at: done.sent_at, until: Date.now() + 60000 };  // F5: Undo for a minute
+        if (r.undoSaid) delete r.undoSaid[kind + t];
       } else if (reply && reply.changed) {
         // Sent or fixed on another device since this text was started: show that plan; his text stays in the box.
         if (reply.current !== undefined) {
@@ -1389,8 +1525,24 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     renderReal();
   }
   function renderReal() {
-    var it = r.open && find(r.open), m = document.getElementById("main");
+    var it = r.open && find(r.open), m = document.getElementById("main"), wk = r.week && find(r.week.token);
+    if (r.week && !wk) r.week = null;
+    var showWk = !!(wk && window.HMFWeek && HMFWeek.on());
+    m.classList.toggle("wide", showWk);  // the week view uses the full width on a laptop
+    if (showWk) { m.replaceChildren(weekView(wk)); return; }
     m.replaceChildren.apply(m, it ? realDetail(it) : realList());
+  }
+  // "Last 7 days" of one client (27 Dec 2026, weekview.js): their week in one full-width view; Back returns to where he was.
+  function openWeek(it) {
+    r.week = { token: it.token, back: 0, from: r.open || "" };
+    if (!r.open) { (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); }
+    renderReal(); window.scrollTo(0, 0);
+  }
+  function weekView(it) {
+    return HMFWeek.view(h, { it: it, name: name(it), back: r.week.back, backLabel: r.week.from ? "← Back to " + name(it) : "← All clients",
+      setBack: function (n) { r.week.back = n; renderReal(); },
+      close: function () { var from = r.week.from; r.week = null; r.open = from && find(from) ? from : null; renderReal(); window.scrollTo(0, 0); },
+      video: function (m) { return fvReport(it, m); } });
   }
 
   (function () { var m = document.getElementById("motes"); for (var i = 0; i < 46; i++) { var d = document.createElement("i");
