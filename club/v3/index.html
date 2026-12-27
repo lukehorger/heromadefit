@@ -1901,7 +1901,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     msgs = msgs.filter(function (m) { return !isReport(m); });  // workout reports have their own window (Tom, 23 Dec 2026)
     var waiting = outbox().filter(function (x) { return x.kind === "message"; });
     var list = h("div", { class: "thread" }, msgs.length || waiting.length ? msgs.slice(-50).map(function (m) {
-      return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [seenOn() ? HMFSeen.tag(h, m, s.messages) : null, m.text, h("small", { text: (m.from === "client" ? "You" : CO.title) + " · " + stamp(m.at) })]);
+      // Links in Coach Tom's messages open outside the app (C2, 27 Dec 2026; plancards.js ON_LINKS switches it off).
+      var said = m.from !== "client" && window.HMFPlan && HMFPlan.linkify ? HMFPlan.linkify(h, m.text) : [m.text];
+      return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [seenOn() ? HMFSeen.tag(h, m, s.messages) : null].concat(said, [h("small", { text: (m.from === "client" ? "You" : CO.title) + " · " + stamp(m.at) })]));
     }).concat(waiting.map(function (x) { return waitBubble(x, false); })) : [h("p", { class: "note", style: "margin:0", text: "Questions about your plan? Write to " + CO.title + " here. " + CO.cap(CO.his) + " replies show up on this page." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
     return h("div", { class: "win" }, [h("h2", { text: "MESSAGES · " + CO.title.toUpperCase() }), list, area,

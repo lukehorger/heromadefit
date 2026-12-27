@@ -73,6 +73,7 @@
     var out = { exercises: 0, sets: 0, volume: 0, bwReps: 0, reps: 0, minutes: 0, bests: [], list: [], unit: w && w.unit === "kg" ? "kg" : "lb",
       track: (w && w.track) || "", day: (w && w.day) || "", all: true, any: false };
     names.forEach(function (n, i) {
+      if (!n) return;  // Coach Tom's notes and headings (plancards.js, 27 Dec 2026): not exercises
       if (isRestLine(n) && !(ex[i] && (ex[i].sets || []).length)) return;
       var e = ex[i] || {}, rows = e.sets || [];
       var did = !!done[i] || rows.some(function (r) { return r && (r.done || String(r.r || "").trim()); });
