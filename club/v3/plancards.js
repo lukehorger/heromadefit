@@ -973,6 +973,7 @@
     //   the report went. Free members (no reports): ✓ DONE once every exercise is ticked.
     function dayStatus(k, lines, dow, today, past) {
       if (!k) return { st: "" };
+      if (typeof fixLog === "function") fixLog(k, lines);  // R1-15
       var fb; try { fb = JSON.parse(localStorage.getItem(k + "fb") || "{}") || {}; } catch (e) { fb = {}; }
       var reports = !!opts.send;
       if (reports && fb.queued && opts.queued) {
@@ -1212,6 +1213,7 @@
         if (x.st === "going" && reportedThisWeek(lines)) return null;  // the badge says ✓ DONE
       }
       if (x.st !== "going") return null;
+      fixLog(k, lines);  // R1-15 (dayStatus did already; once per log)
       var stamp = 0; try { stamp = +localStorage.getItem(k + "t") || 0; } catch (e) {}
       if (!stamp || new Date(stamp).toDateString() !== new Date().toDateString()) return null;  // not today's workout
       var lay0 = layout(lines), gl = lay0.lines, ex = [];
@@ -1229,6 +1231,7 @@
       // Release B (23 Dec 2026): today's set grids start open (fewer taps mid-workout); other days start folded.
       // A "Day 1" (D4) has no weekday, so its grids start open as a one-day plan's do.
       var openDefault = !day || /^(?:day|workout|session)\s/i.test(day) || DOW.indexOf(String(day).slice(0, 3).toLowerCase()) === new Date().getDay();
+      if (key) fixLog(key, raw);  // R1-15: a log kept under the older card numbering
       var gp = layout(raw), lines = gp.lines, kind = gp.kind;
       var done = lines.map(function (_, i) { try { return !!key && !kind[i] && localStorage.getItem(key + i) === "1"; } catch (e) { return false; } });
       var fb = key && opts.send ? loadFb(key) : null;
@@ -2684,6 +2687,74 @@
         out.push(l); src.push(ri); info.push(null);
       });
       return { lines: out, info: info, src: src };
+    }
+    // --- Logs kept under the old card numbering (R1-15, 27 Dec 2026) ---------------------------------------------------
+    // A phone keeps ticks and sets by card place (key + i, fb.ex[i]). The superset reading that went live on 27 Dec 2026
+    // at 07:05:49 HST (F16: "superset these with …", partner lists, "Superset this with …") made some lines of Tom's
+    // plans into more or fewer cards, so a log begun before it put its sets on other cards from that card on (in one
+    // real plan the rope curls' sets landed on the pull ups). groupsV1 is the older reading, kept only to count its
+    // cards: → for each old card, the plan line it came from (as groups().src).
+    var SS_INLINE1 = new RegExp("^(.+?)\\s+(?:" + SS + ")s?(?:\\s+with)?\\s*[:\\-\u2013]?\\s+(.+)$", "i");
+    var SS_SPLIT1 = new RegExp("\\s+(?:" + SS + ")s?(?:\\s+with)?\\s+", "i");
+    function groupsV1(raw) {
+      var src = [], cur = null, left = 0;
+      raw.forEach(function (l, ri) {
+        var hd = SS_HEAD.exec(l), mark = function () { src.push(ri); };
+        if (hd && !(cur && cur.letter)) {
+          var size = /^tri/i.test(hd[1]) ? 3 : /^giant/i.test(hd[1]) ? 4 : 2, body = hd[2].trim();
+          var label = !body || /^[A-H1-9](?:[:.),]|\s|$)\s*(?:(?:rest|break)\b.*)?$/i.test(body) || /^(?:\(|rest\b|break\b|x\s*\d|\d+\s*(?:rounds?|sets?|x)\b|of\b|for\b|these\b|the next\b)/i.test(body);
+          if (label) { cur = {}; left = size; return; }
+          var parts = body.split(SS_SPLIT1).join(",").split(/\s*(?:,|\+|&|\s\/\s)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
+          cur = {};
+          if (parts.length >= 2) { parts.forEach(mark); left = 0; cur = null; return; }
+          mark(); left = size - 1; if (!left) cur = null; return;
+        }
+        var a = /^\s*([A-H])([1-9])\s*[.):\-\u2013]?\s+(.+)$/.exec(l);
+        if (a) { if (!cur || !cur.letter || cur.id !== a[1]) cur = { id: a[1], letter: true }; left = 0; mark(); return; }
+        if (left > 0 && cur) { mark(); if (!--left) cur = null; return; }
+        if (cur && cur.letter) cur = null;
+        var inl = SS_INLINE1.exec(l);
+        if (inl && /[a-z]{3}/i.test(inl[1]) && /[a-z]{3}/i.test(inl[2]) && !/\b(?:a|as|in|the|this|these|into|do)\s*$/i.test(inl[1])) {
+          [inl[1]].concat(inl[2].split(SS_SPLIT1)).forEach(mark); cur = null; return;
+        }
+        mark();
+      });
+      return src;
+    }
+    // A plan log (key: "hmf-tp:<sent_at>:w<Monday>:" + the day's part) begun before that reading, and its plan's lines
+    // (raw, as exerciseList gets them): when the old and new card lists differ, its ticks and sets move to the card that
+    // now shows the same plan line (an old card's line split in two: the first of them). Checked once per log (key+"lv"),
+    // only for a log with something in it; a plan sent, or a log begun, after the change is already by today's places.
+    // Changes nothing else and doesn't count as touching the day. exerciseList, dayStatus and today() call it first.
+    var LV_AT = Date.UTC(2026, 11, 27, 17, 5, 49);
+    function fixLog(key, raw) {
+      if (!key || !raw || !raw.length) return;
+      try {
+        if (localStorage.getItem(key + "lv")) return;
+        var sent = /^hmf-tp:(.+?):w\d{4}-\d\d-\d\d:/.exec(key);
+        if (!sent) return;
+        var fs0 = localStorage.getItem(key + "fb"), fb = fs0 ? JSON.parse(fs0) || {} : null, ex = (fb && fb.ex) || {};
+        var oldSrc = groupsV1(raw), newSrc = groups(raw).src, top = Math.max(oldSrc.length, newSrc.length), tk = [], any = Object.keys(ex).length > 0;
+        for (var i = 0; i < top; i++) { tk[i] = localStorage.getItem(key + i) === "1"; if (tk[i]) any = true; }
+        if (!any) return;  // nothing logged yet: whatever is logged from now on is by today's places
+        var t = (fb && +fb.t0) || +localStorage.getItem(key + "t") || 0;
+        if ((Date.parse(sent[1]) || 0) >= LV_AT || t >= LV_AT || oldSrc.join() === newSrc.join()) { localStorage.setItem(key + "lv", "2"); return; }
+        var to = oldSrc.map(function (r, i) {
+          var s = i - oldSrc.indexOf(r), c = []; newSrc.forEach(function (x, j) { if (x === r) c.push(j); });
+          return c.length ? c[Math.min(s, c.length - 1)] : -1;
+        });
+        var done = function (e) { return ((e && e.sets) || []).filter(function (r) { return r && r.done; }).length; };
+        var nt = {}, nx = {};
+        Object.keys(ex).forEach(function (k) { if (!(+k < oldSrc.length)) nx[k] = ex[k]; });  // past the old list: left where it is
+        oldSrc.forEach(function (_, i) {
+          var j = to[i]; if (j < 0) return;
+          if (tk[i]) nt[j] = 1;
+          if (ex[i] && (!nx[j] || done(ex[i]) > done(nx[j]))) nx[j] = ex[i];
+        });
+        for (i = 0; i < top; i++) { if (nt[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); }
+        if (fb) { fb.ex = nx; localStorage.setItem(key + "fb", JSON.stringify(fb)); }
+        localStorage.setItem(key + "lv", "2m");
+      } catch (e) {}
     }
     // "Take 2-3 minutes resting", "Rest 90 sec", "1 min rest" → seconds (the lower end), else 0.
     // 27 Dec 2026 (F17): a clock too ("rest 2:00", "Rest: 1:30", "(2:00 rest)", "2:00 rest"), "90s rest", "60 sec between sets".
