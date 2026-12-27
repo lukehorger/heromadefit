@@ -12,8 +12,8 @@
   "use strict";
   var ON_WEEK = true;  // the "Last 7 days" buttons and view
   var ON_RATE = true;  // "Plan done · 7 days 3 of 4 · 4 weeks 11 of 16" on each client card (F36)
-  var ON_ONE_RATE = false;  // with the line above, the card's older "This week 4 of 4" pill goes (only "pain noted" stays)
-  var ON_NO_BOOKINGS = false;  // "Their messages" leaves out the "📅 Booked a call / Cancelled our call" lines
+  var ON_ONE_RATE = true;  // with the line above, the card's older "This week 4 of 4" pill goes (only "pain noted" stays)
+  var ON_NO_BOOKINGS = true;  // "Their messages" leaves out the "📅 Booked a call / Cancelled our call" lines
   var DAY = 86400000;
   var DOWS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
