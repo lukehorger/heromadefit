@@ -1879,13 +1879,19 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function awayOn() { return !!(window.HMFAway && window.HMFTom && HMFTom.on("away") && !s.ex && !preview && token); }
   function seenOn() { return !!(window.HMFSeen && window.HMFTom && HMFTom.on("seen_replies") && !s.ex); }  // flag seen_replies (25 Dec 2026)
   function reportsBox() {
-    var reps = (s.messages || []).filter(isReport).slice(-30).reverse();  // newest first
+    // R2-7 (27 Dec 2026): a report sent again with "Send an update" shows once, as the update, the way Tom counts it
+    // (HMFPlan.replacedReports, D19). One Tom already replied under stays, faded and marked, so his reply isn't lost.
+    var gone = window.HMFPlan && HMFPlan.replacedReports ? HMFPlan.replacedReports(s.messages || []) : [];
+    var replied = function (m) { return (s.messages || []).some(function (x) { return x && x.from === "coach" && x.re && x.re === m.id; }); };
+    var reps = (s.messages || []).filter(function (m) { return isReport(m) && (gone.indexOf(m) === -1 || replied(m)); }).slice(-30).reverse();  // newest first
     var waiting = s.ex ? [] : outbox().filter(function (x) { return x.kind !== "message"; }).reverse();  // the tour's example: none of theirs
     if (!reps.length && !waiting.length) return null;
     return h("div", { class: "win" }, [h("h2", { text: "YOUR WORKOUT REPORTS" }),
       h("p", { class: "note", style: "margin:0 0 10px", text: "What you sent " + CO.title + ", newest first. " + CO.cap(CO.he) + " sees the same cards on " + CO.his + " dashboard." }),
       h("div", { class: "thread reports" }, waiting.map(function (x) { return waitBubble(x, true); }).concat(reps.map(function (m) {
-        return h("div", { class: "bubble me report" }, [HMFPlan(h).report(m.text, { at: m.at, history: s.messages }) || m.text, h("small", { text: "Sent " + stamp(m.at) }),
+        var was = gone.indexOf(m) !== -1;
+        return h("div", { class: "bubble me report", style: was ? "opacity:.6" : null }, [was ? h("p", { class: "note", style: "margin:0 0 6px", text: "Replaced by your update above. Only the update counts." }) : null,
+          HMFPlan(h).report(m.text, { at: m.at, history: s.messages }) || m.text, h("small", { text: "Sent " + stamp(m.at) }),
           seenOn() ? HMFSeen.clientUnder(h, m, s.messages, CO) : null]);  // seen mark + Tom's replies (25 Dec 2026, flag)
       })))]);
   }
