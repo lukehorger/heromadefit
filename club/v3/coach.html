@@ -676,6 +676,11 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       }).filter(Boolean).sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       r.items.forEach(keepMine);  // a message just sent that this list doesn't have yet stays on screen (D38)
       restoreDrafts();  // unsent plan drafts kept on this phone (27 Dec 2026)
+      if (r.boot) {  // D12: after a reload, the client or week he had open; Back then goes to the list
+        var bv = r.boot; r.boot = null; r.depth = 0;
+        try { history.replaceState({ hmf: 1, v: "list", d: 0 }, "", location.href); } catch (e) {}
+        if (bv.v !== "list") { setView(bv); if (r.open || r.week) pushView(); }
+      }
       if (r.open && !find(r.open)) r.open = null;
       if (r.open) seen(find(r.open));
       if (quiet) quietRender(); else renderReal();
@@ -720,7 +725,38 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function find(token) { return r.items.filter(function (it) { return it.token === token; })[0]; }
   // Opening a client, from the list, Needs a look, a call or the calendar: one place, so Back and the list position work
   // the same from each (D12, D16, D17).
-  function openClient(it) { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); renderReal(); window.scrollTo(0, 0); }
+  function openClient(it) { r.open = it.token; r.confirm = null; (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); pushView(); renderReal(); window.scrollTo(0, 0); }
+  // D12 (27 Dec 2026): each client and "Their training" view is a step in the browser's history, so a phone's Back
+  // gesture or button goes back to the client list (or to the client), as the "← All clients" buttons do, instead of
+  // leaving the dashboard. The address stays the same. A reload reopens the view he was on. Clients are named in the
+  // history by the first part of their link's number only (as the plan drafts are), never the whole token.
+  function tokPre(t) { return String(t || "").split(".")[0]; }
+  function byPre(p) { return p ? r.items.filter(function (it) { return tokPre(it.token) === p; })[0] || null : null; }
+  r.depth = 0;  // how many of our steps sit above the list in this page's history
+  function viewState() {
+    return r.week ? { hmf: 1, v: "week", c: tokPre(r.week.token), from: tokPre(r.week.from), d: r.depth } : r.open ? { hmf: 1, v: "client", c: tokPre(r.open), d: r.depth } : { hmf: 1, v: "list", d: r.depth };
+  }
+  function pushView() { if (!KEY) return; r.depth++; try { history.pushState(viewState(), "", location.href); } catch (e) {} }
+  function setView(st) {  // st: a viewState from the history → r.open / r.week
+    r.confirm = null;
+    var it = st && byPre(st.c), from = st && byPre(st.from);
+    if (st && st.v === "week" && it) { r.week = { token: it.token, back: 0, from: from ? from.token : "" }; r.open = from ? from.token : null; }
+    else if (st && st.v === "client" && it) { r.week = null; if (r.open !== it.token) { (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); } r.open = it.token; }
+    else { r.week = null; r.open = null; }
+  }
+  // Back from a client or "Their training": the history's own Back when we put a step there, else straight to the list.
+  function goBack() {
+    if (r.depth > 0) { history.back(); return; }
+    r.week = null; r.open = null; r.confirm = null; renderReal(); window.scrollTo(0, 0);
+  }
+  if (KEY) {
+    r.boot = history.state && history.state.hmf ? history.state : null;  // a reload: the view he was on, once the list is in
+    window.addEventListener("popstate", function (e) {
+      var st = e.state && e.state.hmf ? e.state : { v: "list" };
+      r.depth = st.d || 0;
+      setView(st); renderReal(); window.scrollTo(0, 0);
+    });
+  }
   function name(it) { return it.card.first_name || "this client"; }
   function day(iso) {
     var d = iso ? new Date(iso) : null;
@@ -1324,7 +1360,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Cancel", disabled: !!busy, onclick: function () { r.confirm = null; delete r.err["del" + t]; renderReal(); } })])
       : h("button", { type: "button", class: "btn danger", text: "Delete " + name(it), onclick: function () { r.confirm = t; renderReal(); } });
 
-    return [h("button", { type: "button", class: "back", text: "← All clients", onclick: function () { r.open = null; r.confirm = null; renderReal(); window.scrollTo(0, 0); } }),
+    return [h("button", { type: "button", class: "back", text: "← All clients", onclick: goBack }),
       h("div", {}, [h("div", { class: "area", text: "Client" }), h("h1", { text: name(it) + (c.rank ? ", " + c.rank + "-rank hero" : "") }),
         h("p", { class: "sub", text: line(it) })]),
       flagTags(c),
@@ -1856,7 +1892,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       delete r.busy[t];
       if (reply && reply.ok) {
         r.items = r.items.filter(function (x) { return x.token !== t; });
-        r.gone.push(name(it)); r.open = null; r.confirm = null; window.scrollTo(0, 0);
+        r.gone.push(name(it)); r.confirm = null;
+        if (r.depth > 0) { history.back(); return; }  // D12: back to the list (the deleted client's step goes)
+        r.open = null; window.scrollTo(0, 0);
       } else r.err["del" + t] = why(reply, "That didn't go through. Please try again.");
       renderReal();
     }).catch(function () { delete r.busy[t]; r.err["del" + t] = "That didn't go through. Check your connection and try again."; renderReal(); });
@@ -1914,12 +1952,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function openWeek(it) {
     r.week = { token: it.token, back: 0, from: r.open || "" };
     if (!r.open) { (r.prevSeen = r.prevSeen || {})[it.token] = lastSeen(it); seen(it); }
-    renderReal(); window.scrollTo(0, 0);
+    pushView(); renderReal(); window.scrollTo(0, 0);
   }
   function weekView(it) {
     return HMFWeek.view(h, { it: it, name: name(it), back: r.week.back, backLabel: r.week.from ? "← Back to " + name(it) : "← All clients",
       setBack: function (n) { r.week.back = n; renderReal(); },
-      close: function () { var from = r.week.from; r.week = null; r.open = from && find(from) ? from : null; renderReal(); window.scrollTo(0, 0); },
+      close: function () { if (r.depth > 0) { history.back(); return; } var from = r.week.from; r.week = null; r.open = from && find(from) ? from : null; renderReal(); window.scrollTo(0, 0); },
       video: function (m) { return fvReport(it, m); } });
   }
 
