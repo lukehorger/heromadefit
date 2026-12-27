@@ -391,6 +391,11 @@
   var WT_RE = /(@\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?))?\s*(kgs?|kilos?|kilograms?|lbs?|pounds?)?\b/gi;
   function wtOf(line) {
     if (!ON_WEIGHT) return null;
+    // D6 (27 Dec 2026): a change from last time isn't the load either: "add 5 lb next week", "drop 10 lb if form breaks",
+    // "go up 2.5kg", "increase by 5 lb", "5 lb heavier", "10 lb more than last week", "take 10 lb off" ("drop to 95lb",
+    // "add a 10 lb vest" and "increase to 100kg" still are).
+    var WT_STEP_BEFORE = /\b(?:add(?:ing)?|drop(?:ping)?|increase|increasing|decrease|decreasing|reduce|reducing|lower|lowering|subtract|(?:go(?:ing)?|move|moving|step|jump|jumping|come|coming)\s+(?:up|down)|bump(?:ing)?(?:\s+(?:it\s+)?(?:up|down))?|(?:up|down)\s+by)\s+(?:(?:the\s+)?(?:weight|load|bar|it)\s+)?(?:(?:by|another|an?\s+(?:extra|additional)|extra|additional|only|just)\s+)*$/i;
+    var WT_STEP_AFTER = /^\s*(?:more|heavier|lighter|less|extra|off)\b|^\s*(?:up|down)\s+(?:from|on|each|every)\b|^\s*(?:from|than|over|on\s+top\s+of)\s+(?:last|the\s+last|your\s+last|previous)\b|^\s*(?:each|every|per)\s+(?:week|session|workout)\b/i;
     var s = String(line || ""), m, found = [];
     WT_RE.lastIndex = 0;
     while ((m = WT_RE.exec(s))) {
@@ -398,6 +403,7 @@
       if (m[1] && !m[4] && /^\s*(?:%|rpe|reps?|x\b)/i.test(s.slice(m.index + m[0].length))) continue;
       var before = s.slice(Math.max(0, m.index - 16), m.index);
       if (/\b(?:no more than|up to|under|less than|max(?:imum)?|at most)\s*(?:of\s+)?$/i.test(before)) continue;
+      if (WT_STEP_BEFORE.test(m.index > 32 ? s.slice(m.index - 32, m.index).replace(/^\S*\s/, " ") : s.slice(0, m.index)) || WT_STEP_AFTER.test(s.slice(m.index + m[0].length))) continue;  // D6
       var u = /^k/i.test(m[4] || "") ? "kg" : "lb", v = parseFloat(m[2]);
       if (!(v > 0 && v <= 1000)) continue;
       found.push({ v: v, hi: m[3] ? parseFloat(m[3]) : 0, u: u, at: m.index, text: m[2] + (m[3] ? "–" + m[3] : "") + " " + u });
