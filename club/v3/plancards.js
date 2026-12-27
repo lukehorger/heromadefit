@@ -821,12 +821,29 @@
     var l = String(m.text || "").split("\n"), c = CUSTOM_RX.test(l[0]) ? 1 : 0;
     return /^📋 WORKOUT REPORT/.test(l[c] || "") ? (c ? "custom|" : "") + l[c].trim() : "";
   }
+  // R2-5 (27 Dec 2026): the same first line isn't enough. Two different workouts on one day can share it ("Sun, Dec 27 ·
+  // Sunday's plan"), and the first one (with its pain row) vanished. An update resends the same list, so it must also share
+  // at least half the exercise names (an "A1 " superset tag left off) with the report it replaces.
+  function reportNames(m) {
+    var out = [];
+    String(m.text || "").split("\n").forEach(function (l) {
+      var x = /^\d+\. (.*)$/.exec(l); if (!x) return;
+      var k = ckey(x[1].split(" | ")[0].replace(/^[A-Z]\d+\s+/, "")); if (k && out.indexOf(k) === -1) out.push(k);
+    });
+    return out;
+  }
+  function sameWorkout(a, b) {
+    var na = reportNames(a), nb = reportNames(b), common = na.filter(function (k) { return nb.indexOf(k) !== -1; }).length;
+    return common * 2 >= Math.max(na.length, nb.length);
+  }
   function replacedReports(msgs) {  // → the messages a later update replaces
     var by = {}, out = [];
     (msgs || []).forEach(function (m) { var k = reportHead(m), t = k ? Date.parse(m.at) : NaN; if (k && !isNaN(t)) (by[k] = by[k] || []).push({ m: m, t: t }); });
     Object.keys(by).forEach(function (k) {
       var list = by[k].sort(function (a, b) { return a.t - b.t; });
-      for (var i = 0; i + 1 < list.length; i++) if (list[i + 1].t - list[i].t <= UPDATE_DAYS * 86400000) out.push(list[i].m);
+      for (var i = 0; i + 1 < list.length; i++)
+        for (var j = i + 1; j < list.length && list[j].t - list[i].t <= UPDATE_DAYS * 86400000; j++)
+          if (sameWorkout(list[i].m, list[j].m)) { out.push(list[i].m); break; }
     });
     return out;
   }
