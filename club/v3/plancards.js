@@ -3208,6 +3208,8 @@
     }
     // "Monday upper intensive", "Saturday back intensive.": a day and a few words, as the first line of a one-day plan or
     // a day heading in a week plan (with ON_NOTES). → {name, dow, sub, lines: []} or null.
+    // R7-3 (27 Dec 2026): remind.py loose_day reads it too (its regex is _LOOSE there, word for word; GREET and NOTE_TAG
+    // are _GREET / _NOTE_TAG, for the notes a rest heading may have under it), so the reminder sees these days.
     function looseDay(l) {
       if (typeof ON_NOTES === "undefined" || !ON_NOTES) return null;
       var m = /^\s*(sunday|monday|tuesday|wednesday|thursday|friday|saturday|tues|thurs)\b[\s,.:\-–—]*(.*?)[.\s]*$/i.exec(String(l || ""));
