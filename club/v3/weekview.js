@@ -109,6 +109,12 @@
   // R1-5: the dashboard's one date style (coach.html day(): "Sat, Dec 26"); dDay is the same ("Mon 21" before).
   function dShort(t) { return new Date(t).toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short" }); }
   function dDay(t) { return dShort(t); }
+  // R4-10 (27 Dec 2026): "New plans sent Mon, Dec 28." once per date (two plans the same day repeated it); plan or plans
+  // by the number of plans.
+  function sentNote(ps) {
+    var ds = []; ps.forEach(function (p) { var d = dShort(p.from); if (ds.indexOf(d) === -1) ds.push(d); });
+    return (ps.length === 1 ? "New plan sent " : "New plans sent ") + ds.join(", ") + ".";
+  }
   function clockOf(t) { return new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
 
 
@@ -554,7 +560,7 @@
             h("span", {}, [h("span", { class: "wv-st wv-" + (x.by ? "done" : "wait"), text: x.by ? "✓ Done " + dShort(x.by.at) : "Planned" }),
               h("span", { class: "note", style: "display:block", text: x.by ? x.by.items.filter(function (y) { return y.did && y.did !== "not done"; }).length + " of " + x.by.items.length + " exercises done" : "before your call, not counted" })])]);
         }))]) : null,
-        changed.length ? h("p", { class: "note", style: "margin:8px 0 0", text: (changed.length === 1 ? "New plan sent " : "New plans sent ") + changed.map(function (p) { return dShort(p.from); }).join(", ") + "." } ) : null]);
+        changed.length ? h("p", { class: "note", style: "margin:8px 0 0", text: sentNote(changed) }) : null]);
     } else planBox = h("p", { class: "note", style: "margin:0", text: it.training ? "Your plan has no set days for these dates, so each workout is listed as it came." : "No training plan sent yet." });
 
     // Every session, oldest first (a long range: folded by week, the latest week open).
@@ -760,5 +766,5 @@
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
     counts: function () { return ON_RATE; }, rateNote: rateNote,
-    _t: { sessionCard: sessionCard, sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState } };
+    _t: { sessionCard: sessionCard, sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState, sentNote: sentNote } };
 })(window);
