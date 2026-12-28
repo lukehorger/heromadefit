@@ -1955,7 +1955,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function undo(it, kind) {
     var k = kind + it.token, u = r.undo && r.undo[k], training = kind === "training";
     if (!u || u.busy) return;
-    u.busy = true; renderReal();
+    u.busy = true; delete r.err[(training ? "training" : "send") + it.token]; renderReal();
+    var was = planOf(it, kind);  // R9-12: what he sent, for the box if the script answers a retry (repeat) without it
     call({ action: "coach_undo", token: it.token, kind: training ? "training" : "nutrition", sent_at: u.sent_at }).then(function (reply) {
       delete r.undo[k];
       if (reply && reply.ok) {
@@ -1963,14 +1964,21 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         var back = reply.sent ? { plan: String(reply.sent.plan || ""), sent_at: String(reply.sent.sent_at || ""), fixed_at: String(reply.sent.fixed_at || "") } : null;
         if (training) it.training = back; else it.sent = back;
         if (Array.isArray(reply.earlier)) it.earlier = reply.earlier;
-        dropDraft(it, kind); edit(it, kind, String(reply.undone || ""));  // what he sent is back in the box, unsent
+        dropDraft(it, kind); edit(it, kind, String(reply.undone || (reply.repeat && was && String(was.sent_at) === String(u.sent_at) ? was.plan : "") || ""));  // what he sent is back in the box, unsent
         var sst = r.sched && r.sched[k];  // R1-X2 (27 Dec 2026): "still goes out … and replaces this one" was about the plan just undone
         if (sst && sst.said === KEPT_SAID) delete sst.said;
         r.undoSaid[k] = "Undone. " + name(it) + " wasn't alerted" + (back ? " and still has the plan from " + day(back.sent_at) : "") + ". What you sent is back in the box.";
         setTimeout(function () { delete r.undoSaid[k]; quietRender(); }, 8000);
       } else r.err[(training ? "training" : "send") + it.token] = reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't undo. Please try again.");
       renderReal();
-    }).catch(function () { delete r.undo[k]; r.err[(training ? "training" : "send") + it.token] = "That didn't undo. Check your connection; if the plan went, send the one you want as a new plan."; renderReal(); });
+    }).catch(function () {
+      // R9-12 (27 Dec 2026): the Undo stays while its minute lasts, so he can try again; the script knows a retry of one
+      // that went through (repeat) and answers it as done.
+      var left = Date.now() < u.until;
+      if (left) { u.busy = false; r.undo[k] = u; } else delete r.undo[k];
+      r.err[(training ? "training" : "send") + it.token] = left ? "That didn't undo. Check your connection and tap Undo again." : "That didn't undo. Check your connection; if the plan went, send the one you want as a new plan.";
+      renderReal();
+    });
   }
   // Scheduled plans (F4, 27 Dec 2026; flag scheduled in the script): "Send later…" picks a date and time; the plan waits
   // and goes out then like a send (the client sees it and gets the alert only then). Waiting ones are listed with Cancel.
@@ -2356,13 +2364,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     r.busy[t] = mode === "fix" ? (training ? "tfix" : "fix") : training ? "training" : "send"; delete r.err[errKey]; renderReal();
     call(fields).then(function (reply) {
       delete r.busy[t];
+      // R9-12 (27 Dec 2026): a retry after a lost reply. The script (Version 56) answers "changed" with the plan now; when
+      // that is exactly this text, it was this send: it's done, not "changed on another device" (no Undo: its age isn't known).
+      var mine = reply && !reply.ok && reply.changed && reply.current && String(reply.current.plan) === text && !reply.current.from_schedule;
+      if (mine) reply = { ok: true, repeat: true, fixed: !!reply.current.fixed_at, sent: reply.current, age_s: 1e9 };
       // The script replies {ok, sent: {plan, sent_at}}: keep its time, not the phone's.
       if (reply && reply.ok) {
         var done = { plan: text, sent_at: (reply.sent && reply.sent.sent_at) || reply.sent_at || new Date().toISOString(), fixed_at: (reply.sent && reply.sent.fixed_at) || "" };
         if (training) it.training = done; else it.sent = done;
         dropDraft(it, kind, text);
         if (Array.isArray(reply.earlier)) it.earlier = reply.earlier;
-        if (mode === "new" && !reply.fixed && undoOn()) (r.undo = r.undo || {})[kind + t] = { sent_at: done.sent_at, until: Date.now() + 60000 };  // F5: Undo for a minute
+        // F5: Undo for a minute; R9-12: after a retry (repeat), for what's left of the minute since it went (age_s).
+        var undoMs = reply.repeat ? 60000 - 1000 * Number(reply.age_s || 0) : 60000;
+        if (mode === "new" && !reply.fixed && undoOn() && undoMs > 0) (r.undo = r.undo || {})[kind + t] = { sent_at: done.sent_at, until: Date.now() + undoMs };
         else if (r.undo) delete r.undo[kind + t];  // D44: a Fix can't be undone, so no Undo after one
         if (r.undoSaid) delete r.undoSaid[kind + t];
         takeSched(it, kind, reply.scheduled);  // D5
