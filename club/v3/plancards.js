@@ -2844,9 +2844,11 @@
         return restOf(t) > 0 && !String(t).replace(/[\d:.,;!()]+/g, " ").split(/\s+/).some(function (w) {
           return w.length >= 3 && !/^(?:rest|resting|break|breaks|seconds?|secs?|minutes?|mins?|between|sets?|rounds?|supersets?|after|each|take|then|and|the|of|for|full|about)$/i.test(w); });
       }
+      // R4-11 (27 Dec 2026): "A <sets> and B <sets>" too, on the same terms (both halves with a prescription, B not a rest
+      // clause or "a 20kg dumbbell").
       function ssWith(t) {
-        var m = /^(.*?\d.*?)\s+with\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?)\b)[a-z].*)$/i.exec(String(t));
-        if (!m) return [t];
+        var m = /^(.*?\d.*?)\s+(?:with|and)\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?|rest|resting|break|breaks|then)\b)[a-z].*)$/i.exec(String(t));
+        if (!m || ssRestOnly(m[2])) return [t];
         var a = planOf(m[1]), b = planOf(m[2]);
         return (a.sets || a.plan) && (b.sets || b.plan) ? [m[1], m[2]] : [t];
       }
@@ -2875,7 +2877,9 @@
           // "A 3 sets of 12 with B 3 sets of 15" is two exercises.
           var rs = parts.filter(ssRestOnly);
           if (rs.length) { parts = parts.filter(function (x) { return !ssRestOnly(x); }); rs.forEach(function (x) { cur.rest = Math.max(cur.rest, restOf(x)); }); }
-          if (rs.length && parts.length === 1) parts = ssWith(parts[0]);
+          // R4-11: whenever one part is left, with or without a rest clause ("Lastly, superset curls 3x12 with pushdowns
+          // 3x15" was one card that pulled in the next plan line as its partner).
+          if (parts.length === 1) parts = ssWith(parts[0]);
           if (parts.length >= 2) { parts.forEach(add); left = 0; cur = null; return; }
           if (rs.length && parts.length === 1) body = parts[0];
           add(body); left = size - 1; if (!left) cur = null; return;
