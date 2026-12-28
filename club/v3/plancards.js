@@ -1066,19 +1066,45 @@
   // tapping Pain. A note that names a joint, the back or the neck (not "shoulder width", "knee height", "hip thrust"), or
   // uses a pain word, counts as pain everywhere pain counts (Needs a look, the card's pain pill, the report card, Their
   // training, Progress); the words stay theirs.
-  var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable)\b/i;
-  var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b(?![\s-]+(?:width|wide|height|high|level|distance|apart|press(?:es)?|thrusts?|hinges?|raises?|straps?|wraps?|sleeves?|circles?|rolls?|dislocates?|taps?|bridges?|flar(?:e|ed|es|ing)|cage|cav(?:e|ed|es|ing))\b)/i;
+  var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable|sore(?:ness)?|gave\s+out|grind\w*|flar(?:e|ed|es|ing)[\s-]*ups?)\b/i;
+  var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b(?![\s-]+(?:width|wide|height|high|level|distance|apart|press(?:es)?|thrusts?|hinges?|raises?|straps?|wraps?|sleeves?|circles?|rolls?|dislocates?|taps?|bridges?)\b)/i;
   // R14-5 (28 Dec 2026): a form note isn't pain. Tom's own cue ("squeeze core to stop rib flare": "Ribs flared a bit on the
-  // last set", "core tight, no rib flare", "rib cage down", "knees caved a little": NOTE_BODY's lookahead above), nor a body
-  // part named only to say it felt good ("shoulders felt good", "back felt strong": NOTE_OK after it). A hurt word still
-  // counts ("rib pain when flaring"), and so does any other body word in the same note.
-  var NOTE_OK = /^\s+(?:(?:felt|feel|feels|feeling|were|was|are|is|stayed|stays?)\s+)?(?:really\s+|very\s+|pretty\s+|so\s+|super\s+|totally\s+)?(?:good|fine|great|strong|solid|better|ok|okay|stable|happy)\b/i;
+  // last set", "core tight, no rib flare", "rib cage down", "knees caved a little"), nor a body part named only to say it
+  // felt good ("shoulders felt good", "back felt strong": NOTE_OK after it). A hurt word still counts ("rib pain when
+  // flaring"), and so does any other body word in the same note.
+  // R15-1, R15-10 (28 Dec 2026): R14-5 hid real pain. The rib/knee cue is for ribs and knees only ("Lower back flared up",
+  // "my back caved in" count), "flared up"/"flare-up", sore, "gave out" and grinding are hurt words, and the "felt good" or
+  // form-cue pass holds only when the rest of that clause has no contrast or complaint ("Knee felt fine until set 4 then
+  // it gave out", "better but still sore", "okay but grinding", "Knee caved and felt unstable" count). A few filler words
+  // may sit before the cue ("Ribs were flaring", "Knees kept caving"), a run of body parts may share one "felt good"
+  // ("Knees and hips felt good"), and "no pain", "pain free", "didn't hurt" aren't pain when nothing else in the note
+  // contrasts. When unsure it counts: a missed pain note is worse than an extra look for Coach Tom.
+  var NOTE_OK = /^\s+(?:(?:felt|feel|feels|feeling|were|was|are|is|stayed|stays?)\s+)?(?:really\s+|very\s+|pretty\s+|so\s+|super\s+|totally\s+)?(?:good|fine|great|strong|solid|better|ok|okay|stable|happy)\b(?!-)/i;
+  var NOTE_FILL = "(?:(?:were|was|are|is|kept|keeps|keep|still|started|starting|a\\s+bit|a\\s+little|slightly|just|both)\\s+)*";
+  var NOTE_RIB = new RegExp("^[\\s-]+" + NOTE_FILL + "(?:flar(?:e|ed|es|ing)\\b(?![\\s-]*ups?\\b)|cage\\s+(?:(?:stayed|stays|stay|staying|was|is|kept)\\s+)?(?:down|tucked|in)\\b)", "i");
+  var NOTE_KNEE = new RegExp("^[\\s-]+" + NOTE_FILL + "cav(?:e|ed|es|ing)\\b", "i");
+  var NOTE_BUT = /\b(?:but|until|till|then|except|still|though|although|at\s+first|after\s+that|later|now|not|sore|tight|tender|stiff|achy|off|weird|gave\s+out|grind\w*|unstable|cranky|bruis\w*|locked|wonky|funny|iffy|unsure)\b/i;
+  var NOTE_NONE = /\b(?:(?:no|zero|without)\s+(?:\w+\s+)?(?:pain|discomfort|issues?|problems?)(?:\s+(?:in|on|with|from|at)\s+(?:(?:my|the|either|both|left|right)\s+)*\w+)?|pain[\s-]*free|(?:didn'?t|did\s+not|doesn'?t|does\s+not|don'?t|wasn'?t|was\s+not)\s+hurt)\b/gi;
   function notePain(t) {
     t = String(t || "");
     if (!t) return false;
+    if (!NOTE_BUT.test(t)) t = t.replace(NOTE_NONE, " ");  // R15-10: "Shoulder felt good, no pain"
     if (NOTE_HURT.test(t)) return true;
-    var re = new RegExp(NOTE_BODY.source, "gi"), m;
-    while ((m = re.exec(t))) if (!NOTE_OK.test(t.slice(m.index + m[0].length))) return true;
+    var re = new RegExp(NOTE_BODY.source, "gi"), at = new RegExp("^(?:" + NOTE_BODY.source + ")", "i"), m;
+    while ((m = re.exec(t))) {
+      var rest = t.slice(m.index + m[0].length), ok = null, j;
+      if (/^ribs?$/i.test(m[0])) ok = NOTE_RIB.exec(rest);
+      else if (/^knees?$/i.test(m[0])) ok = NOTE_KNEE.exec(rest);
+      if (!ok) {  // "Knees and hips felt good": skip the other body parts sharing the "felt good"
+        var run = rest, k;
+        while ((k = /^\s*(?:,|and|&|\/)\s*(?:(?:my|the|both|left|right)\s+)*/i.exec(run)) && at.test(run.slice(k[0].length))) run = run.slice(k[0].length + at.exec(run.slice(k[0].length))[0].length);
+        var o = NOTE_OK.exec(run);
+        if (o) ok = { index: 0, 0: rest.slice(0, rest.length - run.length) + o[0] };
+      }
+      if (!ok) return true;
+      j = rest.slice(ok[0].length).search(/[.!;\n]/);
+      if (NOTE_BUT.test(j < 0 ? rest.slice(ok[0].length) : rest.slice(ok[0].length, ok[0].length + j))) return true;
+    }
     return false;
   }
   // Which plan days get the check-in and "Send workout report" (R1-16 → R2-1 → R3-1 → R4-2, one rule): a day with
