@@ -1228,6 +1228,7 @@
     // Read-only: the plan and report readers, for Tom's "This week" view (weekview.js, 27 Dec 2026). Changes nothing.
     if (typeof opts.read === "function") opts.read({ reportItems: reportItems, planDays: planDays, planLines: planLines, dayLine: dayLine,
       doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags,  // + the AMRAP rule (D25)
+      wtOf: wtOf,  // R11 (28 Dec 2026): the line's own weight, for draftweek.js
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
       dayPlanned: dayPlanned, restLine: restLine,
       // R9 (27 Dec 2026, for Draft next week): an AMRAP circuit's rounds, so "20 lb × 6" on one is judged as rounds.
@@ -1746,8 +1747,17 @@
         var iv = !isRest && !(blk && ss.g.iv) ? ivOf(line) : null, tw = isRest ? null : wtOf(line) || gp.wt[i] || null;  // F18, F13
         // R10: a draft's suggestion: a note under the card, and its one weight Coach Tom's target for the planned sets (an
         // extra / AMRAP set's own weight on the line stays that set's: twLate in exerciseLog).
-        var dSay = gp.tag ? gp.tag[i] || "" : "", dW = isRest ? null : draftWeight(dSay);
-        if (dW) { var pl0 = planOf(line), lateW = tw && tw.at >= 0 && pl0.end > 0 && tw.at >= pl0.end && amrapOf(line, pl0.end) === "extra"; tw = lateW ? { v: dW.v, u: dW.u, text: dW.text + " · " + tw.text, n: 2, at: -1 } : dW; }
+        var dSay = gp.tag ? gp.tag[i] || "" : "", dW = isRest ? null : draftWeight(dSay.replace(/^[^:;]*[a-z][^:;]*:\s+(?=\S)/i, ""));  // R11-33: "Bicep curl: 22.5 lb" → its weight
+        if (dW) { var pl0 = planOf(line), lateW = tw && tw.at >= 0 && pl0.end > 0 && tw.at >= pl0.end && amrapOf(line, pl0.end) === "extra";
+          // R11-21 (28 Dec 2026): the draft weight is the card's target, so the weight Tom wrote on the line isn't shown beside it
+          // ("Dumbbell row 3x10 each side, 40 lb" with "Coach Tom: 45 lb" showed two weights). An extra AMRAP set's own weight stays.
+          var tw0 = wtOf(line);
+          if (tw0 && !lateW) {
+            var WTX = /(\s*,)?\s*(?:at\s+|@\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|kilos?|kilograms?|lb[sa]?|pounds?)\b/gi;
+            var unW = function (t) { return String(t).replace(WTX, function (all, c, v) { return parseFloat(v) === tw0.v ? "" : all; }).replace(/\s{2,}/g, " ").replace(/\s+([,.;])/g, "$1").replace(/^[\s,;.]+/, "").trim(); };
+            first = unW(first) || first; rest = unW(rest); if (rest) rest = rest.charAt(0).toUpperCase() + rest.slice(1);
+          }
+          tw = lateW ? { v: dW.v, u: dW.u, text: dW.text + " · " + tw.text, n: 2, at: -1 } : dW; }
         // R9-40: an AMRAP block's rounds are logged once, on its first exercise; the others are a tick each.
         var amrapB = blk && ss.g.amrap ? (ss.pos === 1 ? 1 : 2) : 0;
         var log = fb && !isRest && amrapB !== 2 ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
@@ -4285,7 +4295,17 @@
         });
       }
       var tag = [], tagSeen = {};  // R10: a draft's suggestion, on the first card from its line
-      lines.forEach(function (l, i) { var r = src[i], say = r != null && raw ? draftTag(raw[r]) : ""; if (say && !tagSeen[r]) { tagSeen[r] = 1; tag[i] = say; } });
+      // R11-33 (28 Dec 2026): a line split into several cards (a one-line superset) whose note has one "Name: …" part per card
+      // ("— this week: Upright row: stay at 28 lb; Bicep curl: 22.5 lb") gives each card its own part, in card order (the
+      // second card had no target); any other note stays whole on the first card.
+      var perSrc = {}; lines.forEach(function (l, i) { var r = src[i]; if (r != null && !kind[i]) (perSrc[r] = perSrc[r] || []).push(i); });
+      lines.forEach(function (l, i) {
+        var r = src[i], say = r != null && raw ? draftTag(raw[r]) : "", mine = perSrc[r] || [];
+        if (!say || tagSeen[r]) return;
+        var parts = say.split(/\s*;\s*/);
+        if (mine.length >= 2 && parts.length === mine.length && parts.every(function (x) { return /^[^:]*[a-z][^:]*:\s*\S/i.test(x); })) { tagSeen[r] = 1; mine.forEach(function (j, k) { tag[j] = parts[k]; }); return; }
+        tagSeen[r] = 1; tag[i] = say;
+      });
       return { lines: lines, info: info, kind: kind, wt: wt, head: head, tag: tag };
     }
     function unit() { try { return localStorage.getItem("hmf-unit") === "kg" ? "kg" : "lb"; } catch (e) { return "lb"; } }
