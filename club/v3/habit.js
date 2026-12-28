@@ -129,7 +129,9 @@
   // S.days: {"habit|day": entry}; S.dirty: {"habit|day": version} still to send; S.run: {habit, start} while timing.
   // S.clk: {habit: start} for a routine's stopwatch (clock habits), kept in its own key (CLK_KEY).
   var S = { link: "", list: [], days: {}, dirty: {}, run: null, ver: 0, post: null, redraw: null, net: true, note: "", undo: null, open: {}, prog: {}, edit: null,
-    clk: {}, hmsg: {}, typing: {} };
+    clk: {}, hmsg: {}, typing: {}, dmin: {} };  // dmin: minutes typed but not yet added, per habit (kept across redraws)
+  // Typed minutes not yet added go into x (an entry of today) — so tapping a section or Close never loses them (Luke 27 Dec).
+  function takeDraft(id, x) { var n = Math.round(Number(S.dmin[id])); delete S.dmin[id]; if (n >= 1) { x.minutes = Math.min(MAX_MIN, (x.minutes || 0) + n); S.typing[id] = false; S.hmsg[id] = ""; return true; } return false; }
   function hasLS() { try { return typeof localStorage !== "undefined" && !!localStorage; } catch (e) { return false; } }
   function save() {
     if (!S.link || !hasLS()) return;
@@ -473,13 +475,14 @@
       if (e.minutes && !running) kids.push(h("div", { class: "hb-row", style: hb.clock ? "margin:8px 0 0" : "margin:0 0 6px" }, [h("span", { class: "hb-stats", style: "margin:0" }, ["Today ", h("b", { text: e.minutes + " min" })]),
         h("button", { type: "button", class: "hb-link", text: "Clear", "aria-label": "Clear today's minutes", onclick: function () { var x = entry(hb.id, today); x.minutes = 0; S.hmsg[hb.id] = ""; put(hb.id, today, x); redraw(); } })]));
       if (!running && (!hb.clock || S.typing[hb.id])) {  // with a stopwatch, typing minutes sits behind "Type minutes"
-        var inp = h("input", { type: "number", inputmode: "numeric", min: "1", max: String(MAX_MIN), placeholder: "Minutes", "aria-label": "Minutes of " + hb.name, "data-hb-min": hb.id });
+        var inp = h("input", { type: "number", inputmode: "numeric", min: "1", max: String(MAX_MIN), placeholder: "Minutes", "aria-label": "Minutes of " + hb.name, "data-hb-min": hb.id, value: S.dmin[hb.id] || "" });
+        inp.addEventListener("input", function () { if (inp.value) S.dmin[hb.id] = inp.value; else delete S.dmin[hb.id]; });
         var addMin = function () {
           var n = Math.round(Number(inp.value)); if (!(n >= 1)) { inp.focus(); return; }
-          var x = entry(hb.id, today); x.minutes = Math.min(MAX_MIN, x.minutes + n); S.typing[hb.id] = false; S.hmsg[hb.id] = ""; put(hb.id, today, x); afterSave(hb); redraw(); };
+          delete S.dmin[hb.id]; var x = entry(hb.id, today); x.minutes = Math.min(MAX_MIN, x.minutes + n); S.typing[hb.id] = false; S.hmsg[hb.id] = ""; put(hb.id, today, x); afterSave(hb); redraw(); };
         inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addMin(); } });
         kids.push(h("div", { class: "hb-min", style: hb.clock ? "margin-top:10px" : null }, [inp, h("button", { type: "button", class: "hb-btn", text: "Add minutes", onclick: addMin }),
-          hb.clock ? h("button", { type: "button", class: "hb-link", text: "Cancel", onclick: function () { S.typing[hb.id] = false; redraw(); } }) : null]));
+          hb.clock ? h("button", { type: "button", class: "hb-link", text: "Cancel", onclick: function () { S.typing[hb.id] = false; delete S.dmin[hb.id]; redraw(); } }) : null]));
       }
       var names = hb.sections ? sectionNames(hb) : [];
       e.sections.forEach(function (x) { if (names.indexOf(x) === -1) names.push(x); });  // a name renamed since stays tappable
@@ -488,7 +491,7 @@
         kids.push(h("div", { class: "hb-chips", role: "group", "aria-label": "Sections of " + hb.name + " done today" }, names.map(function (nm) {
           var on = e.sections.indexOf(nm) !== -1;
           return h("button", { type: "button", class: "hb-chip", "aria-pressed": on ? "true" : "false", text: nm, onclick: function () {
-            var x = entry(hb.id, today), at = x.sections.indexOf(nm);
+            var x = entry(hb.id, today), at = x.sections.indexOf(nm); takeDraft(hb.id, x);
             if (at !== -1) x.sections.splice(at, 1); else if (x.sections.length < MAX_SECTIONS) x.sections.push(nm);
             put(hb.id, today, x); keepOpen(hb.id); redraw(); } });
         })));
@@ -504,7 +507,7 @@
       onclick: function () { S.typing[hb.id] = true; S.open[hb.id] = true; S.hmsg[hb.id] = ""; redraw();
         setTimeout(function () { var el = typeof document !== "undefined" && document.querySelector('[data-hb-min="' + hb.id + '"]'); if (el) el.focus(); }, 0); } }));
     if (!done && !running && hb.kind !== "check") links.push(h("button", { type: "button", class: "hb-link", text: "Done (no time)", "aria-label": "Done (no time): " + hb.name,
-      onclick: function () { var x = entry(hb.id, today); x.mark = true; put(hb.id, today, x); afterSave(hb); redraw(); } }));
+      onclick: function () { var x = entry(hb.id, today); if (!takeDraft(hb.id, x)) x.mark = true; put(hb.id, today, x); afterSave(hb); redraw(); } }));
     if (done && e.mark && !e.sets.length && !e.minutes && !e.sections.length) links.push(h("button", { type: "button", class: "hb-link", text: "Undo done today",
       onclick: function () { var x = entry(hb.id, today); x.mark = false; put(hb.id, today, x); redraw(); } }));
     if (!running && !isDone(ye)) links.push(h("button", { type: "button", class: "hb-link", text: "Forgot yesterday? Mark it done",
@@ -516,7 +519,7 @@
       ch = chart(h, hb, entries, today); mt = monthTotal(entries, today, hb.kind); sb = hb.sections ? sectionBars(h, hb, entries, today) : null;
       if (ch || mt || sb) foot.push(h("button", { type: "button", class: "hb-link hb-prog", "aria-expanded": po ? "true" : "false", text: po ? "Hide progress ▴" : "See progress ▾", "aria-label": (po ? "Hide progress: " : "See progress: ") + hb.name,
         onclick: function () { setProg(hb.id, !po); } }));
-      if (done) foot.push(h("button", { type: "button", class: "hb-link", text: "Close", "aria-label": "Close " + hb.name, onclick: function () { delete S.open[hb.id]; redraw(); } }));
+      if (done) foot.push(h("button", { type: "button", class: "hb-link", text: "Close", "aria-label": "Close " + hb.name, onclick: function () { var x = entry(hb.id, today); if (takeDraft(hb.id, x)) put(hb.id, today, x); delete S.open[hb.id]; redraw(); } }));
     }
     if (!done) { links = links.concat(foot); foot = []; }  // before it's done: one row of small links
     if (links.length) kids.push(h("div", { class: "hb-links" }, links));
