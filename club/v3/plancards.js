@@ -1100,7 +1100,7 @@
   // tapping Pain. A note that names a joint, the back or the neck (not "shoulder width", "knee height", "hip thrust"), or
   // uses a pain word, counts as pain everywhere pain counts (Needs a look, the card's pain pill, the report card, Their
   // training, Progress); the words stay theirs.
-  var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable|sore(?:ness)?|gave\s+out|grind\w*|flar(?:e|ed|es|ing)[\s-]*ups?)\b/i;
+  var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable|flar(?:e|ed|es|ing)[\s-]*ups?)\b/i;  // R16-6: sore / gave out / grind count only with a body part or contrast (NOTE_BUT)
   var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b(?![\s-]+(?:width|wide|height|high|level|distance|apart|press(?:es)?|thrusts?|hinges?|raises?|straps?|wraps?|sleeves?|circles?|rolls?|dislocates?|taps?|bridges?)\b)/i;
   // R14-5 (28 Dec 2026): a form note isn't pain. Tom's own cue ("squeeze core to stop rib flare": "Ribs flared a bit on the
   // last set", "core tight, no rib flare", "rib cage down", "knees caved a little"), nor a body part named only to say it
@@ -1122,11 +1122,13 @@
   // Luke, 28 Dec 2026 ("No, only real pain"): soreness in muscles or from a workout is normal training soreness, not pain
   // ("squat muscles too sore", "Back a little sore from the pull workout", "legs sore after leg day"). A joint or other
   // body word still counts on its own ("shoulder sore from bench", "knee still sore", "Elbow is sore").
-  var NOTE_DOMS = /\b(?:(?:my\s+|the\s+)?(?:(?:squat|pull|push|leg|arm|upper[\s-]body|lower[\s-]body)\s+)?(?:muscles?|glutes?|quads?|hamstrings?|hams|calves|calf|lats|pecs|chest|biceps|bis|triceps|tris|traps|delts|abs|obliques|core|legs|arms|forearms|posterior\s+chain)\b[^.!;\n]{0,25}?\bsore(?:ness)?|(?:(?:a\s+)?(?:little|bit|slightly|kinda|kind\s+of|pretty|very|too|so|really)\s+)*sore(?:ness)?\s+(?:from|after)\s+(?:the\s+|my\s+|yesterday'?s\s+|last\s+|this\s+|that\s+|today'?s\s+)?(?:[\w-]+\s+){0,2}?(?:workout|session|training|lifting|lifts?|pulls?|push(?:es)?|legs?|leg\s+day|squats?|deadlifts?|bench|day|run|class|program))\b/gi;
+  var NOTE_DOMS = /\b(?:(?:my\s+|the\s+)?(?:(?:squat|pull|push|leg|arm|upper[\s-]body|lower[\s-]body)\s+)?(?:muscles?|glutes?|quads?|hamstrings?|hams|calves|calf|lats|pecs|chest|biceps|bis|triceps|tris|traps|delts|abs|obliques|core|legs|arms|forearms|posterior\s+chain)\b[^.!;,\n]{0,25}?\bsore(?:ness)?|(?:(?:a\s+)?(?:little|bit|slightly|kinda|kind\s+of|pretty|very|too|so|really)\s+)*sore(?:ness)?\s+(?:from|after)\s+(?:the\s+|my\s+|yesterday'?s\s+|last\s+|this\s+|that\s+|today'?s\s+)?(?:[\w-]+\s+){0,2}?(?:workout|session|training|lifting|lifts?|pulls?|push(?:es)?|legs?|leg\s+day|squats?|deadlifts?|bench|day|run|class|program))\b/gi;
   function notePain(t) {
     t = String(t || "");
     if (!t) return false;
-    t = t.replace(NOTE_DOMS, " ");  // training soreness is not pain (above)
+    // R16-1: a match that also names a joint / body part, a hurt word or a contrast ("legs fine but my knee is sore") stays.
+    var bodyRe = new RegExp(NOTE_BODY.source, "i");
+    t = t.replace(NOTE_DOMS, function (m) { return bodyRe.test(m) || NOTE_HURT.test(m) || /\b(?:but|until|till|then|except|still|though|although|later|now|not)\b/i.test(m) ? m : " "; });  // training soreness is not pain (above)
     if (!NOTE_BUT.test(t)) t = t.replace(NOTE_NONE, " ");  // R15-10: "Shoulder felt good, no pain"
     if (NOTE_HURT.test(t)) return true;
     var re = new RegExp(NOTE_BODY.source, "gi"), at = new RegExp("^(?:" + NOTE_BODY.source + ")", "i"), m;
@@ -2537,7 +2539,7 @@
         for (k = j - 1; k >= 0; k--) {
           var r = rows[k], n = parseFloat(String(r.r || "").trim()), w = lbOf(r);
           if (!(n > 0) && !w) continue;
-          if (k < past || (n > 0 && (n < lo || n > hi)) || (w > 0 && w < top)) { any = true; continue; }
+          if (k < past || (n > 0 && (n < lo || n > hi)) || (w > 0 && w < top && k < topK)) { any = true; continue; }  // R16-2: only rows before the first top-weight row are warm-ups
           if (!out.r && n > 0) out.r = String(r.r).trim();
           if (!out.w && w > 0) out.w = wShow(r);
         }
