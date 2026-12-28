@@ -1000,7 +1000,8 @@
     if (typeof opts.read === "function") opts.read({ reportItems: reportItems, planDays: planDays, planLines: planLines, dayLine: dayLine,
       doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags,  // + the AMRAP rule (D25)
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
-      dayPlanned: function (d) { var gp = layout(d.lines || []); return daySends(gp.lines.filter(function (_, j) { return !gp.kind[j]; }).length, d.dow >= 0 || d.num ? d.name : "", d.sub || ""); } });
+      dayPlanned: dayPlanned });
+    function dayPlanned(d) { var gp = layout(d.lines || []); return daySends(gp.lines.filter(function (_, j) { return !gp.kind[j]; }).length, d.dow >= 0 || d.num ? d.name : "", d.sub || ""); }
     function training(title, p, preview) {
       if (!p || !p.text) return [];
       var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : weekLogKey(p.sent_at || ""), prevKey = preview ? null : prevWeekKey(p.sent_at || "");
@@ -2726,12 +2727,34 @@
     }
     // This week at a glance (Release B, 23 Dec 2026): workouts sent this week (reports and logs since Monday) against the
     // days in Tom's plan. total is 0 when the plan has no named days (then the header says "N this week" with no target).
+    // R5-7 (27 Dec 2026): "This week N of M workouts" on the client's header counts as Tom's week view does: M is the plan
+    // days that get Send (dayPlanned, so a named rest day isn't one), N the planned days a report this week covers (half
+    // its exercises, or it names the day and did one of them), each report for one day. A cooldown or warm-up pack's
+    // report, or a second report of the same day, no longer adds one. A plan without weekday names: the reports, as before.
     function weekStatus(planText, msgs) {
       var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
       var since = d.toISOString(), mine = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && doneAt(m) >= since; });
       var days = planText ? planDays(planText).filter(function (x) { return x.dow >= 0; }) : [];
+      if (days.length) days = days.filter(dayPlanned);
       var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain || x.notePain; }); });  // D8: a note that reads as pain too
-      return { done: mine.filter(function (m) { return /^📋/.test(m.text); }).length, other: mine.filter(function (m) { return /^✅/.test(m.text); }).length, total: days.length, pain: pain };
+      var reps = mine.filter(function (m) { return /^📋/.test(m.text); }), done = reps.length;
+      if (days.length) {
+        var used = [];
+        done = days.filter(function (dd) {
+          var lay = layout(dd.lines || []), want = lay.lines.filter(function (l, j) { return !lay.kind[j]; }).filter(function (l) { return exKey(noLinks(l)).length >= 3; });
+          var named = new RegExp("·\\s*" + dd.name + "'s plan\\b", "i");
+          var m = reps.filter(function (r) {
+            if (used.indexOf(r) >= 0) return false;
+            var items = reportItems(r.text).filter(function (x) { return x.did && x.did !== "not done"; });
+            var hit = want.filter(function (l) { return items.some(function (x) { return looseEx(x.name, l); }); }).length;
+            var nm = named.test(String(r.text).split("\n")[0]);
+            return want.length ? hit >= Math.max(1, Math.ceil(want.length / 2)) || (nm && hit > 0) : nm;
+          })[0];
+          if (m) used.push(m);
+          return !!m;
+        }).length;
+      }
+      return { done: done, other: mine.filter(function (m) { return /^✅/.test(m.text); }).length, total: days.length, pain: pain };
     }
     // ctx (optional): {at, history}: this report's time and the client's messages, for "last time" on each exercise.
     function report(text, ctx) {
