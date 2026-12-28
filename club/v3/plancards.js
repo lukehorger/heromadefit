@@ -703,10 +703,12 @@
     /\s+(?:to|till|until)\s+(?:complete\s+)?(?:failure|fail)\b.*$/i, /\s+to\s+complete\s*$/i,
     /\s*[-–:,]?\s*\d+(?:\.\d+)?\s*[x×]\s*(?:\d+(?:\s*[-–]\s*\d+)?|amrap|max|failure)\b.*$/i,     // "3x15-20 reps (superset)", "- 2x20 with barbell…"
     /\s*[-–:,]?\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?)?\s*$/i,                               // "x10"
+    /\s*[-–:,]?\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?)?\s*\([^)]*\)?\s*(?:…|\.\.\.)?\s*$/i,       // R12-10: "x30 (15 each side)", "x30 (15…"
     /\s*[-–:,]\s*\d.*$/,                                                                          // "- 3 sets of 8"
     /\s+(?:for\s+)?\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?|secs?|seconds?|mins?|minutes?|sets?|rounds?)\b.*$/i,    // "Upright row 15 reps", "Ring push ups for 5 sets of 10"
-    /\s+\d+\s*[x×]\s*$/i, /\s+(?:with|using)\s+(?:the\s+|an?\s+)?\d+(?:\.\d+)?\s*(?:kgs?|lbs?|pounds?)\b.*$/i,           // "Spiderman push ups 10x", "… with the 20kg kb"
+    /\s+\d+\s*[x×]\s*$/i, /\s+(?:with|using)\s+(?:the\s+|an?\s+)?\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|lbs?|pounds?)\b.*$/i,  // R12-10: "with 5-10lbs"           // "Spiderman push ups 10x", "… with the 20kg kb"
     /\s+(?:@|at)?\s*\d+(?:\.\d+)?\s*(?:kgs?|lbs?|pounds?)\s*$/i,                                                          // R10-17: "Wall balls 20 lb"
+    /\s+(?:with|using)\s+(?:the\s+|an?\s+)?\d+(?:\.\d+)?\s*$/i,  // R12-10: "with 5" left of "with 5-10lbs each arm"
     /\s+(?:for|with|and|to|of|on|in|at)\s*$/i,
     /\s*\((?:superset|each side|each leg|each arm|per side)\)\s*$/i, /\s*(?:on\s+)?(?:each|per)\s+(?:side|leg|arm)\s*$/i, /\s*(?:…|\.\.\.)\s*$/
   ];
@@ -714,7 +716,10 @@
     var prev, n = 0;
     s = String(s || "").replace(/\s+/g, " ").trim();
     do { prev = s; RX.forEach(function (r) { s = s.replace(r, "").trim(); }); } while (s !== prev && ++n < 6);
-    return s;
+    // R12-10 (28 Dec 2026): a later movement's count ("Burpees and 20 mountain climbers", "… of 4 pull ups, 8 spiderman push
+    // ups") is no part of the name either, so a report name without them (tidyName) is the same exercise.
+    return s.replace(/(\s+and\s+|,\s*(?:and\s+)?|\bof\s+|:\s*)\d+(?:\s*[-–]\s*\d+)?\s+(?!(?:sets?|rounds?|reps?|times|x|seconds?|secs?|minutes?|mins?|m|km|mi|kgs?|lbs?)\b)(?=[a-z]{3})/gi,
+      function (all, pre, off, str) { return /^of/i.test(pre) && /\b(?:sets?|rounds?|times)\s*$/i.test(str.slice(0, off)) ? all : pre; });
   }
   function ckey(s) { return spell(String(s || "").toLowerCase()).replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9 ]/g, " ").replace(/\b(\w+?)s\b/g, "$1").replace(/\s+/g, " ").trim(); }
   var ALIAS = null, clipSeen = null;
@@ -747,6 +752,9 @@
     // R11-18 (28 Dec 2026): an AMRAP, EMOM or circuit named with its movements ("AMRAP 10 min: 5 pull ups, 10 push ups") is
     // that set of movements, not the word AMRAP: two different AMRAPs were one exercise (Last time, PRs, Progress).
     var fm = /^[^:]*?\b(AMRAP|EMOM|circuit)\b[^:]*:\s*(.*[a-z]{3}.*)$/i.exec(String(raw || "").replace(/^[A-H]\d\s+/, ""));
+    // R12-10 (28 Dec 2026): a rounds or "Repeat N times" heading too ("3 rounds: 10 push ups, 10 squats"): a circuit of those
+    // movements, so its report name without the counts is the same exercise.
+    if (!fm) { fm = /^\s*(?:[^:]*?\b\d+\s+rounds?|(?:then\s+)?(?:repeat|do\s+(?:this|it|that|these))\s+\d+\s*(?:times|x))\b[^:]*:\s*(.*[a-z]{3}.*)$/i.exec(String(raw || "").replace(/^[A-H]\d\s+/, "")); if (fm) fm = [fm[0], "circuit", fm[1]]; }
     if (fm) {
       var mv0 = fm[2].split(/\.\s/)[0].split(/\s*(?:,|;|\+|&|\band\b)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
       var mv = fm[2].split(/\.\s/)[0].split(/\s*(?:,|;|\+|&|\band\b)\s*/).map(function (x) { return x.replace(/^\s*\d+(?:\.\d+)?\s*(?:x\s*|×\s*)?(?:(?:m|km|cals?|calories|secs?|seconds?|mins?|minutes?|reps?)\b\s*)?/i, "").trim(); })
@@ -1621,6 +1629,46 @@
       first = first.replace(/([^.])\.\s*$/, "$1");  // R11-29 (28 Dec 2026): no trailing full stop on the title
       return { line: line, first: first, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
     }
+    // R12-10 (28 Dec 2026): the name a report, a card title and Draft next week give a plain exercise line, without Tom's
+    // prescription: a lead-in left after "Then" ("Then finish with bicep curls" → "Bicep curls"), a leading "on the" ("On the
+    // bike"), a leading count or weight ("10 dumbbell rows", "75lb Sandbag over shoulder"), "single side N reps of", a later
+    // movement's count, and a tail of sets, reps, times and weights ("Back squat 4x6-8 at 135 lb", "Neutral grip pull ups 4 sets
+    // of 8 reps", "Dumbbell pullover 3 sets of 15 with a 20kg dumbbell"). A tail is cut only when nothing but numbers and those
+    // words is in it ("Incline dumbbell at 30 degrees", "… practice 4 sets of 15 second tuck L sits" stay). Its canon (stripRx)
+    // is the same as the longer name's, so history and Progress still match.
+    var TIDY_TAIL = /^(?:for|of|with|using|a|an|the|reps?|sets?|rounds?|secs?|seconds?|mins?|minutes?|x|each|per|side|sides|leg|legs|arm|arms|hand|hands|in|at|kgs?|kilos?|lb[sa]?|pounds?|kbs?|kettlebells?|dumbbells?|dbs?|barbells?|plates?|bag|sandbag|bells?|slow|easy|pace|amrap|max|till|til|until|to|complete|failure|fail|and|then|more|total|weight|as|your|each|bodyweight)$/i;
+    function tidyName(nm) {
+      var s = String(nm || ""), prev, n = 0;
+      // A circuit, EMOM, AMRAP, rounds or "Repeat N times" heading: its movements without their counts (canon keys it by them).
+      if (/^[^:]*\b(?:AMRAP|EMOM|circuit|\d+\s+rounds?|(?:repeat|do\s+(?:this|it|that|these))\s+\d+\s*(?:times|x))\b[^:]*:\s*\S/i.test(s))
+        return noCounts(s).replace(/\s+(?:with|using)\s+(?:an?\s+|the\s+)?\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\b(?:\s+(?:kettlebells?|kbs?|dumbbells?|dbs?|barbells?|bells?|bags?|sandbags?|plates?|vests?|balls?))?/gi, "");  // "with a 24 kg kettlebell"
+      var okTail = function (t) { return t.replace(/\d+(?:\.\d+)?\s*[x×]/gi, " ").replace(/[x×](?=\s*\d)/gi, " ").replace(/\d+(?:\.\d+)?/g, " ").replace(/[.,;:()\-–…'’]/g, " ").split(/\s+/).filter(Boolean).every(function (w) { return TIDY_TAIL.test(w); }); };
+      var TAIL = /\s*(?:[-–:,]\s*)?(?:\b\d+(?:\.\d+)?\s*[x×]|\b[x×]\s*\d|\b\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:sets?|reps?|rounds?|secs?|seconds?|mins?|minutes?)\b|\b(?:for|with|using|at)\s+(?:an?\s+|the\s+)?\d|@\s*\d)/gi;
+      do {
+        prev = s;
+        s = s.replace(/^(?:(?:then|next|now|lastly|finally|and)\s*,?\s+)?(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\s+(?=\S)/i, "")
+          .replace(/^(?:go(?:\s+right)?\s+into|move\s+(?:on\s+)?to)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/^(?:the|an?)\s+(?=[a-z]{3})/i, "").replace(/^on\s+the\s+(?=[a-z]{3})/i, "")
+          .replace(/^(?:single|one)[\s-]+(?:side|arm|leg)(?:d|ed)?\s+(?=\d+(?:\s*[-–]\s*\d+)?\s+reps?\s+of\b)/i, "")
+          .replace(/^\d+(?:\s*[-–]\s*\d+)?\s+(?:reps?\s+of\s+)?(?!(?:sets?|rounds?|reps?|times|x|seconds?|secs?|minutes?|mins?|hours?|m|km|kms|k|mi|miles?|yds?|yards?|metres?|meters?|cals?|calories|more|of)\b)(?=[a-z]{3}|[a-z]{2}\s+[a-z]{3})/i, "")
+          .replace(/^\d+(?:\.\d+)?\s*(?:kgs?|lbs?|pounds?)\s+(?=[a-z]{3})/i, "");
+        TAIL.lastIndex = 0; var m;
+        while ((m = TAIL.exec(s))) { if (m.index > 0 && /[a-z]{3}/i.test(s.slice(0, m.index)) && (s.slice(0, m.index).match(/\(/g) || []).length <= (s.slice(0, m.index).match(/\)/g) || []).length && okTail(s.slice(m.index))) { s = s.slice(0, m.index).replace(/[\s,;:\-–]+$/, ""); break; } if (!m[0].length) TAIL.lastIndex++; }
+      } while (s !== prev && ++n < 4);
+      s = noCounts(s, true);
+      // A lap is what it is done with: "Lap with the 50lb bag and 20kg bell" stays (canon names it "Lap with the bag and bell").
+      if (!/[a-z]{3}/i.test(s) || /^(?:laps?|loops?|trips?|lengths?)$/i.test(s.trim())) return String(nm || "");
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    // A later movement's count off ("AMRAP 12 min: 10 kettlebell swings, 10 goblet squats" → "AMRAP 12 min: kettlebell swings,
+    // goblet squats"; "Burpees and 20 mountain climbers"), as stripRx reads it; a time ("30 sec jumping jacks") stays.
+    // noComma (a plain name): only "and N" with no number before it ("Burpees and 20 mountain climbers"); "15 minutes of 4 pull
+    // ups and 8 spiderman push ups" stays whole rather than half without its counts (and an older report's name was cut at
+    // ", N …", so a comma's count is left).
+    function noCounts(s, noComma) {
+      // ("3 sets of 5 superman band pull ups": the 5 after "sets of" is the reps, kept.)
+      return String(s || "").replace(/(\s+and\s+|,\s*(?:and\s+)?|\bof\s+|:\s*)\d+(?:\s*[-–]\s*\d+)?\s+(?!(?:sets?|rounds?|reps?|times|x|seconds?|secs?|minutes?|mins?|m|km|mi|kgs?|lbs?)\b)(?=[a-z]{3})/gi,
+        function (all, pre, off, str) { return (noComma && (!/^\s+and\s+$/i.test(pre) || /\d/.test(str.slice(0, off)))) || (/^of/i.test(pre) && /\b(?:sets?|rounds?|times)\s*$/i.test(str.slice(0, off))) ? all : pre; });
+    }
     // The exercise's short name, as its card and its report call it (also resume.js's "Workout in progress" bar).
     function exName(l) {
       l = untag(l);  // R10: never the draft's suggestion
@@ -1772,7 +1820,7 @@
         // what follows it (the rest is the card above's, restLead), so the bold title is the exercise, as its name is.
         var lead0 = restLead(l), cutL = lineParts(lead0 ? String(l).slice(lead0.at) : l), line = cutL.line, first = cutL.first, rest = cutL.rest;
         var ss = gp.info[i] && (gp.info[i].g.size >= 2 || gp.info[i].g.block) ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "", blk = ss && ss.g.block;
-        var nm = exName(l);
+        var nm = tidyName(exName(l));  // R12-10: without Tom's prescription (the report's name, the title, the toast)
         // R12-28 (28 Dec 2026): a part split off a warm-up or cool-down line ("Warm up with 3 sets of 5 superman band pull ups,
         // superset with 10 scapular push ups, and a 30 second hollow hold", Tom's real h12) is that warm-up's too: "Warm up:
         // scapular push ups", so it is judged as the first part is (no Below plan), here, in liveFlags and in Draft next week.
