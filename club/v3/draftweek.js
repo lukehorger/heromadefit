@@ -359,7 +359,8 @@
   // The draft: {text, changes: [{kind up|hold|down|pain|none, ex, why}], reports: n}.
   function draft(plan, msgs, planAt) {
     if (g.HMFPlan && g.HMFPlan.latestReports) msgs = g.HMFPlan.latestReports(msgs || []);  // an updated report counts once (D19)
-    var reps = (msgs || []).filter(function (m) { return m && m.from === "client" && REPORT.test(m.text || ""); });
+    // R12-21 (28 Dec 2026): a report with every exercise "not done" and nothing said is no report to go on (plancards.js).
+    var reps = (msgs || []).filter(function (m) { return m && m.from === "client" && REPORT.test(m.text || "") && !(g.HMFPlan && g.HMFPlan.emptyReport && g.HMFPlan.emptyReport(m.text)); });
     var since = reps.filter(function (m) { return !planAt || m.at > planAt; });
     if (!since.length) since = reps.filter(function (m) { return Date.now() - Date.parse(m.at) < 10 * 86400000; });
     var newest = since.slice().reverse(), older = reps.slice().reverse();

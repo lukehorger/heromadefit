@@ -1238,6 +1238,7 @@
     if (typeof opts.read === "function") opts.read({ reportItems: reportItems, planDays: planDays, planLines: planLines, dayLine: dayLine,
       doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags,  // + the AMRAP rule (D25)
       wtOf: wtOf,  // R11 (28 Dec 2026): the line's own weight, for draftweek.js
+      emptyReport: emptyReport,  // R12-21: weekview.js's workouts
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
       dayPlanned: dayPlanned, restLine: restLine,
       // R9 (27 Dec 2026, for Draft next week): an AMRAP circuit's rounds, so "20 lb × 6" on one is judged as rounds.
@@ -3162,7 +3163,7 @@
     // the newest report only, so a normal workout sent after a pain report took the pain off the list. Now every report
     // of the last 7 days that Tom hasn't handled (and that's not older than his plan) still shows its pain, newest first.
     function signals(msgs, planAt, handledAt) {
-      var now = Date.now(), reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
+      var now = Date.now(), reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); });  // R12-21
       // D20: a custom workout (m.custom, label line already off) is a workout: its pain shows and it ends "no workout
       // logged". Above / below plan only from Tom's plan, so from the newest report that isn't a custom one.
       var last = reps[reps.length - 1], out = [];
@@ -3216,8 +3217,17 @@
       else (t.match(/\d+(?:\.\d+)?\s*×\s*\d+/g) || []).forEach(function (x) { var p = x.split(/\s*×\s*/); out.push({ w: parseFloat(p[0]) * f, r: parseInt(p[1], 10), u: kg ? "kg" : "lb" }); });
       return out;
     }
+    // R12-21 (28 Dec 2026): a report with every exercise "not done" and nothing else said (no pain, no note, no After / Before
+    // words) is no workout: one shared test for every count (weekStatus: the client header and Tom's card pill; highlight;
+    // Progress; weekview.js, which dropped them first, R11-16). It counted in some places and not others.
+    function emptyReport(text) {
+      var l = String(text || "").split("\n"), t = CUSTOM_RX.test(l[0]) && l.length > 1 ? l.slice(1).join("\n") : String(text || "");
+      if (!/^📋 WORKOUT REPORT/.test(t)) return false;
+      var items = reportItems(t);
+      return items.length > 0 && items.every(function (x) { return x.did === "not done" && !x.pain && !x.note; }) && !/^(?:After|Before): /m.test(t);
+    }
     function workouts(msgs) {
-      return (msgs || []).filter(function (m) { return m && m.from === "client" && /^📋 WORKOUT REPORT/.test(m.text || ""); })
+      return (msgs || []).filter(function (m) { return m && m.from === "client" && /^📋 WORKOUT REPORT/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); })
         .map(function (m) { return { at: doneAt(m), items: reportItems(m.text), stretch: !!m.stretch, custom: !!m.custom }; });  // the day it was done (27 Dec 2026)
     }
     // Charts track lifts and skills (Luke, 25 Dec 2026): warm-ups, mobility drills and cool-down stretches stay in the plan,
@@ -3255,7 +3265,7 @@
     function highlight(msgs, hopts) {  // one line for Tom's client list
       // D28 (27 Dec 2026): counted by the day each was done (doneAt), custom workouts included, as Their training counts.
       // hopts.noCount: the card's own "This week: N workouts" line (weekview.js) says it, so only the lift is left here.
-      var ws = workouts(msgs), all = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
+      var ws = workouts(msgs), all = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); });  // R12-21
       if (!all.length) return "";
       var wk = all.filter(function (m) { return Date.now() - Date.parse(doneAt(m)) < 7 * 86400000; }).length, ls = liftSeries(ws);
       var bits = hopts && hopts.noCount ? [] : [wk + (wk === 1 ? " workout" : " workouts") + " in 7 days"];
@@ -3418,7 +3428,7 @@
       var root = h("div", { class: "win pg-win" }), st = PG[title] = PG[title] || {};
       function draw() {
         var u = unit(), conv = function (lb) { return u === "kg" ? Math.round(lb * 0.45359 * 2) / 2 : Math.round(lb * 2) / 2; };
-        var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
+        var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
         var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain || x.notePain; }).length; }, 0);
         var series = allSeries(ws, msgs), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
         var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : x.kind === "rounds" ? "rounds" : /^(?:m|km|mi|yd|cal)$/.test(x.kind) ? x.kind : "reps"; };
@@ -3526,7 +3536,7 @@
     // report, or a second report of the same day, no longer adds one. A plan without weekday names: the reports, as before.
     function weekStatus(planText, msgs) {
       var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-      var since = d.toISOString(), mine = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && doneAt(m) >= since; });
+      var since = d.toISOString(), mine = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)) && doneAt(m) >= since; });
       var days = planText ? planDays(planText).filter(function (x) { return x.dow >= 0; }) : [];
       if (days.length) days = days.filter(dayPlanned);
       var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain || x.notePain; }); });  // D8: a note that reads as pain too
@@ -4668,6 +4678,7 @@
       signals: function (msgs, planAt, handledAt) { return signals(unlabel(latestReports(msgs)), planAt, handledAt); },
       progress: function (msgs, title, popts) { return progress(unlabel(latestReports(msgs)), title, popts); },
       highlight: function (msgs, hopts) { return highlight(unlabel(latestReports(msgs)), hopts); },
+      emptyReport: emptyReport,  // R12-21
       // The week's workouts stay Tom's plan workouts (a custom one never fills his plan); pain counts from every report.
       weekStatus: function (planText, msgs) { var l = latestReports(msgs), w = weekStatus(planText, l); if (!w.pain) w.pain = weekStatus(planText, unlabel(l)).pain; return w; },
       bests: function (msgs) { return bests(latestReports(msgs)); } };
@@ -4688,6 +4699,11 @@
   window.HMFPlan.liveFlags = function (name, did) {
     if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
     return flagReader && flagReader.liveFlags ? flagReader.liveFlags(name, did) : null;
+  };
+  // R12-21: the one "empty report" test (every exercise not done, nothing said), for draftweek.js; changes nothing.
+  window.HMFPlan.emptyReport = function (text) {
+    if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
+    return !!(flagReader && flagReader.emptyReport && flagReader.emptyReport(text));
   };
   window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
   window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };
