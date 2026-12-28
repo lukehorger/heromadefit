@@ -4263,6 +4263,9 @@
         if (!old || oldSrc.join() === newSrc.join()) { localStorage.setItem(key + "lv", "3"); srcFix(key, raw); return; }
         moveLog(key, oldSrc, newSrc);
         localStorage.setItem(key + "lv", "3m");
+        // R15-22 (28 Dec 2026): stamp today's card sources too, so srcFix (the next fixLog call, several per render) never reads
+        // this log as a groupsV2/groupsV3 one and moves it a second time.
+        localStorage.setItem(key + "src", newSrc.join(","));
       } catch (e) {}
     }
     function clock(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
