@@ -187,6 +187,8 @@
     if (!m) return { w: 0, unit: "", reps: reps, rir: rir };
     return { w: m[1] === "bodyweight" ? 0 : parseFloat(m[1]), unit: m[2] || "lb", reps: reps, rir: rir };
   }
+  // R10-31: a weight or a weighted implement named on Tom's line.
+  var LOADED = /\b(?:barbells?|dumbbells?|dbs?|bb|kettlebells?|kbs?|sandbags?|weighted|weight\s+vest|plates?|ez[\s-]?bar|trap[\s-]?bar|hex[\s-]?bar|landmine)\b|\d\s*(?:kg|kgs|kilos?|lbs?|lba|pounds?)\b/i;
   function round(w, unit) { var step = unit === "kg" ? 2.5 : 5; return Math.max(step, Math.round(w / step) * step); }
   function fmt(w, unit) { return (Math.round(w * 10) / 10) + " " + unit; }
   // Which day a plan line or a report belongs to (27 Dec 2026, F30): day headings as the client page reads them
@@ -318,7 +320,11 @@
           xTxt = "; " + (xr.length === 1 ? "extra set " : "extra sets ") + xr.map(function (r) { return r.r; }).join(", ") + (xr[0].w ? " at " + fmt(xr[0].w, xr[0].unit) : "");
         }
       }
-      var did = s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : " reps") + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
+      // R10-31 (28 Dec 2026): a line that names a weight or a weighted implement ("with barbell", "dumbbell", "20kg"), logged
+      // with the weight box empty, isn't bodyweight (the report leaves an empty box unlabelled, R9-38): the weight stays or
+      // goes up, never "one more rep each set".
+      var kit = !s.w && LOADED.test(bare);
+      var did = s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : kit ? " reps (no weight logged)" : " reps") + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
       var all = s.reps.length >= pl.sets && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; });
       var top = all && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.hi; });
       var avg = s.rir.length ? s.rir.reduce(function (a, b) { return a + b; }, 0) / s.rir.length : null;
@@ -328,31 +334,31 @@
       var kind, say, why;
       if (x.pain) {
         kind = "pain";
-        say = s.w ? "go lighter (about " + fmt(round(s.w * 0.9, s.unit), s.unit) + ") and stop if it hurts; tell me how it feels" : "an easier version or fewer reps, and stop if it hurts; tell me how it feels";
+        say = s.w ? "go lighter (about " + fmt(round(s.w * 0.9, s.unit), s.unit) + ") and stop if it hurts; tell me how it feels" : kit ? "go lighter (about 10% less weight) and stop if it hurts; tell me how it feels" : "an easier version or fewer reps, and stop if it hurts; tell me how it feels";
         why = "pain flagged: " + x.pain;
       } else if (x.below || !all) {
         if (prevBelow) {
           kind = "down";
-          say = s.w ? "a lighter week, about " + fmt(round(s.w * 0.9, s.unit), s.unit) + ", every rep clean" : "one set fewer, every rep clean";
+          say = s.w ? "a lighter week, about " + fmt(round(s.w * 0.9, s.unit), s.unit) + ", every rep clean" : kit ? "a lighter week, about 10% less weight, every rep clean" : "one set fewer, every rep clean";
           why = "below plan two reports running";
         } else {
           kind = "hold";
-          say = s.w ? "stay at " + fmt(s.w, s.unit) + " and get every rep" : "same again, aim for every rep";
+          say = s.w ? "stay at " + fmt(s.w, s.unit) + " and get every rep" : kit ? "same weight, aim for every rep" : "same again, aim for every rep";
           why = "below plan" + (x.below ? " (" + x.below + ")" : "");
         }
       } else if (!top && pl.hi > pl.lo && x.eff !== "Hard" && !(avg != null && avg < 1)) {  // in a range, not at its top yet
-        kind = s.w ? "hold" : "up";
-        say = s.w ? "stay at " + fmt(s.w, s.unit) + " and aim for " + pl.hi + " reps each set" : "aim for " + pl.hi + " reps each set";
+        kind = s.w || kit ? "hold" : "up";
+        say = s.w ? "stay at " + fmt(s.w, s.unit) + " and aim for " + pl.hi + " reps each set" : kit ? "same weight, aim for " + pl.hi + " reps each set" : "aim for " + pl.hi + " reps each set";
         why = "every rep in the range; the top of it next";
       } else if (room && top) {
         kind = "up";
         if (s.w) { var up = s.w + (s.unit === "kg" ? 2.5 : 5); say = fmt(up, s.unit) + " (up from " + (Math.round(s.w * 10) / 10) + ")"; }
-        else say = "one more rep each set";
+        else say = kit ? "add a little weight, and log it in the weight box" : "one more rep each set";
         why = "every rep done with reps to spare";
       } else {
         // R9-22 (27 Dec 2026): "close to failure" only when the report says so (RIR under 2, or Hard); with no RIR and no
         // effort given, the reason says that instead.
-        kind = "hold"; say = s.w ? "stay at " + fmt(s.w, s.unit) + ", same reps" : "same again";
+        kind = "hold"; say = s.w ? "stay at " + fmt(s.w, s.unit) + ", same reps" : kit ? "same weight, same reps" : "same again";
         why = (avg != null && avg < 2) || x.eff === "Hard" ? "every rep done, but close to failure" : avg == null && !x.eff ? "every rep done (no RIR or effort given)" : "every rep done";
       }
       if (maxSay) { say += "; max set: " + maxSay; did += "; max set " + maxTxt; }
