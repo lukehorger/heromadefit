@@ -494,7 +494,7 @@
     }
     var re = /(\d+(?:\.\d+)?)\s*-?\s*(minutes?|mins?|m|seconds?|secs?|s)?\s+(on|off)\b/gi, parts = [], unitWas = "";
     while ((m = re.exec(s))) {
-      var u = m[2] || unitWas || (/\d\s*(?:minutes?|mins?|m|seconds?|secs?|s)\b/i.test(s) ? "" : "s"); if (!u) continue; unitWas = u;  // R9-25: "30 on 30 off x 6": seconds
+      var u = m[2] || unitWas || (!/\d\s*(?:minutes?|mins?|m|seconds?|secs?|s)\b/i.test(s) && /\b\d+\s+on\s*[,/]?\s*(?:and\s+)?\d+\s+off\b/i.test(s) ? "s" : ""); if (!u) continue; unitWas = u;  // R9-25: "30 on 30 off x 6": seconds
       var secs = Math.round(parseFloat(m[1]) * (/^m/i.test(u) ? 60 : 1));
       if (secs >= 5 && secs <= 1800) parts.push({ on: /on/i.test(m[3]), secs: secs });
     }
