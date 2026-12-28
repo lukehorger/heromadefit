@@ -2370,15 +2370,15 @@
             : h("div", { class: "hd" }, ["RIR", h("button", { type: "button", class: "st-q", "aria-label": "What is RIR?", text: "?", onclick: function () { help.hidden = !help.hidden; } })]),
           h("div", { class: "hd", text: "" })].concat([].concat.apply([], rows.map(function (r, j) {
           var w = h("input", { type: "text", inputmode: "decimal", "aria-label": "Set " + (j + 1) + " weight", placeholder: weightAbove(j) || "–", maxlength: "6",
-            oninput: function (e) { r.w = e.target.value; if (String(r.w || "").trim()) r.u = unit(); else delete r.u; keep(); hints(); } });  // R11-17
+            oninput: function (e) { r.w = e.target.value; delete r.autoW; if (String(r.w || "").trim()) r.u = unit(); else delete r.u; keep(); hints(); } });  // R11-17; R13-22: typed now
           w.value = wShow(r, u);
           var rp = h("input", { type: "text", inputmode: "numeric", "aria-label": "Set " + (j + 1) + " " + secs.toLowerCase(), placeholder: repsShown(j) || "–", maxlength: "5",
-            oninput: function (e) { r.r = e.target.value; keep(); hints(); } });
+            oninput: function (e) { r.r = e.target.value; delete r.autoR; keep(); hints(); } });  // R13-22: typed now
           rp.value = r.r || "";
           // RIR: one tap opens the phone's own picker (–, 0, 1, 2, 3, 4+). Luke, 24 Dec 2026: cycling through on each tap
           // (Release B) was fiddly. The empty choice shows the set above's RIR in grey, which ticking the set takes.
           var RIRS = ["", "0", "1", "2", "3", "4+"];
-          var rir = h("select", { class: "st-rir", "aria-label": "Set " + (j + 1) + " reps in reserve", onchange: function (e) { r.rir = e.target.value; keep(); hints(); } },
+          var rir = h("select", { class: "st-rir", "aria-label": "Set " + (j + 1) + " reps in reserve", onchange: function (e) { r.rir = e.target.value; delete r.autoRir; keep(); hints(); } },
             RIRS.map(function (v) { return h("option", { value: v, text: v || above(j, "rir") || "–" }); }));
           rir.value = r.rir || ""; if (!r.rir) rir.classList.add("ph");
           refs[j] = { w: w, r: rp, s: rir, o: rir };
@@ -2397,13 +2397,21 @@
             pinScroll(sd);  // Luke, 26 Dec 2026: a set tick bounced him down the page; keep this exercise where it was on screen
             var was = prNow(), wasAll = plannedDone(); r.done = !r.done;
             if (r.done) {  // like Hevy: an empty box takes what it shows (the weight above, the planned reps)
-              if (!String(r.w || "").trim() && weightAbove(j)) { r.w = weightAbove(j); r.u = unit(); }  // R11-17
+              // R13-22 (28 Dec 2026): what the tick fills in is marked on the row (autoW, autoR, autoRir), so unticking can undo it.
+              if (!String(r.w || "").trim() && weightAbove(j)) { r.w = weightAbove(j); r.u = unit(); r.autoW = 1; }  // R11-17
               // A range ("3x8-12", Luke 27 Dec 2026): a quick tick logged ✓ with no count, so Tom saw ticks and Progress
               // charted the weight as reps. It now takes the bottom of the range, shown in the box to change.
               var rangeFill = !String(r.r || "").trim() ? repsFill(repsShown(j)) : "";
-              if (rangeFill) r.r = rangeFill;
-              if (!timed && !noRir && !r.rir && above(j, "rir")) r.rir = above(j, "rir");
+              if (rangeFill) { r.r = rangeFill; r.autoR = 1; }
+              if (!timed && !noRir && !r.rir && above(j, "rir")) { r.rir = above(j, "rir"); r.autoRir = 1; }
+            } else {
+              // R13-22 (28 Dec 2026): unticking clears only what the tick filled in (a typed value stays), so a set ticked by
+              // mistake and unticked goes back to empty and isn't sent ("r.r || r.done" counted the 10 the tick had filled).
+              if (r.autoW) { r.w = ""; delete r.u; }
+              if (r.autoR) r.r = "";
+              if (r.autoRir) r.rir = "";
             }
+            if (!r.done) { delete r.autoW; delete r.autoR; delete r.autoRir; }
             if (r.done) { var tNow = Date.now(); if (!fb.t0) fb.t0 = tNow; fb.t1 = tNow; }  // the workout's minutes, for the share card (workoutcard.js)
             var now = notePr(); keep(); draw();
             // R12-13 (28 Dec 2026): a PR toast only once the planned sets are all done (a later set short of plan withdrew it,
