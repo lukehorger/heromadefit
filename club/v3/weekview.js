@@ -438,9 +438,10 @@
     t = t.trim();
     // R9-20 (27 Dec 2026): cardio minutes and a distance ("45 min", "50 lb × 40, 40 m") are their own unit: never reps, and
     // never weight moved. R9-38: a group with no weight entered has no label ("20, 20; 95 lb × 9"; it was "bodyweight × …").
-    var un = /\s(min|m|km|mi|yd|cal)$/.exec(t);
+    // R10-40 (27 Dec 2026): a distance each side too ("30, 30 m each side", plancards.js setsText): side.
+    var un = /\s(min|m|km|mi|yd|cal)(\s+each\s+side)?$/.exec(t);
     var kind = un ? un[1] : /sec each side$/.test(t) ? "each" : /\bsec$/.test(t) ? "sec" : /\beach side$/.test(t) ? "side" : "reps";
-    var body = t.replace(/\s*(?:sec each side|reps each side|each side|sec|reps|done|min|m|km|mi|yd|cal)$/, "");  // R5-10: "✓, ✓, ✓ done" (ticks only)
+    var body = t.replace(/\s*(?:sec each side|reps each side|(?:min|m|km|mi|yd|cal)\s+each side|each side|sec|reps|done|min|m|km|mi|yd|cal)$/, "");  // R5-10: "✓, ✓, ✓ done" (ticks only)
     if (/ × /.test(body)) body.split(/;\s*/).forEach(function (grp) {
       var x = /^(\d+(?:\.\d+)?|bodyweight)\s*(lb|kg)?\s*×\s*(.+)$/.exec(grp.trim()) || (/^[\d✓][\d✓,\s]*$/.test(grp.trim()) ? [grp, "bodyweight", "", grp.trim()] : null);
       if (x) x[3].split(/,\s*/).forEach(function (r) { out.push({ w: x[1] === "bodyweight" ? 0 : parseFloat(x[1]), u: x[2] || "lb", r: r.trim() }); });
@@ -450,7 +451,7 @@
       (body.match(/\d+(?:\.\d+)?\s*×\s*\d+/g) || []).forEach(function (x) { var p = x.split(/\s*×\s*/); out.push({ w: parseFloat(p[0]), u: u, r: p[1] }); });
     } else if (body !== t && /^[\d✓.,\s]+$/.test(body)) body.split(/,\s*/).forEach(function (r) { if (r.trim()) out.push({ w: 0, u: "", r: r.trim() }); });
     out.forEach(function (s, i) { s.rir = rir[i] && rir[i] !== "–" ? rir[i] : ""; });
-    return { sets: out, kind: kind };
+    return { sets: out, kind: kind, side: !!(un && un[2]) };
   }
   // Weight moved: weight × reps, for sets of reps only (a timed set's number is seconds, D27).
   function lbs(s, kind) { var n = parseFloat(s.r); return (kind === "reps" || kind === "side") && s.w > 0 && n > 0 ? (s.u === "kg" ? s.w * 2.20462 : s.w) * n : 0; }
@@ -636,7 +637,7 @@
       var skip = !e.did || e.did === "not done", st = setsOf(e.did), kd = kindOf(r, e.name, e.did, x), fl = [], ao = allOut(r, e.name, x);
       var sets = skip ? [h("span", { class: "wv-set", text: "not done" })] : st.sets.length ? st.sets.map(function (q, i) {
         var rp = q.r === "1" ? " rep" : " reps";  // D53: plurals right ("1 rep")
-        var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (kd === "reps" ? (q.w > 0 ? "" : rp) : kd === "side" ? (q.w > 0 ? "" : rp) + " each side" : kd === "each" ? " sec each side" : /^(?:min|m|km|mi|yd|cal)$/.test(kd) ? " " + kd : " sec");  // R9-20
+        var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (kd === "reps" ? (q.w > 0 ? "" : rp) : kd === "side" ? (q.w > 0 ? "" : rp) + " each side" : kd === "each" ? " sec each side" : /^(?:min|m|km|mi|yd|cal)$/.test(kd) ? " " + kd + (st.side ? " each side" : "") : " sec");  // R9-20; R10-40
         if (q.r === "✓") main = q.w > 0 ? q.w + " " + q.u + " × ✓" : "✓ done";  // R5-10: a set only ticked has no reps to name
         return h("span", { class: "wv-set", title: "Set " + (i + 1) }, [main, q.rir ? h("i", { text: " · RIR " + q.rir }) : null]);
       }) : [h("span", { class: "wv-set", text: e.did })];
@@ -726,7 +727,7 @@
     st.sets.forEach(function (q) { var n = parseFloat(q.r); if (!(n > 0)) return; var v = q.w > 0 && !timed ? (q.u === "kg" ? q.w * 2.20462 : q.w) * (1 + n / 30) : n;
       if (v > sc) { sc = v; best = q; } });
     if (!best) return null;
-    return { score: sc, text: (best.w > 0 ? best.w + " " + best.u + " × " : "") + best.r + (timed ? " sec" : own ? " " + st.kind : best.w > 0 ? "" : " reps") + (st.kind === "side" || st.kind === "each" ? " each side" : "") };
+    return { score: sc, text: (best.w > 0 ? best.w + " " + best.u + " × " : "") + best.r + (timed ? " sec" : own ? " " + st.kind : best.w > 0 ? "" : " reps") + (st.kind === "side" || st.kind === "each" || st.side ? " each side" : "") };
   }
   function progressRows(r, ses) {
     var by = {}, order = [];
