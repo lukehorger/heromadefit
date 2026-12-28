@@ -924,6 +924,14 @@
   function exDid(ticked, ex) {
     return !!ticked || !!(ex && ((ex.sets || []).some(function (r) { return r && (r.done || String(r.r || "").trim()); }) || ex.ivDone));
   }
+  // R5-10: how a report's sets read when they were only ticked: "✓, ✓, ✓ reps" (before 27 Dec 2026) or "✓, ✓, ✓ done"
+  // → "3 sets done". Anything else as it is.
+  function tickText(did) {
+    var m = /^(✓(?:, ✓)*)(?: (?:reps|sec|sec each side|reps each side|done))?$/.exec(String(did || "").trim());
+    if (!m) return did;
+    var n = m[1].split(",").length;
+    return n + (n === 1 ? " set" : " sets") + " done";
+  }
   function customLabel(l) { return CUSTOM_RX.test(String(l || "")) ? String(l) : "\u26A0\uFE0F CUSTOM WORKOUT · not part of " + CO.poss(CO.title) + " plan"; }
   var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
   function dayOpenMap() {
@@ -1801,7 +1809,7 @@
         if (ex.ivDone) show(ex.ivDone);
         ivEl = h("div", { class: "fb-ex-iv", style: "display:grid;gap:8px" }, [more.ivBtn(more.iv, i, show), h("label", { class: "tp-iv-row" }, ["Rounds done (of " + more.iv.n + ")", rin]), said]);
       }
-      return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), lt.did]) : null].concat(ivEl ? [ivEl] : [grid, help, h("div", { class: "st-btns" }, [add, rm])], [did,
+      return h("div", { class: "fb-ex" }, [lt ? h("div", { class: "st-last" }, [h("b", { text: "LAST TIME · " + lt.date.toUpperCase() }), tickText(lt.did)]) : null].concat(ivEl ? [ivEl] : [grid, help, h("div", { class: "st-btns" }, [add, rm])], [did,
         seg(fb, key, ["ex", i, "effort"], ["Easy", "Normal", "Hard"], "How hard was it"), pb, safe, pain, videoRow(fb, key, i, name)]));
     }
     // --- Form-check videos (25 Dec 2026), only with opts.video (Tom's 1:1 clients) and never for a track workout ---
@@ -2841,13 +2849,13 @@
           if (above) aboves.push(name + " (" + above + ")");
           rows.push({ node: h("div", { class: "wr-ex" + (did === "not done" ? " wr-skip" : "") + (ctx.onPick ? " wr-pick" : ""), title: ctx.onPick ? "Tap to reply about this lift" : null,
             onclick: ctx.onPick ? (function (nm, dd) { return function () { ctx.onPick(nm, dd); }; })(name, did) : null }, [h("span", { class: "n", text: no }),
-            h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: did }) : null, above ? h("span", { class: "above", text: "⬆ Above plan: " + above }) : null,
+            h("span", {}, [name, did && did !== "done" ? h("span", { class: "did", text: typeof tickText === "function" ? tickText(did) : did }) : null, above ? h("span", { class: "above", text: "⬆ Above plan: " + above }) : null,
               below ? h("span", { class: "below", text: "⬇ Below plan: " + below }) : null,
               pr ? h("span", { class: "pr" + (pr.kind === "first" ? " first" : ""), text: pr.text }) : null,
               extra.length ? h("span", { class: "did", text: extra.join(" · ") }) : null,
               pain ? h("span", { class: "pain", text: "⚠ " + pain }) : null, note ? h("span", { class: "note" + (notePained ? " pain" : ""), text: (notePained ? "⚠ " : "") + "“" + note + "”" }) : null,
               vids ? (ctx.videoBox && ctx.videoBox(parseInt(m[1], 10), vids, name, did)) || h("span", { class: "vids", text: "🎥 " + vids + " form video" + (vids === 1 ? "" : "s") }) : null,
-              (function () { var lt = ctx.history ? lastTime(ctx.history, name, ctx.at) : null; return lt ? h("span", { class: "last", text: "Last time (" + lt.date + "): " + lt.did }) : null; })()]),
+              (function () { var lt = ctx.history ? lastTime(ctx.history, name, ctx.at) : null; return lt ? h("span", { class: "last", text: "Last time (" + lt.date + "): " + (typeof tickText === "function" ? tickText(lt.did) : lt.did) }) : null; })()]),
             eff ? h("span", { class: "wr-tag " + eff.toLowerCase(), text: (eff === "Right" ? "Normal" : eff).toUpperCase() }) : h("span")]) });
         } else if (q) {
           if (q[1] === "After") rows.push({ after: q[2] }); else kids.push(h("p", { class: "wr-note", text: "“" + q[2] + "”" }));
@@ -3204,7 +3212,9 @@
       var reps = list.map(function (r) { return r.r || "✓"; }), ws = list.map(function (r) { return r.w; });
       var same = ws.every(function (w) { return w === ws[0]; }), out;
       var what = kind === "each" ? " sec each side" : kind === "sec" ? " sec" : kind === "side" ? " reps each side" : " reps";
-      if (same && !ws[0]) out = reps.join(", ") + what;
+      // R5-10 (27 Dec 2026): sets only ticked (a circuit with no rep count): "✓, ✓, ✓ done", never "✓, ✓, ✓ reps".
+      if (same && !ws[0] && reps.every(function (r) { return r === "✓"; })) out = reps.join(", ") + " done";
+      else if (same && !ws[0]) out = reps.join(", ") + what;
       else if (same) out = ws[0] + " " + u + " × " + reps.join(", ");
       else {
         var groups = [];

@@ -424,7 +424,7 @@
     if (m) { rir = m[1].split(/,\s*/); t = t.slice(0, m.index); }
     t = t.trim();
     var kind = /sec each side$/.test(t) ? "each" : /\bsec$/.test(t) ? "sec" : /\beach side$/.test(t) ? "side" : "reps";
-    var body = t.replace(/\s*(?:sec each side|reps each side|each side|sec|reps)$/, "");
+    var body = t.replace(/\s*(?:sec each side|reps each side|each side|sec|reps|done)$/, "");  // R5-10: "✓, ✓, ✓ done" (ticks only)
     if (/ × /.test(body)) body.split(/;\s*/).forEach(function (grp) {
       var x = /^(\d+(?:\.\d+)?|bodyweight)\s*(lb|kg)?\s*×\s*(.+)$/.exec(grp.trim());
       if (x) x[3].split(/,\s*/).forEach(function (r) { out.push({ w: x[1] === "bodyweight" ? 0 : parseFloat(x[1]), u: x[2] || "lb", r: r.trim() }); });
@@ -616,6 +616,7 @@
       var sets = skip ? [h("span", { class: "wv-set", text: "not done" })] : st.sets.length ? st.sets.map(function (q, i) {
         var rp = q.r === "1" ? " rep" : " reps";  // D53: plurals right ("1 rep")
         var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (kd === "reps" ? (q.w > 0 ? "" : rp) : kd === "side" ? (q.w > 0 ? "" : rp) + " each side" : kd === "each" ? " sec each side" : " sec");
+        if (q.r === "✓") main = q.w > 0 ? q.w + " " + q.u + " × ✓" : "✓ done";  // R5-10: a set only ticked has no reps to name
         return h("span", { class: "wv-set", title: "Set " + (i + 1) }, [main, q.rir ? h("i", { text: " · RIR " + q.rir }) : null]);
       }) : [h("span", { class: "wv-set", text: e.did })];
       if (e.above && !ao) fl.push(h("span", { class: "wv-up", text: "⬆ Above plan: " + e.above }));
