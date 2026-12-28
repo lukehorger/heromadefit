@@ -76,6 +76,13 @@
     var m = DRAFT_TAG.exec(String(l == null ? "" : l));
     return m ? m[1].trim() : "";
   }
+  // R11-23 (28 Dec 2026): a single time or distance before any ";" ("45 min", "6 km") → {v, k ("min" or the distance unit)}.
+  function draftPlan(say) {
+    var head = String(say || "").split(";")[0], all = head.match(/\d+(?:\.\d+)?\s*(?:minutes?|mins?|km|kms|k|mi|miles?|m|metres?|meters?)\b/gi) || [];
+    if (all.length !== 1 || /\d\s*(?:kgs?|kilos?|lbs?|pounds?)\b/i.test(head)) return null;
+    var m = /(\d+(?:\.\d+)?)\s*([a-z]+)/i.exec(all[0]), u = m[2].toLowerCase();
+    return { v: m[1], k: /^min/.test(u) ? "min" : /^(?:km|kms|k)$/.test(u) ? "km" : /^mi/.test(u) ? "mi" : "m" };
+  }
   function draftWeight(say) {
     var head = String(say || "").split(";")[0], ws = head.match(/\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\b/gi) || [];
     if (ws.length !== 1) return null;
@@ -1701,7 +1708,7 @@
         // R9-40: an AMRAP block's rounds are logged once, on its first exercise; the others are a tick each.
         var amrapB = blk && ss.g.amrap ? (ss.pos === 1 ? 1 : 2) : 0;
         var log = fb && !isRest && amrapB !== 2 ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
-          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day, changed: function () { tally(); }, rounds: amrapB === 1, tagW: dW }) : null;
+          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day, changed: function () { tally(); }, rounds: amrapB === 1, tagW: dW, tagPlan: isRest ? null : draftPlan(dSay) }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: iv ? "Log it ▸" : "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
@@ -2093,6 +2100,10 @@
       if (secs === "ROUNDS") ex.rounds = 1; else delete ex.rounds;
       ex.kind = timed ? (sides ? "each" : "sec") : secs === "MIN" ? "min" : secs !== "REPS" && secs !== "ROUNDS" ? (pl.du || "m") : "";
       if (!timed && sides) ex.side = 1; else delete ex.side;  // reps each side (F19): the report says so
+      // R11-23 (28 Dec 2026): a draft's single time or distance ("— this week: 45 min") is a cardio card's target, as a weight
+      // is a loaded card's (draftPlan); easy cardio is never above plan (ex.easy, rangeFlags).
+      if (more.tagPlan && pl.plan && !pl.sets && (pl.kind === "min" ? more.tagPlan.k === "min" : pl.kind === "dist" && more.tagPlan.k === (pl.du || "m"))) { pl = Object.assign({}, pl, { plan: more.tagPlan.v }); repsHint = pl.plan; }
+      if ((pl.kind === "min" || pl.kind === "dist") && EASY_CARDIO.test(untag(line))) ex.easy = 1; else delete ex.easy;
       ex.plan = pl.plan;  // Tom's reps or seconds ("6-8"), for the "above plan" flag
       ex.planSets = pl.planSets;  // how many sets the range is for ("2x20, then 1 set to failure": 2)
       // R10-3 (27 Dec 2026): an AMRAP block's rounds, logged on its first exercise, are never above or below that movement's
@@ -2122,7 +2133,9 @@
       // through latestReports, the ones they replaced), so "Send an update" isn't scored against the report it replaces.
       var hist = opts.history ? (opts.history() || []).filter(function (m) { return !ownReport(m, fb, more.day || ""); }) : null;
       var lt = hist ? lastTime(hist, name) : null;
-      var prior = hist && !more.rounds ? best(hist, name, timed) : null;  // R10-3: a block's rounds earn no badge for its first movement
+      // R10-3: a block's rounds earn no badge for its first movement. R11-15 (28 Dec 2026): nor a card that logs minutes, a
+      // distance (a carry's metres too) or rounds: a longer run or carry is no "PR … reps" (no First time either).
+      var prior = hist && !more.rounds && (secs === "REPS" || timed) ? best(hist, name, timed) : null;
       var fromTest = prior && opts.assessed ? assessedBest(opts.assessed(), name, timed) : null;
       if (fromTest !== null) { prior.seen = true; prior.score = Math.max(prior.score, fromTest); if (fromTest > 0) prior.scored = true; }
       function rowScore(r) { var n = parseFloat(String(r.r || "").trim()), w = parseFloat(String(r.w || "").trim()) || 0;
@@ -2139,7 +2152,7 @@
         if (!prior.scored) return null;
         // R8-26 (27 Dec 2026): no "New PR" toast, badge or report 🏆 while this exercise is below Tom's plan: Tom's report
         // card and both Progress tiles count none then (D48, isPr), so the client was congratulated on a PR nobody counted.
-        if (rangeFlags({ plan: ex.plan, planSets: ex.planSets, amrap: ex.amrap, kind: ex.kind, sets: rows }).below) return null;
+        if (rangeFlags({ plan: ex.plan, planSets: ex.planSets, amrap: ex.amrap, kind: ex.kind, easy: ex.easy, sets: rows }).below) return null;
         // R9-39 (27 Dec 2026): Tom's "25lb" shown as 11.5 kg, or "14kg" as 31 lb, done again exactly, is no PR.
         // R10-33 (27 Dec 2026): only across units. In the unit of the best so far, any higher score is a PR (350 → 355 lb, 170 →
         // 172.5 kg: R9-39's 1.5% margin hid them). In the other unit, the best's weight is converted and rounded as the grid
@@ -2654,7 +2667,7 @@
       if (!pl.plan) return null;
       var reps = plainNums(d);
       if (!reps.length) return null;
-      var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, du: pl.du, sets: reps.map(function (n) { return { r: String(n) }; }) });
+      var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, du: pl.du, easy: EASY_CARDIO.test(nm) ? 1 : 0, sets: reps.map(function (n) { return { r: String(n) }; }) });
       return { above: f.above || "", below: f.below || "" };
     }
     function rangeFlags(ex) {
@@ -2669,6 +2682,9 @@
       var top = Math.max.apply(null, bounds), bottom = Math.min.apply(null, bounds), plan = ex.plan.replace(/-/g, "–") + (ex.kind === "min" ? " min" : ex.kind === "dist" ? " " + (ex.du || "m") : /^(?:m|km|mi|yd|cal)$/.test(ex.kind || "") ? " " + ex.kind : ex.kind ? " sec" : " reps");
       function span(list) { var hi = Math.max.apply(null, list), lo = Math.min.apply(null, list); return "did " + (lo === hi ? hi : lo + "–" + hi) + ", plan " + plan; }
       var up = vals.filter(function (n) { return n > top; }), down = vals.filter(function (n) { return n < bottom; });
+      // R11-23 (28 Dec 2026): minutes or a distance: never above plan on easy cardio (ex.easy), and on other cardio only past
+      // half again as much ("Easy run 30 min" done in 42 was flagged to Tom); below plan as before.
+      if (ex.kind === "min" || ex.kind === "dist" || /^(?:m|km|mi|yd|cal)$/.test(ex.kind || "")) up = ex.easy ? [] : up.filter(function (n) { return n > top * 1.5; });
       return { above: up.length ? span(up) : "", below: down.length ? span(down) : "" };
     }
     // The message Tom gets. Plain text, so it reads fine anywhere; report() draws it as a card.
@@ -2908,6 +2924,8 @@
           if (!x.did || x.did === "not done" || !sameEx(x.name, name)) return;
           out.seen = true;
           var sets = setList(x.did), kg = /\bkg\b/.test(String(x.did).split(" · RIR")[0]);
+          // R11-15 (28 Dec 2026): minutes, a distance, calories or rounds are never reps to beat (as bests() reads them).
+          if (/\s(?:min|m|km|mi|yd|cal)(?:\s+each\s+side)?$/.test(String(x.did).split(" · RIR")[0].trim()) || /\brounds?\b/.test(x.did)) return;
           if (!sets.length) sets = plainNums(x.did).map(function (n) { return { w: 0, r: n }; });
           // R10-33: the best set's unit, weight (lb) and reps, for the LB ⇄ KG margin in prNow.
           sets.forEach(function (st) { var sc = setScore(st.w, st.r, timed); if (sc > 0) out.scored = true; if (sc > out.score) { out.score = sc; if (st.w > 0) { out.u = kg ? "kg" : "lb"; out.w = st.w; out.r = st.r; } else { delete out.u; delete out.w; delete out.r; } } });
@@ -3015,6 +3033,9 @@
     // the logging and the reports, but not in the progress charts, the lift chips or the weekly volume. Warm-up / cool-down
     // lines by liftName()'s prefix, stretching words, Tom's clips of kind "stretch", and whole reports from a stretching
     // track (private.js marks those m.stretch).
+    // R11-23 (28 Dec 2026): easy cardio (a run, ride or walk said easy, recovery, zone 1-2, conversational…): done longer or
+    // further than planned is no "above plan" (rangeFlags, by ex.easy); short of it still is "below".
+    var EASY_CARDIO = /\b(?:easy|recovery|zone\s*[12]|conversational|light|gentle|relaxed|steady|walk(?:s|ing)?|hike|hiking|stroll(?:ing)?)\b/i;
     var WARMUP = /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i, LOOSEN = /\b(?:stretch(?:es|ing)?|mobility|foam[\s-]?roll(?:s|ing|er)?|cool[\s-]?down|warm[\s-]?up)\b/i;
     // R10-21 (27 Dec 2026): a warm-up, cool-down or loosening-up line (the lines notLift leaves out of the charts by their
     // words) is never flagged above or below plan.
