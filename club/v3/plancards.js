@@ -3209,7 +3209,7 @@
           // R3-18 (27 Dec 2026): a part that is only the rest ("…, 60 seconds rest.") is the superset's rest, not a card;
           // "A 3 sets of 12 with B 3 sets of 15" is two exercises.
           var rs = parts.filter(ssRestOnly);
-          if (rs.length) { parts = parts.filter(function (x) { return !ssRestOnly(x); }); rs.forEach(function (x) { cur.rest = Math.max(cur.rest, restOf(x)); }); }
+          if (rs.length) { parts = parts.filter(function (x) { return !ssRestOnly(x); }); rs.forEach(function (x) { cur.rest = Math.max(cur.rest, restOf(x)); }); cur.lineRest = true; }
           // R4-11: whenever one part is left, with or without a rest clause ("Lastly, superset curls 3x12 with pushdowns
           // 3x15" was one card that pulled in the next plan line as its partner).
           // R6-1 (27 Dec 2026): and while the group has room, every part ("Tri-set: push ups 3x15 with curls 3x12 and dips
@@ -3234,8 +3234,11 @@
         // or "after the …"). A group whose heading line held two members or more still ends at a rest line.
         if (left > 0 && cur && ssRestLine(l)) {
           cur.rest = Math.max(cur.rest, restOf(l));
-          var nx = raw[li + 1], np = nx != null ? planOf(nx) : {};
-          if (cur.size >= 1 && !(cur.inline >= 2) && (np.sets || np.plan) && !ssRestLine(nx) && !SS_HEAD.test(nx.replace(SS_LEAD, "")) && !/^\s*[A-H][1-9]\b/.test(nx) &&
+          // R8-5 (27 Dec 2026): the next line is judged as a member is (its bare count by its name counts: "Pushdowns 15"
+          // after "Superset 3 rounds:"), and a heading line that held some of its members goes on while there is room,
+          // unless that line gave the group's rest ("Tri set: squats 3x10 with lunges 3x10, 60 seconds rest" is whole).
+          var nx = raw[li + 1], np = nx != null ? planOf(nx, cur.sets || 0) : {};
+          if (cur.size >= 1 && (!(cur.inline >= 2) || !cur.lineRest) && (np.sets || np.plan) && !ssRestLine(nx) && !SS_HEAD.test(nx.replace(SS_LEAD, "")) && !/^\s*[A-H][1-9]\b/.test(nx) &&
             !/\bbetween\s+rounds\b|\bafter\s+(?:the|each|every|both|all|this|these|that)\b/i.test(l)) { out.push(l); src.push(ri); info.push(null); return; }
           cur.rest = Math.max(cur.rest, restOf(l));
           if (cur.size === 1 && info[out.length - 1] && info[out.length - 1].g === cur) { info[out.length - 1] = null; if ("ABCDEFGH".charAt((next - 1) % 8) === cur.id) next--; }
