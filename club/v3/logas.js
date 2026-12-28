@@ -107,7 +107,11 @@
     if (reps && xw && (!hint || hint === xw[1].replace(/\s+/g, ""))) warn.push("the number after × is read as reps, not weight");
     // R10-2: a tempo cue isn't a hold ("Each rep should take about 5 seconds", Tom's real h5 and h19): a clause that
     // names a rep is left out of the seconds check, as a rest is.
-    var noTempo = line.split(/[.;,]/).filter(function (c) { return !/\breps?\b/i.test(c); }).join(". ");
+    // R11-20 (28 Dec 2026): nor is a pause or tempo cue ("Romanian deadlift 3x8-10, 2 second pause at the bottom", "3 second
+    // negatives", "hold at the top for 2 seconds"): it warned "write 3 sets of 8-10 sec", advice that would make the lift a
+    // countdown. A hold of its own ("hold for 30 seconds") still warns.
+    var CUE = /\b(?:reps?|pause[sd]?|pausing|negatives?|eccentrics?|tempo|lower(?:ing)?|descents?|descending|squeeze|hold\s+(?:it\s+)?(?:at|in)\s+the\s+(?:top|bottom))\b/i;
+    var noTempo = line.split(/[.;,]/).filter(function (c) { return !CUE.test(c); }).join(". ");
     if (reps && hint && /\d\s*(?:sec|secs|seconds?)\b/i.test(noTempo.replace(/\b(?:rest|break)\b[^.;,]*|\d+\s*(?:sec|secs|seconds?)\s+(?:of\s+)?(?:rest|break)\b/gi, ""))) warn.push("seconds are written but it logs reps (write \"" + planned + " sets of " + hint + " sec\" for a countdown)");
     // R10-2: "rounds" warns only when Tom's round count isn't the card's number of set rows ("Circuit, 4 rounds of 10
     // burpees" is 4 rows: nothing lost).
