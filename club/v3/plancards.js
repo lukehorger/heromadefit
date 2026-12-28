@@ -1229,6 +1229,7 @@
     if (typeof opts.read === "function") opts.read({ reportItems: reportItems, planDays: planDays, planLines: planLines, dayLine: dayLine,
       doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags,  // + the AMRAP rule (D25)
       wtOf: wtOf,  // R11 (28 Dec 2026): the line's own weight, for draftweek.js
+      warmOf: warmOf,  // R13-7 (28 Dec 2026): the warm-up sets a line declares, for draftweek.js
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
       dayPlanned: dayPlanned, restLine: restLine,
       // R9 (27 Dec 2026, for Draft next week): an AMRAP circuit's rounds, so "20 lb × 6" on one is judged as rounds.
@@ -2218,7 +2219,10 @@
       ex.amrap = amrapOf(line, pl.end);  // 27 Dec 2026: AMRAP sets are never above/below plan
       // R12-15 (28 Dec 2026): a line that declares warm-up sets ("2-3 warm up sets working up to a 5x5"): rows logged past
       // the planned sets are warm-ups first, so the working sets are judged (rangeFlags), not the warm-ups.
-      if (/\b\d+(?:\s*[-–]\s*\d+)?\s+warm[\s-]?up\s+sets?\b|\bwarm[\s-]?up\s+sets?\b|\bwork(?:ing)?\s+up\s+to\b/i.test(untag(line))) ex.warm = 1; else delete ex.warm;
+      // R13-7: one narrower rule (warmOf), with the most warm-up sets the line allows; R13-1: the card's own rows (the planned
+      // sets and its AMRAP or back-off rows) are never taken for warm-ups.
+      var wn = warmOf(untag(line));
+      if (wn) { ex.warm = wn; ex.warmRows = pl.rows; } else { delete ex.warm; delete ex.warmRows; }
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
@@ -2267,7 +2271,7 @@
         if (!prior.scored) return null;
         // R8-26 (27 Dec 2026): no "New PR" toast, badge or report 🏆 while this exercise is below Tom's plan: Tom's report
         // card and both Progress tiles count none then (D48, isPr), so the client was congratulated on a PR nobody counted.
-        if (rangeFlags({ plan: ex.plan, planSets: ex.planSets, amrap: ex.amrap, kind: ex.kind, easy: ex.easy, warm: ex.warm, sets: rows }).below) return null;
+        if (rangeFlags({ plan: ex.plan, planSets: ex.planSets, amrap: ex.amrap, kind: ex.kind, easy: ex.easy, warm: ex.warm, warmRows: ex.warmRows, sets: rows }).below) return null;
         // R9-39 (27 Dec 2026): Tom's "25lb" shown as 11.5 kg, or "14kg" as 31 lb, done again exactly, is no PR.
         // R10-33 (27 Dec 2026): only across units. In the unit of the best so far, any higher score is a PR (350 → 355 lb, 170 →
         // 172.5 kg: R9-39's 1.5% margin hid them). In the other unit, the best's weight is converted and rounded as the grid
@@ -2802,8 +2806,8 @@
       var reps = plainNums(d);
       if (!reps.length) return null;
       // R12-15 (28 Dec 2026): a line that declares warm-up sets: its warm-up rows by their weights (setList), as rangeFlags.
-      var warm = /\b\d+(?:\s*[-–]\s*\d+)?\s+warm[\s-]?up\s+sets?\b|\bwarm[\s-]?up\s+sets?\b|\bwork(?:ing)?\s+up\s+to\b/i.test(nm) ? 1 : 0, wl = warm ? setList(d) : [];
-      var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, du: pl.du, easy: EASY_CARDIO.test(nm) ? 1 : 0, warm: warm,
+      var warm = warmOf(nm), wl = warm ? setList(d) : [];  // R13-7: the one rule; R13-1: the card's own rows (pl.rows)
+      var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, du: pl.du, easy: EASY_CARDIO.test(nm) ? 1 : 0, warm: warm, warmRows: pl.rows,
         sets: reps.map(function (n, j) { return { r: String(n), w: wl.length === reps.length ? String(wl[j].w || "") : "" }; }) });
       return { above: f.above || "", below: f.below || "" };
     }
@@ -2816,15 +2820,22 @@
       var nPlan = ex.planSets > 0 ? ex.planSets - (ex.amrap === "last" ? 1 : 0) : 0, rows0 = ex.sets || [];
       // R12-15 (28 Dec 2026): a line that declares warm-up sets (ex.warm), logged with more rows than its planned sets: the
       // leading rows lighter than the heaviest logged weight are warm-ups and aren't judged ("45 lb × 5; 55 lb × 3; 75 lb ×
-      // 5, 5, 5, 5, 5" on a 5x5 read "Below plan: did 3"); with no weights logged, the last planned-sets rows are the work.
+      // 5, 5, 5, 5, 5" on a 5x5 read "Below plan: did 3").
       if (ex.warm && ex.planSets > 0) {
         var wl = 0, filled = rows0.filter(function (r) { return parseFloat(String(r.r || "").trim()) > 0; }).map(function (r) {
           var w = parseFloat(String(r.w || "").trim()); if (w > 0) wl = r.u === "kg" ? w * 2.2046 : w; return { r: r.r, lw: wl }; });  // an empty weight box: the weight above
-        if (filled.length > ex.planSets) {
+        // R13-1, R13-19, R13-7 (28 Dec 2026): warm-ups only when more rows are logged than the card's own (its planned sets and
+        // its AMRAP or back-off rows: ex.warmRows), so a back-off set or a lighter first working set is never cut. With weights:
+        // the leading rows lighter than the heaviest, up to the warm-up sets the line declares ("2-3": 3) even when fewer than
+        // the planned sets are left (45, 55, 65 lb, then 75 lb × 5, 5, 5, 4 is "did 4", not "did 2–4"); with a back-off or
+        // AMRAP row, or no count ("working up to a 5x5"), only the rows past the card's own. With no weights: the declared
+        // count's leading rows past the card's own; with no count, none (the first planned rows, as on any card).
+        var own = Math.max(ex.planSets, +ex.warmRows || 0), past = filled.length - own, wn = ex.warm > 0 ? ex.warm : 0, cut = 0;
+        if (past > 0) {
           var wTop = Math.max.apply(null, filled.map(function (r) { return r.lw; }));
-          if (wTop > 0) while (filled.length > ex.planSets && filled[0].lw < wTop) filled.shift();
-          else filled = filled.slice(filled.length - ex.planSets);
-          rows0 = filled;
+          if (wTop > 0) { var lim = wn && own <= ex.planSets ? wn : wn ? Math.min(wn, past) : past; while (cut < lim && filled[cut].lw < wTop) cut++; }
+          else cut = wn ? Math.min(wn, past) : 0;
+          rows0 = filled.slice(cut);
         }
       }
       var vals = (ex.planSets > 0 ? rows0.slice(0, nPlan) : rows0).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
@@ -3194,6 +3205,19 @@
     // R11-23 (28 Dec 2026): easy cardio (a run, ride or walk said easy, recovery, zone 1-2, conversational…): done longer or
     // further than planned is no "above plan" (rangeFlags, by ex.easy); short of it still is "below".
     var EASY_CARDIO = /\b(?:easy|recovery|zone\s*[12]|conversational|light|gentle|relaxed|steady|walk(?:s|ing)?|hike|hiking|stroll(?:ing)?)\b/i;
+    // R13-7 (28 Dec 2026): a line that declares warm-up sets, the one rule for the card (exerciseLog, liveFlags, rangeFlags)
+    // and Draft next week (draftweek.js has the same literal for when plancards.js isn't loaded; test-r13-luke.js keeps them
+    // equal): "N(-M) warm(-)up sets" ("2-3 warm up sets", "two warm-up sets"), or "work(ing) up to" followed by a set scheme or
+    // a weight ("working up to a 5x5", "work up to 135 lb"). Not a technique cue: "work up to the external rotation", "work
+    // up to the full range". → the most warm-up sets it allows (2-3 → 3), -1 for "working up to …" with no count, 0 for none.
+    var WARM_SETS = /\b(\d|one|two|three|four|five)(?:\s*(?:[-–]|to|or)\s*(\d|one|two|three|four|five))?\s+warm[\s-]?up\s+sets?\b|\bwork(?:ing)?\s+up\s+to\s+(?:an?\s+)?\d+(?:\s*[x×]\s*\d+|(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\b)/i;
+    function warmOf(line) {
+      var m = WARM_SETS.exec(String(line || "")), nums = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+      if (!m) return 0;
+      if (!m[1]) { var m2 = WARM_SETS.exec(String(line || "").slice(m.index + m[0].length)); if (!m2 || !m2[1]) return -1; m = m2; }
+      var a = nums[String(m[1]).toLowerCase()] || +m[1], b = m[2] ? nums[String(m[2]).toLowerCase()] || +m[2] : 0;
+      return Math.max(a, b) || -1;
+    }
     var WARMUP = /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i, LOOSEN = /\b(?:stretch(?:es|ing)?|mobility|foam[\s-]?roll(?:s|ing|er)?|cool[\s-]?down|warm[\s-]?up|warming\s+up)\b/i;  // R11-42: + "warming up"
     // R10-21 (27 Dec 2026): a warm-up, cool-down or loosening-up line (the lines notLift leaves out of the charts by their
     // words) is never flagged above or below plan.
