@@ -911,15 +911,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       return new RegExp("(?:^|[^a-z])(?:" + alt + ")(?:s|es)?(?![a-z])", "i").test(s);
     });
   }
-  // → null when no tick is needed, else {draft: a flagged AI draft that hasn't gone yet, hits: allergy words the text names}
+  // → null when no tick is needed, else {draft: a flagged AI draft that hasn't gone yet, hits: allergy words the text names,
+  // text: the plan it's for}
   function ackNeed(it, text) {
     var a = allergy(it.card);
     if (!a) return null;
     var hits = namesAllergy(text, allergyTerms(a)), draft = !!a.flagged && !it.sent;
-    return draft || hits.length ? { draft: draft, hits: hits } : null;
+    return draft || hits.length ? { draft: draft, hits: hits, text: String(text || "").trim() } : null;
   }
-  function ackOk(need, ack) {  // ack: what he ticked for ({draft, hits}); a word named since needs the tick again
-    return !need || (!!ack && (!need.draft || !!ack.draft) && need.hits.every(function (w) { return (ack.hits || []).indexOf(w) !== -1; }));
+  // ack: what he ticked for ({draft, hits, text}). R6-14 (27 Dec 2026): the tick is for the exact plan he checked, so any
+  // other text in the box (typed since, or put back by Discard, Load the current plan, Undo, a template or a cancelled
+  // scheduled plan) needs it again; before, the box could go back to a flagged AI draft with the tick still counting.
+  function ackOk(need, ack) {
+    return !need || (!!ack && ack.text === need.text && (!need.draft || !!ack.draft) && need.hits.every(function (w) { return (ack.hits || []).indexOf(w) !== -1; }));
   }
   // D1 (27 Dec 2026): a Fix keeps the plan's sent_at, and a client's ticks, sets and videos are kept by place (each day's
   // lines, plancards.js logShape). A Fix that adds, removes or moves an exercise line would put them on the wrong exercise,
@@ -1015,6 +1019,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   function dropDraft(it, kind, text) {  // sent (text: what went) or discarded
     var was = boxOf(kind)[it.token];
+    if (kind === "nutrition") delete r.ack[it.token];  // R6-14: the box changes, so the allergy tick goes
     if (r.swapped) delete r.swapped[kind + it.token];
     if (text != null) boxOf(kind)[it.token] = text; else delete boxOf(kind)[it.token];
     delete r.base[kind + it.token];
@@ -1041,6 +1046,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var k = kind + it.token, cur = boxOf(kind)[it.token];
     r.swapped = r.swapped || {};
     if (hasDraft(it, kind) && String(cur).trim() !== String(text || "").trim()) r.swapped[k] = String(cur); else delete r.swapped[k];
+    if (kind === "nutrition") delete r.ack[it.token];  // R6-14
     edit(it, kind, text);
   }
   function swapNote(it, kind) {
@@ -1347,6 +1353,14 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   // Needs a look (Tom, 23 Dec 2026): who to message first, from their reports. Pain first, then below plan, quiet, above.
   // Form videos (25 Dec 2026) come right after pain, and stay until he has watched them: Handled can't clear them.
+  // R6-16 (27 Dec 2026): "today" and "yesterday" by calendar day on this phone, not 24-hour blocks, so Sunday evening's
+  // report says "yesterday" on Monday morning. Midnight to midnight, so a clock change (an hour more or less) still rounds.
+  function agoWord(iso, now) {
+    var at = new Date(Date.parse(iso));
+    if (isNaN(at)) return "";
+    var d = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(at.getFullYear(), at.getMonth(), at.getDate())) / 86400000);
+    return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago";
+  }
   function needsBox() {
     if (!window.HMFPlan || !HMFPlan(h).signals) return null;
     // D8 (27 Dec 2026): their notes too ("note", after below plan); a note that reads as pain comes as pain. A form check
@@ -1371,7 +1385,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     });
     if (!rows.length) return null;
     rows.sort(function (a, b) { return order[a.sg.kind] - order[b.sg.kind] || (a.sg.at < b.sg.at ? 1 : -1); });
-    var ago = function (iso) { var d = Math.floor((Date.now() - Date.parse(iso)) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; };
+    var ago = function (iso) { return agoWord(iso, new Date()); };
     return h("div", { class: "win needs" }, [h("h2", { text: "NEEDS A LOOK · " + who }),  // the number of clients
       h("p", { class: "note ph-hide", style: "margin:0 0 6px", text: "Who to reply to first, from their messages and workout reports. ✓ Handled clears a row; so does your reply to their message, or a new plan after a report. Form videos stay here until you've watched them." }),
       h("div", {}, rows.slice(0, 8).map(function (x) {
@@ -1663,10 +1677,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         "The plan in the box names " + need.hits.join(", ") + (need.hits.length > 1 ? ", which are" : ", which is") + " on their allergy or restriction list. Check it's right for them, then tick the box below."])] : []);
       if (!keepAck) ackBox.replaceChildren.apply(ackBox, need ? [h("label", { class: "ack" }, [h("input", { type: "checkbox", checked: ackOk(need, r.ack[t]), onchange: function (e) {
           var n = ackNeed(it, boxText());
-          if (e.target.checked && n) r.ack[t] = { draft: n.draft, hits: n.hits.slice() }; else delete r.ack[t];
+          if (e.target.checked && n) r.ack[t] = { draft: n.draft, hits: n.hits.slice(), text: n.text }; else delete r.ack[t];
+          var stale = ackBox.querySelector(".ack-stale"); if (stale) stale.remove();
           gates(true); } }),
         need.hits.length ? (need.draft ? "I've fixed the plan for their allergies and checked it myself: " : "I've checked the plan myself: ") + "mentioning " + need.hits.join(", ") + " is right for them (for example, \"no " + need.hits[0] + "\")."
-          : "I've fixed the plan for their allergies and checked it myself."])] : []);
+          : "I've fixed the plan for their allergies and checked it myself."]),
+        r.ack[t] && !ackOk(need, r.ack[t]) ? h("p", { class: "note ack-stale", style: "margin:6px 0 0;color:var(--warn)", text: "The plan changed after you ticked. Check it again, then tick the box." }) : null].filter(Boolean) : []);
       sendBtn.disabled = !canSend(); if (fixBtn) fixBtn.disabled = !canSend();
       var sc = r.sched && r.sched["nutrition" + t]; if (sc && sc.regate) sc.regate();
     }

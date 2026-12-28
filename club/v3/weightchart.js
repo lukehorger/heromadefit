@@ -177,7 +177,10 @@
     if (!raw.length) return null;
     var S = series(raw), pts = S.pts, unit = S.unit, key = o.key || "w";
     var opts = choices(pts, now, o.range);
-    if (!sel[key] || opts.indexOf(sel[key]) === -1) sel[key] = opts.length ? defaultKind(pts, now, o.range) : (o.range ? "range" : "4w");
+    // R6-2 (27 Dec 2026): the first range shown is one of the buttons (3 months when it isn't offered: All), so one is lit
+    // and it stays put across redraws.
+    var start = defaultKind(pts, now, o.range);
+    if (!sel[key] || opts.indexOf(sel[key]) === -1) sel[key] = opts.length ? (opts.indexOf(start) !== -1 ? start : "all") : (o.range ? "range" : "4w");
     var title = o.label === false ? null : h("span", { class: "wc-k", text: "Body weight" });
     var nowEl = h("div", { class: "wc-now" }), chg = h("p", { class: "wc-chg" });
     var seg = opts.length ? h("div", { class: "wc-seg", role: "group", "aria-label": "Weight chart range" }) : null;
@@ -208,8 +211,11 @@
       nowEl.hidden = chg.hidden = pts.length === 1;  // one weigh-in: the dot below says its value and date
       if (pts.length === 1) return;
       if (sm.n === 1) { chg.replaceChildren(h("i", { text: "One weigh-in in these dates." })); return; }
-      chg.replaceChildren(document.createTextNode(signed(sm.change, unit) + " " + spanText(sm.days)),
-        sm.perWeek != null ? h("i", { text: " · " + signed(sm.perWeek, unit) + " a week on average" }) : null);
+      // R6-5 (27 Dec 2026): no weekly average (under 3 weigh-ins or a week) adds nothing; replaceChildren would print a
+      // null as the word "null".
+      var kids = [document.createTextNode(signed(sm.change, unit) + " " + spanText(sm.days))];
+      if (sm.perWeek != null) kids.push(h("i", { text: " · " + signed(sm.perWeek, unit) + " a week on average" }));
+      chg.replaceChildren.apply(chg, kids);
     }
     function showTip(i) {
       var p = shown[i], c = xy[i];
