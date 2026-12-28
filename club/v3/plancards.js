@@ -462,6 +462,23 @@
   function ivOf(line) {
     if (!ON_EMOM) return null;
     var s = String(line || ""), m, out = [];
+    // R8-24 (27 Dec 2026): "Every 2 minutes for 10 minutes: 3 power cleans" (an EMOM of 2-minute rounds) and Tabata (8
+    // rounds of 20 seconds on, 10 off) get the interval timer too, not a set of reps with a rest timer.
+    if ((m = /\bevery\s+(\d+(?:\.\d+)?|two|three|four|five)\s*-?\s*(minutes?|mins?|seconds?|secs?)\b[^.:]*?\b(?:for|x)\s+(\d+)\s*-?\s*(minutes?|mins?|rounds?|sets?)\b/i.exec(s))) {
+      var ev = ["two", "three", "four", "five"].indexOf(String(m[1]).toLowerCase()), each = Math.round((ev >= 0 ? ev + 2 : parseFloat(m[1])) * (/^m/i.test(m[2]) ? 60 : 1));
+      var rounds = /^r|^s/i.test(m[4]) ? +m[3] : Math.floor(+m[3] * 60 / each);
+      if (each >= 15 && each <= 600 && rounds >= 2 && rounds <= 60) {
+        for (var e = 1; e <= rounds; e++) out.push({ label: "EVERY " + Math.floor(each / 60) + ":" + ("0" + (each % 60)).slice(-2), secs: each, kind: "work", round: e, of: rounds });
+        out.total = each * rounds; out.n = rounds;
+        out.what = "every " + Math.floor(each / 60) + ":" + ("0" + (each % 60)).slice(-2) + " for " + Math.floor(out.total / 60) + ":" + ("0" + (out.total % 60)).slice(-2);
+        return out;
+      }
+    }
+    if (/\btabata\b/i.test(s)) {
+      for (var tb = 1; tb <= 8; tb++) { out.push({ label: "ON", secs: 20, kind: "work", round: tb, of: 8 }); out.push({ label: "OFF", secs: 10, kind: "rest", round: tb, of: 8 }); }
+      out.total = 240; out.n = 8; out.what = "tabata 4:00";
+      return out;
+    }
     if (EMOM_RE.test(s)) {
       m = /(\d+)\s*-?\s*(?:minutes?|mins?)\b/i.exec(s) || /\bEMOM\s*(?:x|for)?\s*(\d+)\b/i.exec(s) || /\b(\d+)\s*(?:rounds?)\b/i.exec(s);
       var n = m ? parseInt(m[1], 10) : 0;
@@ -1084,7 +1101,7 @@
         return gp.lines.map(function (l, i) {
           if (gp.kind[i] || restLine(l)) return null;
           var ss = cr.grp(i), line = lineParts(noLinks(l)).line;
-          return { line: l, tag: ss ? ss.g.id + ss.pos : "", mid: !!(ss && !ss.g.block && ss.pos < ss.g.size), rest: ss ? cr.rest[i] : restOf(line) || cr.rest[i] };
+          return { line: l, tag: ss ? ss.g.id + ss.pos : "", mid: !!(ss && !ss.g.block && ss.pos < ss.g.size), none: !!cr.none[i], rest: ss ? cr.rest[i] : restOf(line) || cr.rest[i] };
         }).filter(Boolean);
       } });
     // R8-22, R8-46 (27 Dec 2026): which cards a rest line on its own is for. It was every card's (allRest: the day's last
@@ -1095,7 +1112,7 @@
     // when it says so ("Rest 90 seconds between all sets", "throughout") or comes before the first exercise. → {rest[i]
     // (seconds, 0 = none given: the default), grp(i) (the group card i is in, or null)}. exerciseList and read.rests use it.
     function cardRests(gp) {
-      var lines = gp.lines, kind = gp.kind, info = gp.info, day = 0, own = {}, after = [], rest = [];
+      var lines = gp.lines, kind = gp.kind, info = gp.info, day = 0, own = {}, after = [], rest = [], none = [];
       function grp(j) { var x = info[j]; return x && (x.g.size >= 2 || x.g.block) ? x : null; }
       function card(j) { return !kind[j] && !restLine(lines[j]); }
       lines.forEach(function (l, j) {
@@ -1115,8 +1132,14 @@
         var ss = grp(i), ga = 0;
         if (ss && !ss.g.block) after.forEach(function (a) { if (a[0] === ss.g) ga = a[1]; });
         rest[i] = ss ? (ss.g.block ? ss.g.rest : ga || ss.g.rest || day) : own[i] || day;
+        // R8-24 (27 Dec 2026): a run, ride, swim, row or walk on its own ("Easy run 30 min", "Run 5k easy", "Bike 20 min zone
+        // 2") is one go, with no rest timer after it; intervals with sets ("Run 4 x 400m, rest 90 sec") keep theirs.
+        var c = lineParts(noLinks(l)).line;
+        var cw = /^\s*(?:(?:easy|long|recovery|tempo|steady|light|slow|brisk|zone\s*\d|conversational)\s+)*(?:run|jog|bike|ride|cycle|swim|walk|row|hike|spin)\b(.*)$/i.exec(c);
+        none[i] = !ss && !kind[i] && !!cw && (/\d\s*-?\s*(?:k|km|kms|mi|miles?|m|metres?|meters?|min|mins|minutes?|hours?|hrs?)\b/i.test(cw[1]) ||
+          !cw[1].replace(/\b(?:easy|steady|light|slow|brisk|zone\s*\d|pace|conversational|today|outside|outdoors)\b|[^a-z]/gi, "")) && !planOf(c).sets && !restOf(c);
       });
-      return { rest: rest, grp: grp };
+      return { rest: rest, grp: grp, none: none };
     }
     function dayPlanned(d) { var gp = layout(d.lines || []); return daySends(gp.lines.filter(function (_, j) { return !gp.kind[j]; }).length, d.dow >= 0 || d.num ? d.name : "", d.sub || "", !!(d.lines && d.lines.restDay)); }
     function training(title, p, preview) {
@@ -1468,7 +1491,7 @@
         var restS = ss ? cr.rest[i] : restOf(line) || cr.rest[i], isRest = !ss && restLine(l);
         // In a superset only the last exercise starts the rest timer: the others go straight to the next one.
     // A line saying "no rest" (cooldown stretches, Luke 26 Dec 2026) starts no timer either; nor does a block with "no breaks".
-        var midSS = ss && ss.pos < ss.g.size, noRest = /\bno rest\b/i.test(line) || !!(blk && ss.g.norest);
+        var midSS = ss && ss.pos < ss.g.size, noRest = /\bno rest\b/i.test(line) || !!(blk && ss.g.norest) || !!cr.none[i];  // R8-24: a run on its own
         // The client can change the rest (Luke, 22 Dec 2026): their own time, kept per exercise, wins over Tom's.
         var restNow = function () { return (fb && fb.ex && fb.ex[i] && fb.ex[i].rest) || restS || DEF_REST; };
         var pid = key ? key + i + ":" : "";  // which player this is, for a redraw to open it again (25 Dec 2026)
@@ -1670,6 +1693,9 @@
         sets = +m[1]; unit = "s"; at = m.index; end = m.index + m[0].length;
       } else if ((m = new RegExp("(\\d+)\\s*(?:(?:sets?|rounds?)\\s*)?[x×]\\s*" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {          // 3x8, 3x6-8, 3x30 sec
         sets = +m[1]; reps = m[2]; unit = m[3] || ""; at = m.index; end = m.index + m[0].length;
+        // R8-24 (27 Dec 2026): a distance or calories after it is no rep target ("Farmer carry 4 x 40 m", "Row 4 x 500m",
+        // "Sled push 4 x 20 yards": 4 sets, nothing to be below).
+        if (!unit && /^\s*(?:m|metres?|meters?|km|kms|k|yds?|yards?|mi|miles?|ft|feet|cals?|calories|kcals?)\b/i.test(s.slice(end))) { reps = ""; end = 0; }
       } else if ((m = /(\d+)\s+(?:sets?|rounds?)\s+of\b/i.exec(s))) {                                               // 3 sets / rounds of …
         sets = +m[1]; at = m.index; end = m.index + m[0].length;
         var tail = s.slice(end);
