@@ -424,7 +424,10 @@
     // R12-21 (28 Dec 2026): a report with every exercise "not done" and nothing said is no report to go on (plancards.js).
     var reps = (msgs || []).filter(function (m) { return m && m.from === "client" && REPORT.test(m.text || "") && !(g.HMFPlan && g.HMFPlan.emptyReport && g.HMFPlan.emptyReport(m.text)); });
     var since = reps.filter(function (m) { return !planAt || m.at > planAt; });
-    if (!since.length) since = reps.filter(function (m) { return Date.now() - Date.parse(m.at) < 10 * 86400000; });
+    // R14-14 (28 Dec 2026): with none since the plan, the last 10 days' reports (from before it); the box and the notes say so
+    // ("From 4 reports since your plan" was said of the replaced plan's reports).
+    var fallback = false;
+    if (!since.length) { since = reps.filter(function (m) { return Date.now() - Date.parse(m.at) < 10 * 86400000; }); fallback = since.length > 0 && !!planAt; }
     var newest = since.slice().reverse(), older = reps.slice().reverse();
     var changes = [], lines = String(plan || "").split("\n");
     // A plan with day headings: each line takes only reports from its own day (F30), plus reports that name no day.
@@ -535,7 +538,7 @@
       var plEnd = pl ? pl.end || 0 : 0;  // where Tom's planned numbers end (pl is narrowed to the planned sets below)
       var hit = null, prev = null;
       newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
-      if (!hit) { var nm = short(nameOf(bare)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return null; }
+      if (!hit) { var nm = short(nameOf(bare)); changes.push({ kind: "none", ex: nm, why: "not in their reports " + (fallback ? "from the last 10 days" : "since this plan") + ", left as it is" }); return null; }
       older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { prev = x; return true; } return false; });
       var x = hit.it, s = sets(x.did), sw = perSet(x.did, true), ex = heads[k] ? short(bare.replace(NUMBERING, "").replace(/\s*:\s*$/, "")) : short(x.name);
       if (!s) {
@@ -675,7 +678,9 @@
       changes.push({ kind: kind, ex: ex, why: why + " · last: " + did });
       return { say: say, ch: changes[changes.length - 1] };
     }
-    return { text: out.join("\n"), changes: changes, reports: since.length };
+    var res = { text: out.join("\n"), changes: changes, reports: since.length };
+    if (fallback) res.fallback = true;  // R14-14
+    return res;
   }
 
   // The window on his dashboard. o: {plan, planAt, msgs, name, may, previewNote, st (kept per client), render(),
@@ -690,7 +695,8 @@
       return h("div", { class: "win" }, kids);
     }
     var d = st.d, moved = d.changes.filter(function (c) { return c.kind !== "none"; });
-    kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: d.reports ? "From " + d.reports + " report" + (d.reports === 1 ? "" : "s") + " since your plan. " + (moved.length ? "Suggested changes (only you see these notes):" : "Nothing to change from the reports.") :
+    kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: d.reports ? (d.fallback ? "No reports since your plan yet; these use the last 10 days (before it): " + d.reports + " report" + (d.reports === 1 ? "" : "s") + ". " :
+      "From " + d.reports + " report" + (d.reports === 1 ? "" : "s") + " since your plan. ") + (moved.length ? "Suggested changes (only you see these notes):" : "Nothing to change from the reports.") :
       "No workout reports since your plan, so nothing changes yet. Send comes on once " + name + " sends a report; you can still put it in the plan box." }));
     if (d.reports && d.changes.length) kids.push(h("ul", { class: "dw-ch" }, d.changes.map(function (c) {
       var lab = { up: "▲ Up", hold: "■ Hold", down: "▼ Lighter week", pain: "⚠ Go lighter", none: "Same", max: "● Beat it" }[c.kind];
