@@ -2943,13 +2943,21 @@
       // R6-8 (27 Dec 2026): a partner that starts with a piece of kit is one when it has its own sets and a name of two words
       // or more ("with Dumbbell shoulder press 3x10 at 16kg", "and cable flyes 3x12"); "with dumbbells 3x10" or "with a 20kg
       // dumbbell" is still how the first one is done.
-      function ssWith(t) {
-        var m = /^(.*?\d.*?)\s+(?:with|and)\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|rest|resting|break|breaks|then)\b)[a-z].*)$/i.exec(String(t));
+      // R7-2 (27 Dec 2026): also a bare count after an exercise's name ("curls 12 and pushdowns 15", "pull ups 6 and dips
+      // 10"), a count before the second name ("3x10 push ups and 3x10 squats") and, after one with Tom's numbers, a second
+      // that is an exercise's name with none ("curls 3x12 and pushdowns"); labSets: the rounds the heading gave, which
+      // lets a kit-word name take its reps alone ("band pushdowns 15 reps").
+      function ssWith(t, labSets) {
+        var m = /^(.*?\d.*?)\s+(?:with|and)\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|rest|resting|break|breaks|then)\b)[a-z\d].*)$/i.exec(String(t));
         if (!m || ssRestOnly(m[2]) || ssCue(m[2])) return [t];
-        if (/^(?:bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?)\b/i.test(m[2]) &&
-          !(ssOwnSets(m[2]) && m[2].split(/\s*\d/)[0].trim().split(/\s+/).length >= 2)) return [t];
         var a = planOf(m[1]), b = planOf(m[2]);
-        return (a.sets || a.plan) && (b.sets || b.plan) ? [m[1], m[2]] : [t];
+        if (/^\d/.test(m[2]) && !(b.sets && /[a-z]{3}/i.test(m[2]))) return [t];  // a count first: only with its sets
+        if (/^(?:bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?)\b/i.test(m[2]) &&
+          !((ssOwnSets(m[2]) || labSets > 0 && b.plan) && m[2].split(/\s*\d/)[0].trim().split(/\s+/).length >= 2)) return [t];
+        function bare(x) { var n = /^(.*?[a-z]{3}.*?)\s+\d+(?:\s*[-\u2013]\s*\d+)?(?:\s*reps?)?\s*$/i.exec(String(x).trim()); return !!n && ssExName(n[1]); }
+        var aOk = !!(a.sets || a.plan) || bare(m[1]), bOk = !!(b.sets || b.plan) || bare(m[2]);
+        if (aOk && !bOk && !/\d/.test(m[2]) && (a.sets || a.plan) && ssExName(m[2])) bOk = true;
+        return aOk && bOk ? [m[1], m[2]] : [t];
       }
       // R5-4 (27 Dec 2026): a cue after "and" / "with" is how to do the first exercise, not a partner: "squats 3x10 and hold
       // the bottom for 5 seconds", "pull ups 3x8 with wide grip for 3 sets", "and slow negatives for 3 sets", "and stretch
@@ -3008,7 +3016,7 @@
           // 3x15" was one card that pulled in the next plan line as its partner).
           // R6-1 (27 Dec 2026): and while the group has room, every part ("Tri-set: push ups 3x15 with curls 3x12 and dips
           // 3x10", "…, curls 3x12 and dips 3x10"), so a tri-set written whole on its line doesn't pull in the next line.
-          for (var k = 0; k < parts.length && parts.length < size; ) { var two = ssWith(parts[k]); if (two.length === 2) parts.splice(k, 1, two[0], two[1]); else k++; }
+          for (var k = 0; k < parts.length && parts.length < size; ) { var two = ssWith(parts[k], labSets); if (two.length === 2) parts.splice(k, 1, two[0], two[1]); else k++; }
           // R5-18 (27 Dec 2026): a tri-set or giant set split on its line ("Tri-set: push ups 3x15 with curls 3x12") keeps
           // its group open for the members still to come on the next lines.
           if (parts.length >= 2) { parts.forEach(add); left = Math.max(0, size - parts.length); if (!left) cur = null; return; }
