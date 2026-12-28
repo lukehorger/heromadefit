@@ -923,8 +923,24 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) pickBack(); });
   // Each plan day's badge refresher (by its log key), from the latest page drawn (25 Dec 2026).
   var dayRefresh = {};
+  // R3-14 (27 Dec 2026): the one way a plan log is written. A plan log (key "hmf-tp:<sent_at>:w<Monday>:[day:]") keeps
+  // its sets and notes in key+"fb", each card's tick in key+i and its last touch in key+"t"; every write to any of them
+  // goes through logPut, which also stamps key+"lv" "3": written by this page, with today's card places. fixLog reads
+  // that stamp before anything else, so no write path (a countdown, an EMOM or a video that finishes while no card is on
+  // screen, a check-in, Send) can leave a fresh log looking like an older page's and get it moved onto other cards (R1-15
+  // → R2-16 → R3-14: each fallback write once missed the mark). fixLog always runs on a log before its cards are drawn,
+  // so a log with an older page's sets in it is checked (and stamped) before this page can write to it. A "3" or "3m"
+  // stays; the 11:23 page's "2" on a log fixLog found empty becomes "3". Other logs (custom workouts, tracks, the training
+  // log) are written as before, with no stamp. v null: remove.
+  function logPut(key, part, v) {
+    if (!key) return;
+    try {
+      if (v == null) localStorage.removeItem(key + part); else localStorage.setItem(key + part, v);
+      if (/^hmf-tp:/.test(key)) { var lv = localStorage.getItem(key + "lv"); if (!lv || lv === "2") localStorage.setItem(key + "lv", "3"); }
+    } catch (e) {}
+  }
   function touchDay(key) {
-    try { localStorage.setItem(key + "t", String(Date.now())); } catch (e) {}
+    logPut(key, "t", String(Date.now()));
     if (dayRefresh[key]) setTimeout(dayRefresh[key], 0);
   }
   function refreshDays() { Object.keys(dayRefresh).forEach(function (k) { try { dayRefresh[k](); } catch (e) {} }); }
@@ -1301,7 +1317,7 @@
           "aria-label": "Mark exercise " + (i + 1) + " done", text: "✓", onclick: function () {
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
             if (done[i] && i === lastEx && !log) timer.stop();  // the last exercise ticked (no set rows): the workout is over
-            if (key) { try { if (done[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); } catch (e) {} touchDay(key); }
+            if (key) { logPut(key, i, done[i] ? "1" : null); touchDay(key); }
             if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
             tally(); } });
         var after = ss ? (blk ? " between rounds" : " after the superset") : "";
@@ -1374,7 +1390,7 @@
             saveFb(key, f);
             if (live && show) show(res);
             if (live) { if (!done[j]) { var b = list.querySelector('[data-k="' + key + j + '"] .tick'); if (b) b.click(); } }
-            else { try { localStorage.setItem(key + j, "1"); } catch (e2) {} touchDay(key); if (opts.redraw) opts.redraw(); }
+            else { logPut(key, j, "1"); touchDay(key); if (opts.redraw) opts.redraw(); }
             toast((r.finished ? "Timer done · " : "Timer stopped · ") + res.rounds + " of " + res.of + " rounds");
           } });
         } });
@@ -1397,7 +1413,8 @@
     }
     function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
     // A save that changes the log stamps the day as touched now (25 Dec 2026, for the badge); a redraw's re-save doesn't.
-    function saveFb(key, fb) { try { var j = JSON.stringify(fb), was = localStorage.getItem(key + "fb"); localStorage.setItem(key + "fb", j); if (j !== was) touchDay(key); } catch (e) {} }
+    // R3-14: through logPut (the plan log's stamp), only when it changes something.
+    function saveFb(key, fb) { try { var j = JSON.stringify(fb), was = localStorage.getItem(key + "fb"); if (j !== was) { logPut(key, "fb", j); touchDay(key); } } catch (e) {} }
     function clean(v, n) { return String(v || "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").replace(/^["“”\s]+|["“”\s]+$/g, "").slice(0, n); }
     // A row of choices; tapping the chosen one again clears it.
     function seg(fb, key, path, choices, label, after) {
@@ -2836,7 +2853,8 @@
     // clock, as before. (The 06:14-07:05 page had "amrap" and the older places: only its own logs touched before 07:05,
     // which the clock covers, are told apart.)
     // Stamped key+"lv" "3" (checked) or "3m" (moved). The 11:23 page's "2" (checked by the clock) is checked again here;
-    // its "2m" (moved) never moves twice.
+    // its "2m" (moved) never moves twice. R3-14: this page also stamps "3" on its first write to a log (logPut), so a log
+    // it began is never read by the clock or the "amrap" mark at all; those rules are only for logs older pages wrote.
     var LV_AT = Date.UTC(2026, 11, 27, 17, 5, 49);
     function fixLog(key, raw) {
       if (!key || !raw || !raw.length) return;
