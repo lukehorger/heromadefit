@@ -1805,9 +1805,16 @@
           // R11-21 (28 Dec 2026): the draft weight is the card's target, so the weight Tom wrote on the line isn't shown beside it
           // ("Dumbbell row 3x10 each side, 40 lb" with "Coach Tom: 45 lb" showed two weights). An extra AMRAP set's own weight stays.
           var tw0 = wtOf(line);
-          if (tw0 && !lateW) {
-            var WTX = /(\s*,)?\s*(?:at\s+|@\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|kilos?|kilograms?|lb[sa]?|pounds?)\b/gi;
-            var unW = function (t) { return String(t).replace(WTX, function (all, c, v) { return parseFloat(v) === tw0.v ? "" : all; }).replace(/\s{2,}/g, " ").replace(/\s+([,.;])/g, "$1").replace(/^[\s,;.]+/, "").trim(); };
+          // R12-3 (28 Dec 2026): without breaking Tom's sentence. Only a weight standing alone as the target (after "at", "@" or a
+          // comma, or at a clause's end) comes off; one inside the sentence ("3 sets of 34kg for 12 reps", "with a 20kg dumbbell")
+          // becomes the draft's ("3 sets of 36 kg for 12 reps"; it read "3 sets of for 12 reps"); the same weight changes nothing.
+          if (tw0 && !lateW && !(dW.v === tw0.v && dW.u === tw0.u)) {
+            var WTX = /(\s*,)?(\s*(?:\bat\s+|@\s*))?\s*(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|kilos?|kilograms?|lb[sa]?|pounds?)\b/gi;
+            var unW = function (t) { return String(t).replace(WTX, function (all, c, at, v, off, str) {
+              if (parseFloat(v) !== tw0.v) return all;
+              if (c || at || /^\s*(?:[.;,:)!]|$)/.test(str.slice(off + all.length))) return "";
+              return all.replace(/\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|kilos?|kilograms?|lb[sa]?|pounds?)\b/i, dW.text); })
+              .replace(/\s{2,}/g, " ").replace(/\s+([,.;])/g, "$1").replace(/^[\s,;.]+/, "").trim(); };
             first = unW(first) || first; rest = unW(rest); if (rest) rest = rest.charAt(0).toUpperCase() + rest.slice(1);
           }
           tw = lateW ? { v: dW.v, u: dW.u, text: dW.text + " · " + tw.text, n: 2, at: -1 } : dW; }
