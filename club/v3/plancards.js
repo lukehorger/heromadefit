@@ -1410,7 +1410,8 @@
             if (key) { logPut(key, i, done[i] ? "1" : null); touchDay(key); }
             if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
             tally(); } });
-        var after = ss ? (blk ? " between rounds" : " after the superset") : "";
+        // R7-18 (27 Dec 2026): the group's own word, as its header says it (a tri-set's button said "after the superset").
+        var after = ss ? (blk ? " between rounds" : ss.g.size === 3 ? " after the tri-set" : ss.g.size > 3 ? " after the giant set" : " after the superset") : "";
         var restTag = iv ? h("span", { class: "tp-rest", text: "⏱ " + iv.what.replace(/^./, function (c) { return c.toUpperCase(); }) + " · the timer beeps each part" })
           : log && !midSS && !noRest ? restEditor(fb, key, i, restS, after)
           : restS && !isRest && !midSS && !noRest ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) + after }) : null;
