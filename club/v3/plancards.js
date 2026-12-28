@@ -1246,6 +1246,13 @@
         return d;
       }
       var nd = numDay(l); if (nd) return nd;  // D4
+      // R6-11 (27 Dec 2026): a weekday, a space and a session with Tom's numbers, no colon ("Saturday easy 30 minute run,
+      // conversational pace.", "Saturday long run 10k", "Saturday 30 minute run") is that day, the session its line; it was
+      // read as one more exercise of the day before. Not a sentence about the day ("Saturday is…", "Saturday morning…").
+      // remind.py's _DAY_SESSION word for word, so the reminder sees the day too.
+      var DAY_SESSION = /^(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s+(?!(?:is|was|will|we|you|i|and|or|if|then|at|to|for|of|on|in|the|this|that|it|has|had|be|morning|afternoon|evening|night)\b)(?=[^:]*\d+\s*-?\s*(?:min(?:ute)?s?|hours?|hrs?|k|km|kms|mi|miles?|m|[x×]\s*\d|sets?|reps?|rounds?)\b)([^:]+)$/i;
+      var ses = DAY_SESSION.exec(String(l || "").trim());
+      if (ses && /^[a-z\d]/.test(ses[2])) { var sdw = DAYS.indexOf(ses[1].toLowerCase()); return { name: DAYS[sdw].replace(/^./, function (c) { return c.toUpperCase(); }), dow: sdw, sub: "", lines: [ses[2].trim().replace(/^./, function (c) { return c.toUpperCase(); })] }; }
       var m = /^([a-z]+)'?s?\.?\s*(?:[:\-\u2013\u2014]\s*(.*))?$/i.exec(l);
       if (!m || !(m[2] != null || l.length <= 12)) return null;
       var w = m[1].toLowerCase(), dow = -1;
