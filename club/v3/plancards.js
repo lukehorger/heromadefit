@@ -1602,7 +1602,15 @@
       }
       if (!sets && (m = /(\d+)\s+(?:sets?|rounds?)\b/i.exec(s))) { sets = +m[1]; if (at < 0) at = m.index; }       // "Ring skullcrushers 3 sets", "for 3 rounds"
       if (!reps && (m = /(\d+(?:\s*[-–]\s*\d+)?)\s*reps?\b/i.exec(s))) { reps = m[1]; end = m.index + m[0].length; if (at < 0) at = m.index; }  // "Upright row 15 reps"
-      if (!reps && gSets != null && (m = new RegExp("^\\s*(?:an?\\s+)?" + N + "\\s+(?!(?:sets?|rounds?|times|seconds?|secs?|s|minutes?|mins?)\\b)(?=[a-z])", "i").exec(s))) {
+      // R8-36 (27 Dec 2026): a count by a movement is its reps, in a group or not: "do 20 swings" anywhere ("Take a 16kg
+      // kettlebell and do 20 swings, rest 60 seconds"; Tom's real "…take 22kg in each hand and do 20 lunges, … Repeat this for
+      // 4 sets": 4 sets of 20), and a count that starts the line, a weight between allowed ("10 push ups", Tom's real "5
+      // 100lb sandbag to chest and squats", a partner's "6 superman towel pull ups"). Not a count of something else: sets,
+      // rounds, a time, a distance, calories, degrees, steps, laps, "1 arm" / "1 leg".
+      var NOT_MOVE = "(?!(?:sets?|rounds?|times|seconds?|secs?|s|minutes?|mins?|hours?|hrs?|degrees?|deg|percent|points?|arms?|legs?|metres?|meters?|m|km|kms|yards?|yds?|miles?|mi|cals?|calories|kcals?|steps?|laps?|more|of|or|to|x|reps?)\\b)(?=[a-z])";
+      if (!reps && (m = new RegExp("\\bdo\\s+(?:an?\\s+)?" + N + "\\s+(?:" + PLAN_WT + "\\s+)?" + NOT_MOVE, "i").exec(s))) {
+        reps = m[1]; end = m.index + m[0].length; if (at < 0) at = m.index;
+      } else if (!reps && (m = new RegExp("^\\s*(?:(?:then|next|now|lastly|finally|and)\\s*,?\\s+)?(?:an?\\s+)?" + N + "\\s+(?:" + PLAN_WT + "\\s+)?" + NOT_MOVE, "i").exec(s))) {
         reps = m[1]; end = m[0].length; at = 0;                                                                          // a superset partner: "6 superman towel pull ups"
       } else if (!reps && gSets != null && (m = /^(\s*[a-z][a-z\s'\u2019-]*?[a-z]\s+)(\d+(?:\s*[-\u2013]\s*\d+)?)\s*$/i.exec(s))) {
         reps = m[2]; at = m[1].length; end = s.length;                                                                   // R7-2: "Curls 12" (a name and its reps, split off "curls 12 and pushdowns 15")
@@ -3247,7 +3255,9 @@
       if ((m = /^(?:then\s+)?(\d+)\s+(?:more\s+)?(?:rounds?|times)(?:\s+of)?(?:\s+(?:these|this|the\s+following))?\s*:?\s*$/i.exec(s))) n = m[1];
       else if ((m = /^(?:then\s+)?(\d+)\s+(?:more\s+)?rounds?\s*(?:of\s*)?(?:[-–:,(]|using\b|with\b)\s*(.*)$/i.exec(s)) && tailOk(m[2])) n = m[1];
       else if ((m = /^(?:circuit|round|block|part|hiit|amrap|finisher|burn[\s-]*out|complex)\b[^.]*?\b(?:repeat(?:ed)?|x|for|do)\s*(?:it\s+|this\s+)?(\d+)\s*(?:times|rounds|x)\b/i.exec(s))) n = m[1];
-      else if ((m = /^(?:circuit|block|part)\s*\d*\s*[:\-–]\s*(\d+)\s+rounds?\b[^.]*$/i.exec(s)) && tailOk(s.slice(m[0].length))) n = m[1];
+      // R8-36 (27 Dec 2026): "Circuit, 3 rounds:" too (its lines were cards of their own and the header a 3-set card); what
+      // follows the rounds must hold no exercise ("Circuit, 3 rounds: 10 goblet squats, …" is a circuit on one line, R8-21).
+      else if ((m = /^(?:circuit|block|part)\s*\d*\s*[:\-–,]\s*(\d+)\s+rounds?\b([^.]*)$/i.exec(s)) && tailOk(m[2])) n = m[1];
       else if ((m = /^(.*\S)\s+(\d+)\s+rounds?\s+(?:here|of\s+(?:these|this|the\s+following)|each)\s*[.:]?\s*$/i.exec(s)) && tailOk(m[1].replace(/\b\d+\s+rounds?\b/i, ""))) n = m[2];
       else if (/^(?:emom|every\s+minute\s+on\s+the\s+minute)\b[^.]*:\s*$|^\d+\s*-?\s*(?:minutes?|mins?)\s+emom\s*:?\s*$|^emom\s*(?:x\s*|for\s+)?\d+\s*(?:minutes?|mins?)?\s*:?\s*$/i.test(s) && (iv = ivOf(s))) {
         return { n: 0, rest: 0, norest: true, iv: iv };
