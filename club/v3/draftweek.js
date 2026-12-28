@@ -53,12 +53,16 @@
   // One word may be missing (a long name), but never a word that makes it another exercise (27 Dec 2026: "Weighted pull
   // ups" was read under "Pull ups, 3 sets to failure" too).
   var DISTINCT = /^(?:weighted|assisted|band|banded|negative|decline|incline|single|one|sumo|front|romanian|jefferson|hack|pistol|goblet|deficit|pause|paused|tempo|archer|diamond|wide|close|weight)$/;
+  // R14-13 (28 Dec 2026): nor the movement itself: "Weighted pull ups" (weighted, pull, up) fit "Weighted step up - 3x12 each
+  // side" with only "pull" missing, so the pull-ups report drove the step-up line ("a lighter week, about 15 lb"). The words as
+  // words() leaves them ("presses" → press, "press" → pres, "lunges" → lung).
+  var MOVE = /^(?:pull|push|pres|press|squat|row|curl|rais|raise|step|lung|lunge|dip|deadlift|carry|carri|chin|plank|swing|thrust|bridg|bridge|extension|fly|fli|flye|clean|snatch|jerk|crunch|shrug|rdl|pulldown|pullover|kickback|hing|hinge|twist|rollout|hold|hang|sit|situp|burpee|jump|walk|climb)$/;
   function names(line, ex) { return fit(line, ex) > 0; }
   function fit(line, ex) {  // 2: every word of the exercise in the line; 1: all but one ordinary word; 0: no
     var lw = words(line), ew = words(String(ex || "").replace(/^\s*[A-H]\d\s+/, ""));
     if (!ew.length) return 0;
     var miss = ew.filter(function (w) { return lw.indexOf(w) === -1; });
-    return !miss.length ? 2 : ew.length >= 3 && miss.length === 1 && !DISTINCT.test(miss[0]) ? 1 : 0;
+    return !miss.length ? 2 : ew.length >= 3 && miss.length === 1 && !DISTINCT.test(miss[0]) && !MOVE.test(miss[0]) ? 1 : 0;
   }
   // Planned sets and reps on a line: "5x5", "3x8-10", "4 sets of 6-8", "3 rounds of 10", "work up to a 5x5".
   // 27 Dec 2026 (F12, F10): a number before kg / lb is the weight, not the reps ("3 sets of 34kg for 12 reps" is 3×12;
