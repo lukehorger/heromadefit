@@ -1084,6 +1084,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var t = it.token, k = kind + t;
     if (!(k in r.base)) r.base[k] = ver(planOf(it, kind));
     boxOf(kind)[t] = text;
+    // R8-30 (27 Dec 2026): "Send without rest times?" and "This changes the exercises… Send as new" were about the text
+    // before; a template, Draft next week or a plan put back changes it without typing, and their buttons sent it unchecked.
+    if (kind === "training") { if (r.restAsk) delete r.restAsk[t]; if (r.fixAsk) delete r.fixAsk[t]; }
     try {
       if (hasDraft(it, kind)) localStorage.setItem(dkey(it, kind), JSON.stringify({ text: text, base: r.base[k], at: new Date().toISOString() }));
       else { localStorage.removeItem(dkey(it, kind)); delete r.base[k]; }
@@ -1861,8 +1864,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }
     var box = h("textarea", { class: "plan" + (ON_PLAN_LAYOUT ? " grow" : ""), id: "training-" + t, maxlength: "10000", "aria-label": "Training plan for " + name(it),
       placeholder: "Write or paste their training plan here.", oninput: function (e) { edit(it, "training", e.target.value); btn.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(e.target);
-        if (r.fixAsk && r.fixAsk[t]) { delete r.fixAsk[t]; var fa = document.getElementById("fixask-" + t); if (fa) fa.remove(); }
-        if (r.restAsk && r.restAsk[t]) { delete r.restAsk[t]; var ra = document.getElementById("restask-" + t); if (ra) ra.remove(); } } });  // R7-22: it was about the text before
+        var fa = document.getElementById("fixask-" + t), ra = document.getElementById("restask-" + t);  // R7-22: it was about the text before
+        if (fa) fa.remove(); if (ra) ra.remove(); } });  // R8-30: edit() has cleared them
     box.value = start;
     if (ON_PLAN_LAYOUT) setTimeout(function () { if (box.isConnected) growBox(box); }, 0);
     var btn = h("button", { type: "button", class: "btn solid", text: busy === "training" ? "Sending…" : sent ? "Send as a new plan" : "Send the training plan to " + name(it),
