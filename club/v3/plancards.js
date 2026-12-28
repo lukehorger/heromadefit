@@ -1273,7 +1273,7 @@
       all.forEach(function (l, li) {
         var d = dayLine(l) || (typeof looseDay === "function" ? looseDay(l) : null);  // + "Monday upper intensive" (F3, 27 Dec 2026)
         if (d) { out.push(cur = d); if (brk) Object.defineProperty(cur.lines, "brk", { value: {}, writable: true, configurable: true }); return; }
-        if (!cur) { cur = { name: "Before the week", dow: -1, sub: "", lines: [] }; if (brk) Object.defineProperty(cur.lines, "brk", { value: {}, writable: true, configurable: true }); out.push(cur); }
+        if (!cur) { cur = { name: "Before the week", dow: -1, sub: "", lines: [] }; if (brk) Object.defineProperty(cur.lines, "brk", { value: {}, writable: true, configurable: true }); Object.defineProperty(cur.lines, "intro", { value: true, configurable: true }); out.push(cur); }  // R6-10: the intro's lines (unseen mark)
         if (brk && brk[li]) cur.lines.brk[cur.lines.length] = 1;  // R1-1: the day keeps its own blank-line marks
         cur.lines.push(l);
       });
@@ -3193,6 +3193,10 @@
         if (steps && !brk(i) && !/\d/.test(l) && !knownEx(l) && !(typeof ivOf === "function" && ivOf(l))) { kind[i] = "note"; return; }  // the steps under "The 8 steps of pull ups are"
         steps = false;
         kind[i] = noteKind(l, i === 0) || (raw.restDay ? "note" : "");  // R5-17
+        // R6-10 (27 Dec 2026): in the note before the first day, a long line of prose (more than 12 words) with no sets
+        // ("Week 1, strength base. Keep 1-2 reps in the tank on everything this week…") is a note, though it holds a range:
+        // it was a tickable "Week 1" exercise with its own Send. A line there with Tom's sets is still an exercise.
+        if (!kind[i] && raw.intro && l.split(/\s+/).length > 12 && !planOf(l).sets && !(typeof ivOf === "function" && ivOf(l))) kind[i] = "note";
         if (kind[i] === "head" && /\b(?:steps?|cues?|points?|tips?)\b/i.test(l) && !/\d+\s+(?:rounds?|sets?)/i.test(l)) steps = true;
       });
       if (blocks) {
