@@ -7,6 +7,7 @@
 //   every rep in a range (6-8) but not its top, not Hard → aim for the top of the range (same weight)
 //   every rep done with reps in the tank (RIR 2+, Easy, or above plan) → up: +5 lb / +2.5 kg, or a rep more each set
 //   every rep done but close to failure (RIR 0-1, or Hard) → same weight again
+//   every rep done, no RIR and no effort given → same weight again (R9-22: said so, not "close to failure")
 // Each changed line keeps Tom's words and gets " — this week: …" added (a second draft replaces that part). Lines with
 // no report (or warm-ups, cool-downs, runs and timed holds) stay as they are. Nothing goes to the client until he taps
 // Send (coach_send with via 'draft'); "Put it in the plan box" moves it to his normal training plan box instead.
@@ -14,6 +15,11 @@
 // rep target. "5 sets till failure perfect pull ups" → "beat 36 total reps" (last: 9, 8, 7, 6, 6 = 36 reps, before 33);
 // "2x20 with barbell 1xAMRAP with 95lbs" → the 2x20 by the usual rules at its own weight, then "max set: beat 9 reps at
 // 95 lb". Tom's numbers stay as he wrote them; a lighter load only ever comes from pain or the planned sets.
+// R9-9 (27 Dec 2026): a line whose number after "x" is a distance or calories ("Farmer carry 4 x 40 m", "Sled push 4 x 20
+// yards", "Row 5 x 500 m") has no rep target on the client's card (plancards.js planOf, R8-24), so it is left as it is
+// (pain still says go lighter), never "55 lb (up from 50)" or "one more rep each set". Where plancards.js is loaded (the
+// coach page loads it first), the rep target is read with its own planOf; without it (the rules' node test), a copy of
+// planOf's unit list.
 (function (g) {
   "use strict";
   // On/off switches (27 Dec 2026; set false and bump ?v= to switch one off):
@@ -59,10 +65,14 @@
   // "6x 100lb sandbag" has no sets×reps); timed holds ("3x30 sec", "3 rounds of 30 second …") stay as they are.
   var NOT_WT = "(?!\\d|\\.\\d|\\s*(?:kgs?|kilos?|lbs?|pounds?)\\b|\\s*%)";
   var TIMED = /^\s*-?\s*(?:seconds?|secs?|s|minutes?|mins?)\b/i;
+  // R9-9: the units after "4 x 40" that make it no rep target, as plancards.js planOf has them (R8-24).
+  var DIST = /^\s*(m|metres?|meters?|km|kms|k|yds?|yards?|mi|miles?|ft|feet|cals?|calories|kcals?)\b/i;
   function planned(line) {
-    var m = new RegExp("(\\d+)\\s*[x×]\\s*(\\d+)(?:\\s*[-–]\\s*(\\d+))?" + NOT_WT, "i").exec(line), sets, lo, hi;
+    var m = new RegExp("(\\d+)\\s*[x×]\\s*(\\d+)(?:\\s*[-–]\\s*(\\d+))?" + NOT_WT, "i").exec(line), sets, lo, hi, dist = "";
     if (m) {
       if (TIMED.test(line.slice(m.index + m[0].length))) return null;  // a timed hold
+      var du = DIST.exec(line.slice(m.index + m[0].length));
+      if (du) dist = m[1] + " x " + m[2] + (m[3] ? "-" + m[3] : "") + " " + du[1];  // R9-9: "4 x 40 m"
       sets = m[1]; lo = m[2]; hi = m[3];
     } else if ((m = /(\d+)\s*(?:sets?|rounds?)\s*of\b/i.exec(line))) {
       var tail = line.slice(m.index + m[0].length), t = new RegExp("^\\s*(?:an?\\s+)?(?:\\d+(?:\\.\\d+)?\\s*(?:kgs?|kilos?|lbs?|pounds?)\\b\\s*)?(?:for\\s+)?(\\d+)(?:\\s*[-–]\\s*(\\d+))?" + NOT_WT, "i").exec(tail);
@@ -74,7 +84,22 @@
     lo = parseInt(lo, 10); hi = hi ? parseInt(hi, 10) : lo;
     var out = { sets: parseInt(sets, 10), lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
     Object.defineProperty(out, "end", { value: m.index + m[0].length + (t ? t.index + t[0].length : 0) });  // where the numbers end (F34)
+    if (dist) Object.defineProperty(out, "dist", { value: dist });  // R9-9: a distance, not reps
     return out;
+  }
+  // R9-9: the client page's own plan readers (plancards.js, through HMFPlan's read hook, as its liveFlags does), made once.
+  // null without plancards.js. Reads only.
+  var RD;
+  function reader() {
+    if (RD === undefined) { RD = null; try { if (g.HMFPlan) g.HMFPlan(function () { return null; }, { read: function (x) { RD = x; } }); } catch (e) { RD = null; } }
+    return RD && typeof RD.planOf === "function" ? RD : null;
+  }
+  // R9-9: no rep target on the client's card for this line (a distance, calories, or a hold): planOf's own answer when
+  // plancards.js is loaded, else the distance planned() saw.
+  function noTarget(line, pl) {
+    var r = reader(), rp, read = r && r.planOf;  // a call to plancards.js's own reader, not a copy of it (test-f40-numbers-flags.js)
+    if (read) { try { rp = read(line); } catch (e) { rp = null; } }
+    return rp ? !rp.plan || !!rp.kind : !!pl.dist;
   }
   // F34: an AMRAP / to-failure line, as the client's page reads it (plancards.js amrapOf). → {how "all" | "last" |
   // "extra", sets (the line's set count)} or null. "all": every set ("5 sets till failure", "2 sets of chair dips to
@@ -202,6 +227,10 @@
       older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { prev = x; return true; } return false; });
       var x = hit.it, s = sets(x.did), ex = short(x.name);
       if (!s) { changes.push({ kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" }); return line; }
+      // R9-9: a distance (or anything else the client's card logs with no rep target) isn't reps to add to or weight to raise.
+      if (pl && !x.pain && !(fl && fl.how === "all") && noTarget(bare, pl)) {
+        changes.push({ kind: "none", ex: ex, why: (pl.dist ? pl.dist + " is a distance, not reps" : "no rep target on their card") + "; left as it is · last: " + x.did }); return line;
+      }
       // F34: the max-effort sets on their own: their reps, the total, and last time's total.
       var maxTxt = "", maxSay = "";
       if (fl) {
@@ -209,12 +238,16 @@
         var nPlan = fl.how === "all" ? 0 : fl.how === "last" ? Math.max(0, fl.sets - 1) : fl.sets;
         var mx = ps.slice(nPlan), pmx = pp ? pp.slice(nPlan) : [], sum = function (a) { return a.reduce(function (t, r) { return t + r.r; }, 0); };
         var tot = sum(mx), ptot = sum(pmx), mw = mx.length ? mx[0].w : 0, mu = mx.length ? mx[0].unit : "";
-        maxTxt = mx.length ? (mx.length > 1 ? mx.map(function (r) { return r.r; }).join(", ") + " = " + tot + " reps" : tot + " reps") + (mw ? " at " + fmt(mw, mu) : "") + (ptot ? " (before " + ptot + ")" : "") : "";
-        maxSay = mx.length ? "beat " + tot + (mx.length > 1 ? " total reps" : " reps") + (mw ? " at " + fmt(mw, mu) : "") : "";
+        // R9-21 (27 Dec 2026): an AMRAP circuit with a time cap is logged as rounds ("AMRAP 12 min: 5 pull ups" → "6 rounds",
+        // plancards.js amrapRounds, R6-12): "beat 6 rounds", not "beat 6 reps". The report says "rounds" (its setsText),
+        // and a reader that offers amrapRounds is asked too (a weighted round reads "20 lb × 6", with no word).
+        var rd = reader(), byRounds = /\brounds?\b/i.test(x.did) || !!(rd && typeof rd.amrapRounds === "function" && rd.amrapRounds(bare)), what = byRounds ? "rounds" : "reps";
+        maxTxt = mx.length ? (mx.length > 1 ? mx.map(function (r) { return r.r; }).join(", ") + " = " + tot + " " + what : tot + " " + what) + (mw ? " at " + fmt(mw, mu) : "") + (ptot ? " (before " + ptot + ")" : "") : "";
+        maxSay = mx.length ? "beat " + tot + (mx.length > 1 ? " total " : " ") + what + (mw ? " at " + fmt(mw, mu) : "") : "";
         if (fl.how === "all") {
           if (!mx.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return line; }
           var fsay = x.pain ? (mw ? "go lighter (about " + fmt(round(mw * 0.9, mu), mu) + ") and stop if it hurts; tell me how it feels" : "an easier version or fewer reps, and stop if it hurts; tell me how it feels") : maxSay;
-          changes.push({ kind: x.pain ? "pain" : "max", ex: ex, why: (x.pain ? "pain flagged: " + x.pain + " · " : "sets to failure, judged by their total · ") + "last: " + maxTxt });
+          changes.push({ kind: x.pain ? "pain" : "max", ex: ex, why: (x.pain ? "pain flagged: " + x.pain + " · " : byRounds ? "AMRAP, judged by the rounds done · " : "sets to failure, judged by their total · ") + "last: " + maxTxt });
           return bare + " — this week: " + fsay;
         }
         // "last" / "extra": the planned sets by the usual rules, at their own weight; the max set apart.
@@ -255,7 +288,10 @@
         else say = "one more rep each set";
         why = "every rep done with reps to spare";
       } else {
-        kind = "hold"; say = s.w ? "stay at " + fmt(s.w, s.unit) + ", same reps" : "same again"; why = "every rep done, but close to failure";
+        // R9-22 (27 Dec 2026): "close to failure" only when the report says so (RIR under 2, or Hard); with no RIR and no
+        // effort given, the reason says that instead.
+        kind = "hold"; say = s.w ? "stay at " + fmt(s.w, s.unit) + ", same reps" : "same again";
+        why = (avg != null && avg < 2) || x.eff === "Hard" ? "every rep done, but close to failure" : avg == null && !x.eff ? "every rep done (no RIR or effort given)" : "every rep done";
       }
       if (maxSay) { say += "; max set: " + maxSay; did += "; max set " + maxTxt; }
       changes.push({ kind: kind, ex: ex, why: why + " · last: " + did });
