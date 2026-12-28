@@ -198,6 +198,35 @@
   var LIFTS = /\b(?:deadlifts?|rdls?|sldls?|bench\s+press(?:es)?|(?:overhead|military|push|strict)\s+press(?:es)?|ohp|hip\s+thrusts?|good\s*mornings?|(?:power|hang|squat|muscle)\s+cleans?|clean\s*(?:and|&)\s*(?:jerk|press)|snatch(?:es)?|(?:push|split)\s+jerks?|zerchers?)\b/i;
   var SQUAT = /\bsquats?\b/i, BW_SQUAT = /\b(?:air|bodyweight|body[\s-]?weight|bw|pistol|jump(?:ing)?|sissy|shrimp|cossack|wall|prisoner|frog|split|bulgarian)\s+squats?\b|\bsquat\s+(?:jumps?|holds?|thrusts?)\b/i;
   function loaded(line) { var l = String(line || ""); return LOADED.test(l) || LIFTS.test(l) || (SQUAT.test(l) && !BW_SQUAT.test(l)); }
+  // R11-21 (28 Dec 2026): the one weight Tom wrote for the planned sets ("Dumbbell row 3x10 each side, 40 lb", "Back squat
+  // 5x5 at 185 lb") → {v, u, at}, or null (none, two, or the weight of an AMRAP set after the planned ones). The client
+  // page's own reader (plancards.js wtOf) where the read hook offers it; else the same rule in short: a number with kg / lb
+  // that isn't a cap ("no more than 25kg") or a change ("add 5 lb", "5 lb heavier").
+  var WT_ANY = /(\d+(?:\.\d+)?)\s*(kgs?|kilos?|lbs?|lba|pounds?)\b/gi;
+  function planWeight(line, end, fl) {
+    var r = reader(), w = null, s = String(line || "");
+    if (r && typeof r.wtOf === "function") {
+      try { w = r.wtOf(s); } catch (e) { w = null; }
+      if (!w || w.n !== 1) return null;
+    } else {
+      var m, found = {}, first = null;
+      WT_ANY.lastIndex = 0;
+      while ((m = WT_ANY.exec(s))) {
+        var before = s.slice(Math.max(0, m.index - 32), m.index), after = s.slice(m.index + m[0].length);
+        if (/\b(?:no more than|up to|under|less than|max(?:imum)?|at most)\s*(?:of\s+)?$/i.test(before)) continue;
+        if (/\b(?:add(?:ing)?|drop(?:ping)?|increase|decrease|reduce|lower|subtract|(?:go|move|step|jump|come)\s+(?:up|down)|bump(?:\s+(?:it\s+)?(?:up|down))?|(?:up|down)\s+by)\s+(?:(?:by|another|an?\s+extra|extra|only|just)\s+)*$/i.test(before) ||
+          /^\s*(?:more|heavier|lighter|less|extra|off)\b/i.test(after)) continue;
+        var u = /^k/i.test(m[2]) ? "kg" : "lb", v = parseFloat(m[1]);
+        if (!(v > 0 && v <= 1000)) continue;
+        found[v + " " + u] = 1;
+        if (!first) first = { v: v, u: u, at: m.index };
+      }
+      if (!first || Object.keys(found).length !== 1) return null;
+      w = first;
+    }
+    if (fl && fl.how === "extra" && end > 0 && w.at >= end) return null;  // the AMRAP set's own weight
+    return { v: w.v, u: w.u === "kg" ? "kg" : "lb", at: w.at };
+  }
   // R11-37 (28 Dec 2026): the sets judged, as "40 lb × 15; 34 lb × 20" when their weights differ (perSet's [{w, unit, r}]),
   // else null. The 'last:' note said "15, 20 at 34 lb": every set at the last group's weight.
   function byWeight(list) {
@@ -323,6 +352,7 @@
     var out = lines.map(function (line, k) {
       var hd = heading(line); if (hd >= 0) day = hd;
       var bare = line.replace(TAG, ""), pl = planLine(bare), fl = failure(bare, pl);
+      var plEnd = pl ? pl.end || 0 : 0;  // where Tom's planned numbers end (pl is narrowed to the planned sets below)
       // R10-16: an AMRAP heading the card logs as rounds is one all-out effort ("As many rounds as possible in 10 minutes:"
       // has no AMRAP word for the rule above).
       if (!fl && heads[k] && ON_FAILURE) fl = { how: "all", sets: 0 };
@@ -388,6 +418,20 @@
       var grp = sw && sw.length === s.reps.length ? byWeight(sw) : null;  // R11-37
       var did = (grp || s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : kit ? " reps (no weight logged)" : " reps")) + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
       var all = s.reps.length >= pl.sets && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; });
+      // R11-21 (28 Dec 2026): the weight in the suggestion is in the unit Tom wrote ("185 lb", not "85 kg": the client's kg is
+      // converted to his unit's plate step, and within half a step of his weight it is his), and when it isn't his weight the suggestion says so
+      // ("stay at 45 lb (what you lifted, the plan said 40)"), so the card's text and its "Coach Tom:" weight don't disagree
+      // unexplained. The note's "last:" stays as the client logged it.
+      var pw = s.w ? planWeight(bare, plEnd, fl) : null, was = "";
+      if (pw) {
+        if (s.unit !== pw.u) {
+          var cw = pw.u === "kg" ? s.w * 0.45359 : s.w * 2.20462;
+          s.w = Math.abs(cw - pw.v) < (pw.u === "kg" ? 1.25 : 2.5) ? pw.v : round(cw, pw.u);
+          s.unit = pw.u;
+        }
+        if (Math.abs(s.w - pw.v) > 1e-9) was = String(Math.round(pw.v * 10) / 10);
+      }
+      var atW = s.w ? fmt(s.w, s.unit) + (was ? " (what you lifted, the plan said " + was + ")" : "") : "";
       var top = all && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.hi; });
       var avg = s.rir.length ? s.rir.reduce(function (a, b) { return a + b; }, 0) / s.rir.length : null;
       var room = avg != null ? avg >= 2 : x.eff === "Easy" || (x.eff !== "Hard" && !!x.above);
@@ -405,23 +449,23 @@
           why = "below plan two reports running";
         } else {
           kind = "hold";
-          say = s.w ? "stay at " + fmt(s.w, s.unit) + " and get every rep" : kit ? "same weight, aim for every rep" : "same again, aim for every rep";
+          say = s.w ? "stay at " + atW + " and get every rep" : kit ? "same weight, aim for every rep" : "same again, aim for every rep";
           why = "below plan" + (x.below ? " (" + x.below + ")" : "");
         }
       } else if (!top && pl.hi > pl.lo && x.eff !== "Hard" && !(avg != null && avg < 1)) {  // in a range, not at its top yet
         kind = s.w || kit ? "hold" : "up";
         var topR = "aim for the top of the range (" + pl.hi + ") each set";  // R10: not "8 reps" (read back as the target)
-        say = s.w ? "stay at " + fmt(s.w, s.unit) + " and " + topR : kit ? "same weight, " + topR : topR;
+        say = s.w ? "stay at " + atW + " and " + topR : kit ? "same weight, " + topR : topR;
         why = "every rep in the range; the top of it next";
       } else if (room && top) {
         kind = "up";
-        if (s.w) { var up = s.w + (s.unit === "kg" ? 2.5 : 5); say = fmt(up, s.unit) + " (up from " + (Math.round(s.w * 10) / 10) + ")"; }
+        if (s.w) { var up = s.w + (s.unit === "kg" ? 2.5 : 5); say = fmt(up, s.unit) + " (up from " + (Math.round(s.w * 10) / 10) + (was ? ", the plan said " + was : "") + ")"; }
         else say = kit ? "add a little weight, and log it in the weight box" : "one more rep each set";
         why = "every rep done with reps to spare";
       } else {
         // R9-22 (27 Dec 2026): "close to failure" only when the report says so (RIR under 2, or Hard); with no RIR and no
         // effort given, the reason says that instead.
-        kind = "hold"; say = s.w ? "stay at " + fmt(s.w, s.unit) + ", same reps" : kit ? "same weight, same reps" : "same again";
+        kind = "hold"; say = s.w ? "stay at " + atW + ", same reps" : kit ? "same weight, same reps" : "same again";
         why = (avg != null && avg < 2) || x.eff === "Hard" ? "every rep done, but close to failure" : avg == null && !x.eff ? "every rep done (no RIR or effort given)" : "every rep done";
       }
       if (maxSay) { say += "; all-out set: " + maxSay; did += "; max set " + maxTxt; }  // R10: "max set" is the page's AMRAP word
