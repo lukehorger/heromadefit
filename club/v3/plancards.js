@@ -831,7 +831,7 @@
   // doesn't pass the field on yet): the same first line within UPDATE_DAYS, the same number of exercise lines (an update
   // resends the day's whole card list, "not done" lines included, so a 3-exercise morning and a 5-exercise afternoon
   // under one date are two workouts) and at least half the exercise names in common (an "A1 " superset tag left off).
-  var REPLACES_FROM = Date.parse("2026-12-28T00:00:00-10:00");
+  var REPLACES_FROM = Date.parse("2027-01-04T00:00:00-10:00");  // R4-12: a week of overlap so pages loaded before 27 Dec ~2:25 p.m. (no "replaces") still have updates recognised
   function reportNames(m) {
     var out = [];
     String(m.text || "").split("\n").forEach(function (l) {
