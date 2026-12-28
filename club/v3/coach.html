@@ -416,12 +416,12 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261227f40"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="plancards.js?v=20261228r13"></script>
+<script src="plancards.js?v=20261228doms"></script>
 <script src="tomfeat.js?v=20261225t2"></script>
 <script src="seenreply.js?v=20261225t1"></script>
 <script src="checkin.js?v=20261227r5"></script>
 <script src="weightchart.js?v=20261227r6"></script>
-<script src="draftweek.js?v=20261228r13"></script>
+<script src="draftweek.js?v=20261228r14"></script>
 <script src="weekview.js?v=20261228r11"></script>
 <script src="logas.js?v=20261228r12"></script>
 <script src="draftnotes.js?v=20261227low"></script>
@@ -1482,7 +1482,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var order = { pain: 0, video: 1, reply: 2, below: 3, note: 4, quiet: 5, above: 6 }, icon = { pain: "⚠", video: "🎥", reply: "✉", below: "⬇", note: "📝", quiet: "❚❚", above: "⬆" }, rows = [], who = 0;
     var snip = function (t) { t = String(t).replace(/\s+/g, " ").trim(); return "“" + (t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, "") + "…" : t) + "”"; };
     r.items.forEach(function (it) {
-      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).filter(function (x) { return x.kind in order; }).sort(function (a, b) { return order[a.kind] - order[b.kind]; })[0];
+      // R14-5 (28 Dec 2026): a Pain box entry outranks a note that reads as pain (fromNote), for a client and across clients.
+      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).filter(function (x) { return x.kind in order; }).sort(function (a, b) { return order[a.kind] - order[b.kind] || (a.fromNote ? 1 : 0) - (b.fromNote ? 1 : 0); })[0];
       var tw = toWatch(it);
       var aw = awaiting(it);  // D2: a message waiting for his reply
       var also = null;
@@ -1494,7 +1495,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (sg || tw.length) who++;
     });
     if (!rows.length) return null;
-    rows.sort(function (a, b) { return order[a.sg.kind] - order[b.sg.kind] || (a.sg.at < b.sg.at ? 1 : -1); });
+    rows.sort(function (a, b) { return order[a.sg.kind] - order[b.sg.kind] || (a.sg.fromNote ? 1 : 0) - (b.sg.fromNote ? 1 : 0) || (a.sg.at < b.sg.at ? 1 : -1); });
     var ago = function (iso) { return agoWord(iso, new Date()); };
     return h("div", { class: "win needs" }, [h("h2", { text: "NEEDS A LOOK · " + who }),  // the number of clients
       h("p", { class: "note ph-hide", style: "margin:0 0 6px", text: "Who to reply to first, from their messages and workout reports. ✓ Handled clears a row; so does your reply to their message, or a new plan after a report. Form videos stay here until you've watched them." }),

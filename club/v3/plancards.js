@@ -1093,9 +1093,52 @@
   // tapping Pain. A note that names a joint, the back or the neck (not "shoulder width", "knee height", "hip thrust"), or
   // uses a pain word, counts as pain everywhere pain counts (Needs a look, the card's pain pill, the report card, Their
   // training, Progress); the words stay theirs.
-  var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable)\b/i;
+  var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable|sore(?:ness)?|gave\s+out|grind\w*|flar(?:e|ed|es|ing)[\s-]*ups?)\b/i;
   var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b(?![\s-]+(?:width|wide|height|high|level|distance|apart|press(?:es)?|thrusts?|hinges?|raises?|straps?|wraps?|sleeves?|circles?|rolls?|dislocates?|taps?|bridges?)\b)/i;
-  function notePain(t) { t = String(t || ""); return !!t && (NOTE_HURT.test(t) || NOTE_BODY.test(t)); }
+  // R14-5 (28 Dec 2026): a form note isn't pain. Tom's own cue ("squeeze core to stop rib flare": "Ribs flared a bit on the
+  // last set", "core tight, no rib flare", "rib cage down", "knees caved a little"), nor a body part named only to say it
+  // felt good ("shoulders felt good", "back felt strong": NOTE_OK after it). A hurt word still counts ("rib pain when
+  // flaring"), and so does any other body word in the same note.
+  // R15-1, R15-10 (28 Dec 2026): R14-5 hid real pain. The rib/knee cue is for ribs and knees only ("Lower back flared up",
+  // "my back caved in" count), "flared up"/"flare-up", sore, "gave out" and grinding are hurt words, and the "felt good" or
+  // form-cue pass holds only when the rest of that clause has no contrast or complaint ("Knee felt fine until set 4 then
+  // it gave out", "better but still sore", "okay but grinding", "Knee caved and felt unstable" count). A few filler words
+  // may sit before the cue ("Ribs were flaring", "Knees kept caving"), a run of body parts may share one "felt good"
+  // ("Knees and hips felt good"), and "no pain", "pain free", "didn't hurt" aren't pain when nothing else in the note
+  // contrasts. When unsure it counts: a missed pain note is worse than an extra look for Coach Tom.
+  var NOTE_OK = /^\s+(?:(?:felt|feel|feels|feeling|were|was|are|is|stayed|stays?)\s+)?(?:really\s+|very\s+|pretty\s+|so\s+|super\s+|totally\s+)?(?:good|fine|great|strong|solid|better|ok|okay|stable|happy)\b(?!-)/i;
+  var NOTE_FILL = "(?:(?:were|was|are|is|kept|keeps|keep|still|started|starting|a\\s+bit|a\\s+little|slightly|just|both)\\s+)*";
+  var NOTE_RIB = new RegExp("^[\\s-]+" + NOTE_FILL + "(?:flar(?:e|ed|es|ing)\\b(?![\\s-]*ups?\\b)|cage\\s+(?:(?:stayed|stays|stay|staying|was|is|kept)\\s+)?(?:down|tucked|in)\\b)", "i");
+  var NOTE_KNEE = new RegExp("^[\\s-]+" + NOTE_FILL + "cav(?:e|ed|es|ing)\\b", "i");
+  var NOTE_BUT = /\b(?:but|until|till|then|except|still|though|although|at\s+first|after\s+that|later|now|not|sore|tight|tender|stiff|achy|off|weird|gave\s+out|grind\w*|unstable|cranky|bruis\w*|locked|wonky|funny|iffy|unsure)\b/i;
+  var NOTE_NONE = /\b(?:(?:no|zero|without)\s+(?:\w+\s+)?(?:pain|discomfort|issues?|problems?)(?:\s+(?:in|on|with|from|at)\s+(?:(?:my|the|either|both|left|right)\s+)*\w+)?|pain[\s-]*free|(?:didn'?t|did\s+not|doesn'?t|does\s+not|don'?t|wasn'?t|was\s+not)\s+hurt)\b/gi;
+  // Luke, 28 Dec 2026 ("No, only real pain"): soreness in muscles or from a workout is normal training soreness, not pain
+  // ("squat muscles too sore", "Back a little sore from the pull workout", "legs sore after leg day"). A joint or other
+  // body word still counts on its own ("shoulder sore from bench", "knee still sore", "Elbow is sore").
+  var NOTE_DOMS = /\b(?:(?:my\s+|the\s+)?(?:(?:squat|pull|push|leg|arm|upper[\s-]body|lower[\s-]body)\s+)?(?:muscles?|glutes?|quads?|hamstrings?|hams|calves|calf|lats|pecs|chest|biceps|bis|triceps|tris|traps|delts|abs|obliques|core|legs|arms|forearms|posterior\s+chain)\b[^.!;\n]{0,25}?\bsore(?:ness)?|(?:(?:a\s+)?(?:little|bit|slightly|kinda|kind\s+of|pretty|very|too|so|really)\s+)*sore(?:ness)?\s+(?:from|after)\s+(?:the\s+|my\s+|yesterday'?s\s+|last\s+|this\s+|that\s+|today'?s\s+)?(?:[\w-]+\s+){0,2}?(?:workout|session|training|lifting|lifts?|pulls?|push(?:es)?|legs?|leg\s+day|squats?|deadlifts?|bench|day|run|class|program))\b/gi;
+  function notePain(t) {
+    t = String(t || "");
+    if (!t) return false;
+    t = t.replace(NOTE_DOMS, " ");  // training soreness is not pain (above)
+    if (!NOTE_BUT.test(t)) t = t.replace(NOTE_NONE, " ");  // R15-10: "Shoulder felt good, no pain"
+    if (NOTE_HURT.test(t)) return true;
+    var re = new RegExp(NOTE_BODY.source, "gi"), at = new RegExp("^(?:" + NOTE_BODY.source + ")", "i"), m;
+    while ((m = re.exec(t))) {
+      var rest = t.slice(m.index + m[0].length), ok = null, j;
+      if (/^ribs?$/i.test(m[0])) ok = NOTE_RIB.exec(rest);
+      else if (/^knees?$/i.test(m[0])) ok = NOTE_KNEE.exec(rest);
+      if (!ok) {  // "Knees and hips felt good": skip the other body parts sharing the "felt good"
+        var run = rest, k;
+        while ((k = /^\s*(?:,|and|&|\/)\s*(?:(?:my|the|both|left|right)\s+)*/i.exec(run)) && at.test(run.slice(k[0].length))) run = run.slice(k[0].length + at.exec(run.slice(k[0].length))[0].length);
+        var o = NOTE_OK.exec(run);
+        if (o) ok = { index: 0, 0: rest.slice(0, rest.length - run.length) + o[0] };
+      }
+      if (!ok) return true;
+      j = rest.slice(ok[0].length).search(/[.!;\n]/);
+      if (NOTE_BUT.test(j < 0 ? rest.slice(ok[0].length) : rest.slice(ok[0].length, ok[0].length + j))) return true;
+    }
+    return false;
+  }
   // Which plan days get the check-in and "Send workout report" (R1-16 → R2-1 → R3-1 → R4-2, one rule): a day with
   // exercise cards always does (a one-day plan with no name too). A day with no cards does when it has a name (a weekday,
   // "Day 2") and its heading (name and the rest of it) has no rest word: "Wednesday: Easy run", "Saturday:" + "Judo class
@@ -1259,6 +1302,7 @@
       emptyReport: emptyReport,  // R12-21: weekview.js's workouts
       tidyName: tidyName,  // R12-10, R12-20: Draft next week's names, as the report names them
       warmOf: warmOf,  // R13-7 (28 Dec 2026): the warm-up sets a line declares, for draftweek.js
+      warmRows: warmRows,  // R14-1 (28 Dec 2026): which logged rows are warm-ups, for draftweek.js
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
       dayPlanned: dayPlanned, restLine: restLine,
       // R9 (27 Dec 2026, for Draft next week): an AMRAP circuit's rounds, so "20 lb × 6" on one is judged as rounds.
@@ -1689,6 +1733,9 @@
       var ivn = /^\d+\s*[x×]\s*\d+\s*(?:s|secs?|seconds?)?\s+on\s*,?\s*\d+\s*(?:s|secs?|seconds?)?\s+off\s+([a-z].*?)[.\s]*$/i.exec(c.line);
       if (ivn) return ivn[1].charAt(0).toUpperCase() + ivn[1].slice(1) + " intervals";
       var nm = first.replace(/^(?:the|an?)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/[.\s]+$/, "") || first;  // "2 sets of chair dips…" → "Chair dips…"
+      // R14-21 (28 Dec 2026): a lift line that declares its warm-up sets with no comma ("Bench press 2 warm-up sets then 3x8 at
+      // 135 lb") is named up to the count, so it isn't read as a warm-up line by its name (noFlags): flagged and drafted.
+      nm = nm.replace(/[\s,;:–-]+(?:with\s+|do\s+)?(?:\d|one|two|three|four|five)(?:\s*(?:[-–]|to|or)\s*(?:\d|one|two|three|four|five))?\s+warm[\s-]?up\s+sets?\b.*$/i, "") || nm;
       // R11-8: a trailing clause that isn't the exercise ("3 sets of 6 pull ups and before you drop, …" → "Pull ups"; "a deadhang
       // and for 3 rounds of 30 seconds practice …" → "Deadhang").
       nm = nm.replace(/\s+and\s+(?:before|for\s+\d+\s+(?:rounds?|sets?))\b.*$/i, "") || nm;
@@ -2425,13 +2472,39 @@
       var xFrom = pl.rows > (pl.planSets || 0) && pl.planSets > 0 && (ex.amrap === "extra" || pl.extra > 0) ? pl.planSets : 99;  // R9-8: a back-off set too
       // R10-20 (27 Dec 2026): a back-off or drop set takes none of the working weight (only Tom's own weight for it), and its
       // own count is its target ("then 1 back-off set of 12").
+      // R15-11 (28 Dec 2026): on a line with warm-up sets (ex.warm, "2-3 warm up sets working up to a 5x5"), a row below a
+      // warm-up shows Coach Tom's planned reps and the heaviest weight above, never the warm-up's (after 45×5 and 55×3 the
+      // rows below showed 3 reps, so quick ticks logged the working sets as 3s: "Below plan" and a "hold" draft). A row
+      // above is a warm-up when it lies past the card's own rows, misses the planned reps, or is lighter than the heaviest
+      // row above. → null off such lines (the set above, as before), else {r, w}: the nearest working row's reps and weight.
+      function warmHint(j) {
+        if (!ex.warm || !(ex.planSets > 0) || j >= xFrom) return null;
+        var b = String(repsHint || "").split(/[-–]/).map(Number).filter(function (n) { return n > 0; });
+        if (!b.length) return null;
+        var lo = Math.min.apply(null, b), hi = Math.max.apply(null, b), past = rows.length - Math.max(+ex.planSets || 0, +ex.warmRows || 0);
+        var lbOf = function (r) { var v = parseFloat(String(r.w || "").trim()); return v > 0 ? (r.u === "kg" ? v * 2.2046 : v) : 0; };
+        var top = 0, topK = -1, k, any = false, out = { r: "", w: "" };
+        for (k = 0; k < j; k++) if (lbOf(rows[k]) > top) { top = lbOf(rows[k]); topK = k; }
+        for (k = j - 1; k >= 0; k--) {
+          var r = rows[k], n = parseFloat(String(r.r || "").trim()), w = lbOf(r);
+          if (!(n > 0) && !w) continue;
+          if (k < past || (n > 0 && (n < lo || n > hi)) || (w > 0 && w < top)) { any = true; continue; }
+          if (!out.r && n > 0) out.r = String(r.r).trim();
+          if (!out.w && w > 0) out.w = wShow(r);
+        }
+        if (!any) return null;
+        if (!out.w && topK >= 0) out.w = wShow(rows[topK]);
+        return out;
+      }
       function weightAbove(j) {
         if (j >= xFrom && pl.xDown && xw) return above(j, "w") && j > xFrom ? above(j, "w") : convW(xw.b);
         if (j >= xFrom && pl.xDown) return twLate ? tomWeight(j) : "";
+        var wh = warmHint(j);
+        if (wh) return wh.w || tomWeight(j) || lastWeight(j);
         return (j >= xFrom && twLate && tomWeight(j)) || above(j, "w") || tomWeight(j) || lastWeight(j);
       }
       // Like Hevy (Luke, 22 Dec 2026): each set shows the set above (weight, reps, RIR) and ticking takes it as is.
-      function repsShown(j) { return j >= xFrom ? pl.xReps || "" : above(j, "r") || repsHint; }
+      function repsShown(j) { var wh = j >= xFrom ? null : warmHint(j); return j >= xFrom ? pl.xReps || "" : wh ? wh.r || repsHint : above(j, "r") || repsHint; }
       function repsFill(shown) { var m = /^(\d+)(?:\s*[-–]\s*\d+)?$/.exec(String(shown || "").trim()); return m ? m[1] : ""; }
       // R2-6: a countdown that ends after a redraw: fill in set j's seconds on the card on screen and tick it there. With no
       // such card on screen, the log kept on the phone takes the set and the page redraws.
@@ -2453,10 +2526,11 @@
         if (opts.redraw) opts.redraw();
       }
       var refs = [];
-      function hints() { refs.forEach(function (x, j) { x.w.placeholder = weightAbove(j) || "–"; x.r.placeholder = repsShown(j) || "–";
+      function hints() { refs.forEach(function (x, j) { if (!rows[j]) return; x.w.placeholder = weightAbove(j) || "–"; x.r.placeholder = repsShown(j) || "–";
         if (x.s && x.s.classList.contains("st-rir")) { x.s.options[0].text = above(j, "rir") || "–"; x.s.value = rows[j].rir || ""; x.s.classList.toggle("ph", !rows[j].rir); } }); }
       function draw() {
         var u = unit();
+        refs.length = 0;  // R15-9 (28 Dec 2026): "− Remove set" leaves a row fewer; a stale ref past it made hints() throw on every tick
         grid.replaceChildren.apply(grid, [h("div", { class: "hd", text: "SET" }),
           h("div", { class: "hd" }, [h("button", { type: "button", "aria-label": "Switch pounds and kilograms", text: u.toUpperCase() + " ⇄", onclick: function () { setUnit(u === "lb" ? "kg" : "lb"); } })]),
           h("div", { class: "hd", text: sides ? secs + "/SIDE" : secs }),
@@ -2923,25 +2997,15 @@
       // as "Below plan: did 9, plan 20". Extra sets (a max set, a bonus set) are never above or below plan; nor is a
       // planned last set written as AMRAP ("3x10, last set AMRAP": the first 2 count).
       var nPlan = ex.planSets > 0 ? ex.planSets - (ex.amrap === "last" ? 1 : 0) : 0, rows0 = ex.sets || [];
-      // R12-15 (28 Dec 2026): a line that declares warm-up sets (ex.warm), logged with more rows than its planned sets: the
-      // leading rows lighter than the heaviest logged weight are warm-ups and aren't judged ("45 lb × 5; 55 lb × 3; 75 lb ×
-      // 5, 5, 5, 5, 5" on a 5x5 read "Below plan: did 3").
-      if (ex.warm && ex.planSets > 0) {
+      // R12-15 (28 Dec 2026): a line that declares warm-up sets (ex.warm: "2-3 warm up sets working up to a 5x5"): its
+      // warm-up rows aren't judged ("45 lb × 5; 55 lb × 3; 75 lb × 5, 5, 5, 5, 5" on a 5x5 read "Below plan: did 3").
+      // R14-1, R14-2, R14-18 (28 Dec 2026): which rows are warm-ups is the one rule, warmRows (below), the same for liveFlags
+      // and Draft next week. Rows with no reps aren't sets; an empty weight box is the weight above.
+      if (ex.warm && ex.planSets > 0 && bounds.length) {
         var wl = 0, filled = rows0.filter(function (r) { return parseFloat(String(r.r || "").trim()) > 0; }).map(function (r) {
-          var w = parseFloat(String(r.w || "").trim()); if (w > 0) wl = r.u === "kg" ? w * 2.2046 : w; return { r: r.r, lw: wl }; });  // an empty weight box: the weight above
-        // R13-1, R13-19, R13-7 (28 Dec 2026): warm-ups only when more rows are logged than the card's own (its planned sets and
-        // its AMRAP or back-off rows: ex.warmRows), so a back-off set or a lighter first working set is never cut. With weights:
-        // the leading rows lighter than the heaviest, up to the warm-up sets the line declares ("2-3": 3) even when fewer than
-        // the planned sets are left (45, 55, 65 lb, then 75 lb × 5, 5, 5, 4 is "did 4", not "did 2–4"); with a back-off or
-        // AMRAP row, or no count ("working up to a 5x5"), only the rows past the card's own. With no weights: the declared
-        // count's leading rows past the card's own; with no count, none (the first planned rows, as on any card).
-        var own = Math.max(ex.planSets, +ex.warmRows || 0), past = filled.length - own, wn = ex.warm > 0 ? ex.warm : 0, cut = 0;
-        if (past > 0) {
-          var wTop = Math.max.apply(null, filled.map(function (r) { return r.lw; }));
-          if (wTop > 0) { var lim = wn && own <= ex.planSets ? wn : wn ? Math.min(wn, past) : past; while (cut < lim && filled[cut].lw < wTop) cut++; }
-          else cut = wn ? Math.min(wn, past) : 0;
-          rows0 = filled.slice(cut);
-        }
+          var w = parseFloat(String(r.w || "").trim()); if (w > 0) wl = r.u === "kg" ? w * 2.2046 : w; return { r: r.r, lw: wl }; });
+        var own = Math.max(ex.planSets, +ex.warmRows || 0), cut = warmRows(filled.map(function (x) { return { r: parseFloat(x.r), w: x.lw }; }), nPlan, own, Math.min.apply(null, bounds), Math.max.apply(null, bounds));
+        if (cut > 0 || filled.length > own) rows0 = filled.slice(cut);
       }
       var vals = (ex.planSets > 0 ? rows0.slice(0, nPlan) : rows0).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
       if (!bounds.length || !vals.length) return {};
@@ -3254,7 +3318,7 @@
       var open = function (m) { return now - Date.parse(m.at) < 7 * 86400000 && !dealt(m.at); };
       var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
       var exOf = function (x) { return short(x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, "").toLowerCase(), 32); };
-      var seen = {};
+      var seen = {}, notes = [];
       for (var k = wr.length - 1; k >= 0; k--) {
         if (!open(wr[k])) continue;
         reportItems(wr[k].text).forEach(function (x) {
@@ -3262,9 +3326,13 @@
           // D8: a note that reads as pain ("Lower back felt arched") is pain here too, in their words.
           var t = x.pain ? "pain: " + short(x.pain, 48) + " (" + exOf(x) + ")" : "note: " + short(x.note, 48) + " (" + exOf(x) + ")";
           if (seen[t]) return;  // the same pain in two reports: once, from the newer
-          seen[t] = 1; out.push({ kind: "pain", at: wr[k].at, text: t });
+          seen[t] = 1;
+          // R14-5 (28 Dec 2026): a Pain box entry always comes before a note that reads as pain (fromNote), so the one Needs
+          // a look row a client gets is the pain they tapped, whatever order the report lists them in.
+          if (x.pain) out.push({ kind: "pain", at: wr[k].at, text: t }); else notes.push({ kind: "pain", at: wr[k].at, text: t, fromNote: true });
         });
       }
+      out = out.concat(notes);
       if (lastRep && open(lastRep)) {
         reportItems(lastRep.text).forEach(function (x) {
           if (x.pain || x.notePain) return;  // shown above
@@ -3331,6 +3399,32 @@
       if (!m[1]) { var m2 = WARM_SETS.exec(String(line || "").slice(m.index + m[0].length)); if (!m2 || !m2[1]) return -1; m = m2; }
       var a = nums[String(m[1]).toLowerCase()] || +m[1], b = m[2] ? nums[String(m[2]).toLowerCase()] || +m[2] : 0;
       return Math.max(a, b) || -1;
+    }
+    // R14-1, R14-2, R14-18 (28 Dec 2026): THE warm-up rule, one function for the card's flags (rangeFlags), liveFlags (the
+    // report card, Needs a look, Their training) and Draft next week (draftweek.js has this same text for when plancards.js
+    // isn't loaded; test-r14-luke.js keeps them equal). Rounds 12-14 each patched a corner of three copies; this replaces them.
+    // rows: the logged sets in order [{r: reps, w: weight in lb, 0 for none}]; n: the planned sets judged; own: the card's own
+    // rows (its planned sets and its AMRAP or back-off rows); lo, hi: the planned reps. → how many leading rows are warm-ups.
+    // 1. By weight: a leading row lighter than the heaviest logged weight is a warm-up when it lies beyond the card's own
+    //    rows, and inside them when its reps miss the plan (45, 55, 65 lb × 2, then 75 lb × 5, 5, 5, 4: three warm-ups, "did
+    //    4"); a lighter first working set that fits the plan stays one (45; 55; 70 lb × 5; 75 lb × 5, 5, 5, 5: five sets).
+    // 2. Then, while rows past the card's own are left that weight can't tell apart (no weights, every row at one weight from
+    //    the ticks' auto-fill, a warm-up at the working weight): the planned sets are the run of rows that best fits the plan;
+    //    the rows before it are warm-ups, those after it extra sets. A tie goes to the later run when weight cut nothing (warm-
+    //    ups come first), to the earlier when it did (the rest are extra sets).
+    // The count the line declares ("2-3") is no limit: four warm-ups are four.
+    function warmRows(rows, n, own, lo, hi) {
+      rows = rows || []; own = Math.max(n, own || 0);
+      var len = rows.length, past = len - own, top = 0, cut = 0, best = 0, bad = Infinity, j;
+      if (!(n > 0) || !len) return 0;
+      var miss = function (r) { return r.r < lo || r.r > hi; };
+      for (j = 0; j < len; j++) if (rows[j].w > top) top = rows[j].w;
+      for (j = 0; j < len - 1 && rows[j].w < top; j++) if (j < past || miss(rows[j])) cut = j + 1;
+      for (var off = 0; off <= len - cut - own; off++) {
+        var b = rows.slice(cut + off, cut + off + n).filter(miss).length;
+        if (b < bad || (b === bad && !cut)) { bad = b; best = off; }
+      }
+      return cut + best;
     }
     var WARMUP = /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i, LOOSEN = /\b(?:stretch(?:es|ing)?|mobility|foam[\s-]?roll(?:s|ing|er)?|cool[\s-]?down|warm[\s-]?up|warming\s+up)\b/i;  // R11-42: + "warming up"
     // R10-21 (27 Dec 2026): a warm-up, cool-down or loosening-up line (the lines notLift leaves out of the charts by their
@@ -4303,6 +4397,9 @@
         if (!old || oldSrc.join() === newSrc.join()) { localStorage.setItem(key + "lv", "3"); srcFix(key, raw); return; }
         moveLog(key, oldSrc, newSrc);
         localStorage.setItem(key + "lv", "3m");
+        // R15-22 (28 Dec 2026): stamp today's card sources too, so srcFix (the next fixLog call, several per render) never reads
+        // this log as a groupsV2/groupsV3 one and moves it a second time.
+        localStorage.setItem(key + "src", newSrc.join(","));
       } catch (e) {}
     }
     function clock(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
