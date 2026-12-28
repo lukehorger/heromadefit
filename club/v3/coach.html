@@ -420,6 +420,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="tomfeat.js?v=20261225t2"></script>
 <script src="seenreply.js?v=20261225t1"></script>
 <script src="checkin.js?v=20261226slim"></script>
+<script src="weightchart.js?v=20261227wt"></script>
 <script src="draftweek.js?v=20261227low"></script>
 <script src="weekview.js?v=20261227r4"></script>
 <script src="logas.js?v=20261227r1"></script>
@@ -754,7 +755,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           scheduled: Array.isArray(it.scheduled) ? it.scheduled : [],  // plans waiting to go out (27 Dec 2026, flag scheduled)
           released: Array.isArray(it.released) ? it.released : [],  // scheduled plans that went out lately (27 Dec 2026, D44)
           levels: it.levels && typeof it.levels === "object" ? it.levels : null,  // 27 Dec 2026, egg.js
-          owner: !!it.owner, checkins: Array.isArray(it.checkins) ? it.checkins : [] } : null;  // Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
+          owner: !!it.owner, checkins: Array.isArray(it.checkins) ? it.checkins : [],  // owner: Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
+          weights: Array.isArray(it.weights) ? it.weights : null } : null;  // every weigh-in, for the weight chart (27 Dec 2026, weightchart.js; null: an older script)
       }).filter(Boolean).map(function (o) { return had[o.token] ? Object.assign(had[o.token], o) : o; })  // R1-18
         .sort(function (a, b) { return String(b.card.received_at || "").localeCompare(String(a.card.received_at || "")); });
       r.items.forEach(keepMine);  // a message just sent that this list doesn't have yet stays on screen (D38)
@@ -1698,7 +1700,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("div", { style: "display:grid;gap:18px" }, [
           reportsBox(it),
           messageBox(it),
-          ciOn() ? HMFCheckin.coachBox(h, { checkins: it.checkins, name: name(it), day: r.checkin.day }) : null,  // weekly check-in (25 Dec 2026, flag)
+          ciOn() ? HMFCheckin.coachBox(h, { checkins: it.checkins, weights: it.weights, key: it.token, name: name(it), day: r.checkin.day }) : null,  // weekly check-in (25 Dec 2026, flag)
           dwOn(it) ? dwBox(it) : null,  // Draft next week (25 Dec 2026, flag)
           tpOn() ? tpBox(it) : null,  // plan templates (25 Dec 2026, flag)
           trainingBox(it),
