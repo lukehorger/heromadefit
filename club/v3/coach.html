@@ -915,7 +915,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function allergyNorm(s) {
     return String(s || "").replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   }
-  function namesAllergy(text, terms, joined) {  // → the terms the text names ("peanut butter" names peanuts)
+  // R10-32: pats, when given, gets each term's pattern (term → RegExp source), so allergyHits can take a hit out of the text.
+  function namesAllergy(text, terms, joined, pats) {  // → the terms the text names ("peanut butter" names peanuts)
     var M = (typeof ALLERGY_MAP !== "undefined" && ALLERGY_MAP) || {}, heads = M.compound || [], tails = M.tail || [], guard = M.not_food || [];
     var min = M.joined_min || 4, s = allergyNorm(text);
     var loose = (joined || []).map(function (w) { return allergyNorm(w).replace(/\s+/g, " ").trim(); });
@@ -933,8 +934,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         alts = alts.concat(heads.indexOf(f) !== -1 || lo ? [e + "(?!less|free)[a-z]*"].concat(ies) : ends);
         if (tails.indexOf(f) !== -1 || lo) alts = alts.concat(ends.map(function (x) { return "[a-z]+" + x; }));
       });
-      return alts.length > 0 && new RegExp("(?:^|[^a-z])" + (guard.length ? "(?!(?:" + guard.join("|") + ")(?![a-z]))" : "") +
-        "(?:" + alts.join("|") + ")(?![a-z])", "i").test(s);
+      var re = "(?:^|[^a-z])" + (guard.length ? "(?!(?:" + guard.join("|") + ")(?![a-z]))" : "") + "(?:" + alts.join("|") + ")(?![a-z])";
+      if (pats && alts.length) pats[t] = re;
+      return alts.length > 0 && new RegExp(re, "i").test(s);
     });
   }
   // R7-19 (27 Dec 2026): an item on their list stands for foods: "Nut allergy" for almonds and peanuts, "Vegan" for meat,
@@ -996,7 +998,21 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       g.words.forEach(function (w) { seen[stem(w)] = 1; });
     });
     namesAllergy(low, allergyTerms(a).filter(function (w) { return !ALLERGY_MAP.tags[w] && !seen[stem(w)] && !/^their own words/.test(w); })).forEach(add);
-    return out;
+    // R10-32 (27 Dec 2026): one food named once: a hit that's a whole word of another hit ("pb" in "pb&j", "egg" in "egg
+    // white", "nut" in "tree nuts"; not "meat" in "meatball") is left out, unless the text also names it on its own.
+    var whole = function (w, o) {
+      w = allergyNorm(w).replace(/\s+/g, " ").trim();
+      var b = /ies$/.test(w) && w.length > 4 ? w.slice(0, -3) + "y" : /s$/.test(w) && !/ss$/.test(w) && w.length > 3 ? w.slice(0, -1) : w;
+      var esc = function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "[\\s-]+"); };
+      return new RegExp("(?:^|[^a-z])(?:" + esc(w) + "|" + esc(b) + ")(?:s|es)?(?![a-z])").test(allergyNorm(o));
+    };
+    return out.filter(function (w) {
+      var outer = out.filter(function (o) { return o !== w && whole(w, o) && !whole(o, w); });
+      if (!outer.length || !namesAllergy(low, [w]).length) return true;
+      var rest = low;
+      outer.forEach(function (o) { var p = {}; namesAllergy("", [o], null, p); Object.keys(p).forEach(function (k) { rest = rest.replace(new RegExp(p[k], "gi"), " "); }); });
+      return namesAllergy(rest, [w]).length > 0;
+    });
   }
   // → null when no tick is needed, else {draft: a flagged AI draft that hasn't gone yet, hits: allergy words the text names,
   // text: the plan it's for}
