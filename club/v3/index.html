@@ -304,6 +304,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 .useg button { background: none; border: 0; color: var(--muted); padding: 4px 9px; font: 600 12px var(--mono); cursor: pointer; }
 .useg button.on { background: rgba(255,202,87,.16); color: var(--text); }
 .hint { font: 400 12px/1.4 var(--body); color: var(--muted); margin: 6px 0 0; }
+/* 27 Dec 2026: the small tile at the top right of Profile (egg.js), beside the title. */
+.egg-me { position: relative; }
+.egg-me > div > h1 { padding-right: 58px; }
+.egg-me .egg-tile { top: 0; right: 0; }
 </style>
 </head>
 <body>
@@ -343,6 +347,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="packs.js?v=20261226warm"></script>
 <script src="rankstore.js?v=20261226lr"></script>
 <script src="habit.js?v=20261227mob"></script>
+<script src="egg.js?v=20261227me"></script>
 <script>
 (function () {
   "use strict";
@@ -1464,6 +1469,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     // Daily habit (26 Dec 2026, habit.js; flag habits): its own window at the top of Plan, apart from the day's workout.
     var hbCard = !s.ex && !preview && token && window.HMFHabit ? HMFHabit.card(h) : null;
     if (hbCard) groups.plan = [hbCard].concat(groups.plan);
+    // 27 Dec 2026: a small tile beside the title at the top of Profile, only when the script's reply carried levels
+    // (egg.js; the script sends them for one account only). Not under the tour's example.
+    if (s.levels && !s.ex && window.HMFEgg && groups.me[0]) { groups.me[0] = HMFEgg.wrap(groups.me[0], s.levels, "egg-me"); HMFEgg.warm(s.levels); }
     if (fc.after) { var pl = groups.plan, at = pl.indexOf(weekWin) !== -1 ? pl.indexOf(weekWin) : pl.indexOf(planWin); pl.splice(at + 1, 0, fc.after); }
     // Coach Tom's cooldown packs (25 Dec 2026, packs.js; flag packs): under the plan, for his 1:1 clients with a plan.
     if (hasPlan && !s.ex && window.HMFPacks && window.HMFTom && HMFTom.on("packs") && !preview && token) {
@@ -1982,7 +1990,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function saveCopy() {
     if (preview || !token || !s.result) return;
     var c = { v: 1, tok: token, saved_at: new Date().toISOString(), result: s.result, messages: s.messages || [], earlier: s.earlier || [],
-      deleting: !!s.deleting, code: s.code || "", form_videos: s.formVideos || null, booking: (s.book && s.book.booking) || null, avatar: s.avatar && s.avatar.length <= AVATAR_SAVE_MAX ? s.avatar : null };
+      deleting: !!s.deleting, code: s.code || "", form_videos: s.formVideos || null, levels: s.levels || null, booking: (s.book && s.book.booking) || null, avatar: s.avatar && s.avatar.length <= AVATAR_SAVE_MAX ? s.avatar : null };
     var ok = lsSet(SAVE_KEY, c);
     if (!ok && c.avatar) { c.avatar = null; ok = lsSet(SAVE_KEY, c); }  // too big with the picture: keep the plan without it
     if (!ok) { lsDel(SAVE_KEY); ok = lsSet(SAVE_KEY, c); }
@@ -2276,6 +2284,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (typeof reply.code === "string" && reply.code !== s.code) { s.code = reply.code; changed = true; }  // their app code (24 Dec 2026)
         var fvNow = reply.form_videos && typeof reply.form_videos === "object" ? reply.form_videos : null;  // form videos (25 Dec 2026)
         if (JSON.stringify(fvNow) !== JSON.stringify(s.formVideos || null)) { s.formVideos = fvNow; changed = true; }
+        var lvNow = reply.levels && typeof reply.levels === "object" && !Array.isArray(reply.levels) ? reply.levels : null;  // 27 Dec 2026 (egg.js)
+        if (JSON.stringify(lvNow) !== JSON.stringify(s.levels || null)) { s.levels = lvNow; changed = true; }
         if (window.HMFTom && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
         if (window.HMFHabit && HMFHabit.take(reply)) changed = true;  // the daily habit (26 Dec 2026, habit.js; only when the reply carries habits)
         if (window.HMFFitCall && HMFFitCall.take && "fitcall_share" in reply) HMFFitCall.take(LINK_NO, reply.fitcall_share);  // if the script ever sends it
@@ -2435,6 +2445,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     s.result = COPY.result; s.messages = COPY.messages || []; s.earlier = COPY.earlier || []; s.avatar = COPY.avatar || null;
     s.deleting = !!COPY.deleting; s.done = true; s.checking = false; s.savedAt = COPY.saved_at; s.code = COPY.code || "";
     s.formVideos = COPY.form_videos || null;
+    s.levels = COPY.levels && typeof COPY.levels === "object" ? COPY.levels : null;
     if (COPY.booking && Date.parse(COPY.booking.end) > Date.now()) bk().booking = COPY.booking;
   }
   render();

@@ -1,6 +1,6 @@
-/* A small tile on one card, and what it opens (27 Dec 2026). coach.html: ON_EGG.
-   Only a card whose item carries `levels` (the script decides which) gets the tile; every other card is left as it is.
-   All text is set with textContent; icons are this site's own files under egg/<skill>/. */
+/* A small tile on one card, and what it opens (27 Dec 2026). coach.html: ON_EGG; index.html: the top of Profile.
+   Only a card whose item (or reply) carries `levels` (the script decides which) gets the tile; every other card is left
+   as it is. All text is set with textContent; icons are this site's own files under egg/<skill>/. */
 (function () {
   "use strict";
   var SKILLS = ["strength", "magic"];
@@ -168,12 +168,13 @@
     x.focus();
   }
 
-  /** The card as it is, or (when its item carries levels) inside a holder with the tile in its corner. */
-  function wrap(card, levels) {
+  /** The card as it is, or (when its item carries levels) inside a holder with the tile in its corner.
+   *  cls (optional): a class for the holder, so a page can place the tile its own way. */
+  function wrap(card, levels, cls) {
     var lv = clean(levels);
     if (!lv) return card;
     style();
-    var host = el("div", "egg-host"), t = el("button", "egg-tile"); t.type = "button";
+    var host = el("div", "egg-host" + (typeof cls === "string" && cls ? " " + cls : "")), t = el("button", "egg-tile"); t.type = "button";
     t.setAttribute("aria-label", lv.strength.skill + " " + lv.strength.level + ", " + lv.magic.skill + " " + lv.magic.level);
     t.setAttribute("aria-haspopup", "dialog");
     SKILLS.forEach(function (k) { var row = el("span"); row.appendChild(img(k, lv[k].header)); row.appendChild(el("i", "", lv[k].level)); row.lastChild.style.fontStyle = "normal"; t.appendChild(row); });
@@ -182,5 +183,21 @@
     return host;
   }
 
-  window.HMFEgg = { wrap: wrap, close: close, _clean: clean };
+  /** Once a page: fetch any of the icons not saved yet, so a page with a service worker can open the panel offline. */
+  var warmed = false;
+  function warm(levels) {
+    var lv = clean(levels);
+    if (warmed || !lv || !window.caches || !window.fetch || navigator.onLine === false) return;
+    warmed = true;
+    var urls = [];
+    SKILLS.forEach(function (k) { lv[k].items.forEach(function (x) { var u = src(k, x.icon); if (u && urls.indexOf(u) === -1) urls.push(u); }); });
+    setTimeout(function () {  // after the page's own loading
+      urls.forEach(function (u) {
+        var abs = new URL(u, location.href).href;
+        caches.match(abs).then(function (hit) { if (!hit) return fetch(abs, { credentials: "same-origin" }); }).catch(function () {});
+      });
+    }, 3000);
+  }
+
+  window.HMFEgg = { wrap: wrap, warm: warm, close: close, _clean: clean };
 })();
