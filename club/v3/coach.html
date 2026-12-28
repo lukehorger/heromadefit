@@ -742,8 +742,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         // sent: {plan, sent_at, training, training_sent_at} (training from 17 Nov 2026). it.sent stays the nutrition plan.
         var s = it.sent || {};
         // fixed_at / training_fixed_at (27 Dec 2026): when a Fix last changed it; a Fix keeps sent_at.
-        return card && it.token ? { token: String(it.token), card: card, sent: s.plan ? { plan: s.plan, sent_at: s.sent_at, fixed_at: s.fixed_at || "" } : null,
-          training: s.training ? { plan: s.training, sent_at: s.training_sent_at, fixed_at: s.training_fixed_at || "" } : null, has_avatar: !!it.has_avatar,
+        return card && it.token ? { token: String(it.token), card: card, sent: s.plan ? { plan: s.plan, sent_at: s.sent_at, fixed_at: s.fixed_at || "", released: s.released === true } : null,
+          training: s.training ? { plan: s.training, sent_at: s.training_sent_at, fixed_at: s.training_fixed_at || "", released: s.training_released === true } : null, has_avatar: !!it.has_avatar,
           earlier: Array.isArray(it.earlier) ? it.earlier : [], messages: Array.isArray(it.messages) ? it.messages : [],
           booking: it.booking && it.booking.start ? it.booking : null,  // their next booked call (23 Dec 2026); one Tom declined isn't sent (C3)
           calls: Array.isArray(it.calls) ? it.calls.filter(function (c) { return c && c.start; }) : null,  // D29: past calls that went ahead, exact times (null: an older script)
@@ -1096,8 +1096,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function awaiting(it) {
     var lastCoach = "", lastPlan = "";
     it.messages.forEach(function (m) { if (m.from === "coach" && String(m.at || "") > lastCoach) lastCoach = String(m.at || ""); });
-    [it.sent, it.training].forEach(function (p) {
-      if (p && typeof p === "object") [p.sent_at, p.fixed_at].forEach(function (t) { if (t && String(t) > lastPlan) lastPlan = String(t); });
+    [[it.sent, "nutrition"], [it.training, "training"]].forEach(function (pk) {
+      var p = pk[0];
+      if (!p || typeof p !== "object") return;
+      // R5-1 (27 Dec 2026): a plan he scheduled that went out at its time (an it.released entry with its sent_at, or the
+      // script's mark released: true) was written before the question, so its sent_at answers nothing; a Fix still does.
+      var rel = p.released === true || (it.released || []).some(function (x) { return x && x.kind === pk[1] && String(x.sent_at) === String(p.sent_at); });
+      [rel ? "" : p.sent_at, p.fixed_at].forEach(function (t) { if (t && String(t) > lastPlan) lastPlan = String(t); });
     });
     var mine = it.messages.filter(function (m) {
       var at = String(m.at || "");
