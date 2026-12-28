@@ -1077,7 +1077,47 @@
     if (typeof opts.read === "function") opts.read({ reportItems: reportItems, planDays: planDays, planLines: planLines, dayLine: dayLine,
       doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags,  // + the AMRAP rule (D25)
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
-      dayPlanned: dayPlanned });
+      dayPlanned: dayPlanned, restLine: restLine,
+      // R8-22 (27 Dec 2026): each exercise card's rest timer as the cards draw it (tools/tests/test-r6-plan-rules.js REST).
+      rests: function (raw) {
+        var gp = layout(raw), cr = cardRests(gp);
+        return gp.lines.map(function (l, i) {
+          if (gp.kind[i] || restLine(l)) return null;
+          var ss = cr.grp(i), line = lineParts(noLinks(l)).line;
+          return { line: l, tag: ss ? ss.g.id + ss.pos : "", mid: !!(ss && !ss.g.block && ss.pos < ss.g.size), rest: ss ? cr.rest[i] : restOf(line) || cr.rest[i] };
+        }).filter(Boolean);
+      } });
+    // R8-22, R8-46 (27 Dec 2026): which cards a rest line on its own is for. It was every card's (allRest: the day's last
+    // rest line won, so a superset got another block's rest). Now a rest line goes to the card just above it: a plain
+    // exercise without a rest of its own, or the superset that ends there ("Rest 2 minutes" after "Rows 3x8" is the
+    // superset's rest after both, not the 30 seconds written between its members, which stays the group's only when
+    // nothing follows). A rest line between a group's members is the group's as before (groups()). The whole day's only
+    // when it says so ("Rest 90 seconds between all sets", "throughout") or comes before the first exercise. → {rest[i]
+    // (seconds, 0 = none given: the default), grp(i) (the group card i is in, or null)}. exerciseList and read.rests use it.
+    function cardRests(gp) {
+      var lines = gp.lines, kind = gp.kind, info = gp.info, day = 0, own = {}, after = [], rest = [];
+      function grp(j) { var x = info[j]; return x && (x.g.size >= 2 || x.g.block) ? x : null; }
+      function card(j) { return !kind[j] && !restLine(lines[j]); }
+      lines.forEach(function (l, j) {
+        if (kind[j] === "brest" || grp(j) || !restLine(l)) return;
+        var r = restLine(l), k = j - 1;
+        while (k >= 0 && !card(k)) k--;
+        if (k < 0 || /\b(?:all|every)\s+(?:the\s+|your\s+)?(?:sets?|exercises?|rounds?|movements?|lifts?)\b|\bthroughout\b|\b(?:whole|entire)\s+(?:workout|session|day)\b/i.test(l)) { day = r; return; }
+        var x = grp(k);
+        if (x) {
+          if (x.g.block) return;
+          for (var q = j + 1; q < lines.length; q++) if (info[q] && info[q].g === x.g) return;  // between its members: groups() has it
+          after.push([x.g, r]); return;
+        }
+        if (!restOf(lineParts(noLinks(lines[k])).line)) own[k] = r;
+      });
+      lines.forEach(function (l, i) {
+        var ss = grp(i), ga = 0;
+        if (ss && !ss.g.block) after.forEach(function (a) { if (a[0] === ss.g) ga = a[1]; });
+        rest[i] = ss ? (ss.g.block ? ss.g.rest : ga || ss.g.rest || day) : own[i] || day;
+      });
+      return { rest: rest, grp: grp };
+    }
     function dayPlanned(d) { var gp = layout(d.lines || []); return daySends(gp.lines.filter(function (_, j) { return !gp.kind[j]; }).length, d.dow >= 0 || d.num ? d.name : "", d.sub || "", !!(d.lines && d.lines.restDay)); }
     function training(title, p, preview) {
       if (!p || !p.text) return [];
@@ -1412,11 +1452,12 @@
         var n = lines.filter(function (_, j) { return !kind[j] && exDid(done[j], fb && fb.ex && fb.ex[j]); }).length;
         count.textContent = n ? n + " of " + nEx + " done" : ""; count.style.display = n ? "" : "none";
         if (fin && fin._share) fin._share._upd(); }
-      var names = [], allRest = 0, plainNo = 0, lastEx = -1, prevT = null;
+      var names = [], plainNo = 0, lastEx = -1, prevT = null;
       // The day's last exercise (25 Dec 2026): its final set ends the workout, so no rest timer after it.
       lines.forEach(function (l, j) { if (!kind[j] && !(restLine(l))) lastEx = j; });
-      // A "Rest 90 sec between sets" line; a round block's own rest line is that block's only (F14).
-      lines.forEach(function (l, j) { if (kind[j] !== "brest" && restLine(l)) allRest = restOf(l); });
+      // A rest line on its own: the card's above it, or the whole day's (R8-22, cardRests); a round block's own rest line is
+      // that block's only (F14).
+      var cr = cardRests(gp);
       var items = lines.map(function (l, i) {
         if (kind[i]) { names.push(""); return noteItem(kind[i], l, i); }
         var urls = linksOf(l); if (urls.length) l = noLinks(l);  // C2: the link is a button under the card, not part of the name
@@ -1424,7 +1465,7 @@
         var ss = gp.info[i] && (gp.info[i].g.size >= 2 || gp.info[i].g.block) ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "", blk = ss && ss.g.block;
         var nm = exName(l);
         names.push((tag ? tag + " " : "") + (nm.length > 60 ? nm.slice(0, 57) + "…" : nm));
-        var restS = ss ? (blk ? ss.g.rest : ss.g.rest || allRest) : restOf(line) || allRest, isRest = !ss && restLine(l);
+        var restS = ss ? cr.rest[i] : restOf(line) || cr.rest[i], isRest = !ss && restLine(l);
         // In a superset only the last exercise starts the rest timer: the others go straight to the next one.
     // A line saying "no rest" (cooldown stretches, Luke 26 Dec 2026) starts no timer either; nor does a block with "no breaks".
         var midSS = ss && ss.pos < ss.g.size, noRest = /\bno rest\b/i.test(line) || !!(blk && ss.g.norest);
