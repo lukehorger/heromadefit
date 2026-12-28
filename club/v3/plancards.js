@@ -683,6 +683,10 @@
     /^\s*(?:superset|super set|tri[\s-]?set|giant set|circuit)\s*[:\-]?\s+(?=\S)/i,
     /^\s*(?:warm[\s-]?ups?|cool[\s-]?downs?|finisher)\s*(?:with\s+)?[:,\-–]?\s*/i, /\s*[,(\-–:]?\s*(?:to\s+)?(?:warm[\s-]?ups?|cool[\s-]?downs?)\s*\)?\s*$/i,
     /^\s*(?:finish|start|begin|end)\s+with\s+/i,
+    // R12-29 (28 Dec 2026): "Single side 12 reps of kneeling kettlebell overhead press …" and "10 reps of 20kg barbell strict
+    // curls" (Tom's real h8, h3) are the movement (Progress said "Single side", "Of 20kg barbell strict curls").
+    /^\s*(?:single|one)[\s-]+(?:side|arm|leg)(?:d|ed)?\s+(?=\d+(?:\s*[-–]\s*\d+)?\s+reps?\s+of\b)/i,
+    /^\s*\d+(?:\s*[-–]\s*\d+)?\s+reps?\s+of\s+(?:(?:an?|the)\s+)?\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\s+(?=[a-z])/i,
     // Lead-in words (27 Dec 2026, F15: "Begin with 2 rounds of 45 second deadhangs" came out as "of", "Burn out with …" as
     // "burn out with"): "Now do", "Then", "Go right into", "You'll do", "Practice", "Exercise 3 is a …".
     /^\s*(?:(?:next|then|now|from there|after that|lastly|finally|to finish|and|also)\b\s*,?\s*)+(?=\S)/i,
@@ -765,6 +769,12 @@
     // R5-8 (27 Dec 2026): a short real name with its sets ("Dips 3 sets of 8", "A1 Dips 3 sets of 8", "Rows 3x10") keeps
     // its name: a known name first, and only fewer than 3 letters (or filler) is too little to be one.
     if (!look(k) && (k.replace(/[^a-z]/g, "").length < 3 || FILLER_NAME.test(k))) { bare = String(raw || "").replace(/\s+/g, " ").trim(); k = ckey(bare); }
+    // R12-29: a lap (loop, trip, length) is what it is done with ("Lap with the 50lb bag and 20kg bell" → "Lap with the bag and
+    // bell", Tom's real h15), its weights off; it was a bare "Lap".
+    if (/^(?:lap|loop|trip|length)$/.test(k) && /\bwith\b/i.test(raw)) {
+      var lw = String(raw).replace(/^\s*(?:\d+|an?|one)\s+(?:more\s+)?(?=(?:lap|loop|trip|length)s?\b)/i, "").replace(/\s*\b\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\b/gi, "").replace(/\s*(?:…|\.\.\.)\s*$/, "").replace(/[.,;\s]+$/, "").replace(/\s+/g, " ").trim();
+      if (/^(?:lap|loop|trip|length)s?\s+with\s+\S/i.test(lw)) { bare = lw; k = ckey(bare); }
+    }
     var hit = look(k);
     c = hit ? { key: ckey(hit.name), name: hit.name, group: hit.group } : { key: k, name: sentence(bare), group: groupOf(k) };
     CANON_CACHE[raw] = c;
