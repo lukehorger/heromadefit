@@ -2233,10 +2233,19 @@
     // R7-29 (27 Dec 2026): the cap sits by the word AMRAP ("AMRAP in 10 minutes", "12 minute AMRAP") and a circuit follows
     // it (":", "-", "of", or ", 5 …"), so a rest time ("Burpees AMRAP, rest 2 minutes") or one exercise in a time window
     // ("Push ups AMRAP in 2 minutes") is reps.
+    // R8-43 (27 Dec 2026): R7-29 asked for ":", "-", "of" or ", 5" after the cap, so common circuit wordings read as reps:
+    // the cap in brackets ("AMRAP (10 min): …"), a circuit after a full stop, "with" and a count, or a count ("12 min AMRAP. 5 pull ups",
+    // "… AMRAP with 5 pull ups", "AMRAP in 10 minutes 5 pull ups …") and a header line alone ("15 minute AMRAP", its
+    // exercises below). Still reps: a rest after the cap ("…, rest 60 seconds"), one exercise in a time window ("Push ups
+    // AMRAP in 2 minutes"; an exercise named before the cap with nothing after it).
     function amrapRounds(line, pl) {
       var s = String(line || ""); pl = pl || planOf(s);
-      var cap = /\bAMRAP\s+(?:in\s+|for\s+)?(?:under\s+)?\d+\s*-?\s*(?:minutes?|mins?)\b|\b\d+\s*-?\s*(?:minutes?|mins?)\s+AMRAP\b/i.exec(s);
-      return !!cap && /^\s*(?:[:\-\u2013]|of\b|,\s*\d)/i.test(s.slice(cap.index + cap[0].length)) && !pl.sets && !pl.plan;
+      var cap = /\bAMRAP\s*(?:\(\s*)?(?:in\s+|for\s+)?(?:under\s+)?\d+\s*-?\s*(?:minutes?|mins?)\b\s*\)?|\b\d+\s*-?\s*(?:minutes?|mins?)\s+AMRAP\b/i.exec(s);
+      if (!cap || pl.sets || pl.plan) return false;
+      var after = s.slice(cap.index + cap[0].length), before = s.slice(0, cap.index);
+      if (/^\s*,?\s*(?:then\s+)?(?:rest|resting|break)\b/i.test(after)) return false;
+      if (/^\s*(?:[:\-\u2013.(]|of\b|with\s+\d|,?\s*\d)/i.test(after)) return true;
+      return !after.replace(/[\s.!]+/g, "") && !before.replace(/^\s*(?:(?:then|next|now|lastly|finally|and|finish(?:\s+(?:off|up))?(?:\s+with)?|do|go\s+into|hit)\s*,?\s*)*(?:an?\s+)?/i, "").trim();
     }
     function amrapOf(line, planEnd) {
       var s = String(line || ""), m = AMRAP_RE.exec(s);
