@@ -25,7 +25,7 @@
   // On/off switches (27 Dec 2026; set false and bump ?v= to switch one off):
   var ON_FAILURE = true;  // F34: sets to failure and AMRAP sets get their own progression (above)
   var REPORT = /^📋 WORKOUT REPORT/;
-  var SKIP = /\b(warm[\s-]?up|cool[\s-]?down|stretch|mobility|run|jog|walk|ride|bike|swim|row(?:ing)? machine|rest day)\b/i;
+  var SKIP = /\b(warm[\s-]?up|cool[\s-]?down|stretch|mobility|run|jog|walk|ride|bike|swim|row(?:ing)? machine|rest day)\b/i;  // R11-9: on the name (skipLine)
   var TAG = /\s+—\s+this week:.*$/;
   var LEAD = /^(?:(?:next|then|from there|after that|lastly|finally|to finish|finish with|and)\s*,?\s*)+(?:(?:go into|move (?:on )?to|hit|do)\s+)?/i;
   var NUMBERING = /^\s*(?:[•\-*·–]|\d+(?:\.(?!\d)|\)))\s*/;  // "1. ", "2) ", "- "; not "1.5 mile" (F41)
@@ -214,6 +214,21 @@
   }
   function reportDay(text) { var m = /^📋 WORKOUT REPORT[^\n]*?· ([A-Za-z]+)'s plan/.exec(text || ""); return m ? dayOf(m[1]) : -1; }
   function short(n) { return String(n || "").replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").replace(/^./, function (c) { return c.toUpperCase(); }); }
+  // R11-9 (28 Dec 2026): a warm-up, cool-down or cardio line is known by its name (the card's own: plancards.js exName,
+  // through the read hook) or by a warm-up / cool-down word that starts the line, as the card judges a warm-up (R11-1);
+  // never by words anywhere in the line. SKIP read the whole line, so Luke's real "Standing barbell overhead press, 2-3 warm
+  // up sets working up to a 5x5 …" and "Bench press 3x8, cue: stretch your lats" were silently left out. Without
+  // plancards.js (the rules' node test): the line's name part, before its first comma, bracket or full stop.
+  var WARM_START = /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i;
+  function nameOf(bare) {
+    var s = String(bare || "").replace(TAG, "").replace(NUMBERING, "").replace(/^\s*[A-H]\d\s+/, ""), r = reader(), nm = null;
+    if (r && typeof r.exName === "function") { try { nm = r.exName(s); } catch (e) { nm = null; } }
+    return typeof nm === "string" && nm.trim() ? nm.trim() : s.replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0].trim();
+  }
+  function skipLine(bare) {
+    var s = String(bare || "").replace(TAG, "").replace(NUMBERING, "").replace(/^\s*[A-H]\d\s+/, "");
+    return WARM_START.test(s) || WARM_START.test(s.replace(LEAD, "")) || SKIP.test(nameOf(s));
+  }
 
   // R10-16: an AMRAP heading (a line ending in a colon that the client page reads as an AMRAP's rounds: plancards.js
   // amrapRounds through the read hook; without it, an AMRAP word) → the block's first exercise line, else "".
@@ -268,7 +283,7 @@
     // the block's first exercise (plancards.js R9-40: "B1 5 pull ups | 6 rounds"), so the heading takes that exercise's
     // report item: "beat 6 rounds", not "not in their reports since this plan".
     var heads = lines.map(function (l, k) { return amrapHead(l.replace(TAG, ""), lines, k); });
-    var owners = lines.map(function (l, k) { var b = l.replace(TAG, ""), f = heads[k] || b; return (planned(b) || failure(b, null) || heads[k]) && !SKIP.test(b) ? { bare: f, own: own(f) } : null; });
+    var owners = lines.map(function (l, k) { var b = l.replace(TAG, ""), f = heads[k] || b; return (planned(b) || failure(b, null) || heads[k]) && !skipLine(b) ? { bare: f, own: own(f) } : null; });
     function extra(o, x) { var xw = words(String(x.name).replace(/^\s*[A-H]\d\s+/, "")); return o.own.filter(function (w) { return xw.indexOf(w) === -1; }).length; }
     // Each report item feeds the plan line that names it best (every word over all but one, then the fewest words of
     // the line missing from it); two lines that name it equally well (the same exercise on two days) both may.
@@ -295,7 +310,9 @@
       // R10-16: an AMRAP heading the card logs as rounds is one all-out effort ("As many rounds as possible in 10 minutes:"
       // has no AMRAP word for the rule above).
       if (!fl && heads[k] && ON_FAILURE) fl = { how: "all", sets: 0 };
-      if ((!pl && !fl) || SKIP.test(bare)) return line;
+      if (!pl && !fl) return line;
+      // R11-9: a warm-up, cool-down or cardio line stays as Tom wrote it, and the notes say so (it was left out unseen).
+      if (skipLine(bare)) { changes.push({ kind: "none", ex: short(nameOf(bare).slice(0, 40)), why: "a warm-up, cool-down or cardio line, left as it is" }); return line; }
       var hit = null, prev = null;
       newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
       if (!hit) { var nm = short(bare.replace(NUMBERING, "").replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0].trim().slice(0, 40)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return line; }
