@@ -1197,7 +1197,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (stale(it, kind)) return h("div", { class: "check bad" }, [h("b", { text: rel ? "YOUR SCHEDULED PLAN WENT OUT" : "THIS PLAN CHANGED ON ANOTHER DEVICE" }),
       (rel ? "Your scheduled plan went out " + whenLong(cur.sent_at) + ", after you started this draft." :  // D44: not another device
         cur ? "The current plan was " + (cur.fixed_at ? "fixed " + when(cur.fixed_at) : "sent " + when(cur.sent_at)) + ", after you started this draft." : "The plan you started from isn't there any more.") +
-        " Your text is still in the box. Load the current plan, or tap Keep mine to send yours.",  // R1-20: Send alone keeps being refused
+        " Your text is still in the box. Load the current plan, or tap Keep mine, then Send, to send yours.",  // R1-20: Send alone keeps being refused; R10-29: Keep mine doesn't send
       h("div", { style: "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px" }, [
         h("button", { type: "button", class: "btn", text: "Load the current plan", onclick: function () { dropDraft(it, kind); delete r.err[(kind === "training" ? "training" : "send") + it.token]; renderReal(); } }),
         h("button", { type: "button", class: "btn", text: "Keep mine", onclick: function () { r.base[k] = ver(cur); edit(it, kind, boxOf(kind)[it.token]); delete r.err[(kind === "training" ? "training" : "send") + it.token]; renderReal(); } })])]);
@@ -2415,7 +2415,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         edit(it, kind, text);
         r.err[errKey] = reply.current && reply.current.from_schedule ? "Your scheduled plan went out " + whenLong(reply.current.sent_at) + " · your text is still here."  // D44
           : "This plan changed on another device · your text is still here.";
-        if (stale(it, kind)) r.err[errKey] += " Tap Keep mine to send your text over it.";  // R1-20: the banner's button
+        if (stale(it, kind)) r.err[errKey] += " Tap Keep mine, then Send, to send your text over it.";  // R1-20: the banner's button (R10-29: it doesn't send by itself)
         load(true);
       }
       else {
