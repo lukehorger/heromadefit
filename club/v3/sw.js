@@ -11,7 +11,7 @@
 try { importScripts("coach.js"); } catch (e) {}
 var CACHE = "hmf-client-v1";  // raise when this file's caching changes; activate removes the older caches
 var FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
-var PAGE_WAIT_MS = 6000;      // a slow network (not none) falls back to the saved page after this, and still refreshes it
+var PAGE_WAIT_MS = 6000;      // a slow network (not none) falls back to the saved page after this (see pageResponse)
 
 self.addEventListener("install", function () { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
@@ -41,12 +41,15 @@ function ok(res) { return res && (res.ok || res.type === "opaque"); }
 
 // The page: network first; on failure (or a very slow answer) the saved copy. Any copy of the page will do, since the
 // folder URL and index.html are the same file and ?friend / ?preview only change what the script draws.
-function pageResponse(req) {
-  var key = pageKey(req.url);
-  var net = fetch(req).then(function (res) {
-    if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { return c.put(key, copy); }); }
-    return res;
-  });
+// R3-17 (27 Dec 2026): the saved page must match the scripts saved with it. A network page that wins is saved at once (its
+// scripts load next, through assetResponse). One that comes after the saved copy was served (over PAGE_WAIT_MS) is saved
+// only once its own ?v= scripts and styles are saved too (storeWithAssets): the page that ran was the older one, and it
+// lists only its own scripts, so saving the newer page alone left one that opened blank with no signal.
+function pageResponse(req, ev) {
+  var key = pageKey(req.url), finish = null;
+  if (ev && ev.waitUntil) ev.waitUntil(new Promise(function (r) { finish = r; }));  // keeps the worker up for the saving
+  function end() { if (finish) finish(); }
+  var net = fetch(req);
   function saved() {
     return caches.open(CACHE).then(function (c) {
       return c.match(key).then(function (hit) { return hit || c.match(key, { ignoreSearch: true }); }).then(function (hit) {
@@ -61,11 +64,43 @@ function pageResponse(req) {
   return new Promise(function (resolve, reject) {
     var done = false;
     var timer = setTimeout(function () { saved().then(function (hit) { if (hit && !done) { done = true; resolve(hit); } }); }, PAGE_WAIT_MS);
-    net.then(function (res) { clearTimeout(timer); if (!done) { done = true; resolve(res); } }, function (err) {
+    net.then(function (res) {
       clearTimeout(timer);
-      saved().then(function (hit) { if (done) return; done = true; if (hit) resolve(hit); else reject(err); });
+      var copy = res && res.ok ? res.clone() : null;
+      if (!done) {
+        done = true; resolve(res);
+        if (copy) caches.open(CACHE).then(function (c) { return c.put(key, copy); }).then(end, end); else end();
+      } else if (copy) storeWithAssets(key, copy).then(end, end);
+      else end();
+    }, function (err) {
+      clearTimeout(timer);
+      saved().then(function (hit) { if (!done) { done = true; if (hit) resolve(hit); else reject(err); } end(); }, function () {
+        if (!done) { done = true; reject(err); } end(); });
     });
   });
+}
+
+// The same-origin scripts and styles a page's HTML loads (<script src>, <link href>), as absolute URLs.
+function pageAssets(html, base) {
+  var out = [], rx = /<(?:script|link)\b[^>]*?\s(?:src|href)\s*=\s*["']([^"']+)["']/gi, m;
+  while ((m = rx.exec(html))) {
+    try { var u = new URL(m[1], base); if (isAsset(u) && /\.(js|css)$/.test(u.pathname) && out.indexOf(u.href) === -1) out.push(u.href); } catch (e) {}
+  }
+  return out;
+}
+// R3-17: save a page that came late only after every script and style it loads is saved; if any can't be fetched now,
+// the older page stays (it still matches its scripts) and the next quick open saves the new one.
+function storeWithAssets(key, res) {
+  return res.clone().text().then(function (html) {
+    return caches.open(CACHE).then(function (c) {
+      return Promise.all(pageAssets(html, key).map(function (u) {
+        return c.match(u).then(function (hit) {
+          if (hit) return;
+          return fetch(u).then(function (r) { if (!ok(r)) throw new Error("not saved"); return c.put(u, r); });
+        });
+      })).then(function () { return c.put(key, res); });
+    });
+  }).catch(function () {});
 }
 
 // Scripts, pictures, fonts: the saved copy straight away, refreshed in the background; the network when there is none.
@@ -90,7 +125,7 @@ self.addEventListener("fetch", function (e) {
   if (req.method !== "GET") return;  // the Apps Script POSTs go straight through
   var url = new URL(req.url);
   if (req.mode === "navigate" || (req.destination === "document")) {
-    if (isClientPage(url)) e.respondWith(pageResponse(req));
+    if (isClientPage(url)) e.respondWith(pageResponse(req, e));
     return;
   }
   if (isAsset(url) || FONT_HOSTS.indexOf(url.hostname) !== -1) e.respondWith(assetResponse(req, url));
@@ -116,6 +151,15 @@ self.addEventListener("message", function (e) {
       }));
     });
     return Promise.all(jobs).then(function () { return c.keys(); }).then(function (reqs) {
+      // R3-17: what any saved copy of the client page loads stays, so an older page that ran (after a slow open) can't
+      // drop the scripts of the newer page saved meanwhile.
+      var pages = reqs.filter(function (r) { return isClientPage(new URL(r.url)); });
+      return Promise.all(pages.map(function (r) {
+        return c.match(r).then(function (res) { return res ? res.text() : ""; }).then(function (html) {
+          pageAssets(html, r.url).forEach(function (u) { want[u] = true; });
+        }, function () {});
+      })).then(function () { return reqs; });
+    }).then(function (reqs) {
       // Drop older versions of files the page now loads with a different ?v=, so the cache doesn't grow with each deploy.
       var paths = {}; Object.keys(want).forEach(function (k) { var u = new URL(k); paths[u.origin + u.pathname] = true; });
       return Promise.all(reqs.filter(function (r) {
