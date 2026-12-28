@@ -1596,7 +1596,7 @@
       // R11-31 (28 Dec 2026): an AMRAP, EMOM, circuit or rounds heading with its movements after a colon ("AMRAP 12 min: 5 pull
       // ups, 10 push ups, 15 air squats"): the head is the bold title and every movement is under it (the title was "AMRAP
       // 12 min: 5 pull ups", cut at the first comma). head: exName names it by the whole first sentence.
-      var hd = /^([^:]*?\b(?:AMRAP|EMOM|circuit|\d+\s+rounds?)\b[^:]*):\s*(\S.*)$/i.exec(line);
+      var hd = /^([^:]*?\b(?:AMRAP|EMOM|circuit|\d+\s+rounds?)\b[^:]*):\s*(\S.*)$/i.exec(line) || /^((?:repeat|do\s+(?:this|it|that|these))\s+\d+\s*(?:times|x)):\s*(\S.*)$/i.exec(line);  // R12-17
       if (hd && hd[1].length <= 50 && hd[2].split(/\.\s/)[0].split(/\s*(?:,|;|\+|\band\b)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); }).length >= 2)
         return { line: line, first: hd[1].trim(), rest: hd[2].charAt(0).toUpperCase() + hd[2].slice(1), head: true };
       // R10-39 (27 Dec 2026): never at a comma inside a list of numbers (Tom's real h2 "the mobility program parts 1, 2, and 3
@@ -1999,8 +1999,11 @@
       // goblet squats, 10 walking lunges each leg, 20 sec wall sit", "3 rounds: 10 push ups, 10 squats"): the rounds are its
       // sets, and the numbers after the colon are its exercises' own, not the line's reps or hold (the wall sit made it 3
       // timed 20-second sets each side).
-      var circ = /^([^:]*?\b(\d+)\s+(?:rounds?|sets?)\b[^:]*?):\s*(\S.*)$/i.exec(s);
-      if (circ && !/\d\s*[x×]/.test(circ[1]) && circ[3].split(/\s*(?:[,;+&]|\band\b)\s*/).filter(function (x) {
+      // R12-17 (28 Dec 2026): "Repeat 3 times: 10 push ups, 10 lunges" (and "Do this 3 times:") too: it was one push-up card
+      // logging 3 reps, the lunges lost.
+      var circ = /^([^:]*?\b(\d+)\s+(?:rounds?|sets?)\b[^:]*?):\s*(\S.*)$/i.exec(s), rep0 = !circ && /^(\s*(?:then\s+)?(?:repeat|do\s+(?:this|it|that|these))\s+(\d+)\s*(?:times|x))\s*:\s*(\S.*)$/i.exec(s);
+      if (rep0) circ = rep0;
+      if (circ && (rep0 || !/\d\s*[x×]/.test(circ[1])) && circ[3].split(/\s*(?:[,;+&]|\band\b)\s*/).filter(function (x) {
         return /[a-z]{3}/i.test(x.replace(/\b(?:seconds?|secs?|minutes?|mins?|reps?|each|sides?|legs?|arms?|per|on|rest(?:ing)?|break)\b/gi, ""));
       }).length >= 2) return { rows: Math.max(1, Math.min(10, +circ[2])), sets: +circ[2], plan: "", planSets: 0, kind: "", sides: false, end: 0, circ: true };
       var PLAN_NU = "(?!\\s*(?:seconds?|secs?|s|minutes?|mins?|hours?|hrs?|metres?|meters?|m|km|kms|kilometres?|kilometers?|yards?|yds?|miles?|mi|cal|cals|calories|kcals?|arms?|legs?)\\b)";
