@@ -1483,7 +1483,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var snip = function (t) { t = String(t).replace(/\s+/g, " ").trim(); return "“" + (t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, "") + "…" : t) + "”"; };
     r.items.forEach(function (it) {
       // R14-5 (28 Dec 2026): a Pain box entry outranks a note that reads as pain (fromNote), for a client and across clients.
-      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).filter(function (x) { return x.kind in order; }).sort(function (a, b) { return order[a.kind] - order[b.kind] || (a.fromNote ? 1 : 0) - (b.fromNote ? 1 : 0); })[0];
+      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at, HMFPlan.plansOf && HMFPlan.plansOf(it)).filter(function (x) { return x.kind in order; }).sort(function (a, b) { return order[a.kind] - order[b.kind] || (a.fromNote ? 1 : 0) - (b.fromNote ? 1 : 0); })[0];
       var tw = toWatch(it);
       var aw = awaiting(it);  // D2: a message waiting for his reply
       var also = null;
@@ -1628,7 +1628,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       oninput: function (e) { r.q = e.target.value; var pos = e.target.selectionStart; renderReal(); var el = document.querySelector(".csearch"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (err) {} } } });
     if (r.items.length > 3) out.push(search);
     var last = function (it) { var m = it.messages.filter(function (x) { return x.from === "client"; }).pop(); return m ? m.at : (it.card.received_at || ""); };
-    var rank = function (it) { if (toWatch(it).length) return -1; if (unread(it) || awaiting(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).length ? 1 : 2; };
+    var rank = function (it) { if (toWatch(it).length) return -1; if (unread(it) || awaiting(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at, HMFPlan.plansOf && HMFPlan.plansOf(it)).length ? 1 : 2; };
     // Form checks first (25 Dec 2026), and a chip to show only them.
     var fvN = r.items.filter(function (it) { return toWatch(it).length; }).length;
     if (!fvN) r.fvOnly = false;
@@ -2028,7 +2028,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     function editRow(x, sure) {
       if (!sure && hasDraft(it, kind) && boxText() !== String(x.plan || "").trim()) { st.editAsk = x.id; renderReal(); return; }  // his unsent text first
       delete st.editAsk; delete st.said; delete st.err; delete st.kept;
-      edit(it, kind, String(x.plan || "")); st.editing = x.id; st.open = true;
+      edit(it, kind, String(x.plan || "")); st.editing = x.id; delete st.other; st.open = true;
       var due = new Date(x.due_at); st.at = !isNaN(due) && due.getTime() > Date.now() + 120000 ? localInput(due) : undefined;
       renderReal(); toBox();
     }
@@ -2054,7 +2054,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           held ? h("span", { class: "note", style: "display:block", text: /^allergy:/.test(String(x.held_why || "")) ?
             "It names " + String(x.held_why).replace(/^allergy:\s*/, "") + ", on " + name(it) + "'s allergy or restriction list, and was scheduled before the food check covered it, so it didn't go out. Check it, then edit it to send or schedule it again, or cancel it." :
             name(it) + "'s plan changed after you scheduled this, so it didn't replace it. Edit it to send or schedule it again, or cancel it." }) : null,
-          st.editing === x.id ? h("span", { class: "note", style: "display:block;color:var(--gold)", text: "It's in the box above for editing. Schedule this plan below replaces this one; until then it " + (held ? "stays held." : "still goes out as it was.") }) : null,
+          st.editing === x.id ? h("span", { class: "note", style: "display:block;color:var(--gold)", text: (st.other === x.id ? "Edited on another device. Schedule this plan below replaces it with the text in your box"  // R14-15: its text isn't in the box
+            : "It's in the box above for editing. Schedule this plan below replaces this one") + "; until then it " + (held ? "stays held." : "still goes out as it was.") }) : null,
           open ? h("div", { class: "note", style: "white-space:pre-line;margin-top:6px", text: String(x.plan || "") }) : h("span", { class: "note", text: (lines[0] || "").slice(0, 80) + (lines.length > 1 ? " (+" + plural(lines.length - 1, "more line") + ")" : "") })]),
         h("div", { style: "display:flex;flex-direction:column;gap:6px" }, [
           lines.length > 1 ? h("button", { type: "button", class: "btn", style: small, text: open ? "Hide" : "Show all", "aria-expanded": open ? "true" : "false", onclick: function () { st.show[x.id] = !open; renderReal(); } }) : null,
@@ -2113,6 +2114,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             // so Schedule again replaces it (dropping the edit queued a second plan). None ("" or an older script): stop.
             if (reply && reply.gone) { if (reply.edited) st.editing = String(reply.edited); else delete st.editing; }
             st.err = reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't schedule. Please try again.");
+            // R14-15 (28 Dec 2026): the page is now editing that edit (the script's words, kept for older pages, say "edit or
+            // cancel that one"), so say what Schedule does now. Not in the list it sent: the script's words, as before.
+            delete st.other;
+            if (reply && reply.gone && st.editing && waitingFor(it, kind).some(function (x) { return x.id === st.editing; })) {
+              st.other = st.editing;
+              st.err = "That plan was edited on another device, and that edit is still waiting (in the list). Schedule this plan again to replace that edit with the text in your box, or read it in the list first.";
+            }
             if (reply && reply.allergy) load(true);  // R8-34: as Send
           }
           renderReal();
@@ -2230,7 +2238,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         var fresh = m.at > s0, was = old.indexOf(m) !== -1;
         return h("div", { class: "bubble report" + (fresh ? " fresh" : ""), "data-mid": m.id || null, style: was ? "opacity:.6" : null }, [fresh ? h("span", { class: "newtag", text: "NEW" }) : null,
           was ? h("p", { class: "note", style: "margin:0 0 6px", text: name(it) + " sent an update of this report later. Only the update above counts." }) : null,
-          HMFPlan(h).report(m.text, Object.assign({ at: m.at, history: it.messages, onPick: function (nm, dd) { replyAbout(it, m, nm, dd); } }, fvReport(it, m))) || m.text,
+          HMFPlan(h).report(m.text, Object.assign({ at: m.at, history: it.messages, plans: HMFPlan.plansOf && HMFPlan.plansOf(it), onPick: function (nm, dd) { replyAbout(it, m, nm, dd); } }, fvReport(it, m))) || m.text,
           h("div", { class: "rep-foot" }, [h("small", { text: name(it) + " · " + when(m.at) }), h("button", { type: "button", class: "rep-reply", text: "Reply", onclick: function () { replyAbout(it, m); } })]),
           replyNote(it, m),
           srOn() ? srUnder(it, m) : null]);  // seen mark, replies and the reply box under this report (25 Dec 2026, flag)
@@ -2516,6 +2524,24 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   (function () { var m = document.getElementById("motes"); for (var i = 0; i < 46; i++) { var d = document.createElement("i");
     d.style.left = (Math.random() * 100) + "%"; d.style.top = (Math.random() * 100) + "%"; d.style.opacity = .15 + Math.random() * .5;
     d.style.animationDuration = (3 + Math.random() * 6) + "s"; d.style.animationDelay = (-Math.random() * 6) + "s"; m.appendChild(d); } })();
+  // R14-25 (28 Dec 2026): the service worker (app.js registers it here too) keeps every in-scope script, but only the client
+  // page told it what to keep, so each deploy left old ?v= copies of the dashboard's own scripts (draftweek, weekview, logas,
+  // …) on Tom's phone. This page lists its scripts and styles too, once the worker runs and again if a new one takes over;
+  // the worker drops older ?v= copies of those files (and keeps what a saved client page loads, sw.js R3-17).
+  function cacheList() {
+    var urls = [];
+    Array.prototype.forEach.call(document.querySelectorAll("script[src], link[rel=stylesheet][href]"), function (el) { urls.push(el.src || el.href); });
+    return urls;
+  }
+  function postCacheList() {
+    try {
+      if (!("serviceWorker" in navigator) || !navigator.serviceWorker.ready) return;
+      var send = function (to) { if (to) to.postMessage({ type: "cache-urls", urls: cacheList() }); };
+      navigator.serviceWorker.addEventListener("controllerchange", function () { send(navigator.serviceWorker.controller); });
+      navigator.serviceWorker.ready.then(function (reg) { send(reg && reg.active); }).catch(function () {});
+    } catch (e) {}
+  }
+  postCacheList();
   if (KEY) {
     var foot = document.getElementById("foot");
     foot.textContent = CO.poss(CO.title) + " dashboard · your private link, please don't share it · made with Hero Made Fit ";

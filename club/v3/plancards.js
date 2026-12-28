@@ -506,12 +506,19 @@
     var WT_STEP_BEFORE = /\b(?:add(?:ing)?|drop(?:ping)?|increase|increasing|decrease|decreasing|reduce|reducing|lower|lowering|subtract|(?:go(?:ing)?|move|moving|step|jump|jumping|come|coming)\s+(?:up|down)|bump(?:ing)?(?:\s+(?:it\s+)?(?:up|down))?|(?:up|down)\s+by)\s+(?:(?:the\s+)?(?:weight|load|bar|it)\s+)?(?:(?:by|another|an?\s+(?:extra|additional)|extra|additional|only|just)\s+)*$/i;
     var WT_STEP_AFTER = /^\s*(?:more|heavier|lighter|less|extra|off)\b|^\s*(?:up|down)\s+(?:from|on|each|every)\b|^\s*(?:from|than|over|on\s+top\s+of)\s+(?:last|the\s+last|your\s+last|previous)\b|^\s*(?:each|every|per)\s+(?:week|session|workout)\b/i;
     var s = (typeof untag === "function" ? untag(line) : String(line == null ? "" : line)), m, found = [];
+    // R14-20 (28 Dec 2026): a range with a unit on both ends ("dual 12kg-16kg") is the range 12–16 kg (it read "12 kg" and
+    // lost the top); same length, so every place after it stays.
+    s = s.replace(/(\d+(?:\.\d+)?)\s*(kgs?|lbs?)\s*([-–])\s*(\d+(?:\.\d+)?)\s*(kgs?|lbs?)\b/gi, function (all, a, u1, d, b, u2) {
+      if (u1.charAt(0).toLowerCase() !== u2.charAt(0).toLowerCase()) return all;
+      var t = a + d + b + " " + u2; return t.length <= all.length ? t + new Array(all.length - t.length + 1).join(" ") : all; });
     WT_RE.lastIndex = 0;
     while ((m = WT_RE.exec(s))) {
       if (!m[4] && !m[1]) continue;                                    // a plain number: reps, sets, seconds
       if (m[1] && !m[4] && /^\s*(?:%|rpe|reps?|x\b)/i.test(s.slice(m.index + m[0].length))) continue;
       var before = s.slice(Math.max(0, m.index - 16), m.index);
       if (/\b(?:no more than|up to|under|less than|max(?:imum)?|at most)\s*(?:of\s+)?$/i.test(before)) continue;
+      // R14-20: a plate under the heels is no load ("place a 45lb plate under your heels, hold a 16kg Kb" → 16 kg).
+      if (/^\s*(?:bumper\s+)?plates?\s+(?:under|beneath|below)\s+(?:your\s+|the\s+|each\s+)?heels?\b/i.test(s.slice(m.index + m[0].length))) continue;
       if (WT_STEP_BEFORE.test(m.index > 32 ? s.slice(m.index - 32, m.index).replace(/^\S*\s/, " ") : s.slice(0, m.index)) || WT_STEP_AFTER.test(s.slice(m.index + m[0].length))) continue;  // D6
       var u = /^k/i.test(m[4] || "") ? "kg" : "lb", v = parseFloat(m[2]);
       if (!(v > 0 && v <= 1000)) continue;
@@ -683,6 +690,10 @@
     /^\s*(?:superset|super set|tri[\s-]?set|giant set|circuit)\s*[:\-]?\s+(?=\S)/i,
     /^\s*(?:warm[\s-]?ups?|cool[\s-]?downs?|finisher)\s*(?:with\s+)?[:,\-–]?\s*/i, /\s*[,(\-–:]?\s*(?:to\s+)?(?:warm[\s-]?ups?|cool[\s-]?downs?)\s*\)?\s*$/i,
     /^\s*(?:finish|start|begin|end)\s+with\s+/i,
+    // R12-29 (28 Dec 2026): "Single side 12 reps of kneeling kettlebell overhead press …" and "10 reps of 20kg barbell strict
+    // curls" (Tom's real h8, h3) are the movement (Progress said "Single side", "Of 20kg barbell strict curls").
+    /^\s*(?:single|one)[\s-]+(?:side|arm|leg)(?:d|ed)?\s+(?=\d+(?:\s*[-–]\s*\d+)?\s+reps?\s+of\b)/i,
+    /^\s*\d+(?:\s*[-–]\s*\d+)?\s+reps?\s+of\s+(?:(?:an?|the)\s+)?\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\s+(?=[a-z])/i,
     // Lead-in words (27 Dec 2026, F15: "Begin with 2 rounds of 45 second deadhangs" came out as "of", "Burn out with …" as
     // "burn out with"): "Now do", "Then", "Go right into", "You'll do", "Practice", "Exercise 3 is a …".
     /^\s*(?:(?:next|then|now|from there|after that|lastly|finally|to finish|and|also)\b\s*,?\s*)+(?=\S)/i,
@@ -699,10 +710,12 @@
     /\s+(?:to|till|until)\s+(?:complete\s+)?(?:failure|fail)\b.*$/i, /\s+to\s+complete\s*$/i,
     /\s*[-–:,]?\s*\d+(?:\.\d+)?\s*[x×]\s*(?:\d+(?:\s*[-–]\s*\d+)?|amrap|max|failure)\b.*$/i,     // "3x15-20 reps (superset)", "- 2x20 with barbell…"
     /\s*[-–:,]?\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?)?\s*$/i,                               // "x10"
+    /\s*[-–:,]?\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?)?\s*\([^)]*\)?\s*(?:…|\.\.\.)?\s*$/i,       // R12-10: "x30 (15 each side)", "x30 (15…"
     /\s*[-–:,]\s*\d.*$/,                                                                          // "- 3 sets of 8"
     /\s+(?:for\s+)?\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?|secs?|seconds?|mins?|minutes?|sets?|rounds?)\b.*$/i,    // "Upright row 15 reps", "Ring push ups for 5 sets of 10"
-    /\s+\d+\s*[x×]\s*$/i, /\s+(?:with|using)\s+(?:the\s+|an?\s+)?\d+(?:\.\d+)?\s*(?:kgs?|lbs?|pounds?)\b.*$/i,           // "Spiderman push ups 10x", "… with the 20kg kb"
+    /\s+\d+\s*[x×]\s*$/i, /\s+(?:with|using)\s+(?:the\s+|an?\s+)?\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|lbs?|pounds?)\b.*$/i,  // R12-10: "with 5-10lbs"           // "Spiderman push ups 10x", "… with the 20kg kb"
     /\s+(?:@|at)?\s*\d+(?:\.\d+)?\s*(?:kgs?|lbs?|pounds?)\s*$/i,                                                          // R10-17: "Wall balls 20 lb"
+    /\s+(?:with|using)\s+(?:the\s+|an?\s+)?\d+(?:\.\d+)?\s*$/i,  // R12-10: "with 5" left of "with 5-10lbs each arm"
     /\s+(?:for|with|and|to|of|on|in|at)\s*$/i,
     /\s*\((?:superset|each side|each leg|each arm|per side)\)\s*$/i, /\s*(?:on\s+)?(?:each|per)\s+(?:side|leg|arm)\s*$/i, /\s*(?:…|\.\.\.)\s*$/
   ];
@@ -710,7 +723,10 @@
     var prev, n = 0;
     s = String(s || "").replace(/\s+/g, " ").trim();
     do { prev = s; RX.forEach(function (r) { s = s.replace(r, "").trim(); }); } while (s !== prev && ++n < 6);
-    return s;
+    // R12-10 (28 Dec 2026): a later movement's count ("Burpees and 20 mountain climbers", "… of 4 pull ups, 8 spiderman push
+    // ups") is no part of the name either, so a report name without them (tidyName) is the same exercise.
+    return s.replace(/(\s+and\s+|,\s*(?:and\s+)?|\bof\s+|:\s*)\d+(?:\s*[-–]\s*\d+)?\s+(?!(?:sets?|rounds?|reps?|times|x|seconds?|secs?|minutes?|mins?|m|km|mi|kgs?|lbs?)\b)(?=[a-z]{3})/gi,
+      function (all, pre, off, str) { return /^of/i.test(pre) && /\b(?:sets?|rounds?|times)\s*$/i.test(str.slice(0, off)) ? all : pre; });
   }
   function ckey(s) { return spell(String(s || "").toLowerCase()).replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9 ]/g, " ").replace(/\b(\w+?)s\b/g, "$1").replace(/\s+/g, " ").trim(); }
   var ALIAS = null, clipSeen = null;
@@ -739,14 +755,26 @@
   function canon(raw) {
     var map = aliasMap(), c = CANON_CACHE[raw];
     if (c) return c;
+    var look0 = function (q) { return map[q] || map[q.replace(/\b(barbell|standing|strict|bodyweight|regular|standard|full|perfect)\b/g, " ").replace(/\s+/g, " ").trim()]; };
     // R11-18 (28 Dec 2026): an AMRAP, EMOM or circuit named with its movements ("AMRAP 10 min: 5 pull ups, 10 push ups") is
     // that set of movements, not the word AMRAP: two different AMRAPs were one exercise (Last time, PRs, Progress).
     var fm = /^[^:]*?\b(AMRAP|EMOM|circuit)\b[^:]*:\s*(.*[a-z]{3}.*)$/i.exec(String(raw || "").replace(/^[A-H]\d\s+/, ""));
+    // R12-10 (28 Dec 2026): a rounds or "Repeat N times" heading too ("3 rounds: 10 push ups, 10 squats"): a circuit of those
+    // movements, so its report name without the counts is the same exercise.
+    if (!fm) { fm = /^\s*(?:[^:]*?\b\d+\s+rounds?|(?:then\s+)?(?:repeat|do\s+(?:this|it|that|these))\s+\d+\s*(?:times|x))\b[^:]*:\s*(.*[a-z]{3}.*)$/i.exec(String(raw || "").replace(/^[A-H]\d\s+/, "")); if (fm) fm = [fm[0], "circuit", fm[1]]; }
     if (fm) {
+      var mv0 = fm[2].split(/\.\s/)[0].split(/\s*(?:,|;|\+|&|\band\b)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
       var mv = fm[2].split(/\.\s/)[0].split(/\s*(?:,|;|\+|&|\band\b)\s*/).map(function (x) { return x.replace(/^\s*\d+(?:\.\d+)?\s*(?:x\s*|×\s*)?(?:(?:m|km|cals?|calories|secs?|seconds?|mins?|minutes?|reps?)\b\s*)?/i, "").trim(); })
         .filter(function (x) { return /[a-z]{3}/i.test(x); }).map(function (x) { return canon(x); });
       if (mv.length >= 2) {
         c = { key: fm[1].toLowerCase() + ": " + mv.map(function (x) { return x.key; }).join(", "), name: fm[1].replace(/^circuit$/i, "Circuit") + ": " + mv.map(function (x) { return x.name; }).join(", "), group: "cond" };
+        CANON_CACHE[raw] = c; return c;
+      }
+      // R12-11 (28 Dec 2026): a one-movement EMOM or AMRAP ("EMOM 8 minutes: 10 burpees") is that movement's too, when it is
+      // one (a count before it, or a name the list knows), its weight phrase off ("with a 24 kg kettlebell"): every such block
+      // was "EMOM", so a burpee EMOM showed last week's swing EMOM as Last time. A one-movement circuit stays that movement.
+      if (mv.length === 1 && mv0.length === 1 && !/^circuit$/i.test(fm[1]) && (/^\s*\d/.test(mv0[0]) || look0(ckey(stripRx(mv0[0]))))) {
+        c = { key: fm[1].toLowerCase() + ": " + mv[0].key, name: fm[1].toUpperCase() + ": " + mv[0].name, group: "cond" };
         CANON_CACHE[raw] = c; return c;
       }
     }
@@ -756,6 +784,12 @@
     // R5-8 (27 Dec 2026): a short real name with its sets ("Dips 3 sets of 8", "A1 Dips 3 sets of 8", "Rows 3x10") keeps
     // its name: a known name first, and only fewer than 3 letters (or filler) is too little to be one.
     if (!look(k) && (k.replace(/[^a-z]/g, "").length < 3 || FILLER_NAME.test(k))) { bare = String(raw || "").replace(/\s+/g, " ").trim(); k = ckey(bare); }
+    // R12-29: a lap (loop, trip, length) is what it is done with ("Lap with the 50lb bag and 20kg bell" → "Lap with the bag and
+    // bell", Tom's real h15), its weights off; it was a bare "Lap".
+    if (/^(?:lap|loop|trip|length)$/.test(k) && /\bwith\b/i.test(raw)) {
+      var lw = String(raw).replace(/^\s*(?:\d+|an?|one)\s+(?:more\s+)?(?=(?:lap|loop|trip|length)s?\b)/i, "").replace(/\s*\b\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\b/gi, "").replace(/\s*(?:…|\.\.\.)\s*$/, "").replace(/[.,;\s]+$/, "").replace(/\s+/g, " ").trim();
+      if (/^(?:lap|loop|trip|length)s?\s+with\s+\S/i.test(lw)) { bare = lw; k = ckey(bare); }
+    }
     var hit = look(k);
     c = hit ? { key: ckey(hit.name), name: hit.name, group: hit.group } : { key: k, name: sentence(bare), group: groupOf(k) };
     CANON_CACHE[raw] = c;
@@ -1087,6 +1121,16 @@
   var NOTE_FILL = "(?:(?:were|was|are|is|kept|keeps|keep|still|started|starting|a\\s+bit|a\\s+little|slightly|just|both)\\s+)*";
   var NOTE_RIB = new RegExp("^[\\s-]+" + NOTE_FILL + "(?:flar(?:e|ed|es|ing)\\b(?![\\s-]*ups?\\b)|cage\\s+(?:(?:stayed|stays|stay|staying|was|is|kept)\\s+)?(?:down|tucked|in)\\b)", "i");
   var NOTE_KNEE = new RegExp("^[\\s-]+" + NOTE_FILL + "cav(?:e|ed|es|ing)\\b", "i");
+  // R17-12 (28 Dec 2026): more of Tom's form cues, each for its own body part only: hips that dropped, sagged, dipped,
+  // shifted or hiked, a (lower) back that rounded or sagged, elbows that flared ("Hips dropped on the left side", "Lower back
+  // rounded on the last rep", "Elbows flared on the last set"). A hurt word or a contrast after it still counts, as above.
+  var NOTE_HIPCUE = new RegExp("^[\\s-]+" + NOTE_FILL + "(?:dropp(?:ed|ing)|drops?|dipp(?:ed|ing)|dips?|sag(?:ged|ging|s)?|shift(?:ed|ing|s)?|hik(?:ed|ing|es?))\\b", "i");
+  // The back only with the rep or set it happened on ("on the last rep", "at the bottom"): a bare "my lower back rounded" still
+  // counts (R14-5), as a missed back problem is worse than an extra look.
+  var NOTE_BACKCUE = new RegExp("^[\\s-]+" + NOTE_FILL + "(?:round(?:ed|ing|s)?|sag(?:ged|ging|s)?)(?=\\s+(?:a\\s+(?:bit|little)\\s+)?(?:on|at|in|during|by|toward|towards|near)\\s+(?:the\\s+|my\\s+)?(?:last|final|first|second|third|end|bottom|top|reps?|sets?|\\d))", "i");
+  var NOTE_ELBOWCUE = new RegExp("^[\\s-]+" + NOTE_FILL + "flar(?:e|ed|es|ing)\\b(?![\\s-]*ups?\\b)", "i");
+  // R17-16: a click, pop or crack is no hurt word in a clause the client closes with "but no pain" ("Knee clicked a bit but no pain").
+  var NOTE_WEAK = /\b(?:click(?:ed|ing|s|y)?|popp(?:ed|ing)|pops?|crack(?:ed|ing|s)?)\b/gi;
   var NOTE_BUT = /\b(?:but|until|till|then|except|still|though|although|at\s+first|after\s+that|later|now|not|sore|tight|tender|stiff|achy|off|weird|gave\s+out|grind\w*|unstable|cranky|bruis\w*|locked|wonky|funny|iffy|unsure)\b/i;
   var NOTE_NONE = /\b(?:(?:no|zero|without)\s+(?:\w+\s+)?(?:pain|discomfort|issues?|problems?)(?:\s+(?:in|on|with|from|at)\s+(?:(?:my|the|either|both|left|right)\s+)*\w+)?|pain[\s-]*free|(?:didn'?t|did\s+not|doesn'?t|does\s+not|don'?t|wasn'?t|was\s+not)\s+hurt)\b/gi;
   // Luke, 28 Dec 2026 ("No, only real pain"): soreness in muscles or from a workout is normal training soreness, not pain
@@ -1099,13 +1143,29 @@
     // R16-1: a match that also names a joint / body part, a hurt word or a contrast ("legs fine but my knee is sore") stays.
     var bodyRe = new RegExp(NOTE_BODY.source, "i");
     t = t.replace(NOTE_DOMS, function (m) { return bodyRe.test(m) || NOTE_HURT.test(m) || /\b(?:but|until|till|then|except|still|though|although|later|now|not)\b/i.test(m) ? m : " "; });  // training soreness is not pain (above)
-    if (!NOTE_BUT.test(t)) t = t.replace(NOTE_NONE, " ");  // R15-10: "Shoulder felt good, no pain"
+    // R15-10: "Shoulder felt good, no pain". R17-16 (28 Dec 2026): each "no pain" goes unless a contrast comes AFTER it in its
+    // sentence ("No pain at first but then my knee ached" stays); one closing a clause with "but" ("Felt heavy but no pain")
+    // goes too, and takes that clause with it when the clause has only a click or pop and no hurt or contrast word.
+    t = t.split(/([.!;\n])/).map(function (seg) {
+      var cut = -1;
+      seg = seg.replace(NOTE_NONE, function (m, off, all) {
+        if (NOTE_BUT.test(all.slice(off + m.length))) return m;
+        var pre = all.slice(0, off), pb = /,?\s*\bbut\s+$/i.exec(pre);
+        if (pb && cut < 0) { var c = pre.slice(0, pb.index); if (!NOTE_HURT.test(c.replace(NOTE_WEAK, " ")) && !NOTE_BUT.test(c)) cut = off; }
+        return new Array(m.length + 1).join(" ");
+      });
+      return cut >= 0 ? new Array(cut + 1).join(" ") + seg.slice(cut) : seg;
+    }).join("");
     if (NOTE_HURT.test(t)) return true;
     var re = new RegExp(NOTE_BODY.source, "gi"), at = new RegExp("^(?:" + NOTE_BODY.source + ")", "i"), m;
     while ((m = re.exec(t))) {
       var rest = t.slice(m.index + m[0].length), ok = null, j;
       if (/^ribs?$/i.test(m[0])) ok = NOTE_RIB.exec(rest);
       else if (/^knees?$/i.test(m[0])) ok = NOTE_KNEE.exec(rest);
+      else if (/^hips?$/i.test(m[0])) ok = NOTE_HIPCUE.exec(rest);  // R17-12
+      else if (/back$/i.test(m[0])) ok = NOTE_BACKCUE.exec(rest);
+      else if (/^back\s+rounded$/i.test(m[0])) ok = { index: 0, 0: "" };
+      else if (/^elbows?$/i.test(m[0])) ok = NOTE_ELBOWCUE.exec(rest);
       if (!ok) {  // "Knees and hips felt good": skip the other body parts sharing the "felt good"
         var run = rest, k;
         while ((k = /^\s*(?:,|and|&|\/)\s*(?:(?:my|the|both|left|right)\s+)*/i.exec(run)) && at.test(run.slice(k[0].length))) run = run.slice(k[0].length + at.exec(run.slice(k[0].length))[0].length);
@@ -1278,10 +1338,15 @@
     if (typeof opts.read === "function") opts.read({ reportItems: reportItems, planDays: planDays, planLines: planLines, dayLine: dayLine,
       doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags,  // + the AMRAP rule (D25)
       wtOf: wtOf,  // R11 (28 Dec 2026): the line's own weight, for draftweek.js
+      emptyReport: emptyReport,  // R12-21: weekview.js's workouts
+      noWork: noWork,  // R17-5
+      tidyName: tidyName,  // R12-10, R12-20: Draft next week's names, as the report names them
       warmOf: warmOf,  // R13-7 (28 Dec 2026): the warm-up sets a line declares, for draftweek.js
       warmRows: warmRows,  // R14-1 (28 Dec 2026): which logged rows are warm-ups, for draftweek.js
+      lineOf: lineOf,  // R13-27 (28 Dec 2026): Tom's line for a report item, for weekview.js's flags
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
       dayPlanned: dayPlanned, restLine: restLine,
+      cards: function (ls) { var gp = layout(ls || []); return gp.lines.filter(function (l, j) { return !gp.kind[j] && !restLine(l); }).length; },  // R17-13: a day's exercise cards (notes, headings out; a one-line superset's parts in)
       // R9 (27 Dec 2026, for Draft next week): an AMRAP circuit's rounds, so "20 lb × 6" on one is judged as rounds.
       amrapRounds: amrapRounds,
       // R8-22 (27 Dec 2026): each exercise card's rest timer as the cards draw it (tools/tests/test-r6-plan-rules.js REST).
@@ -1638,7 +1703,7 @@
       // R11-31 (28 Dec 2026): an AMRAP, EMOM, circuit or rounds heading with its movements after a colon ("AMRAP 12 min: 5 pull
       // ups, 10 push ups, 15 air squats"): the head is the bold title and every movement is under it (the title was "AMRAP
       // 12 min: 5 pull ups", cut at the first comma). head: exName names it by the whole first sentence.
-      var hd = /^([^:]*?\b(?:AMRAP|EMOM|circuit|\d+\s+rounds?)\b[^:]*):\s*(\S.*)$/i.exec(line);
+      var hd = /^([^:]*?\b(?:AMRAP|EMOM|circuit|\d+\s+rounds?)\b[^:]*):\s*(\S.*)$/i.exec(line) || /^((?:repeat|do\s+(?:this|it|that|these))\s+\d+\s*(?:times|x)):\s*(\S.*)$/i.exec(line);  // R12-17
       if (hd && hd[1].length <= 50 && hd[2].split(/\.\s/)[0].split(/\s*(?:,|;|\+|\band\b)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); }).length >= 2)
         return { line: line, first: hd[1].trim(), rest: hd[2].charAt(0).toUpperCase() + hd[2].slice(1), head: true };
       // R10-39 (27 Dec 2026): never at a comma inside a list of numbers (Tom's real h2 "the mobility program parts 1, 2, and 3
@@ -1651,6 +1716,57 @@
       var first = cut > 0 ? line.slice(0, cut) : line, rest = cut > 0 ? line.slice(cut + 1).trim() : "";
       first = first.replace(/([^.])\.\s*$/, "$1");  // R11-29 (28 Dec 2026): no trailing full stop on the title
       return { line: line, first: first, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
+    }
+    // R12-10 (28 Dec 2026): the name a report, a card title and Draft next week give a plain exercise line, without Tom's
+    // prescription: a lead-in left after "Then" ("Then finish with bicep curls" → "Bicep curls"), a leading "on the" ("On the
+    // bike"), a leading count or weight ("10 dumbbell rows", "75lb Sandbag over shoulder"), "single side N reps of", a later
+    // movement's count, and a tail of sets, reps, times and weights ("Back squat 4x6-8 at 135 lb", "Neutral grip pull ups 4 sets
+    // of 8 reps", "Dumbbell pullover 3 sets of 15 with a 20kg dumbbell"). A tail is cut only when nothing but numbers and those
+    // words is in it ("Incline dumbbell at 30 degrees", "… practice 4 sets of 15 second tuck L sits" stay). Its canon (stripRx)
+    // is the same as the longer name's, so history and Progress still match.
+    var TIDY_TAIL = /^(?:for|of|with|using|a|an|the|reps?|sets?|rounds?|secs?|seconds?|mins?|minutes?|x|each|per|side|sides|leg|legs|arm|arms|hand|hands|in|on|at|kgs?|kilos?|lb[sa]?|pounds?|kbs?|kettlebells?|dumbbells?|dbs?|barbells?|plates?|bag|sandbag|bells?|slow|easy|pace|amrap|max|till|til|until|to|complete|failure|fail|and|then|more|total|weight|as|your|each|bodyweight|m|km|kms|mi|miles?|yds?|yards?|metres?|meters?|cals?|calories|steps?)$/i;  // R13-10: + a distance ("Farmer carry 3 x 40 m")
+    function tidyName(nm) {
+      var s = String(nm || ""), prev, n = 0;
+      if (/^\s*(?:AMRAP|EMOM|circuit|tabata|finisher)\b[^:]*$/i.test(s)) return s;  // a block's heading keeps its time ("AMRAP 12 min")
+      // A circuit, EMOM, AMRAP, rounds or "Repeat N times" heading: its movements without their counts (canon keys it by them).
+      if (/^[^:]*\b(?:AMRAP|EMOM|circuit|\d+\s+rounds?|(?:repeat|do\s+(?:this|it|that|these))\s+\d+\s*(?:times|x))\b[^:]*:\s*\S/i.test(s))
+        return noCounts(s).replace(/\s+(?:with|using)\s+(?:an?\s+|the\s+)?\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\b(?:\s+(?:kettlebells?|kbs?|dumbbells?|dbs?|barbells?|bells?|bags?|sandbags?|plates?|vests?|balls?))?/gi, "");  // "with a 24 kg kettlebell"
+      var okTail = function (t) { return t.replace(/\d+(?:\.\d+)?\s*[x×]/gi, " ").replace(/[x×](?=\s*\d)/gi, " ").replace(/\d+(?:\.\d+)?/g, " ").replace(/[.,;:()\-–…'’]/g, " ").split(/\s+/).filter(Boolean).every(function (w) { return TIDY_TAIL.test(w); }); };
+      var TAIL = /\s*(?:[-–:,]\s*)?(?:\b\d+(?:\.\d+)?\s*[x×]|\b[x×]\s*\d|\b\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:sets?|reps?|rounds?|secs?|seconds?|mins?|minutes?)\b|\b(?:for|with|using|at)\s+(?:an?\s+|the\s+)?\d|@\s*\d)/gi;
+      do {
+        prev = s;
+        // R13-17 (28 Dec 2026): a trailing parenthetical isn't the name ("Plate pinch with 35lb plates (drop to 25lb if you hit
+        // failure)" → "Plate pinch").
+        // Only a note in brackets (a number, "drop", "if", "rest", "or"), never a variation ("Side plank (left side)").
+        if (/\((?=[^()]*(?:\d|\b(?:drop|if|rest|or|optional)\b))[^()]*\)\s*$/i.test(s) && /[a-z]{3}/i.test(s.replace(/\s*\([^()]*\)\s*$/, ""))) s = s.replace(/\s*\([^()]*\)\s*$/, "");
+        s = s.replace(/^(?:(?:then|next|now|lastly|finally|and)\s*,?\s+)?(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\s+(?=\S)/i, "")
+          .replace(/^(?:go(?:\s+right)?\s+into|move\s+(?:on\s+)?to)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/^(?:the|an?)\s+(?=[a-z]{3})/i, "").replace(/^on\s+the\s+(?=[a-z]{3})/i, "")
+          .replace(/^(?:single|one)[\s-]+(?:side|arm|leg)(?:d|ed)?\s+(?=\d+(?:\s*[-–]\s*\d+)?\s+reps?\s+of\b)/i, "")
+          .replace(/^\d+(?:\s*[-–]\s*\d+)?\s+(?:reps?\s+of\s+)?(?!(?:sets?|rounds?|reps?|times|x|seconds?|secs?|minutes?|mins?|hours?|m|km|kms|k|mi|miles?|yds?|yards?|metres?|meters?|cals?|calories|more|of)\b)(?=[a-z]{3}|[a-z]{2}\s+[a-z]{3})/i, "")
+          .replace(/^\d+(?:\.\d+)?\s*(?:kgs?|lbs?|pounds?)\s+(?=[a-z]{3})/i, "");
+        TAIL.lastIndex = 0; var m;
+        while ((m = TAIL.exec(s))) { if (m.index > 0 && /[a-z]{3}/i.test(s.slice(0, m.index)) && (s.slice(0, m.index).match(/\(/g) || []).length <= (s.slice(0, m.index).match(/\)/g) || []).length && okTail(s.slice(m.index))) { s = s.slice(0, m.index).replace(/[\s,;:\-–]+$/, ""); break; } if (!m[0].length) TAIL.lastIndex++; }
+      } while (s !== prev && ++n < 4);
+      s = noCounts(s, true);
+      // R13-17: a long name stops before how it is done ("Balancing on one foot while hooking your 8kg kettlebell with your
+      // toes …" → "Balancing on one foot"); Tom's whole line is under the title.
+      // ("with your" only after a long name: "Push ups with your feet elevated" is its own exercise.)
+      var mcut = s.replace(/\s+(?:while|whilst|holding|keeping|making\s+sure)\b.*$/i, "");
+      if (mcut === s) { var wy = s.search(/\s+with\s+your\b/i); if (wy > 0 && s.slice(0, wy).split(/\s+/).length >= 5) mcut = s.slice(0, wy); }
+      if (mcut !== s && s.split(/\s+/).length > 4 && /[a-z]{3}/i.test(mcut)) s = mcut.replace(/(?:\s+(?:and|or|then))+\s*$/i, "");
+      // A lap is what it is done with: "Lap with the 50lb bag and 20kg bell" stays (canon names it "Lap with the bag and bell").
+      if (!/[a-z]{3}/i.test(s) || /^(?:laps?|loops?|trips?|lengths?)$/i.test(s.trim())) return String(nm || "");
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+    // A later movement's count off ("AMRAP 12 min: 10 kettlebell swings, 10 goblet squats" → "AMRAP 12 min: kettlebell swings,
+    // goblet squats"; "Burpees and 20 mountain climbers"), as stripRx reads it; a time ("30 sec jumping jacks") stays.
+    // noComma (a plain name): only "and N" with no number before it ("Burpees and 20 mountain climbers"); "15 minutes of 4 pull
+    // ups and 8 spiderman push ups" stays whole rather than half without its counts (and an older report's name was cut at
+    // ", N …", so a comma's count is left).
+    function noCounts(s, noComma) {
+      // ("3 sets of 5 superman band pull ups": the 5 after "sets of" is the reps, kept.)
+      return String(s || "").replace(/(\s+and\s+|,\s*(?:and\s+)?|\bof\s+|:\s*)\d+(?:\s*[-–]\s*\d+)?\s+(?!(?:sets?|rounds?|reps?|times|x|seconds?|secs?|minutes?|mins?|m|km|mi|kgs?|lbs?)\b)(?=[a-z]{3})/gi,
+        function (all, pre, off, str) { return (noComma && (!/^\s+and\s+$/i.test(pre) || /\d/.test(str.slice(0, off)))) || (/^of/i.test(pre) && /\b(?:sets?|rounds?|times)\s*$/i.test(str.slice(0, off))) ? all : pre; });
     }
     // The exercise's short name, as its card and its report call it (also resume.js's "Workout in progress" bar).
     function exName(l) {
@@ -1671,21 +1787,52 @@
       var nm = first.replace(/^(?:the|an?)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/[.\s]+$/, "") || first;  // "2 sets of chair dips…" → "Chair dips…"
       // R14-21 (28 Dec 2026): a lift line that declares its warm-up sets with no comma ("Bench press 2 warm-up sets then 3x8 at
       // 135 lb") is named up to the count, so it isn't read as a warm-up line by its name (noFlags): flagged and drafted.
-      nm = nm.replace(/[\s,;:–-]+(?:with\s+|do\s+)?(?:\d|one|two|three|four|five)(?:\s*(?:[-–]|to|or)\s*(?:\d|one|two|three|four|five))?\s+warm[\s-]?up\s+sets?\b.*$/i, "") || nm;
+      // R15-18 (28 Dec 2026): never a broken name from that cut: an unclosed "(" and a trailing joining word go ("Romanian
+      // deadlift 3x10 (do 1 warm up set first)" → "Romanian deadlift 3x10", "Front squat 5x3 after 2 warm-up sets" → "Front
+      // squat 5x3"); a lone verb left ("Do 3 warm up sets, then deadlift 3x5" → "Do") names the lift after "then".
+      var wcut = nm.replace(/[\s,;:–-]+(?:with\s+|do\s+)?(?:\d|one|two|three|four|five)(?:\s*(?:[-–]|to|or)\s*(?:\d|one|two|three|four|five))?\s+warm[\s-]?up\s+sets?\b.*$/i, "");
+      if (wcut !== nm) {
+        wcut = wcut.replace(/\s*\([^)]*$/, "").replace(/(?:[\s,;:–-]+(?:after|before|then|and|with|do|plus|followed\s+by))+\s*$/i, "").replace(/[\s,;:–-]+$/, "");
+        if (!/[a-z]{3}/i.test(wcut) || /^(?:do|then|start|begin|perform|complete|first|after)$/i.test(wcut.trim())) {
+          var thn = /\bthen\s+(?:do\s+|go\s+(?:to|into)\s+)?(?:the\s+|an?\s+)?([a-z].*)$/i.exec(c.line);
+          wcut = thn ? thn[1].replace(/[.\s]+$/, "") : "";
+        }
+        nm = wcut || nm;
+      }
       // R11-8: a trailing clause that isn't the exercise ("3 sets of 6 pull ups and before you drop, …" → "Pull ups"; "a deadhang
       // and for 3 rounds of 30 seconds practice …" → "Deadhang").
       nm = nm.replace(/\s+and\s+(?:before|for\s+\d+\s+(?:rounds?|sets?))\b.*$/i, "") || nm;
       // R11-8: "Finish with A, 25 B, and 15 C" keeps every movement, each by its name ("Rolling the wrist roller, banded flies,
       // and shrugs"; the flies and shrugs were lost).
       var lst = rest && /^\s*(?:(?:then|next|now|lastly|finally|and)\s*,?\s+)?(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\b/i.test(l) ? rest.replace(/[.\s]+$/, "").split(/\s*,\s*(?:and\s+)?|\s+and\s+(?=\d)/) : [];
+      // R12-16 (28 Dec 2026): only an entry whose word after the number is a movement is one; a prescription after the comma
+      // ("3 sets of 12", "3 rounds of 40m", "5 minutes easy", "1 back-off set of 12", "2 sets to failure") isn't (it gave
+      // "Hanging knee raises, and ", "Farmer carries, and m"). An empty entry is dropped, one movement left keeps the name as
+      // it was, and two join with " and ".
       if (lst.length && lst.every(function (x) { return /^\d+(?:\s*[-–]\s*\d+)?\s+[a-z]{3}/i.test(x); })) {
+        lst = lst.filter(function (x) { return /^\d+(?:\s*[-–]\s*\d+)?\s+(?!(?:sets?|rounds?|reps?|x|times?|minutes?|mins?|seconds?|secs?|hours?|m|km|kms|mi|miles?|yds?|yards?|metres?|meters?|cals?|calories|back[\s-]?offs?|drops?|extra|more|amrap|max|warm[\s-]?ups?)\b)[a-z]{3}/i.test(x); });
+      } else lst = [];
+      // R13-17 (28 Dec 2026): "3 rounds of 10 diamond push ups, 10 knuckle push ups, and 10 fingertip push ups" names every
+      // movement of the rounds (Tom's real h8, h10, h11 were titled "Diamond push ups").
+      if (rest && !lst.length && /^\d+\s+rounds?\s+of\s+\d/i.test(first.replace(/^(?:the|an?)\s+/i, "").replace(/^(?:(?:then|next|now)\s*,?\s+)?(?:(?:hit|do|perform)\s+)?/i, ""))) {
+        var rl = rest.split(/\.\s/)[0].replace(/[.\s]+$/, "").split(/\s*,\s*(?:and\s+)?|\s+and\s+(?=\d)/);
+        if (rl.length && rl.every(function (x) { return /^\d+(?:\s*[-–]\s*\d+)?\s+(?!(?:sets?|rounds?|reps?|x|times?|minutes?|mins?|seconds?|secs?)\b)[a-z]{3}/i.test(x); })) {
+          var rm = [nm].concat(rl.map(function (x) { return x.replace(/^\d+(?:\s*[-–]\s*\d+)?\s+/, "").trim(); }));
+          nm = rm.length === 2 ? rm[0] + " and " + rm[1] : rm.slice(0, -1).join(", ") + ", and " + rm[rm.length - 1];
+        }
+      }
+      if (lst.length) {
         var mvs = [nm].concat(lst).map(function (x) { return x.replace(/^(?:(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\s+)?(?:an?\s+)?/i, "").replace(PRESCRIPTION, "").replace(/^\d+(?:\s*[-–]\s*\d+)?\s+/, "").replace(/\s+(?:with|using|holding|at|@)\s+.*$/i, "").replace(/\s+(?:up\s+and\s+down|each\s+(?:direction|side|way)|in\s+each\s+hand)\b.*$/i, "").trim(); });
-        nm = mvs.slice(0, -1).join(", ") + ", and " + mvs[mvs.length - 1];
+        mvs = mvs.filter(function (x) { return /[a-z]{3}/i.test(x); });
+        if (mvs.length >= 2) nm = mvs.length === 2 ? mvs[0] + " and " + mvs[1] : mvs.slice(0, -1).join(", ") + ", and " + mvs[mvs.length - 1];
       }
       // R10-39: "The first exercise will be reverse nordics" → "Reverse nordics" (Tom's real h3, h4); "5 sets will failure each
       // side Pistol squats" → "Pistol squats" (a leading prescription, as "2 sets of chair dips…"); "1 run around block" →
       // "Run around block" (one run is no rep count, h19).
+      // R13-10: "(Next) you’ll work up to the external rotation" → "External rotation" (Tom's real h4).
       nm = nm.replace(/^(?:the\s+)?(?:first|second|third|fourth|fifth|next|last|final)\s+(?:exercise|movement|move|lift)\s+(?:will\s+be|is)\s+(?:the\s+|an?\s+)?(?=[a-z])/i, "")
+        .replace(/^(?:next\s*,?\s+)?(?:you|we)(?:['’]ll|\s+will)\s+(?:work\s+up\s+to|move\s+(?:on\s+)?to|go\s+into)\s+(?:the\s+|an?\s+)?(?=[a-z]{3})/i, "")
+        .replace(/^use\s+(?:your|the|a|an)\s+[a-z][a-z\s'’-]{0,30}?\s+to\s+(?:practi[cs]e|do|perform|work\s+on)\s+(?=\S)/i, "").replace(PRESCRIPTION, "")  // R13-17: "Use your Parallettes to practice 4 sets of 15 second tuck L sits" → "Tuck L sits"
         .replace(/^\d+\s*(?:x\s*)?(?:sets?\s*|rounds?\s*)?(?:(?:till|til|until|will|to)\s+)?(?:complete\s+)?(?:failure|fail)\s*(?:(?:on\s+)?(?:each|per)\s+(?:side|leg|arm))?\s+(?=[a-z])/i, "")
         .replace(/^(?:an?|1)\s+(?=(?:run|lap|loop|trip|length|sprint)s?\b)/i, "") || nm;
       // R9-42 (27 Dec 2026): "… 5 seconds on each leg in a single leg L sit" → "Single leg L sit"; "In between each round, hit 4
@@ -1761,7 +1908,7 @@
       gl.forEach(function (l, j) { if (!lay0.kind[j] && !(restLine(l))) ex.push(j); });  // notes aren't exercises (F3)
       for (var q = 0; q < ex.length; q++) {
         var ticked = false; try { ticked = localStorage.getItem(k + ex[q]) === "1"; } catch (e) {}
-        if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: exName(gl[ex[q]]) };
+        if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: tidyName(exName(gl[ex[q]])) };  // R17-10: the card's name
       }
       return null;
     }
@@ -1798,18 +1945,17 @@
         // what follows it (the rest is the card above's, restLead), so the bold title is the exercise, as its name is.
         var lead0 = restLead(l), cutL = lineParts(lead0 ? String(l).slice(lead0.at) : l), line = cutL.line, first = cutL.first, rest = cutL.rest;
         var ss = gp.info[i] && (gp.info[i].g.size >= 2 || gp.info[i].g.block) ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "", blk = ss && ss.g.block;
-        var nm = exName(l);
+        var nm = tidyName(exName(l));  // R12-10: without Tom's prescription (the report's name, the title, the toast)
+        // R12-28 (28 Dec 2026): a part split off a warm-up or cool-down line ("Warm up with 3 sets of 5 superman band pull ups,
+        // superset with 10 scapular push ups, and a 30 second hollow hold", Tom's real h12) is that warm-up's too: "Warm up:
+        // scapular push ups", so it is judged as the first part is (no Below plan), here, in liveFlags and in Draft next week.
+        var src0 = gp.src && raw && gp.src[i] != null && raw[gp.src[i]] != null ? untag(String(raw[gp.src[i]])).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "") : "";
+        var wu0 = src0 && untag(String(l)).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "").trim() !== src0.trim() ? WARMUP.exec(src0) : null;
+        if (wu0 && nm && !noFlags(nm)) { var wn = nm.replace(/^\d+(?:\s*[-–]\s*\d+)?\s+(?=[a-z]{3})/i, "") || nm; nm = (/^c/i.test(wu0[0]) ? "Cool down" : "Warm up") + ": " + wn.charAt(0).toLowerCase() + wn.slice(1); }
         // R11-29 (28 Dec 2026): when the name is another part of the line than its first clause ("The first exercise will be reverse
         // nordics" → "Reverse nordics", "Take a few minutes to catch your breath, then hit 1 lap …" → "Lap with …"), the bold title
         // is that name and Tom's whole sentence is under it, so the card and the report name the same exercise.
-        var plain0 = first.replace(/^(?:the|an?)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/[.\s]+$/, "");
-        if (!lead0 && nm && plain0 && nm.toLowerCase() !== plain0.toLowerCase() && nm.toLowerCase().indexOf(plain0.toLowerCase()) !== 0 && !cutL.head) { first = nm; rest = line; }
-        // R12-8 (28 Dec 2026): also when the name is the first clause without Tom's sets ("3 sets of 15 second tuck L sits" →
-        // "Tuck L sits", "2 sets of chair dips to complete failure" → "Chair dips to complete failure"), or a warm-up's name with
-        // what is done in it ("Warm up, 2x10 scap pull ups, …" → "Warm up: scap pull ups"): the bold title is the report's name,
-        // Tom's whole line under it (Luke's Monday cards were titled "3 sets of …" and a bare "Warm up").
-        else if (nm && plain0 && !cutL.head && (nm.toLowerCase() === plain0.toLowerCase() ? first.replace(/^(?:the|an?)\s+(?=\S)/i, "").toLowerCase().indexOf(nm.toLowerCase()) !== 0
-          : nm.toLowerCase().indexOf(plain0.toLowerCase() + ": ") === 0)) { first = nm; rest = line; }
+        if (nameTitles(nm, cutL, lead0)) { first = nm; rest = line; }
         // R11-26 (28 Dec 2026): a long name cut at a word with "…", the tag included, so the report's 60 letters keep the "…"
         // (it was cut mid-word, and with a tag the report cut it again: "A1 Hanging … to your che").
         names.push((tag ? tag + " " : "") + ((tag ? tag.length + 1 : 0) + nm.length > 60 ? shortName(nm, 59 - (tag ? tag.length + 1 : 0)) : nm));
@@ -1836,9 +1982,19 @@
           // R11-21 (28 Dec 2026): the draft weight is the card's target, so the weight Tom wrote on the line isn't shown beside it
           // ("Dumbbell row 3x10 each side, 40 lb" with "Coach Tom: 45 lb" showed two weights). An extra AMRAP set's own weight stays.
           var tw0 = wtOf(line);
+          // R12-3 (28 Dec 2026): without breaking Tom's sentence. Only a weight standing alone as the target (after "at", "@" or a
+          // comma, or at a clause's end) comes off; one inside the sentence ("3 sets of 34kg for 12 reps", "with a 20kg dumbbell")
+          // becomes the draft's ("3 sets of 36 kg for 12 reps"; it read "3 sets of for 12 reps"); the same weight changes nothing.
+          // R17-6: the same weight as a stand-alone target still comes off (the chip says it); inside the sentence it stays.
+          var sameW = tw0 && dW.v === tw0.v && dW.u === tw0.u;
           if (tw0 && !lateW) {
-            var WTX = /(\s*,)?\s*(?:at\s+|@\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|kilos?|kilograms?|lb[sa]?|pounds?)\b/gi;
-            var unW = function (t) { return String(t).replace(WTX, function (all, c, v) { return parseFloat(v) === tw0.v ? "" : all; }).replace(/\s{2,}/g, " ").replace(/\s+([,.;])/g, "$1").replace(/^[\s,;.]+/, "").trim(); };
+            var WTX = /(\s*,)?(\s*(?:\bat\s+|@\s*))?\s*(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|kilos?|kilograms?|lb[sa]?|pounds?)\b/gi;
+            var unW = function (t) { return String(t).replace(WTX, function (all, c, at, v, off, str) {
+              if (parseFloat(v) !== tw0.v) return all;
+              if (c || at || /^\s*(?:[.;,:)!]|$)/.test(str.slice(off + all.length))) return "";
+              if (sameW) return all;
+              return all.replace(/\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|kilos?|kilograms?|lb[sa]?|pounds?)\b/i, dW.text); })
+              .replace(/\s{2,}/g, " ").replace(/\s+([,.;])/g, "$1").replace(/^[\s,;.]+/, "").trim(); };
             first = unW(first) || first; rest = unW(rest); if (rest) rest = rest.charAt(0).toUpperCase() + rest.slice(1);
           }
           tw = lateW ? { v: dW.v, u: dW.u, text: dW.text + " · " + tw.text, n: 2, at: -1 } : dW; }
@@ -1849,7 +2005,7 @@
         var opener = log ? h("button", { type: "button", class: "st-open", text: iv ? "Log it ▸" : "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
-          "aria-label": "Mark exercise " + (i + 1) + " done", text: "✓", onclick: function () {
+          "aria-label": "Mark exercise " + (tag || String(plainNo + (ss ? 0 : 1))) + " done", text: "✓", onclick: function () {  // R13-11: the number on the card (i counts Tom's note lines)
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
             if (done[i] && i === lastEx && !log) timer.stop();  // the last exercise ticked (no set rows): the workout is over
             if (key) { logPut(key, i, done[i] ? "1" : null); touchDay(key); }
@@ -1867,7 +2023,8 @@
         // chip says so (it read as the whole card's weight). R11-32: a back-off set's own weight is named too.
         var pl1 = tw && !dW && !gp.wt[i] ? planOf(line) : null, chipT = tw ? CO.title + ": " + tw.text : "";
         if (pl1 && tw.n === 1 && pl1.end > 0 && tw.at >= pl1.end && amrapOf(line, pl1.end) === "extra") chipT = CO.title + " · AMRAP set: " + tw.text;
-        else if (pl1 && tw.n === 2 && pl1.xDown && pl1.xAt > 0) { var wa = wtOf(line.slice(0, pl1.xAt)), wb = wtOf(line.slice(pl1.xAt)); if (wa && wb && wa.n === 1 && wb.n === 1) chipT = CO.title + ": " + wa.text + " · back-off " + wb.text; }
+        else if (pl1 && tw.n === 1 && pl1.xDown && pl1.xAt > 0 && tw.at >= pl1.xAt) chipT = CO.title + ": " + (/\bdrop/i.test(line.slice(pl1.xAt)) ? "drop " : "back-off ") + tw.text;  // R13-23: only the extra rows'
+        else if (pl1 && tw.n === 2 && pl1.xDown && pl1.xAt > 0) { var wa = wtOf(line.slice(0, pl1.xAt)), wb = wtOf(line.slice(pl1.xAt)); if (wa && wb && wa.n === 1 && wb.n === 1) chipT = CO.title + ": " + wa.text + (/\bdrop/i.test(line.slice(pl1.xAt)) ? " · drop " : " · back-off ") + wb.text; }
         var chip = tw ? h("span", { class: "tp-wt", text: chipT }) : null;
         var t = h("div", { class: "t" }, [h("b", {}, withNumbers(first))].concat(rest ? withNumbers(rest) : [], chip ? [h("br"), chip] : [], restTag ? (restTag.tagName === "DIV" ? [restTag] : [h("br"), restTag]) : [],
           clipBox ? [restTag && restTag.tagName === "DIV" ? null : h("br"), clipBox.btn] : [],
@@ -2036,8 +2193,11 @@
       // goblet squats, 10 walking lunges each leg, 20 sec wall sit", "3 rounds: 10 push ups, 10 squats"): the rounds are its
       // sets, and the numbers after the colon are its exercises' own, not the line's reps or hold (the wall sit made it 3
       // timed 20-second sets each side).
-      var circ = /^([^:]*?\b(\d+)\s+(?:rounds?|sets?)\b[^:]*?):\s*(\S.*)$/i.exec(s);
-      if (circ && !/\d\s*[x×]/.test(circ[1]) && circ[3].split(/\s*(?:[,;+&]|\band\b)\s*/).filter(function (x) {
+      // R12-17 (28 Dec 2026): "Repeat 3 times: 10 push ups, 10 lunges" (and "Do this 3 times:") too: it was one push-up card
+      // logging 3 reps, the lunges lost.
+      var circ = /^([^:]*?\b(\d+)\s+(?:rounds?|sets?)\b[^:]*?):\s*(\S.*)$/i.exec(s), rep0 = !circ && /^(\s*(?:then\s+)?(?:repeat|do\s+(?:this|it|that|these))\s+(\d+)\s*(?:times|x))\s*:\s*(\S.*)$/i.exec(s);
+      if (rep0) circ = rep0;
+      if (circ && (rep0 || !/\d\s*[x×]/.test(circ[1])) && circ[3].split(/\s*(?:[,;+&]|\band\b)\s*/).filter(function (x) {
         return /[a-z]{3}/i.test(x.replace(/\b(?:seconds?|secs?|minutes?|mins?|reps?|each|sides?|legs?|arms?|per|on|rest(?:ing)?|break)\b/gi, ""));
       }).length >= 2) return { rows: Math.max(1, Math.min(10, +circ[2])), sets: +circ[2], plan: "", planSets: 0, kind: "", sides: false, end: 0, circ: true };
       var PLAN_NU = "(?!\\s*(?:seconds?|secs?|s|minutes?|mins?|hours?|hrs?|metres?|meters?|m|km|kms|kilometres?|kilometers?|yards?|yds?|miles?|mi|cal|cals|calories|kcals?|arms?|legs?)\\b)";
@@ -2275,7 +2435,9 @@
       // R13-7: one narrower rule (warmOf), with the most warm-up sets the line allows; R13-1: the card's own rows (the planned
       // sets and its AMRAP or back-off rows) are never taken for warm-ups.
       var wn = warmOf(untag(line));
-      if (wn) { ex.warm = wn; ex.warmRows = pl.rows; } else { delete ex.warm; delete ex.warmRows; }
+      // R15-7: ex.warmRows (the card's own rows) on every line, so a plain line's ramp-up rows past them are cut too.
+      if (wn) ex.warm = wn; else delete ex.warm;
+      ex.warmRows = pl.rows;
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
@@ -2316,8 +2478,14 @@
       // first done set when this exercise was never logged before ("First time"). Saved on the exercise for the report.
       function prNow() {
         if (!prior) return null;
+        // R15-8 (28 Dec 2026): a warm-up, cool-down or loosening line (the lines the flags skip for their wording, noFlags) earns
+        // no "First time" or PR: each new client's warm-up padded Tom's first-times count.
+        if (noFlags(name || exName(line)) || WARMUP.test(String(line || "").replace(/^[A-H]\d\s+/, ""))) return null;
+        // R15-12 (28 Dec 2026): a row the warm-up rule cuts (warmSplit, as rangeFlags) is no PR candidate (75 × 10 typed on row
+        // 1 of the 5x5, the weight auto-filled, read "PR: 75 lb × 10" while the card judged it a warm-up).
+        var wsp = warmSplit({ plan: ex.plan, planSets: ex.planSets, amrap: ex.amrap, warm: ex.warm, warmRows: ex.warmRows }, rows), wcut = wsp ? wsp.cut : [];
         var bi = -1, bs = 0, first = -1;
-        rows.forEach(function (r, j) { if (!r.done) return; if (first < 0) first = j; var sc = rowScore(r); if (sc > bs) { bs = sc; bi = j; } });
+        rows.forEach(function (r, j) { if (!r.done) return; if (first < 0) first = j; if (wcut.indexOf(j) >= 0) return; var sc = rowScore(r); if (sc > bs) { bs = sc; bi = j; } });
         if (first < 0) return null;
         if (!prior.seen) return { j: first, kind: "first" };
         // R2-15 (27 Dec 2026): done before but never with a number (only ticks): nothing to beat, so no PR badge.
@@ -2339,7 +2507,10 @@
         return null;
       }
       // R12-13: every planned set done (the rows logged when they are more: warm-ups, an added set; else the planned sets).
-      function plannedDone() { var n = ex.planSets > 0 && rows.length <= ex.planSets + (pl.extra || 0) + (ex.amrap === "extra" ? 1 : 0) ? ex.planSets : rows.length;
+      // R13-3 (28 Dec 2026): a set range ("2-3 sets of 8") is done at its lower count, as the report counts the PR then (the
+      // toast never showed for a PR in 2 sets).
+      function plannedDone() { var sr = /\b(\d+)\s*(?:[-–]|to)\s*\d+\s*(?:sets?\b|[x×]\s*\d)/i.exec(untag(line)), nMin = sr && +sr[1] > 0 && +sr[1] < ex.planSets ? +sr[1] : ex.planSets;
+        var n = ex.planSets > 0 && rows.length <= ex.planSets + (pl.extra || 0) + (ex.amrap === "extra" ? 1 : 0) ? nMin : rows.length;
         return rows.filter(function (x) { return x.done; }).length >= n; }
       function notePr() { var p = prNow(); ex.pr = p ? { kind: p.kind, text: p.text || "" } : null; return p; }
       // Last time's weight for each set → [{v, u}] by place. R12-24 (28 Dec 2026): a group with no weight ("20, 20; 95 lb × 10")
@@ -2369,8 +2540,11 @@
       // R11-32 (28 Dec 2026): a back-off or drop set's own weight after the working one ("3x5 at 185 lb, … Back-off set: 1x8
       // at 155 lb"): the working weight for the planned sets, the back-off weight for its rows.
       var xw = pl.xDown && pl.xAt > 0 ? { a: wtOf(String(line).slice(0, pl.xAt)), b: wtOf(String(line).slice(pl.xAt)) } : null;
-      if (xw && !(xw.a && xw.a.n === 1 && xw.b && xw.b.n === 1)) xw = null;
-      var tw = (xw && xw.a) || wtOf(line) || more.wt || null, twLate = !!(tw && tw.at >= 0 && pl.end > 0 && tw.at >= pl.end && amrapOf(line, pl.end) === "extra" && more.wt !== tw);
+      // R13-23 (28 Dec 2026): a back-off or drop weight under a main line with no weight of its own is the extra rows' only
+      // ("Bench 3x8 / Drop sets: 2 x 10 at 60 lb" told the client to do the 3x8 at 60 lb too).
+      var xOnly = !!(xw && !xw.a && xw.b && xw.b.n === 1);
+      if (xw && !xOnly && !(xw.a && xw.a.n === 1 && xw.b && xw.b.n === 1)) xw = null;
+      var tw = xOnly ? more.wt || null : (xw && xw.a) || wtOf(line) || more.wt || null, twLate = !!(tw && tw.at >= 0 && pl.end > 0 && tw.at >= pl.end && amrapOf(line, pl.end) === "extra" && more.wt !== tw);
       function convW(w) { var u = unit(); return w.u === u ? String(w.v) : u === "kg" ? String(Math.round(w.v * 0.45359 * 2) / 2) : String(Math.round(w.v * 2.20462)); }
       function tomWeight(j) {
         var u = unit(), conv = function (w) { return w.u === u ? String(w.v) : u === "kg" ? String(Math.round(w.v * 0.45359 * 2) / 2) : String(Math.round(w.v * 2.20462)); };
@@ -2882,9 +3056,15 @@
     // amrapOf, rangeFlags), so an extra AMRAP set or an all-out exercise is never flagged. → {above, below}, or null when
     // the name has no plan in it (or the sets have no counts): then the stored text stands. The report card, Needs a look
     // (reportItems) and Their training (weekview.js, through read) all use it.
-    function liveFlags(name, did) {
+    // R13-27 (28 Dec 2026): line, when the reader has the plan the report was sent on (lineOf): Tom's line for the item, so a
+    // flag stored by an older page (a name with no sets, "Standing barbell overhead press", or one that lost its "last set
+    // AMRAP", R15-6) is worked out again by today's rules on the whole line.
+    function liveFlags(name, did, line) {
       var nm = String(name || "").replace(/^[A-H]\d\s+/, ""), d = String(did || "");
       if (!nm || !d || d === "not done" || d === "done") return null;
+      if (noFlags(exName(nm)) || WARMUP.test(nm)) return { above: "", below: "" };  // by the item's own name first
+      var ln = line ? untag(String(line)).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "").trim() : "";
+      if (ln) nm = ln;
       // R1-24 (27 Dec 2026): a name cut short for the report ("…", exerciseList keeps 57 letters of a longer one) has lost
       // part of Tom's line ("x30 (15 each side)" lost "(15 each side)" and read as 30 reps), so the stored flag stands.
       if (/(?:…|\.\.\.)\s*$/.test(nm)) return null;
@@ -2892,15 +3072,41 @@
       if (amrap === "all") return { above: "", below: "" };
       // R10-3, R10-21 (27 Dec 2026): rounds (an AMRAP block's, on its first movement) and a warm-up's or cool-down's time are
       // never above or below plan, on reports already sent too.
-      if (/\brounds?\s*$/.test(d.split(" · RIR")[0].trim()) || noFlags(exName(nm)) || WARMUP.test(nm)) return { above: "", below: "" };  // R11-1: by its name
+      if (/\brounds?\b/.test(d.split(" · RIR")[0]) || noFlags(exName(nm)) || WARMUP.test(nm)) return { above: "", below: "" };  // R11-1: by its name
+      if (typeof ivOf === "function" && ivOf(nm)) return { above: "", below: "" };  // R13-27: an interval card ("1 minute on 1 minute off") runs its own timer, rounds not reps
       if (!pl.plan) return null;
       var reps = plainNums(d);
       if (!reps.length) return null;
       // R12-15 (28 Dec 2026): a line that declares warm-up sets: its warm-up rows by their weights (setList), as rangeFlags.
-      var warm = warmOf(nm), wl = warm ? setList(d) : [];  // R13-7: the one rule; R13-1: the card's own rows (pl.rows)
+      // R15-20 (28 Dec 2026): a set ticked with no reps ("45 lb × 20, ✓; 95 lb × 9") keeps its place, as the card keeps it, so
+      // the AMRAP set after the planned sets isn't read as a planned one ("Below plan: did 9, plan 20 reps").
+      // Each token keeps its group's weight ("45 lb × 5; 75 lb × 5, ✓, 5"), so the warm-up rule still reads the weights.
+      var tk = [], tw = [];
+      if (/✓/.test(d.split(" · RIR")[0])) d.split(" · RIR")[0].split(/;\s*/).forEach(function (gr) {
+        var gm = /^\s*(\d+(?:\.\d+)?)\s*(?:lb|kg)\s*×\s*(.*)$/.exec(gr), body = gm ? gm[2] : gr;
+        body.split(/,/).map(function (t) { return t.trim(); }).filter(Boolean).forEach(function (t) { tk.push(t); tw.push(gm ? gm[1] : ""); }); });
+      var wl = setList(d), useTk = tk.length && tk.every(function (t) { return /^(?:\d+(?:\.\d+)?|✓)(?:\s*(?:reps?|sec|min))?(?:\s+each\s+side)?$/.test(t); });
+      if (useTk) { reps = tk.map(function (t) { return /✓/.test(t) ? "" : parseFloat(t); }); wl = tw.map(function (w) { return { w: w }; }); }
+      var warm = warmOf(nm);  // R13-7: the one rule; R13-1: the card's own rows (pl.rows); R15-7: plain lines too
       var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, du: pl.du, easy: EASY_CARDIO.test(nm) ? 1 : 0, warm: warm, warmRows: pl.rows,
         sets: reps.map(function (n, j) { return { r: String(n), w: wl.length === reps.length ? String(wl[j].w || "") : "" }; }) });
       return { above: f.above || "", below: f.below || "" };
+    }
+    // R15-7, R15-12 (28 Dec 2026): the rows of a card the warm-up rule (warmRows) cuts, for rangeFlags and prNow alike. A line
+    // that declares warm-ups (ex.warm): as R12-15 to R14-18. A plain line: only leading rows lighter than the working weight
+    // past the card's own rows (ex.warmRows: its planned, AMRAP and back-off rows). Rows with no reps aren't sets; an empty
+    // weight box is the weight above. → {cut: the cut rows' places in sets, left: the rows judged} or null (nothing changes).
+    function warmSplit(ex, sets) {
+      var bounds = String(ex.plan || "").split(/[-–]/).map(Number).filter(function (n) { return n > 0; });
+      if (!(ex.planSets > 0) || !bounds.length) return null;
+      var nPlan = ex.planSets - (ex.amrap === "last" ? 1 : 0), wl = 0, idx = [], filled = [];
+      (sets || []).forEach(function (r, j) { if (!(parseFloat(String(r.r || "").trim()) > 0)) return;
+        var w = parseFloat(String(r.w || "").trim()); if (w > 0) wl = r.u === "kg" ? w * 2.2046 : w; idx.push(j); filled.push({ r: r.r, lw: wl }); });
+      var own = Math.max(ex.planSets, +ex.warmRows || 0);
+      if (!ex.warm && filled.length <= own) return null;
+      var cut = warmRows(filled.map(function (x) { return { r: parseFloat(x.r), w: x.lw }; }), nPlan, own, Math.min.apply(null, bounds), Math.max.apply(null, bounds), !ex.warm);
+      if (ex.warm ? !(cut > 0 || filled.length > own) : !(cut > 0)) return null;
+      return { cut: idx.slice(0, cut), left: filled.slice(cut) };
     }
     function rangeFlags(ex) {
       if (ex.amrap === "all") return {};
@@ -2913,12 +3119,9 @@
       // warm-up rows aren't judged ("45 lb × 5; 55 lb × 3; 75 lb × 5, 5, 5, 5, 5" on a 5x5 read "Below plan: did 3").
       // R14-1, R14-2, R14-18 (28 Dec 2026): which rows are warm-ups is the one rule, warmRows (below), the same for liveFlags
       // and Draft next week. Rows with no reps aren't sets; an empty weight box is the weight above.
-      if (ex.warm && ex.planSets > 0 && bounds.length) {
-        var wl = 0, filled = rows0.filter(function (r) { return parseFloat(String(r.r || "").trim()) > 0; }).map(function (r) {
-          var w = parseFloat(String(r.w || "").trim()); if (w > 0) wl = r.u === "kg" ? w * 2.2046 : w; return { r: r.r, lw: wl }; });
-        var own = Math.max(ex.planSets, +ex.warmRows || 0), cut = warmRows(filled.map(function (x) { return { r: parseFloat(x.r), w: x.lw }; }), nPlan, own, Math.min.apply(null, bounds), Math.max.apply(null, bounds));
-        if (cut > 0 || filled.length > own) rows0 = filled.slice(cut);
-      }
+      // R15-7: a plain line too, on the rows past the card's own only (warmSplit, below).
+      var ws = typeof warmSplit === "function" ? warmSplit(ex, rows0) : null;  // (a test that lifts rangeFlags out alone still runs)
+      if (ws) rows0 = ws.left;
       var vals = (ex.planSets > 0 ? rows0.slice(0, nPlan) : rows0).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
       if (!bounds.length || !vals.length) return {};
       var top = Math.max.apply(null, bounds), bottom = Math.min.apply(null, bounds), plan = ex.plan.replace(/-/g, "–") + (ex.kind === "min" ? " min" : ex.kind === "dist" ? " " + (ex.du || "m") : /^(?:m|km|mi|yd|cal)$/.test(ex.kind || "") ? " " + ex.kind : ex.kind ? " sec" : " reps");
@@ -3003,10 +3206,20 @@
     // pull ups", "Pullups" and "Pull-ups" are one; "Begin with 2 rounds of 45 second deadhangs" and "Deadhangs" too). No
     // longer "one name inside the other", which gave Romanian deadlifts the deadlift weight and decline push-ups the
     // push-up records ("Last time" and PRs).
+    // The key of the name a report name reads as today (tidyName(exName)), kept (sameEx runs for every pair it compares).
+    var nowKeys = {}, nowN = 0;
+    function nowKey(x) { x = String(x); if (nowKeys.hasOwnProperty(x)) return nowKeys[x]; if (++nowN > 3000) { nowKeys = {}; nowN = 1; } return (nowKeys[x] = exKey(tidyName(exName(x)))); }
     function sameEx(a, b) {
       var ka = exKey(a), kb = exKey(b);
       if (!ka || !kb) return false;
       if (ka === kb || canon(a).key === canon(b).key) return true;
+      // R13-10, R13-17 (28 Dec 2026): a report name from before a name fix joins today's: by the name both read as now ("You’ll
+      // work up to the external rotation" → "External rotation", "Balancing on one foot while hooking …" → "Balancing on one
+      // foot"), and a three-movement rounds line by its first movement (it was named "Diamond push ups").
+      var ta = typeof tidyName === "function" && typeof exName === "function" ? nowKey(a) : "", tb = ta ? nowKey(b) : "";  // (a test may lift sameEx out alone)
+      if (ta && ta === tb) return true;
+      var lead = function (x, y) { return /,\s.+,\s+and\s/.test(y) && exKey(String(y).split(/,\s/)[0]) === exKey(x); };
+      if (lead(a, b) || lead(b, a)) return true;
       // R1-28: a name cut short ("…": an older report kept 57 letters of a long line) is the same exercise as a name it
       // begins: its key (canon or exKey) is the start of the other's, so "Begin with 3 rounds of 30 second hollow holds to
       // activate…" keeps its "Last time" and Progress history beside today's tidier "Hollow holds to activate your core".
@@ -3134,7 +3347,34 @@
       box.btn = btn;
       return box;
     }
-    function reportItems(text) {
+    // R13-27 (28 Dec 2026): the plan in effect when a report was sent, from plans [{text, at}] (plansOf) or one plan's text.
+    function planTextAt(plans, at) {
+      if (!plans) return "";
+      if (typeof plans === "string") return plans;
+      var t = typeof at === "number" ? at : Date.parse(at), best = null;
+      (plans || []).forEach(function (p) { var pa = typeof p.at === "number" ? p.at : Date.parse(p.at); if (p && p.text && (!(pa > 0) || !(t > 0) || pa <= t) && (!best || !(best.pa > pa))) best = { text: p.text, pa: pa || 0, fx: p.fixedAt }; });
+      // R17-3: a report sent before the plan's last Fix: "" (its stored flags stand, as they did before R13-27).
+      var fx = best && best.fx ? (typeof best.fx === "number" ? best.fx : Date.parse(best.fx)) : 0;
+      if (fx > 0 && t > 0 && t < fx) return "";
+      return best ? best.text : "";
+    }
+    // R13-27: Tom's line in plan (text) that a report item's name came from, or "" (none, or a part of a one-line superset).
+    // Two different lines with the name (Monday's "Back squat 5x5", Thursday's "Back squat 3x10"): "" (can't tell which).
+    // Kept per plan and name (lineMemo), as it runs for every report item on Tom's dashboard.
+    var lineMemo = { plan: null, by: {} };
+    function lineOf(name, plan) {
+      if (!plan || !name) return "";
+      plan = String(plan);
+      if (lineMemo.plan !== plan) lineMemo = { plan: plan, by: {}, ls: planLines(plan).map(function (l) { return untag(String(l)).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "").trim(); })
+        .filter(function (ln) { return /[a-z]{3}/i.test(ln) && !dayLine(ln) && !restLine(ln); }).map(function (ln) { var en = exName(ln); return { ln: ln, en: en, tn: tidyName(en) }; }) };
+      var nm = String(name).replace(/^[A-H]\d\s+/, "");
+      if (lineMemo.by.hasOwnProperty(nm)) return lineMemo.by[nm];
+      var hits = lineMemo.ls.filter(function (x) { return sameEx(nm, x.tn) || sameEx(nm, x.en); }).map(function (x) { return x.ln; });
+      var out = hits.length && hits.every(function (x) { return x === hits[0]; }) ? hits[0] : "";
+      lineMemo.by[nm] = out;
+      return out;
+    }
+    function reportItems(text, plan) {
       var lines = String(text || "").split("\n");
       if (!/^📋 WORKOUT REPORT/.test(lines[0])) return [];
       var date = (lines[0].split(" · ")[1] || "").trim();
@@ -3146,7 +3386,7 @@
           else if (/^📝 /.test(x)) it.note = x.replace(/^📝 /, "");  // D8: their note, and whether it reads as pain
           else if (/^🏆 PR: /.test(x)) it.pr = x.replace(/^🏆 PR: /, ""); else if (/^🆕 First time$/.test(x)) it.first = true; });
         it.notePain = !it.pain && typeof notePain === "function" && notePain(it.note);
-        var lf = typeof liveFlags === "function" ? liveFlags(it.name, it.did) : null;  // today's rules over a stale stored flag
+        var lf = typeof liveFlags === "function" ? liveFlags(it.name, it.did, plan && typeof lineOf === "function" ? lineOf(it.name, plan) : "") : null;  // today's rules over a stale stored flag (R13-27: by Tom's line)
         if (lf) { it.above = lf.above; it.below = lf.below; }
         return it; });
     }
@@ -3220,8 +3460,8 @@
     // pain never clears on its own (only Handled or a new plan, never just any message). 27 Dec 2026: pain was read from
     // the newest report only, so a normal workout sent after a pain report took the pain off the list. Now every report
     // of the last 7 days that Tom hasn't handled (and that's not older than his plan) still shows its pain, newest first.
-    function signals(msgs, planAt, handledAt) {
-      var now = Date.now(), reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
+    function signals(msgs, planAt, handledAt, plans) {  // R13-27: plans [{text, at}] (plansOf), for the flags by Tom's line
+      var now = Date.now(), reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); });  // R12-21
       // D20: a custom workout (m.custom, label line already off) is a workout: its pain shows and it ends "no workout
       // logged". Above / below plan only from Tom's plan, so from the newest report that isn't a custom one.
       var last = reps[reps.length - 1], out = [];
@@ -3229,7 +3469,8 @@
       var dealt = function (at) { return (handledAt && handledAt >= at) || (planAt && planAt > at); };
       var open = function (m) { return now - Date.parse(m.at) < 7 * 86400000 && !dealt(m.at); };
       var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
-      var exOf = function (x) { return short(x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, "").toLowerCase(), 32); };
+      // R13-17 (28 Dec 2026): only the first letter lowercased, so "Tuck L sits" reads "tuck L sits" (it read "tuck l sits").
+      var exOf = function (x) { var t = x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, ""); return short(/^[A-Z](?:[a-z]|\s|$)/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t, 32); };
       var seen = {}, notes = [];
       for (var k = wr.length - 1; k >= 0; k--) {
         if (!open(wr[k])) continue;
@@ -3246,7 +3487,7 @@
       }
       out = out.concat(notes);
       if (lastRep && open(lastRep)) {
-        reportItems(lastRep.text).forEach(function (x) {
+        reportItems(lastRep.text, plans && !lastRep.custom && typeof planTextAt === "function" ? planTextAt(plans, lastRep.at) : "").forEach(function (x) {  // R17-15: a custom workout isn't judged by Tom's lines
           if (x.pain || x.notePain) return;  // shown above
           if (x.below) out.push({ kind: "below", at: lastRep.at, text: "below plan on " + exOf(x) });
           else if (x.above) out.push({ kind: "above", at: lastRep.at, text: "above plan on " + exOf(x) });
@@ -3279,8 +3520,26 @@
       else (t.match(/\d+(?:\.\d+)?\s*×\s*\d+/g) || []).forEach(function (x) { var p = x.split(/\s*×\s*/); out.push({ w: parseFloat(p[0]) * f, r: parseInt(p[1], 10), u: kg ? "kg" : "lb" }); });
       return out;
     }
+    // R12-21 (28 Dec 2026): a report with every exercise "not done" and nothing else said (no pain, no note, no After / Before
+    // words) is no workout: one shared test for every count (weekStatus: the client header and Tom's card pill; highlight;
+    // Progress; weekview.js, which dropped them first, R11-16). It counted in some places and not others.
+    function emptyReport(text) {
+      var l = String(text || "").split("\n"), t = CUSTOM_RX.test(l[0]) && l.length > 1 ? l.slice(1).join("\n") : String(text || "");
+      if (!/^📋 WORKOUT REPORT/.test(t)) return false;
+      var items = reportItems(t);
+      return items.length > 0 && items.every(function (x) { return x.did === "not done" && !x.pain && !x.note; }) && !/^(?:After|Before): /m.test(t);
+    }
+    // R17-5 (28 Dec 2026): a report with no exercise done that still says something (pain, a note, words after) is listed and
+    // its pain counts, but it is no workout (R13-8): the one test for Progress's month count, highlight's 7 days, weekStatus's
+    // done count and weekview.js.
+    function noWork(text) {
+      var l = String(text || "").split("\n"), t = CUSTOM_RX.test(l[0]) && l.length > 1 ? l.slice(1).join("\n") : String(text || "");
+      if (!/^📋 WORKOUT REPORT/.test(t)) return false;
+      var items = reportItems(t);
+      return items.length > 0 && items.every(function (x) { return x.did === "not done"; });
+    }
     function workouts(msgs) {
-      return (msgs || []).filter(function (m) { return m && m.from === "client" && /^📋 WORKOUT REPORT/.test(m.text || ""); })
+      return (msgs || []).filter(function (m) { return m && m.from === "client" && /^📋 WORKOUT REPORT/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); })
         .map(function (m) { return { at: doneAt(m), items: reportItems(m.text), stretch: !!m.stretch, custom: !!m.custom }; });  // the day it was done (27 Dec 2026)
     }
     // Charts track lifts and skills (Luke, 25 Dec 2026): warm-ups, mobility drills and cool-down stretches stay in the plan,
@@ -3316,12 +3575,23 @@
     //    the rows before it are warm-ups, those after it extra sets. A tie goes to the later run when weight cut nothing (warm-
     //    ups come first), to the earlier when it did (the rest are extra sets).
     // The count the line declares ("2-3") is no limit: four warm-ups are four.
-    function warmRows(rows, n, own, lo, hi) {
+    // R15-17 (28 Dec 2026): "lighter" is lighter than the working weight, not the heaviest row: the heaviest weight that at
+    // least min(n, 2) rows were done at in the planned reps (else at any reps, else the heaviest row). A heavier extra set
+    // after the 5x5 (75 lb × 5 ×5, then 85 lb × 1) cut the first working set as a warm-up: "Below plan: did 1", no PR.
+    // R15-7 (28 Dec 2026): plain (a line that declares no warm-ups): only rule 1, and only on rows past the card's own: the
+    // leading rows lighter than the working weight when more rows are logged than the card has (135 × 5, 185 × 3, then 225
+    // × 5 ×5 on a 5x5 read "Below plan: did 3"). Inside the card's own rows nothing is cut.
+    function warmRows(rows, n, own, lo, hi, plain) {
       rows = rows || []; own = Math.max(n, own || 0);
       var len = rows.length, past = len - own, top = 0, cut = 0, best = 0, bad = Infinity, j;
       if (!(n > 0) || !len) return 0;
       var miss = function (r) { return r.r < lo || r.r > hi; };
+      var at = function (fit) { var c = {}, w = -1; rows.forEach(function (r) { if (!fit || !miss(r)) c[r.w || 0] = (c[r.w || 0] || 0) + 1; });
+        Object.keys(c).forEach(function (k) { if (c[k] >= Math.min(n, 2) && +k > w) w = +k; }); return w; };
       for (j = 0; j < len; j++) if (rows[j].w > top) top = rows[j].w;
+      var wk = at(true); if (wk < 0) wk = at(false);
+      if (plain) { if (wk < 0) return 0; for (j = 0; j < past && rows[j].w < wk; j++) cut = j + 1; return cut; }
+      if (wk >= 0) top = wk;
       for (j = 0; j < len - 1 && rows[j].w < top; j++) if (j < past || miss(rows[j])) cut = j + 1;
       for (var off = 0; off <= len - cut - own; off++) {
         var b = rows.slice(cut + off, cut + off + n).filter(miss).length;
@@ -3357,9 +3627,9 @@
     function highlight(msgs, hopts) {  // one line for Tom's client list
       // D28 (27 Dec 2026): counted by the day each was done (doneAt), custom workouts included, as Their training counts.
       // hopts.noCount: the card's own "This week: N workouts" line (weekview.js) says it, so only the lift is left here.
-      var ws = workouts(msgs), all = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || ""); });
+      var ws = workouts(msgs), all = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); });  // R12-21
       if (!all.length) return "";
-      var wk = all.filter(function (m) { return Date.now() - Date.parse(doneAt(m)) < 7 * 86400000; }).length, ls = liftSeries(ws);
+      var wk = all.filter(function (m) { return !(typeof noWork === "function" && noWork(m.text)) && Date.now() - Date.parse(doneAt(m)) < 7 * 86400000; }).length, ls = liftSeries(ws);  // R17-5
       var bits = hopts && hopts.noCount ? [] : [wk + (wk === 1 ? " workout" : " workouts") + " in 7 days"];
       if (ls) { var d = ls.pts[ls.pts.length - 1].top - ls.pts[0].top; bits.push(ls.name.replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").slice(0, 26) + " " + ls.pts[ls.pts.length - 1].top + " lb" + (d ? " (" + (d > 0 ? "+" : "") + d + ")" : "")); }
       return bits.join(" · ");
@@ -3520,7 +3790,7 @@
       var root = h("div", { class: "win pg-win" }), st = PG[title] = PG[title] || {};
       function draw() {
         var u = unit(), conv = function (lb) { return u === "kg" ? Math.round(lb * 0.45359 * 2) / 2 : Math.round(lb * 2) / 2; };
-        var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
+        var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)) && !(typeof noWork === "function" && noWork(m.text)) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
         var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain || x.notePain; }).length; }, 0);
         var series = allSeries(ws, msgs), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
         var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : x.kind === "rounds" ? "rounds" : /^(?:m|km|mi|yd|cal)$/.test(x.kind) ? x.kind : "reps"; };
@@ -3628,11 +3898,11 @@
     // report, or a second report of the same day, no longer adds one. A plan without weekday names: the reports, as before.
     function weekStatus(planText, msgs) {
       var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-      var since = d.toISOString(), mine = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && doneAt(m) >= since; });
+      var since = d.toISOString(), mine = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)) && doneAt(m) >= since; });
       var days = planText ? planDays(planText).filter(function (x) { return x.dow >= 0; }) : [];
       if (days.length) days = days.filter(dayPlanned);
       var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain || x.notePain; }); });  // D8: a note that reads as pain too
-      var reps = mine.filter(function (m) { return /^📋/.test(m.text); }), done = reps.length;
+      var reps = mine.filter(function (m) { return /^📋/.test(m.text) && !(typeof noWork === "function" && noWork(m.text)); }), done = reps.length;  // R17-5: pain above still from every report
       if (days.length) {
         var used = [];
         done = days.filter(function (dd) {
@@ -3657,7 +3927,7 @@
       var lines = String(text || "").split("\n");
       // A custom workout (25 Dec 2026): its first line becomes a banner over the usual card.
       if (CUSTOM_RX.test(lines[0]) && lines.length > 1) {
-        var inner = report(lines.slice(1).join("\n"), ctx);
+        var inner = report(lines.slice(1).join("\n"), Object.assign({}, ctx, { plans: null }));  // R17-15: not Tom's plan, so no flags by his lines
         return inner ? h("div", { class: "wr-cw" }, [h("p", { class: "wr-custom", role: "note", text: lines[0] }), inner]) : null;
       }
       if (/^✅ TRAINING LOG/.test(lines[0])) {
@@ -3694,7 +3964,7 @@
             else if (/^(Easy|Normal|Hard|Right)$/.test(x)) eff = x;
             else if (x.trim()) extra.push(x.trim()); });
           vidTotal += vids;
-          var lf = typeof liveFlags === "function" ? liveFlags(name, did) : null; if (lf) { above = lf.above; below = lf.below; }  // today's rules over a stale stored flag
+          var lf = typeof liveFlags === "function" ? liveFlags(name, did, ctx && ctx.plans && typeof lineOf === "function" ? lineOf(name, planTextAt(ctx.plans, ctx.at)) : "") : null; if (lf) { above = lf.above; below = lf.below; }  // R13-27  // today's rules over a stale stored flag
           if (eff === "Hard") tally.hard++;
           if (below) belows.push(name + " (" + below + ")");
           if (pain) pains.push(no + ". " + name + ": " + pain);
@@ -4443,7 +4713,7 @@
       function brk(j) { return !!rb[src[j]] && lines[j] === untag(raw[src[j]]); }
       // R5-17: a rest day's lines (planDays' restDay mark) are notes, never exercise cards.
       if (raw && raw.restDay) { kind = kind.map(function (k) { return k || "note"; }); info = info.map(function () { return undefined; }); }
-      if (!notes && !blocks && !links) return { lines: lines, info: info, kind: kind, wt: wt, head: head };
+      if (!notes && !blocks && !links) return { lines: lines, info: info, kind: kind, wt: wt, head: head, src: src };
       var steps = false;
       lines.forEach(function (l, i) {
         if (raw && raw.restDay) return;  // R10-26: a rest day's lines stay plain notes ("Rest" was drawn as a ⏱ rest line)
@@ -4516,10 +4786,13 @@
         var r = src[i], say = r != null && raw ? draftTag(raw[r]) : "", mine = perSrc[r] || [];
         if (!say || tagSeen[r]) return;
         var parts = say.split(/\s*;\s*/);
-        if (mine.length >= 2 && parts.length === mine.length && parts.every(function (x) { return /^[^:]*[a-z][^:]*:\s*\S/i.test(x); })) { tagSeen[r] = 1; mine.forEach(function (j, k) { tag[j] = parts[k]; }); return; }
+        if (mine.length >= 2 && parts.length === mine.length && parts.every(function (x) { return /^[^:]*[a-z][^:]*:\s*\S/i.test(x); })) {
+          // R12-26 (28 Dec 2026): each card its part without the label (the card names the movement): "This week: first: 22.5 kg"
+          // and "This week: second: …" showed the draft's placeholder labels to the client.
+          tagSeen[r] = 1; mine.forEach(function (j, k) { tag[j] = parts[k].replace(/^[^:]*[a-z][^:]*:\s*(?=\S)/i, ""); }); return; }
         tagSeen[r] = 1; tag[i] = say;
       });
-      return { lines: lines, info: info, kind: kind, wt: wt, head: head, tag: tag };
+      return { lines: lines, info: info, kind: kind, wt: wt, head: head, tag: tag, src: src };
     }
     function unit() { try { return localStorage.getItem("hmf-unit") === "kg" ? "kg" : "lb"; } catch (e) { return "lb"; } }
     var unitWatch = [];
@@ -4636,6 +4909,24 @@
     // R9-2 (27 Dec 2026): a rest line covers the cards cardRests gives it (the card or superset above it, or the whole day),
     // day by day, as the client's cards read it; any other exercise with Tom's sets and no rest is listed (it was "any rest
     // line anywhere: nothing to ask"). With several days, a superset or circuit is named with its day.
+    // R11-29, R12-8 (28 Dec 2026): whether a card's bold title is its name (nm, the report's) rather than the first clause of
+    // Tom's line (cutL = lineParts of the line, lead0 = its rest lead-in): when the name is another part of the line ("The
+    // first exercise will be reverse nordics" → "Reverse nordics"), the first clause without Tom's sets ("3 sets of 15 second
+    // tuck L sits" → "Tuck L sits"), a warm-up's name with what is done in it ("Warm up: scap pull ups"), or every movement
+    // of a rounds line (R13-17). R13-9, R14-9: the card and the "Send without rest times?" ask (restCheck) both use it.
+    function nameTitles(nm, cutL, lead0) {
+      var first = cutL.first, plain0 = first.replace(/^(?:the|an?)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/[.\s]+$/, "");
+      if (!nm || !plain0 || cutL.head) return false;
+      var n = nm.toLowerCase(), p = plain0.toLowerCase();
+      if (!lead0 && n !== p && n.indexOf(p) !== 0) return true;
+      return n === p ? first.replace(/^(?:the|an?)\s+(?=\S)/i, "").toLowerCase().indexOf(n) !== 0
+        : n.indexOf(p + ": ") === 0 || (n.indexOf(p) === 0 && /^(?:,\s|\s+and\s)/i.test(nm.slice(plain0.length)) && !/\d/.test(nm.slice(plain0.length)));
+    }
+    // The card's bold title for a line, as the card draws it (without a superset's warm-up source): restCheck's names.
+    function cardTitle(l) {
+      var lead0 = restLead(l), cutL = lineParts(lead0 ? String(l).slice(lead0.at) : l), nm = tidyName(exName(l));
+      return nameTitles(nm, cutL, lead0) ? nm : cutL.first;
+    }
     function restCheck(text) {
       var days = planDays(text), segs = [], out = [];
       if (days.length) days.forEach(function (d) { if (!(d.lines && d.lines.restDay)) segs.push({ name: d.dow >= 0 || d.num ? d.name : "", lines: d.lines }); });
@@ -4664,7 +4955,9 @@
         if (/^(?:Superset|Circuit) [A-H](?: \(|$)/.test(l)) return l;
         // R11-30 (28 Dec 2026): the card's own bold title (lineParts), without a trailing stop, cut at a word with "…" past 70
         // letters (it was cut mid-word at 50: "Barbell back squat - 2x20 with barbell 1xAMRAP wit").
-        var first = lineParts(noLinks(l)).first.replace(/[\s.,;:!]+$/, "");
+        // R13-9, R14-9 (28 Dec 2026): the title the card below shows (cardTitle), not the line's raw first clause ("3 sets of 30
+        // second one arm straight arm planks …" for the card "One arm straight arm planks on each side").
+        var first = cardTitle(noLinks(l)).replace(/[\s.,;:!]+$/, "");
         first = shortName(first, 70);
         return first;
       });
@@ -4767,9 +5060,10 @@
     return { training: training, restOf: restOf, restCheck: restCheck, log: log, calendar: calendar, workout: workout, weekKey: weekKey, state: dayState, demo: demo, today: today, unsent: unsent,
       report: function (text, ctx) { return report(text, ctx && ctx.history ? Object.assign({}, ctx, { history: latestReports(ctx.history) }) : ctx); },
       // D20: custom workouts are read as reports here (unlabel), so their pain and their workouts count too.
-      signals: function (msgs, planAt, handledAt) { return signals(unlabel(latestReports(msgs)), planAt, handledAt); },
+      signals: function (msgs, planAt, handledAt, plans) { return signals(unlabel(latestReports(msgs)), planAt, handledAt, plans); },
       progress: function (msgs, title, popts) { return progress(unlabel(latestReports(msgs)), title, popts); },
       highlight: function (msgs, hopts) { return highlight(unlabel(latestReports(msgs)), hopts); },
+      emptyReport: emptyReport,  // R12-21
       // The week's workouts stay Tom's plan workouts (a custom one never fills his plan); pain counts from every report.
       weekStatus: function (planText, msgs) { var l = latestReports(msgs), w = weekStatus(planText, l); if (!w.pain) w.pain = weekStatus(planText, unlabel(l)).pain; return w; },
       bests: function (msgs) { return bests(latestReports(msgs)); } };
@@ -4787,9 +5081,33 @@
   // Above / below plan by today's rules from Tom's line (liveFlags, inside HMFPlan; D25 follow-up), for readers outside
   // it: draftweek.js. One reader instance, made the first time it's asked for; changes nothing.
   var flagReader = null;
-  window.HMFPlan.liveFlags = function (name, did) {
+  // R13-27 (28 Dec 2026): a client's plans as [{text, at}] (the current one and the earlier ones, not fixes), for the readers'
+  // flags by Tom's line (signals, report, weekview).
+  window.HMFPlan.plansOf = function (it) {
+    var out = ((it && it.earlier) || []).filter(function (p) { return p && p.kind === "training" && !p.fix && p.text; }).map(function (p) { return { text: String(p.text), at: p.sent_at }; });
+    // R17-3 (28 Dec 2026): fixedAt, when a Fix last changed the current plan (a Fix keeps sent_at): reports sent before it
+    // were written against the text before the Fix, which the dashboard doesn't have, so they keep their stored flags.
+    if (it && it.training && (it.training.plan || it.training.text)) out.push({ text: String(it.training.plan || it.training.text), at: it.training.sent_at, fixedAt: it.training.fixed_at || "" });
+    return out;
+  };
+  window.HMFPlan.liveFlags = function (name, did, line) {
     if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
-    return flagReader && flagReader.liveFlags ? flagReader.liveFlags(name, did) : null;
+    return flagReader && flagReader.liveFlags ? flagReader.liveFlags(name, did, line) : null;
+  };
+  // R13-27: the plan line a report item came from (weekview.js), "" for none.
+  window.HMFPlan.lineOf = function (name, plan) {
+    if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
+    return flagReader && flagReader.lineOf ? flagReader.lineOf(name, plan) : "";
+  };
+  // R17-5: the one no-work test (every exercise not done, pain or a note said), for weekview.js and readers outside.
+  window.HMFPlan.noWork = function (text) {
+    if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
+    return !!(flagReader && flagReader.noWork && flagReader.noWork(text));
+  };
+  // R12-21: the one "empty report" test (every exercise not done, nothing said), for draftweek.js; changes nothing.
+  window.HMFPlan.emptyReport = function (text) {
+    if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
+    return !!(flagReader && flagReader.emptyReport && flagReader.emptyReport(text));
   };
   window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
   window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };

@@ -196,15 +196,19 @@
       var items = kind === "report" && r ? r.reportItems(text) : [];
       // R11-16 (28 Dec 2026): a report with every exercise "not done" and nothing else said (no note, pain or words after) is
       // no workout: one tap on an empty day (Tom had sent a new plan the same day) counted as one and filled the day.
-      if (kind === "report" && items.length && items.every(function (x) { return x.did === "not done" && !x.pain && !x.note; }) && !/^(?:After|Before): /m.test(text)) return null;
-      return { it: it, m: m, text: text, kind: kind, custom: custom, at: at, sentAt: ms(m.at), planDay: dm ? dm[1] : "", items: items };
+      // R12-21: plancards.js's one test (emptyReport), so every count agrees; the same rule here without it.
+      if (kind === "report" && (r && r.emptyReport ? r.emptyReport(text) : items.length && items.every(function (x) { return x.did === "not done" && !x.pain && !x.note; }) && !/^(?:After|Before): /m.test(text))) return null;
+      // R13-8 (28 Dec 2026): a report with no exercise done that still says something (pain, a note, words after: "0 of 4 done
+      // · 1 pain") is listed (its card, Their messages, Needs a look) but is no workout: it fills no plan day and no count.
+      var noWork = kind === "report" && (r && r.noWork ? r.noWork(text) : items.length > 0 && items.every(function (x) { return x.did === "not done"; }));  // R17-5: plancards' one test
+      return { it: it, m: m, text: text, kind: kind, custom: custom, at: at, sentAt: ms(m.at), planDay: dm ? dm[1] : "", items: items, noWork: noWork };
     }).filter(Boolean).sort(function (x, y) { return x.at - y.at; });
   }
   // Tom's training plans over time: {text, from, to} (to 0 = still current), oldest first. Texts a Fix replaced aren't here.
   function plans(it) {
     var list = (it.earlier || []).filter(function (p) { return p && p.kind === "training" && !p.fix && p.text; })
       .map(function (p) { return { text: String(p.text), from: ms(p.sent_at), to: ms(p.replaced_at) }; });
-    if (it.training && it.training.plan) list.push({ text: String(it.training.plan), from: ms(it.training.sent_at), to: 0, current: true });
+    if (it.training && it.training.plan) list.push({ text: String(it.training.plan), from: ms(it.training.sent_at), to: 0, current: true, fixedAt: ms(it.training.fixed_at) });  // R17-3: fixedAt
     list.sort(function (a, b) { return a.from - b.from; });
     // A plan replaced within 30 minutes (sent again with a fix, 27 Dec 2026) is the same plan: only the later one counts.
     list = list.filter(function (p, i) { var nx = list[i + 1]; return !(nx && nx.from - p.from < SAME_PLAN); });
@@ -226,6 +230,9 @@
   // HMFPlanRest.line), so "Take a 16kg kettlebell and do 20 swings, rest 60 seconds" stays an exercise here as on the page.
   // (The older wide rule only where plancards.js isn't loaded.)
   function restLine(l) { var hr = g.HMFPlanRest; return hr && hr.line ? !!hr.line(l) : /^\s*(?:rest|take)\b.*\d/i.test(l); }
+  // R17-13 (28 Dec 2026): a slot's exercises as the client's page counts its cards (plancards.js layout: Tom's notes and
+  // headings out, a one-line superset as its parts), for the "N exercises" label; its lines when plancards.js isn't there.
+  function exCount(r, x) { var ls = (x && x.lines) || []; return r && r.cards ? r.cards(ls) : ls.length; }
   function exLines(lines) { return (lines || []).filter(function (l) { return /[a-z]{3}/i.test(l) && !restLine(l); }); }
   // Planned sessions in [a, b): one per named day of the plan in effect that day (each weekday falls once in 7 days), or
   // one for a plan without day names (sent in the window, or still open from before it).
@@ -243,9 +250,9 @@
           var ex = exLines(lines);
           if (!ex.length) return;
           // R1-14: replaced before a workout was logged on it: never due, never missed (the newer plan takes over).
-          if (p.to && !ses.some(function (s) { return s.kind === "report" && !s.custom && liveAt(p, s.at); })) return;
+          if (p.to && !ses.some(function (s) { return s.kind === "report" && !s.custom && !s.noWork && liveAt(p, s.at); })) return;
           if (p.from < a) {  // from before the window: only while not yet done (a workout reported while it was the plan)
-            var doneBefore = ses.some(function (s) { return s.kind === "report" && !s.custom && s.at < a && liveAt(p, s.at); });
+            var doneBefore = ses.some(function (s) { return s.kind === "report" && !s.custom && !s.noWork && s.at < a && liveAt(p, s.at); });
             if (doneBefore) return;
           }
           out.push({ plan: p, day: "", dow: -1, sub: one ? one.name : "", lines: ex, date: dayStart(Math.max(p.from, a)), one: true });
@@ -287,7 +294,7 @@
   function match(h, sl, ses) {
     var r = rd(h);
     sl.forEach(function (s) { s.by = null; });
-    ses.filter(function (s) { return s.kind === "report" && !s.custom; }).forEach(function (s) {
+    ses.filter(function (s) { return s.kind === "report" && !s.custom && !s.noWork; }).forEach(function (s) {
       var best = null, bestScore = 0;
       sl.forEach(function (x) {
         if (x.by) return;
@@ -336,13 +343,19 @@
     var n = {}, total = 0;
     (lines || []).forEach(function (l) {
       if (/^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i.test(l)) return;
-      var nm = r && r.exName ? r.exName(l) : l, gp = g.HMFCanon ? g.HMFCanon(nm).group : "other";
+      var nm = r && r.exName ? r.exName(l) : l;
+      if (/,\s.+,\s+and\s/.test(nm)) nm = nm.split(/,\s/)[0];  // R13-17: a rounds line named by every movement, grouped by its first
+      var gp = g.HMFCanon ? g.HMFCanon(nm).group : "other";
       if (gp === "other") return;
       n[gp] = (n[gp] || 0) + 1; total++;
     });
     var top = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; });
     if (!top.length) return "Workout";
-    return n[top[0]] / total >= 0.5 && (top.length < 2 || n[top[0]] > n[top[1]]) ? FOCUS[top[0]] : "Full body";
+    if (n[top[0]] / total >= 0.5 && (top.length < 2 || n[top[0]] > n[top[1]])) return FOCUS[top[0]];
+    // R17-19 (28 Dec 2026): push and pull level, no leg work, the two at least half the day: "Upper body" (Coach Tom's "Upper
+    // body hybrid strength day" read "Full body" after R13-17's split).
+    if (!n.legs && n.push && n.push === n.pull && (n.push + n.pull) / total >= 0.5) return "Upper body";
+    return "Full body";
   }
   function planFocus(r, x) { return x.focus || (x.focus = focusOf(r, x.lines)); }
   function slotLabel(r, x) { return x.one ? planFocus(r, x) : x.day + " · " + (x.sub || planFocus(r, x)); }
@@ -367,6 +380,7 @@
       ses.filter(function (s) { return dayStart(s.at) === t0; }).forEach(function (s) {
         var x = s.slot, pre = !!call && s.at < call, mv = x ? movedNote(x) : "";
         if (x) cards.push({ kind: "done", label: slotLabel(r, x) + " ✓", note: pre ? "before your call" + (mv ? " · " + mv : "") : mv, slot: x, s: s, pre: pre });
+        else if (s.noWork) cards.push({ kind: "extra", label: "Report · nothing done", note: (pre ? "before your call · " : "") + (s.items.some(function (y) { return painOf(y); }) ? "pain noted" : "a note only"), s: s, pre: pre });  // R13-8
         else cards.push({ kind: "extra", label: s.kind === "log" ? logTitle(s) : s.custom ? "Own workout" : "Extra workout",
           note: pre ? "before your call" : s.custom ? "not your plan" : s.kind === "log" ? "other training" : "not in your plan", s: s, pre: pre });
       });
@@ -385,7 +399,7 @@
   function sinceView(h, it, now) {
     var sp = rangeOf(it, now, { kind: "since" }), all = sessions(h, it), w = window_(h, it, sp.a, sp.b, all);
     var S = { a: weekOf(sp.a), b: addDays(weekOf(now), 7) }, wAll = window_(h, it, S.a, Math.min(S.b, addDays(dayStart(now), 1)), all);
-    return { sp: sp, w: w, S: S, days: dayCards(rd(h), wAll.slots, wAll.ses, S, now, sp.a), earlier: wAll.ses.filter(function (s) { return s.at < sp.a; }).length };
+    return { sp: sp, w: w, S: S, days: dayCards(rd(h), wAll.slots, wAll.ses, S, now, sp.a), earlier: wAll.ses.filter(function (s) { return s.at < sp.a && !s.noWork; }).length };
   }
   function slotState(x, now) {
     if (x.late || x.early) return "moved";
@@ -428,7 +442,8 @@
     });
     mine.forEach(function (x) { x.t0 = t0; });
     var due = mine.filter(pending).length;  // D23: today's, not done yet: neither planned-and-missed nor done
-    return { slots: mine, ses: inWin, done: mine.filter(function (x) { return x.by; }).length, planned: mine.length - due, today: due };
+    // R13-8: n, the workouts logged (a report with nothing done is listed in ses but not counted).
+    return { slots: mine, ses: inWin, n: inWin.filter(function (s) { return !s.noWork; }).length, done: mine.filter(function (x) { return x.by; }).length, planned: mine.length - due, today: due };
   }
 
   // --- Sets --------------------------------------------------------------------------------------------------------------
@@ -476,7 +491,15 @@
     return ALLOUT.test(t) && !/\b(?:last|final)\s+set\b|\bthen\b|\bplus\b|\+/i.test(t);
   }
   // The rest of a report line: effort, note, flags, PR, pain, videos.
-  function parts(text) {
+  // R13-27 (28 Dec 2026): plan, the plan the report was sent on (a session's slot's), so the flags are by Tom's line.
+  // R17-3 (28 Dec 2026): "" for a report sent before the plan's last Fix (the fixed text isn't what it was written against).
+  function planOfSes(s) {
+    if (!s || !s.slot) return "";
+    var fx = s.slot.plan && s.slot.plan.fixedAt;
+    if (fx > 0 && s.sentAt > 0 && s.sentAt < fx) return "";
+    return s.slot.lines && s.slot.lines.length ? s.slot.lines.join("\n") : s.slot.plan && s.slot.plan.text || "";  // the day's lines
+  }
+  function parts(text, plan) {
     return String(text || "").split("\n").slice(1).map(function (l) { return /^(\d+)\. (.*)$/.exec(l); }).filter(Boolean).map(function (m) {
       var p = m[2].split(" | "), o = { n: parseInt(m[1], 10), name: p[0], did: p[1] || "", eff: "", note: "", above: "", below: "", pr: "", first: false, pain: "", vids: 0, other: [] };
       p.slice(2).forEach(function (x) {
@@ -488,7 +511,7 @@
       });
       // Above / below plan by today's rules when the name is Tom's line (plancards.js liveFlags): a stale stored flag from
       // before the AMRAP fix isn't shown, as on the report card and in Needs a look.
-      var lf = R && R.liveFlags ? R.liveFlags(o.name, o.did) : null;
+      var lf = R && R.liveFlags ? R.liveFlags(o.name, o.did, plan && R.lineOf ? R.lineOf(o.name, plan) : "") : null;
       if (lf) { o.above = lf.above; o.below = lf.below; }
       return o;
     });
@@ -517,10 +540,10 @@
       long = S.b - S.a > 21 * DAY;
     }
     var ses = w.ses, sl = w.slots;
-    var reps = ses.filter(function (s) { return s.kind === "report"; }), logs = ses.filter(function (s) { return s.kind === "log"; });
+    var reps = ses.filter(function (s) { return s.kind === "report"; });
     // Totals.
     var nSets = 0, moved = 0, nPr = 0, nFirst = 0, nPain = 0, nVid = 0, nEx = 0;
-    reps.forEach(function (s) { parts(s.text).forEach(function (x) {
+    reps.forEach(function (s) { parts(s.text, planOfSes(s)).forEach(function (x) {
       if (x.did && x.did !== "not done") nEx++;
       var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); nSets += st.length; st.forEach(function (q) { moved += lbs(q, kd); });
       if (prOf(r, x, s.slot)) nPr++; else if (x.first) nFirst++; if (painOf(x)) nPain++; nVid += x.vids;
@@ -542,7 +565,7 @@
     var totals = h("div", { class: "wv-tot" }, [
       // D53: the card's words (rateLine); "Workouts logged" is the card's workout count (D28).
       planned ? tot(w.done + " of " + planned, "Planned days done" + dueNow) : w.today ? tot(w.today, plural(w.today, "planned day").replace(/^\d+ /, "") + " due today") : null,
-      tot(reps.length + logs.length, "Workouts logged"),
+      tot(w.n, "Workouts logged"),  // R13-8: a report with nothing done isn't counted
       tot(nSets, "Sets"),
       tot(moved ? Math.round(moved).toLocaleString("en-US") + " lb" : "–", "Total weight moved"),
       tot(nPr, nFirst ? "PRs · " + nFirst + (nFirst === 1 ? " first time" : " first times") : "PRs"),  // D48: PRs as Progress counts them; first times apart
@@ -559,7 +582,7 @@
       return h("div", { class: "wv-day" + (d.today ? " today" : "") + (d.pre ? " wv-preday" : "") + (d.future ? " wv-future" : "") + (d.callAt != null ? " wv-callday" : "") },
         [h("h4", { text: dDay(d.t) + (d.today ? " · today" : "") })].concat(kids));
     });
-    var earlier = pre ? pre.ses.length : 0;
+    var earlier = pre ? pre.ses.filter(function (s) { return !s.noWork; }).length : 0;
     var preNote = earlier ? h("p", { class: "wv-prenote", text: "+" + earlier + (earlier === 1 ? " workout" : " workouts") + " earlier " + (weekOf(pre.call) === weekOf(now) ? "this week" : "that week") + ", before your call" }) : null;
 
     // Tom's plan, day by day.
@@ -573,7 +596,7 @@
               h("span", { class: "note", text: " · " + (x.one ? "plan of " + dShort(x.plan.from) : x.sub || planFocus(r, x)) })]),
             h("span", {}, [h("span", { class: "wv-st wv-" + (x.by ? "done" : st), text: said }),
               h("span", { class: "note", style: "display:block", text: (mv ? mv + " · " : "") + (x.by ? x.by.items.filter(function (y) { return y.did && y.did !== "not done"; }).length + " of " + x.by.items.length + " exercises done"
-                : x.lines.length + (x.lines.length === 1 ? " exercise" : " exercises")) })])]);
+                : exCount(r, x) + (exCount(r, x) === 1 ? " exercise" : " exercises")) })])]);
         }));
       planBox = h("div", { class: "win wv-sec" }, [h("h2", { text: "YOUR PLAN AGAINST WHAT " + nm.toUpperCase() + " DID" }),
         long ? h("details", {}, [h("summary", { class: "note", style: "cursor:pointer", text: "Every plan day, one by one (" + sl.length + ")" }), planList]) : planList,
@@ -590,7 +613,8 @@
     var detail = !ses.length ? [h("p", { class: "note", style: "margin:0", text: "No workouts logged in these days." })]
       : !long ? ses.map(card) : weeksOf(sp).map(function (wk, i, all) {
         var mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
-        return mine.length ? h("details", { class: "wv-wk", open: i === all.length - 1 || null }, [h("summary", { text: "Week of " + dShort(wk.mon) + " · " + mine.length + (mine.length === 1 ? " workout" : " workouts") })].concat(mine.map(card))) : null;
+        var nw = mine.filter(function (s) { return !s.noWork; }).length, nr = mine.length - nw;  // R13-8
+        return mine.length ? h("details", { class: "wv-wk", open: i === all.length - 1 || null }, [h("summary", { text: "Week of " + dShort(wk.mon) + " · " + plural(nw, "workout") + (nr ? " · " + nr + (nr === 1 ? " report" : " reports") + " with nothing done" : "") })].concat(mine.map(card))) : null;
       }).filter(Boolean).reverse();
     if (pre && pre.ses.length) detail = detail.concat([h("div", { class: "wv-pre" }, [h("p", { class: "wv-presub", text: "Before your call (" + dDay(pre.call) + ")" })].concat(pre.ses.map(card)))]);
 
@@ -615,7 +639,7 @@
       long ? calendar(h, sp, sl, ses, now) : null,
       long ? progressBox(h, r, ses) : null,
       planBox,
-      h("div", { class: "win wv-sec" }, [h("h2", { text: "EVERY WORKOUT · " + ses.length })].concat(detail)),
+      h("div", { class: "win wv-sec" }, [h("h2", { text: "EVERY WORKOUT · " + ses.filter(function (x) { return !x.noWork; }).length + (ses.some(function (x) { return x.noWork; }) ? " · " + ses.filter(function (x) { return x.noWork; }).length + " with nothing done" : "") })].concat(detail)),
       weightBox, ciBox, msgBox,
       h("p", { class: "note", style: "margin:0", text: "From " + nm + "'s workout reports, check-ins and messages. Weights are in lb." })]);
   }
@@ -636,7 +660,7 @@
     });
     // R3-7 (27 Dec 2026): shown 1, 2, 3… by place, as the report card numbers them (plancards.js report, shownNo); the
     // message's own number (e.n, which skips Tom's notes and block headers) still picks the form videos (videoBox).
-    parts(s.text).forEach(function (e, ei) {
+    parts(s.text, planOfSes(s)).forEach(function (e, ei) {
       var skip = !e.did || e.did === "not done", st = setsOf(e.did), kd = kindOf(r, e.name, e.did, x), fl = [], ao = allOut(r, e.name, x);
       var sets = skip ? [h("span", { class: "wv-set", text: "not done" })] : st.sets.length ? st.sets.map(function (q, i) {
         var rp = q.r === "1" ? " rep" : " reps";  // D53: plurals right ("1 rep")
@@ -694,9 +718,9 @@
     var rows = weeksOf(sp).map(function (wk) {
       var ps = sl.filter(function (x) { return x.date >= wk.a && x.date < wk.b && !pending(x); }), mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
       var sets = 0, lb = 0, pr = 0, pain = 0;
-      mine.filter(function (s) { return s.kind === "report"; }).forEach(function (s) { parts(s.text).forEach(function (x) {
+      mine.filter(function (s) { return s.kind === "report"; }).forEach(function (s) { parts(s.text, planOfSes(s)).forEach(function (x) {
         var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); sets += st.length; st.forEach(function (q) { lb += lbs(q, kd); }); if (prOf(r, x, s.slot)) pr++; if (painOf(x)) pain++; }); });
-      return { wk: wk, planned: ps.length, done: ps.filter(function (x) { return x.by; }).length, n: mine.length, sets: sets, lb: lb, pr: pr, pain: pain };
+      return { wk: wk, planned: ps.length, done: ps.filter(function (x) { return x.by; }).length, n: mine.filter(function (s) { return !s.noWork; }).length, sets: sets, lb: lb, pr: pr, pain: pain };
     });
     return h("div", { class: "win wv-sec" }, [h("h2", { text: "WEEK BY WEEK" }), h("div", { class: "wv-scroll" }, [h("table", { class: "wv-tab" }, [
       h("thead", {}, [h("tr", {}, ["Week of", "Planned days done", "Workouts", "Sets", "Weight moved", "PRs", "Pain"].map(function (t) { return h("th", { text: t }); }))]),
@@ -713,7 +737,7 @@
       var cells = [];
       for (var i = 0; i < 7; i++) {
         var d = addDays(wk.mon, i), inside = d + DAY > sp.a && d < sp.b && d <= now;
-        var did = ses.some(function (s) { return dayStart(s.at) === d; }), miss = sl.some(function (x) { return !x.by && x.date === d && slotState(x, now) === "skip"; });
+        var did = ses.some(function (s) { return dayStart(s.at) === d && !s.noWork; }), miss = sl.some(function (x) { return !x.by && x.date === d && slotState(x, now) === "skip"; });
         cells.push(h("span", { class: "wv-cal-d" + (inside ? "" : " out"), title: dShort(d) + (did ? ": trained" : miss ? ": plan day not done" : "") }, [
           h("i", { class: did ? "dot" : miss ? "miss" : "" }), h("small", { text: String(new Date(d).getDate()) })]));
       }
@@ -735,10 +759,13 @@
   function progressRows(r, ses) {
     var by = {}, order = [];
     ses.filter(function (s) { return s.kind === "report"; }).forEach(function (s) {
-      parts(s.text).forEach(function (x) {
+      parts(s.text, planOfSes(s)).forEach(function (x) {
         if (!x.did || x.did === "not done" || /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i.test(x.name)) return;
         var b = bestSet(x.did); if (!b) return;
-        var c = g.HMFCanon ? g.HMFCanon(x.name) : { key: x.name.toLowerCase(), name: x.name };
+        // R17-20 (28 Dec 2026): keyed by the name as the page names it today (tidyName(exName)), so a report from before the
+        // rename and one after are one row ("…, knuckle push ups, and fingertip push ups" and "Diamond push ups").
+        var nm = r && r.tidyName && r.exName ? r.tidyName(r.exName(x.name)) || x.name : x.name;
+        var c = g.HMFCanon ? g.HMFCanon(nm) : { key: nm.toLowerCase(), name: nm };
         if (!by[c.key]) { by[c.key] = { name: c.name, list: [] }; order.push(c.key); }
         by[c.key].list.push({ at: s.at, best: b });
       });
@@ -773,7 +800,7 @@
     var w7 = window_(h, it, wk.a, wk.b, all, now), w28 = window_(h, it, m4.a, m4.b, all, now);
     // D28: n7/n28, the workouts logged in each range, as Their training's "Workouts logged" counts them (window_'s ses:
     // reports, custom workouts and other training, each on the day it was done).
-    return { d7: w7.done, t7: w7.planned, d28: w28.done, t28: w28.planned, today: w7.today, n7: w7.ses.length, n28: w28.ses.length };
+    return { d7: w7.done, t7: w7.planned, d28: w28.done, t28: w28.planned, today: w7.today, n7: w7.n, n28: w28.n };
   }
   // D53 (27 Dec 2026): one wording on the card and in Their training, its meaning on screen (phones can't hover):
   // "This week: 2 workouts · 1 of 2 planned days done · 1 planned day due today". No "0 of 0"; plurals right.
@@ -794,5 +821,5 @@
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
     counts: function () { return ON_RATE; }, rateNote: rateNote,
-    _t: { sessionCard: sessionCard, sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState, sentNote: sentNote } };
+    _t: { sessionCard: sessionCard, sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, planOfSes: planOfSes, exCount: exCount, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState, sentNote: sentNote } };
 })(window);
