@@ -1868,6 +1868,9 @@
         if (!prior.seen) return { j: first, kind: "first" };
         // R2-15 (27 Dec 2026): done before but never with a number (only ticks): nothing to beat, so no PR badge.
         if (!prior.scored) return null;
+        // R8-26 (27 Dec 2026): no "New PR" toast, badge or report 🏆 while this exercise is below Tom's plan: Tom's report
+        // card and both Progress tiles count none then (D48, isPr), so the client was congratulated on a PR nobody counted.
+        if (rangeFlags({ plan: ex.plan, planSets: ex.planSets, amrap: ex.amrap, kind: ex.kind, sets: rows }).below) return null;
         if (bi >= 0 && bs > prior.score + 1e-9) { var r = rows[bi], u = unit();
           return { j: bi, kind: "pr", text: timed ? String(r.r).trim() + " sec" : (parseFloat(r.w) > 0 ? String(r.w).trim() + " " + u + " × " + String(r.r).trim() : String(r.r).trim() + " reps") }; }
         return null;
@@ -2418,7 +2421,7 @@
         var fl = did ? rangeFlags(ex) : {};
         if (fl.above) parts.push("⬆ Above plan: " + fl.above);
         if (fl.below) parts.push("⬇ Below plan: " + fl.below);
-        if (did && ex.pr && ex.pr.kind === "pr") parts.push("🏆 PR: " + clean(ex.pr.text, 60));  // 24 Dec 2026: Tom sees PRs too
+        if (did && ex.pr && ex.pr.kind === "pr" && !fl.below) parts.push("🏆 PR: " + clean(ex.pr.text, 60));  // 24 Dec 2026: Tom sees PRs too; R8-26: never while below plan (D48)
         else if (did && ex.pr && ex.pr.kind === "first") parts.push("🆕 First time");
         if (clean(ex.pain, 300)) parts.push("⚠ Pain: " + clean(ex.pain, 300));
         var nv = opts.video && !opts.track ? (ex.vids || []).filter(function (v) { var m = opts.video.meta(v); return m && m.state !== "error"; }).length : 0;
