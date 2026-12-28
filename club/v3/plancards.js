@@ -2363,7 +2363,9 @@
       // R13-7: one narrower rule (warmOf), with the most warm-up sets the line allows; R13-1: the card's own rows (the planned
       // sets and its AMRAP or back-off rows) are never taken for warm-ups.
       var wn = warmOf(untag(line));
-      if (wn) { ex.warm = wn; ex.warmRows = pl.rows; } else { delete ex.warm; delete ex.warmRows; }
+      // R15-7: ex.warmRows (the card's own rows) on every line, so a plain line's ramp-up rows past them are cut too.
+      if (wn) ex.warm = wn; else delete ex.warm;
+      ex.warmRows = pl.rows;
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
@@ -2404,8 +2406,14 @@
       // first done set when this exercise was never logged before ("First time"). Saved on the exercise for the report.
       function prNow() {
         if (!prior) return null;
+        // R15-8 (28 Dec 2026): a warm-up, cool-down or loosening line (the lines the flags skip for their wording, noFlags) earns
+        // no "First time" or PR: each new client's warm-up padded Tom's first-times count.
+        if (noFlags(name || exName(line)) || WARMUP.test(String(line || "").replace(/^[A-H]\d\s+/, ""))) return null;
+        // R15-12 (28 Dec 2026): a row the warm-up rule cuts (warmSplit, as rangeFlags) is no PR candidate (75 × 10 typed on row
+        // 1 of the 5x5, the weight auto-filled, read "PR: 75 lb × 10" while the card judged it a warm-up).
+        var wsp = warmSplit({ plan: ex.plan, planSets: ex.planSets, amrap: ex.amrap, warm: ex.warm, warmRows: ex.warmRows }, rows), wcut = wsp ? wsp.cut : [];
         var bi = -1, bs = 0, first = -1;
-        rows.forEach(function (r, j) { if (!r.done) return; if (first < 0) first = j; var sc = rowScore(r); if (sc > bs) { bs = sc; bi = j; } });
+        rows.forEach(function (r, j) { if (!r.done) return; if (first < 0) first = j; if (wcut.indexOf(j) >= 0) return; var sc = rowScore(r); if (sc > bs) { bs = sc; bi = j; } });
         if (first < 0) return null;
         if (!prior.seen) return { j: first, kind: "first" };
         // R2-15 (27 Dec 2026): done before but never with a number (only ticks): nothing to beat, so no PR badge.
@@ -2427,7 +2435,10 @@
         return null;
       }
       // R12-13: every planned set done (the rows logged when they are more: warm-ups, an added set; else the planned sets).
-      function plannedDone() { var n = ex.planSets > 0 && rows.length <= ex.planSets + (pl.extra || 0) + (ex.amrap === "extra" ? 1 : 0) ? ex.planSets : rows.length;
+      // R13-3 (28 Dec 2026): a set range ("2-3 sets of 8") is done at its lower count, as the report counts the PR then (the
+      // toast never showed for a PR in 2 sets).
+      function plannedDone() { var sr = /\b(\d+)\s*(?:[-–]|to)\s*\d+\s*(?:sets?\b|[x×]\s*\d)/i.exec(untag(line)), nMin = sr && +sr[1] > 0 && +sr[1] < ex.planSets ? +sr[1] : ex.planSets;
+        var n = ex.planSets > 0 && rows.length <= ex.planSets + (pl.extra || 0) + (ex.amrap === "extra" ? 1 : 0) ? nMin : rows.length;
         return rows.filter(function (x) { return x.done; }).length >= n; }
       function notePr() { var p = prNow(); ex.pr = p ? { kind: p.kind, text: p.text || "" } : null; return p; }
       // Last time's weight for each set → [{v, u}] by place. R12-24 (28 Dec 2026): a group with no weight ("20, 20; 95 lb × 10")
@@ -2985,10 +2996,26 @@
       var reps = plainNums(d);
       if (!reps.length) return null;
       // R12-15 (28 Dec 2026): a line that declares warm-up sets: its warm-up rows by their weights (setList), as rangeFlags.
-      var warm = warmOf(nm), wl = warm ? setList(d) : [];  // R13-7: the one rule; R13-1: the card's own rows (pl.rows)
+      var warm = warmOf(nm), wl = setList(d);  // R13-7: the one rule; R13-1: the card's own rows (pl.rows); R15-7: plain lines too
       var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, du: pl.du, easy: EASY_CARDIO.test(nm) ? 1 : 0, warm: warm, warmRows: pl.rows,
         sets: reps.map(function (n, j) { return { r: String(n), w: wl.length === reps.length ? String(wl[j].w || "") : "" }; }) });
       return { above: f.above || "", below: f.below || "" };
+    }
+    // R15-7, R15-12 (28 Dec 2026): the rows of a card the warm-up rule (warmRows) cuts, for rangeFlags and prNow alike. A line
+    // that declares warm-ups (ex.warm): as R12-15 to R14-18. A plain line: only leading rows lighter than the working weight
+    // past the card's own rows (ex.warmRows: its planned, AMRAP and back-off rows). Rows with no reps aren't sets; an empty
+    // weight box is the weight above. → {cut: the cut rows' places in sets, left: the rows judged} or null (nothing changes).
+    function warmSplit(ex, sets) {
+      var bounds = String(ex.plan || "").split(/[-–]/).map(Number).filter(function (n) { return n > 0; });
+      if (!(ex.planSets > 0) || !bounds.length) return null;
+      var nPlan = ex.planSets - (ex.amrap === "last" ? 1 : 0), wl = 0, idx = [], filled = [];
+      (sets || []).forEach(function (r, j) { if (!(parseFloat(String(r.r || "").trim()) > 0)) return;
+        var w = parseFloat(String(r.w || "").trim()); if (w > 0) wl = r.u === "kg" ? w * 2.2046 : w; idx.push(j); filled.push({ r: r.r, lw: wl }); });
+      var own = Math.max(ex.planSets, +ex.warmRows || 0);
+      if (!ex.warm && filled.length <= own) return null;
+      var cut = warmRows(filled.map(function (x) { return { r: parseFloat(x.r), w: x.lw }; }), nPlan, own, Math.min.apply(null, bounds), Math.max.apply(null, bounds), !ex.warm);
+      if (ex.warm ? !(cut > 0 || filled.length > own) : !(cut > 0)) return null;
+      return { cut: idx.slice(0, cut), left: filled.slice(cut) };
     }
     function rangeFlags(ex) {
       if (ex.amrap === "all") return {};
@@ -3001,12 +3028,9 @@
       // warm-up rows aren't judged ("45 lb × 5; 55 lb × 3; 75 lb × 5, 5, 5, 5, 5" on a 5x5 read "Below plan: did 3").
       // R14-1, R14-2, R14-18 (28 Dec 2026): which rows are warm-ups is the one rule, warmRows (below), the same for liveFlags
       // and Draft next week. Rows with no reps aren't sets; an empty weight box is the weight above.
-      if (ex.warm && ex.planSets > 0 && bounds.length) {
-        var wl = 0, filled = rows0.filter(function (r) { return parseFloat(String(r.r || "").trim()) > 0; }).map(function (r) {
-          var w = parseFloat(String(r.w || "").trim()); if (w > 0) wl = r.u === "kg" ? w * 2.2046 : w; return { r: r.r, lw: wl }; });
-        var own = Math.max(ex.planSets, +ex.warmRows || 0), cut = warmRows(filled.map(function (x) { return { r: parseFloat(x.r), w: x.lw }; }), nPlan, own, Math.min.apply(null, bounds), Math.max.apply(null, bounds));
-        if (cut > 0 || filled.length > own) rows0 = filled.slice(cut);
-      }
+      // R15-7: a plain line too, on the rows past the card's own only (warmSplit, below).
+      var ws = typeof warmSplit === "function" ? warmSplit(ex, rows0) : null;  // (a test that lifts rangeFlags out alone still runs)
+      if (ws) rows0 = ws.left;
       var vals = (ex.planSets > 0 ? rows0.slice(0, nPlan) : rows0).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
       if (!bounds.length || !vals.length) return {};
       var top = Math.max.apply(null, bounds), bottom = Math.min.apply(null, bounds), plan = ex.plan.replace(/-/g, "–") + (ex.kind === "min" ? " min" : ex.kind === "dist" ? " " + (ex.du || "m") : /^(?:m|km|mi|yd|cal)$/.test(ex.kind || "") ? " " + ex.kind : ex.kind ? " sec" : " reps");
@@ -3413,12 +3437,22 @@
     //    the rows before it are warm-ups, those after it extra sets. A tie goes to the later run when weight cut nothing (warm-
     //    ups come first), to the earlier when it did (the rest are extra sets).
     // The count the line declares ("2-3") is no limit: four warm-ups are four.
-    function warmRows(rows, n, own, lo, hi) {
+    // R15-17 (28 Dec 2026): "lighter" is lighter than the working weight, not the heaviest row: the heaviest weight that at
+    // least min(n, 2) rows were done at in the planned reps (else at any reps, else the heaviest row). A heavier extra set
+    // after the 5x5 (75 lb × 5 ×5, then 85 lb × 1) cut the first working set as a warm-up: "Below plan: did 1", no PR.
+    // R15-7 (28 Dec 2026): plain (a line that declares no warm-ups): only rule 1, and only on rows past the card's own: the
+    // leading rows lighter than the working weight when more rows are logged than the card has (135 × 5, 185 × 3, then 225
+    // × 5 ×5 on a 5x5 read "Below plan: did 3"). Inside the card's own rows nothing is cut.
+    function warmRows(rows, n, own, lo, hi, plain) {
       rows = rows || []; own = Math.max(n, own || 0);
       var len = rows.length, past = len - own, top = 0, cut = 0, best = 0, bad = Infinity, j;
       if (!(n > 0) || !len) return 0;
       var miss = function (r) { return r.r < lo || r.r > hi; };
+      var at = function (fit) { var c = {}, w = 0; rows.forEach(function (r) { if (!fit || !miss(r)) c[r.w || 0] = (c[r.w || 0] || 0) + 1; });
+        Object.keys(c).forEach(function (k) { if (c[k] >= Math.min(n, 2) && +k > w) w = +k; }); return w; };
       for (j = 0; j < len; j++) if (rows[j].w > top) top = rows[j].w;
+      top = at(true) || at(false) || top;
+      if (plain) { for (j = 0; j < past && rows[j].w < top; j++) cut = j + 1; return cut; }
       for (j = 0; j < len - 1 && rows[j].w < top; j++) if (j < past || miss(rows[j])) cut = j + 1;
       for (var off = 0; off <= len - cut - own; off++) {
         var b = rows.slice(cut + off, cut + off + n).filter(miss).length;

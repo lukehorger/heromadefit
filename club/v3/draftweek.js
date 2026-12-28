@@ -182,12 +182,16 @@
   // perSet's sets with the warm-ups off, as the client's card cuts them. R14-1, R14-2, R14-18 (28 Dec 2026): the one rule,
   // plancards.js warmRows, through the read hook; the copy below (the same text, test-r14-luke.js) only without plancards.js.
   // n: the planned sets judged; own: the card's own rows; lo, hi: the planned reps. → {list, from}, or null when nothing is cut.
-  function warmRows(rows, n, own, lo, hi) {
+  function warmRows(rows, n, own, lo, hi, plain) {
     rows = rows || []; own = Math.max(n, own || 0);
     var len = rows.length, past = len - own, top = 0, cut = 0, best = 0, bad = Infinity, j;
     if (!(n > 0) || !len) return 0;
     var miss = function (r) { return r.r < lo || r.r > hi; };
+    var at = function (fit) { var c = {}, w = 0; rows.forEach(function (r) { if (!fit || !miss(r)) c[r.w || 0] = (c[r.w || 0] || 0) + 1; });
+      Object.keys(c).forEach(function (k) { if (c[k] >= Math.min(n, 2) && +k > w) w = +k; }); return w; };
     for (j = 0; j < len; j++) if (rows[j].w > top) top = rows[j].w;
+    top = at(true) || at(false) || top;
+    if (plain) { for (j = 0; j < past && rows[j].w < top; j++) cut = j + 1; return cut; }
     for (j = 0; j < len - 1 && rows[j].w < top; j++) if (j < past || miss(rows[j])) cut = j + 1;
     for (var off = 0; off <= len - cut - own; off++) {
       var b = rows.slice(cut + off, cut + off + n).filter(miss).length;
@@ -195,11 +199,12 @@
     }
     return cut + best;
   }
-  function warmCut(list, n, own, lo, hi) {
+  // R15-7: plain (a line that declares no warm-ups): only the leading lighter rows past the card's own.
+  function warmCut(list, n, own, lo, hi, plain) {
     if (!list || !list.length) return null;
     var r = reader(), f = r && typeof r.warmRows === "function" ? r.warmRows : warmRows, from = 0;
     var rows = list.map(function (x) { return { r: x.r, w: x.unit === "kg" ? x.w * 2.2046 : x.w || 0 }; });
-    try { from = +f(rows, n, own, lo, hi) || 0; } catch (e) { from = warmRows(rows, n, own, lo, hi); }
+    try { from = +f(rows, n, own, lo, hi, !!plain) || 0; } catch (e) { from = warmRows(rows, n, own, lo, hi, !!plain); }
     return from ? { list: list.slice(from), from: from } : null;
   }
   // R13-19: the heaviest of these sets (kg read as lb to compare), the weight a warm-up line's suggestion starts from.
@@ -566,11 +571,17 @@
       // 55 lb × 3; 75 lb × 5, 5, 5, 5, 5" was judged as "5, 3, 5, 5, 5". The weight is the heaviest set's (R13-19: "45; 55; 65 lb
       // × 2; 75 lb × 5, 5, 5, 5" said "stay at 65 lb"). A stored "Below plan" from a page before the fix is read again.
       var wn = pl && !(fl && fl.how === "all") ? warmDecl(bare) : 0, warmed = false, tickedPlan = 0;
-      var rp0 = wn ? rdPlan(bare) : null, own = wn ? (rp0 && rp0.rows > 0 ? rp0.rows : pl.sets + (pl.extra || 0) + (fl && fl.how === "extra" ? 1 : 0)) : 0;
-      if (wn && sw) {
-        var wc = warmCut(sw, fl && fl.how === "last" ? pl.sets - 1 : pl.sets, own, pl.lo, pl.hi);
+      // R15-7 (28 Dec 2026): a plain line logged with more sets than the card's own rows: its leading rows lighter than the
+      // working weight are ramp-ups, cut the same way (135 × 5, 185 × 3, then 225 × 5 ×5 on a 5x5 drafted "below plan").
+      // R15-17: the weight is the planned sets' heaviest, not a heavier extra set's after them (75 lb × 5 ×5, then 85 lb × 1
+      // said "stay at 85 lb").
+      var plainCut = !wn && pl && sw && !(fl && fl.how === "all") && pl.sets > 0;
+      var rp0 = wn || plainCut ? rdPlan(bare) : null, own = wn || plainCut ? (rp0 && rp0.rows > 0 ? rp0.rows : pl.sets + (pl.extra || 0) + (fl && fl.how === "extra" ? 1 : 0)) : 0;
+      if (plainCut && sw.length <= own) plainCut = false;
+      if ((wn || plainCut) && sw) {
+        var nW = fl && fl.how === "last" ? pl.sets - 1 : pl.sets, wc = warmCut(sw, nW, own, pl.lo, pl.hi, !wn);
         if (wc) { sw = wc.list; warmed = true; }
-        var hv = heaviest(sw);
+        var hv = heaviest(sw.slice(0, Math.max(1, nW))) || heaviest(sw);
         s = { w: hv.w || s.w, unit: hv.unit || s.unit, reps: sw.map(function (r) { return r.r; }), rir: sw.map(function (r) { return r.rir; }) };
       }
       // F34: the max-effort sets on their own: their reps, the total, and last time's total.
