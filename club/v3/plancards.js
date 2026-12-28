@@ -2889,7 +2889,9 @@
     // Tom's own wording too (23 Dec 2026): "Superset tricep extension" + the next line, "Superset: dips, curls",
     // "Upright row 3x15 superset bicep curl 3x8", and common misspellings (supperset, super set, suprset).
     var SS = "s[ua]p{1,2}[ea]?r{1,2}\\s*-?\\s*s[ea]{0,2}t{1,2}";
-    var SS_HEAD = new RegExp("^\\s*(" + SS + "|tri\\s*-?\\s*set|giant\\s*set)s?\\b\\s*(?:[:\\-\u2013]\\s*)?(.*)$", "i");
+    // R6-9 (27 Dec 2026): a comma after the word too ("Tri-set, 3 rounds:", "Superset, 3 rounds:"), so the count reads as
+    // the group's label, not a ", 3 rounds:" card. (groupsV1 keeps the older reading.)
+    var SS_HEAD = new RegExp("^\\s*(" + SS + "|tri\\s*-?\\s*set|giant\\s*set)s?\\b\\s*(?:[:,\\-\u2013]\\s*)?(.*)$", "i");
     // 27 Dec 2026 (F16): "superset these / them with …" too, so the partner isn't named "These with …".
     var SS_INLINE = new RegExp("^(.+?)\\s+(?:" + SS + ")s?(?:\\s+(?:this|these|them|it))?(?:\\s+with)?\\s*[:\\-\u2013]?\\s+(.+)$", "i");
     var SS_SPLIT = new RegExp("\\s+(?:" + SS + ")s?(?:\\s+(?:this|these|them|it))?(?:\\s+with)?\\s+", "i");
@@ -2958,9 +2960,13 @@
         if (hd && !(cur && cur.letter)) {
           var size = /^tri/i.test(hd[1]) ? 3 : /^giant/i.test(hd[1]) ? 4 : 2, body = hd[2].trim();
           var label = !body || /^[A-H1-9](?:[:.),]|\s|$)\s*(?:(?:rest|break)\b.*)?$/i.test(body) || /^(?:\(|rest\b|break\b|x\s*\d|\d+\s*(?:rounds?|sets?|x)\b|of\b|for\b|these\b|the next\b)/i.test(body);
+          // R6-9: a label with the exercises after its colon ("Superset 3 rounds: curls 12 and pushdowns 15", "Superset these:
+          // face pulls 3x15, rest 1 min") lost them; its count is the group's sets and what follows is the body.
+          var lab = label && body ? /^([^:]*):\s*(\S.*)$/.exec(body) : null, labSets = 0;
+          if (lab && /[a-z]{3}/i.test(lab[2]) && !ssRestOnly(lab[2]) && !/^(?:rest|break)\b/i.test(lab[2])) { labSets = planOf(lab[1]).sets; body = lab[2].trim(); label = false; }
           if (label) { open(restOf(l)); cur.sets = planOf(l).sets; left = size; return; }
           var parts = body.split(SS_SPLIT).join(",").split(/\s*(?:,|\+|&|\s\/\s)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
-          open(0);
+          open(0); cur.sets = labSets;
           // R3-18 (27 Dec 2026): a part that is only the rest ("…, 60 seconds rest.") is the superset's rest, not a card;
           // "A 3 sets of 12 with B 3 sets of 15" is two exercises.
           var rs = parts.filter(ssRestOnly);
@@ -3007,9 +3013,10 @@
     var SS_INLINE1 = new RegExp("^(.+?)\\s+(?:" + SS + ")s?(?:\\s+with)?\\s*[:\\-\u2013]?\\s+(.+)$", "i");
     var SS_SPLIT1 = new RegExp("\\s+(?:" + SS + ")s?(?:\\s+with)?\\s+", "i");
     function groupsV1(raw) {
+      var SS_HEAD1 = new RegExp("^\\s*(" + SS + "|tri\\s*-?\\s*set|giant\\s*set)s?\\b\\s*(?:[:\\-\u2013]\\s*)?(.*)$", "i");  // SS_HEAD before R6-9
       var src = [], cur = null, left = 0;
       raw.forEach(function (l, ri) {
-        var hd = SS_HEAD.exec(l), mark = function () { src.push(ri); };
+        var hd = SS_HEAD1.exec(l), mark = function () { src.push(ri); };
         if (hd && !(cur && cur.letter)) {
           var size = /^tri/i.test(hd[1]) ? 3 : /^giant/i.test(hd[1]) ? 4 : 2, body = hd[2].trim();
           var label = !body || /^[A-H1-9](?:[:.),]|\s|$)\s*(?:(?:rest|break)\b.*)?$/i.test(body) || /^(?:\(|rest\b|break\b|x\s*\d|\d+\s*(?:rounds?|sets?|x)\b|of\b|for\b|these\b|the next\b)/i.test(body);
