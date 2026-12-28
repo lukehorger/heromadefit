@@ -411,6 +411,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <div class="motes" id="motes" aria-hidden="true"></div>
 <div class="app wide">
   <div class="top"><span class="brand">BODY IMPROVEMENT CLUB</span><span class="count">Coach dashboard</span></div>
+  <!-- Today's call (Luke, 28 Dec 2026): the call page link on Tom's dashboard; hides itself after 29 Dec. -->
+  <a id="todaycall" href="https://claude.ai/artifact/KAE55DxrdyTgeCNEbB8s7s" target="_blank" rel="noopener" style="display:block;margin:10px 0 4px;padding:12px 16px;border:1px solid #ffca57;border-radius:12px;color:#ffca57;font-weight:700;text-decoration:none;background:rgba(255,202,87,.08)">Today's call with Luke: the video and questions →</a>
+  <script>if (Date.now() > Date.parse("2026-12-30T10:00:00Z")) document.getElementById("todaycall").remove();</script>
   <main id="main" aria-live="polite"></main>
   <footer id="foot">Demo of Coach Tom's dashboard · made with Hero Made Fit</footer>
 </div>
