@@ -603,9 +603,12 @@
     var map = aliasMap(), c = CANON_CACHE[raw];
     if (c) return c;
     var bare = stripRx(raw) || String(raw || "").trim(), k = ckey(bare);
+    var look = function (q) { return map[q] || map[q.replace(/\b(barbell|standing|strict|bodyweight|regular|standard|full|perfect)\b/g, " ").replace(/\s+/g, " ").trim()]; };
     // Only filler left ("of", "now do", "a"; F15, 27 Dec 2026): the whole name instead, so it can't share another's history.
-    if (k.replace(/[^a-z]/g, "").length < 4 || FILLER_NAME.test(k)) { bare = String(raw || "").replace(/\s+/g, " ").trim(); k = ckey(bare); }
-    var hit = map[k] || map[k.replace(/\b(barbell|standing|strict|bodyweight|regular|standard|full|perfect)\b/g, " ").replace(/\s+/g, " ").trim()];
+    // R5-8 (27 Dec 2026): a short real name with its sets ("Dips 3 sets of 8", "A1 Dips 3 sets of 8", "Rows 3x10") keeps
+    // its name: a known name first, and only fewer than 3 letters (or filler) is too little to be one.
+    if (!look(k) && (k.replace(/[^a-z]/g, "").length < 3 || FILLER_NAME.test(k))) { bare = String(raw || "").replace(/\s+/g, " ").trim(); k = ckey(bare); }
+    var hit = look(k);
     c = hit ? { key: ckey(hit.name), name: hit.name, group: hit.group } : { key: k, name: sentence(bare), group: groupOf(k) };
     CANON_CACHE[raw] = c;
     return c;
