@@ -152,7 +152,22 @@
   // The typed number goes into x (an entry of that day) as its minutes — so a chip tap, the stopwatch or Done never
   // loses it (Luke 27 Dec). True when it did.
   function takeDraft(id, x, day) { var v = draftOf(id, day), n = draftMin(v); if (v == null || n < 0) return false; x.minutes = n; setDraft(id, day, null); return true; }
-  function flash(id, text) { S.flash[id] = { at: Date.now(), text: text }; setTimeout(redraw, FLASH_MS + 100); }
+  // R8-3: when the line's time is up only that line goes (no redraw: a whole-page redraw reset a hang being corrected
+  // and closed the keyboard on a set's reps). Not while a hang is being edited; the editor's own Save/Cancel redraws.
+  function flash(id, text) { S.flash[id] = { at: Date.now(), text: text }; setTimeout(function () { unflash(id); }, FLASH_MS + 100); }
+  function unflash(id) {
+    if (S.edit || flashOf(id)) return;  // a newer flash has its own timer
+    delete S.flash[id];
+    if (typeof document === "undefined") return;
+    var els = document.querySelectorAll(".hb-saved");
+    for (var i = 0; i < els.length; i++) if (els[i].getAttribute("data-hb-saved") === id && els[i].parentNode) els[i].parentNode.removeChild(els[i]);
+  }
+  // R8-3: Enter in a habit box saves and closes the keyboard (the page holds a redraw while a box has focus).
+  function unfocus() {
+    if (typeof document === "undefined" || !document.getElementById) return;
+    var a = document.activeElement, box = document.getElementById("habit");
+    if (a && box && box !== a && box.contains(a) && a.blur) a.blur();
+  }
   function flashOf(id) { var f = S.flash[id]; return f && Date.now() - f.at < FLASH_MS ? f.text : ""; }
   function hangs(n) { return n + (n === 1 ? " hang" : " hangs"); }
   function save() {
@@ -420,6 +435,7 @@
   // Save today (a minutes habit): the box's number becomes the day's minutes, with the areas as picked (a chip saves on
   // tap already); then the card folds to its done line and says "Saved ✓ …". Nothing logged: says what to do instead.
   function saveToday(hb, today, inp) {
+    unfocus();
     var x = entry(hb.id, today), was = JSON.stringify(x), v = inp ? inp.value : draftOf(hb.id, today);
     if (v == null) v = x.minutes ? String(x.minutes) : "";
     var n = draftMin(v);
@@ -469,6 +485,7 @@
     var mi = h("input", { type: "number", inputmode: "numeric", min: "0", max: "60", placeholder: "0", value: i >= 0 ? String(m) : "", "aria-label": "Minutes" });
     var se = h("input", { type: "number", inputmode: "numeric", min: "0", placeholder: "0", value: i >= 0 ? String(sec) : "", "aria-label": "Seconds", "data-hb-sec": "1" });
     function keep() {
+      unfocus();
       var n = (Math.round(Number(mi.value)) || 0) * 60 + (Math.round(Number(se.value)) || 0);
       if (!(n >= 1)) { S.msg = "Enter a time of at least 1 second."; redraw(); return; }
       if (n > MAX_SET_S) { S.msg = "That's over an hour, so it wasn't saved."; redraw(); return; }
@@ -498,12 +515,12 @@
       return { compact: true, kids: [h("div", { class: "hb-line" }, [h("span", { class: "hb-line-t" }, [h("b", { text: hb.name }), h("i", { text: " ✓" }),
         sm.text ? " · " + sm.text : "", sm.fire ? " · " : "", sm.fire ? h("span", { class: "hb-nw", text: sm.fire }) : null]),
         h("button", { type: "button", class: "hb-link", text: "Open", "aria-label": "Open " + hb.name, onclick: function () { S.open[hb.id] = true; delete S.flash[hb.id]; redraw(); } })]),
-        flashOf(hb.id) ? h("p", { class: "hb-saved", role: "status", text: flashOf(hb.id) }) : null] };
+        flashOf(hb.id) ? h("p", { class: "hb-saved", role: "status", "data-hb-saved": hb.id, text: flashOf(hb.id) }) : null] };
     }
     kids.push(h("div", { class: "hb-h" }, [h("b", { text: hb.name + (done ? " ✓" : "") }),
       sk.n ? h("span", { class: "hb-fire", "aria-label": "Streak: " + days(sk.n) + " in a row", text: "🔥 " + days(sk.n) }) : h("span", { class: "hb-fire zero", text: "No streak yet" })]));
     if (nb) kids.push(h("div", { class: "hb-best", text: "New best: " + short(nb) }));
-    if (!running && flashOf(hb.id)) kids.push(h("p", { class: "hb-saved", role: "status", text: flashOf(hb.id) }));
+    if (!running && flashOf(hb.id)) kids.push(h("p", { class: "hb-saved", role: "status", "data-hb-saved": hb.id, text: flashOf(hb.id) }));
 
     if (hb.kind === "timed") {
       var full = e.sets.length >= MAX_SETS;
