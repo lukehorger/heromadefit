@@ -310,6 +310,40 @@
     if (ch) ch.why += " · this week: " + say + " (kept out of the line: the client's card would read it differently)";
     return bare;
   }
+  // R11-33: a one-line superset as the client's page draws it: its cards' lines ("Upright row 3x15-20 reps", "Bicep curl
+  // 3x8-12"), from plancards.js's own card rests reader (read.rests: the cards of the line, with their superset tags; every
+  // one but the last goes "straight into" the next) → [{line, tag}]. null for anything else, or without plancards.js.
+  function ssParts(bare) {
+    var r = reader(), rs;
+    if (!r || typeof r.rests !== "function") return null;
+    try { rs = r.rests([bare]); } catch (e) { return null; }
+    if (!rs || rs.length < 2 || !rs.every(function (x, i) { return x && x.line && /^[A-Z]\d+$/.test(x.tag || "") && !!x.mid === (i < rs.length - 1); })) return null;
+    return rs.map(function (x) { return { line: x.line, tag: x.tag }; });
+  }
+  // Each movement's label in the suggestion: its name without Tom's numbers ("upright row", "superman towel pull ups"), or
+  // its place on the line ("first", "second") when the name is long (a one-line read can't know the card's letter: the
+  // day's second superset is B, not A).
+  function partLabel(part, i) {
+    var nm = nameOf(part).replace(/^\d+(?:\s*[-–]\s*\d+)?\s*(?:reps?\s+(?:of\s+)?)?(?:(?:an?\s+)?\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\s+)?/i, "")
+      .replace(/\s*[-–,:]?\s*\d+\s*(?:[x×]|sets?\b|reps?\b|rounds?\b).*$/i, "").trim();
+    if (!(nm.length >= 3 && nm.length <= 28 && /^[a-z]/i.test(nm))) {  // "… for 3 sets of 25 goblet squats" → "goblet squats"
+      var tail = /\b\d+\s+(?:reps?\s+(?:of\s+)?)?([a-z][a-z'’ -]{2,27}?)\s*[.,!]?\s*$/i.exec(String(part || "").split(/[.;]\s/)[0]);
+      nm = tail && !/^(?:reps?|sets?|rounds?|seconds?|secs?|minutes?|mins?)$/i.test(tail[1].trim()) ? tail[1].trim() : "";
+      if (!nm) return ["first", "second", "third", "fourth", "fifth"][i] || "next";
+    }
+    return /^[A-Z][a-z]/.test(nm) ? nm.charAt(0).toLowerCase() + nm.slice(1) : nm;
+  }
+  // A superset partner with no sets of its own ("6 superman towel pull ups") has the group's (gs), as its card does
+  // (plancards.js planOf with the group's sets). → planned()'s shape, or null.
+  function groupPlan(part, gs) {
+    var r = reader(), f = r && typeof r.planOf === "function" ? r.planOf : null, rp, m;  // a call to the card's reader, no copy
+    if (!gs || !f) return null;
+    try { rp = f(part, gs); } catch (e) { return null; }
+    if (!rp || rp.kind || !(m = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(String(rp.plan || "")))) return null;
+    var lo = +m[1], hi = m[2] ? +m[2] : lo, out = { sets: rp.planSets || gs, lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
+    Object.defineProperty(out, "end", { value: rp.end || 0 });
+    return out;
+  }
   // The draft: {text, changes: [{kind up|hold|down|pain|none, ex, why}], reports: n}.
   function draft(plan, msgs, planAt) {
     if (g.HMFPlan && g.HMFPlan.latestReports) msgs = g.HMFPlan.latestReports(msgs || []);  // an updated report counts once (D19)
@@ -332,12 +366,15 @@
     function extra(o, x) { var xw = words(String(x.name).replace(/^\s*[A-H]\d\s+/, "")); return o.own.filter(function (w) { return xw.indexOf(w) === -1; }).length; }
     // Each report item feeds the plan line that names it best (every word over all but one, then the fewest words of
     // the line missing from it); two lines that name it equally well (the same exercise on two days) both may.
-    function pick(k, list) {
-      var me = owners[k], c = list.filter(function (x) {
+    // R11-33: me (a movement of a one-line superset, else the line's own) and its partners on the line (sibs) as rivals too.
+    function pick(k, list, me, sibs) {
+      me = me || owners[k];
+      var rivals = owners.filter(function (o, j) { return o && j !== k; }).concat(sibs || []);
+      var c = list.filter(function (x) {
         var f = fit(me.bare, x.name);
         if (!f) return false;
         var mine = extra(me, x);
-        return !owners.some(function (o, j) { if (!o || j === k) return false; var fo = fit(o.bare, x.name); return fo > f || (fo === f && fo && extra(o, x) < mine); });
+        return !rivals.some(function (o) { var fo = fit(o.bare, x.name); return fo > f || (fo === f && fo && extra(o, x) < mine); });
       });
       // R1-25: of several that fit, the one named earliest in the line ("5 sets of 20 spiderman push ups superset with 6
       // superman towel pull ups" is the push ups' line: their 5x20), then the one with more of its words (F29).
@@ -352,22 +389,49 @@
     var out = lines.map(function (line, k) {
       var hd = heading(line); if (hd >= 0) day = hd;
       var bare = line.replace(TAG, ""), pl = planLine(bare), fl = failure(bare, pl);
-      var plEnd = pl ? pl.end || 0 : 0;  // where Tom's planned numbers end (pl is narrowed to the planned sets below)
       // R10-16: an AMRAP heading the card logs as rounds is one all-out effort ("As many rounds as possible in 10 minutes:"
       // has no AMRAP word for the rule above).
       if (!fl && heads[k] && ON_FAILURE) fl = { how: "all", sets: 0 };
       if (!pl && !fl) return line;
       // R11-9: a warm-up, cool-down or cardio line stays as Tom wrote it, and the notes say so (it was left out unseen).
       if (skipLine(bare)) { changes.push({ kind: "none", ex: short(nameOf(bare).slice(0, 40)), why: "a warm-up, cool-down or cardio line, left as it is" }); return line; }
+      // R11-33 (28 Dec 2026): a one-line superset is two (or more) cards on the client's page, each with its own numbers and
+      // report line ("Upright row 3x15-20 reps superset bicep curl 3x8-12": A1 and A2). Each movement is judged on its own
+      // and gets its own suggestion, the first movement's first ("— this week: upright row: stay at 28 lb, same reps; bicep
+      // curl: stay at 22.5 lb, same reps"); it was the first movement only. The first part before any ";" is the first
+      // card's (plancards.js draftWeight reads its one weight); a later card's own part is for plancards.js to read.
+      var ss = heads[k] ? null : ssParts(bare);
+      if (ss) {
+        var parts = ss.map(function (x) { return x.line; });
+        var sib = parts.map(function (p) { return { bare: p, own: own(p) }; }), gs = 0, says = [], last = null;
+        parts.forEach(function (p, i) {
+          var ppl = planLine(p), pfl = failure(p, ppl);
+          if (!ppl && !pfl && i > 0) ppl = groupPlan(p, gs);  // "… superset with 6 superman towel pull ups": the group's sets
+          if (i === 0 && ppl) gs = ppl.sets;
+          var r = ppl || pfl ? judge(k, p, ppl, pfl, sib[i], sib.filter(function (o, j) { return j !== i; })) : null;
+          says.push(r ? r.say : "");
+          if (r) last = r.ch;
+        });
+        if (!says.some(Boolean)) return line;
+        var joined = says.map(function (sy, i) { return sy || !i ? partLabel(parts[i], i) + ": " + (sy || "as written") : ""; }).filter(Boolean).join("; ");
+        return put(bare, joined, last);
+      }
+      var r0 = judge(k, bare, pl, fl, null, null);
+      return r0 ? put(bare, r0.say, r0.ch) : line;
+    });
+    // One line (or one movement of a one-line superset): its report item, the rules, and its note for Coach Tom (pushed on
+    // changes). → {say, ch} for " — this week: …", or null to leave the line as it is.
+    function judge(k, bare, pl, fl, me, sibs) {
+      var plEnd = pl ? pl.end || 0 : 0;  // where Tom's planned numbers end (pl is narrowed to the planned sets below)
       var hit = null, prev = null;
-      newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
-      if (!hit) { var nm = short(bare.replace(NUMBERING, "").replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0].trim().slice(0, 40)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return line; }
-      older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { prev = x; return true; } return false; });
+      newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
+      if (!hit) { var nm = short(bare.replace(NUMBERING, "").replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0].trim().slice(0, 40)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return null; }
+      older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { prev = x; return true; } return false; });
       var x = hit.it, s = sets(x.did), sw = perSet(x.did), ex = heads[k] ? short(bare.replace(NUMBERING, "").replace(/\s*:\s*$/, "")) : short(x.name);
-      if (!s) { changes.push({ kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" }); return line; }
+      if (!s) { changes.push({ kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" }); return null; }
       // R9-9: a distance (or anything else the client's card logs with no rep target) isn't reps to add to or weight to raise.
       if (pl && !x.pain && !(fl && fl.how === "all") && noTarget(bare, pl)) {
-        changes.push({ kind: "none", ex: ex, why: (pl.dist ? pl.dist + " is a distance, not reps" : "no rep target on their card") + "; left as it is · last: " + x.did }); return line;
+        changes.push({ kind: "none", ex: ex, why: (pl.dist ? pl.dist + " is a distance, not reps" : "no rep target on their card") + "; left as it is · last: " + x.did }); return null;
       }
       // F34: the max-effort sets on their own: their reps, the total, and last time's total.
       var maxTxt = "", maxSay = "";
@@ -386,16 +450,16 @@
         // sets" or "AxB" in what the draft writes (tools/tests/test-r10-draft-tag-reader.js).
         maxSay = mx.length ? (byRounds ? "more rounds than last time (" + tot + ")" : "beat last time's " + (mx.length > 1 ? "total" : "best") + " (" + tot + ")") + (mw ? " at " + fmt(mw, mu) : "") : "";
         if (fl.how === "all") {
-          if (!mx.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return line; }
+          if (!mx.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return null; }
           var fsay = x.pain ? (mw ? "go lighter (about " + fmt(round(mw * 0.9, mu), mu) + ") and stop if it hurts; tell me how it feels" : "an easier version or fewer reps, and stop if it hurts; tell me how it feels") : maxSay;
           changes.push({ kind: x.pain ? "pain" : "max", ex: ex, why: (x.pain ? "pain flagged: " + x.pain + " · " : byRounds ? "AMRAP, judged by the rounds done · " : "sets to failure, judged by their total · ") + "last: " + maxTxt +
             (heads[k] ? " · this week: " + fsay + " (kept out of the heading, so the block under it stays a block)" : "") });
           // R10-16: a heading keeps its words and its closing colon, so the client's page still draws the block under it.
-          return heads[k] ? line : put(bare, fsay, changes[changes.length - 1]);
+          return heads[k] ? null : { say: fsay, ch: changes[changes.length - 1] };
         }
         // "last" / "extra": the planned sets by the usual rules, at their own weight; the max set apart.
         var plan = ps.slice(0, nPlan);
-        if (!plan.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return line; }
+        if (!plan.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return null; }
         s = { w: plan[0].w, unit: plan[0].unit || s.unit, reps: plan.map(function (r) { return r.r; }), rir: s.rir.slice(0, nPlan) };
         sw = plan;
         pl = { sets: nPlan, lo: pl.lo, hi: pl.hi };
@@ -471,8 +535,8 @@
       if (maxSay) { say += "; all-out set: " + maxSay; did += "; max set " + maxTxt; }  // R10: "max set" is the page's AMRAP word
       did += xTxt;
       changes.push({ kind: kind, ex: ex, why: why + " · last: " + did });
-      return put(bare, say, changes[changes.length - 1]);
-    });
+      return { say: say, ch: changes[changes.length - 1] };
+    }
     return { text: out.join("\n"), changes: changes, reports: since.length };
   }
 
