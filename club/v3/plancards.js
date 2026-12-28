@@ -2396,7 +2396,7 @@
         for (k = j - 1; k >= 0; k--) {
           var r = rows[k], n = parseFloat(String(r.r || "").trim()), w = lbOf(r);
           if (!(n > 0) && !w) continue;
-          if (k < past || (n > 0 && (n < lo || n > hi)) || (w > 0 && w < top)) { any = true; continue; }
+          if (k < past || (n > 0 && (n < lo || n > hi)) || (w > 0 && w < top && k < topK)) { any = true; continue; }  // R16-2: only rows before the first top-weight row are warm-ups
           if (!out.r && n > 0) out.r = String(r.r).trim();
           if (!out.w && w > 0) out.w = wShow(r);
         }
