@@ -505,7 +505,7 @@
     }); });
     var vids = (it.videos || []).filter(function (v) { return v.msg_ids && ses.some(function (s) { return v.msg_ids.indexOf(s.m.id) !== -1; }); });
     if (vids.length > nVid) nVid = vids.length;
-    var cis = (it.checkins || []).filter(function (c) { var t = ms(c.at); return t >= sp.a && t < sp.b; });
+    var cis = (g.HMFTom && g.HMFTom.coachOn && g.HMFTom.coachOn("checkin") ? (it.checkins || []) : []).filter(function (c) { var t = ms(c.at); return t >= sp.a && t < sp.b; });
     var msgs = (it.messages || []).filter(function (m) { var t = ms(m.at); return m.from === "client" && t >= sp.a && t < sp.b && !/^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !CUSTOM.test(m.text || "")
       && !(ON_NO_BOOKINGS && /^📅 (?:Booked a call|Cancelled our call)\b/.test(m.text || "")); });
     var tot = function (v, label, cls) { return h("div", { class: cls || "" }, [h("b", { text: String(v) }), h("span", { text: label })]); };
