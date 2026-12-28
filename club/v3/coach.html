@@ -2081,7 +2081,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           var before = waitingFor(it, kind).map(function (x) { return x.id; });
           st.busy = false; takeSched(it, kind, reply && reply.scheduled);
           if (reply && reply.ok) {
-            st.open = false; delete st.at; st.said = (st.editing ? "Changed: it goes to " : "Scheduled: it goes to ") + name(it) + " " + whenLong(when.toISOString()) + ". Until then they keep their current plan.";
+            st.open = false; delete st.at; st.said = reply.went ? "It went to " + name(it) + " " + whenLong(when.toISOString()) + ", as scheduled."  // R9-15: a retry after it went out
+              : (st.editing ? "Changed: it goes to " : "Scheduled: it goes to ") + name(it) + " " + whenLong(when.toISOString()) + ". Until then they keep their current plan.";
             var now = waitingFor(it, kind).map(function (x) { return x.id; }), added = now.filter(function (id) { return before.indexOf(id) < 0; });
             st.saidFor = added.length ? added : now;  // R1-21: the plan this note is about
             delete st.editing; dropDraft(it, kind);  // the box goes back to the current plan
