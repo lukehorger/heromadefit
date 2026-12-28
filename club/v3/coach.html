@@ -2303,6 +2303,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         if (r.undoSaid) delete r.undoSaid[kind + t];
         takeSched(it, kind, reply.scheduled);  // D5
         var gone = (reply.cancelled || []).map(function (x) { return String(x.plan || ""); }).filter(Boolean), sst = (r.sched = r.sched || {})[kind + t] || (r.sched[kind + t] = {});
+        // R7-23 (27 Dec 2026): a note from before this send ("Cancelled. Your edited text is still in the box: nothing goes
+        // to …") is about the box before it went; text still kept from a cancel keeps a plain line of its own.
+        delete sst.saidFor; if (sst.kept) sst.said = "A cancelled plan's text is kept here, in case you want it:"; else delete sst.said;
         if (gone.length) { sst.kept = gone.join("\n\n"); sst.said = "The scheduled plan was cancelled. Its text is kept here, in case you want it:"; }
         else if (sched && sched.choice === "keep") sst.said = KEPT_SAID;
       } else if (reply && reply.changed) {
