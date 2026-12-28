@@ -941,7 +941,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function allergyHits(a, text) {
     if (!a) return [];
     var low = String(text || "").toLowerCase(), out = [], seen = {};
-    var stem = function (w) { return w.replace(/s$/, ""); }, add = function (w) { if (out.indexOf(w) === -1) out.push(w); };
+    // R8-38 (27 Dec 2026): one food once ("eggs", not "eggs, egg").
+    var stem = function (w) { return w.replace(/s$/, ""); }, add = function (w) { if (!out.some(function (o) { return stem(o) === stem(w); })) out.push(w); };
     allergyGroups(a).forEach(function (g) {
       namesAllergy(g.except ? low.replace(g.except, " ") : low, g.words).forEach(add);
       g.words.forEach(function (w) { seen[stem(w)] = 1; });
@@ -1685,7 +1686,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // needed. R7 follow-up (27 Dec 2026): the Mac sends a check for every client with allergies or restrictions, an AI draft
   // or not, so the line says their typing is checked whenever there is a list to check against, and only then.
   function nutritionCheck(it, a) {
-    var c = it.card, terms = allergyTerms(a), checkedOn = it.sent ? day(it.sent.fixed_at || it.sent.sent_at) : "";
+    // R8-38 (27 Dec 2026): their list is what was checked; foods the AI draft named aren't on it.
+    var c = it.card, terms = a ? allergyTerms({ checked: a.checked, hits: [] }) : [], checkedOn = it.sent ? day(it.sent.fixed_at || it.sent.sent_at) : "";
     var promise = terms.length ? " Their allergy or restriction list: " + terms.join(", ") + ". What you type below is checked for common foods on it. It's a word check and can miss one, so read the plan too." : "";  // R7-19
     if (it.sent) return h("div", { class: "check" }, [h("b", { text: "SENT PLAN" }), "Sent plan, checked by you" + (checkedOn ? " on " + checkedOn : "") + "." + promise]);
     if (!c.nutrition_draft) return h("div", { class: "check", text: "The AI draft isn't ready for this client yet. It's tried again automatically, usually within a few minutes; refresh to check. You can write the plan yourself." + promise });
