@@ -2408,6 +2408,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         delete sst.saidFor; if (sst.kept) sst.said = "A cancelled plan's text is kept here, in case you want it:"; else delete sst.said;
         if (gone.length) { sst.kept = gone.join("\n\n"); sst.said = "The scheduled plan was cancelled. Its text is kept here, in case you want it:"; }
         else if (sched && sched.choice === "keep") sst.said = KEPT_SAID;
+        // R10-12 (27 Dec 2026): a retry (repeat) after a lost reply, from a script that couldn't give the cancelled texts back.
+        else if (sched && sched.choice === "cancel" && reply.repeat && !Array.isArray(reply.cancelled) && !sst.kept) sst.said = "The scheduled plan was cancelled with this send, but its text can't be shown again here: the first reply didn't arrive.";
       } else if (reply && reply.changed) {
         // Sent or fixed on another device since this text was started: show that plan; his text stays in the box.
         if (reply.current !== undefined) {
