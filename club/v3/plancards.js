@@ -2833,12 +2833,27 @@
     }
     function groups(raw) {
       var out = [], info = [], cur = null, left = 0, next = 0, src = [], ri = 0;  // src[i]: the raw line out[i] came from (R1-1, R1-15)
+      // R3-18 (27 Dec 2026): a lead word before a superset line ("Lastly, superset …"); a part that is only a rest or break
+      // clause ("60 seconds rest.", "rest 90 sec"); and "A <sets> with B <sets>" (both with a prescription, B not "a 20kg
+      // dumbbell") as two exercises.
+      var SS_LEAD = new RegExp("^\\s*(?:lastly|then|next|finally|now|and|after that|to finish)\\s*,?\\s+(?=(?:" + SS + "|tri\\s*-?\\s*set|giant\\s*set)s?\\b)", "i");
+      function ssRestOnly(t) {
+        return restOf(t) > 0 && !String(t).replace(/[\d:.,;!()]+/g, " ").split(/\s+/).some(function (w) {
+          return w.length >= 3 && !/^(?:rest|resting|break|breaks|seconds?|secs?|minutes?|mins?|between|sets?|rounds?|supersets?|after|each|take|then|and|the|of|for|full|about)$/i.test(w); });
+      }
+      function ssWith(t) {
+        var m = /^(.*?\d.*?)\s+with\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?)\b)[a-z].*)$/i.exec(String(t));
+        if (!m) return [t];
+        var a = planOf(m[1]), b = planOf(m[2]);
+        return (a.sets || a.plan) && (b.sets || b.plan) ? [m[1], m[2]] : [t];
+      }
       function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0, sets: 0 }; }
       // sets: the group's set count (the first member that gives one), for partners written without their own (F16)
       function add(t) { out.push(cap(t).replace(/\s*[,;]\s*$/, "")); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(t)); cur.sets = cur.sets || planOf(t).sets; info.push({ g: cur, pos: cur.size }); }
       raw.forEach(function (l, li) {
         ri = li;
-        var hd = SS_HEAD.exec(l), pair = hd && /^(?:this|these|them|it)\s+with\s+(\S.*)$/i.exec(hd[2].trim());
+        // R3-18: "Lastly, superset …" is a superset line; the lead word isn't an exercise.
+        var hd = SS_HEAD.exec(l.replace(SS_LEAD, "")), pair = hd && /^(?:this|these|them|it)\s+with\s+(\S.*)$/i.exec(hd[2].trim());
         // "Superset this with the tuck L sit. Sit in a tucked position, then press…" (F16): the card above and this one.
         if (pair && out.length && !(cur && cur.letter) && !left) {
           var j = out.length - 1;
@@ -2853,7 +2868,13 @@
           if (label) { open(restOf(l)); cur.sets = planOf(l).sets; left = size; return; }
           var parts = body.split(SS_SPLIT).join(",").split(/\s*(?:,|\+|&|\s\/\s)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
           open(0);
+          // R3-18 (27 Dec 2026): a part that is only the rest ("…, 60 seconds rest.") is the superset's rest, not a card;
+          // "A 3 sets of 12 with B 3 sets of 15" is two exercises.
+          var rs = parts.filter(ssRestOnly);
+          if (rs.length) { parts = parts.filter(function (x) { return !ssRestOnly(x); }); rs.forEach(function (x) { cur.rest = Math.max(cur.rest, restOf(x)); }); }
+          if (rs.length && parts.length === 1) parts = ssWith(parts[0]);
           if (parts.length >= 2) { parts.forEach(add); left = 0; cur = null; return; }
+          if (rs.length && parts.length === 1) body = parts[0];
           add(body); left = size - 1; if (!left) cur = null; return;
         }
         var a = /^\s*([A-H])([1-9])\s*[.):\-\u2013]?\s+(.+)$/.exec(l);
