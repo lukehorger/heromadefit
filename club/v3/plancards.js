@@ -1580,7 +1580,9 @@
     }
     // A plan line split for its card: the line without "Next go into…", its bold first part, and the rest.
     function lineParts(l) {
-      var line = untag(l).replace(LEAD, "");
+      var line0 = untag(l), line = line0.replace(LEAD, "");
+      // R11-29 (28 Dec 2026): a bare "A" / "The" left after a lead-in ("Finish with a 12 minute circuit …" → "12 minute circuit …").
+      if (line !== line0) line = line.replace(/^(?:the|an?)\s+(?=\S)/i, "");
       line = line.charAt(0).toUpperCase() + line.slice(1);
       // R11-31 (28 Dec 2026): an AMRAP, EMOM, circuit or rounds heading with its movements after a colon ("AMRAP 12 min: 5 pull
       // ups, 10 push ups, 15 air squats"): the head is the bold title and every movement is under it (the title was "AMRAP
@@ -1592,7 +1594,10 @@
       // if you have time" was named "… parts 1").
       var cut = -1, cr = /[,.]\s/g, cm;
       while ((cm = cr.exec(line))) { if (line.charAt(cm.index) === "," && /(?:^|[^\dx×.\-–])\d+$/.test(line.slice(0, cm.index)) && /^\s+(?:\d+\s*,|(?:and|or)\s+\d+\b)/.test(line.slice(cm.index + 1))) continue; cut = cm.index; break; }
-      var first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line, rest = cut > 0 && cut <= 70 ? line.slice(cut + 1).trim() : "";
+      // R11-8 (28 Dec 2026): a first clause past 70 letters still ends at the first sentence's end (". "), so a coaching
+      // sentence after it isn't part of the name ("… with your foot on a box or step. Really sink into each rep …").
+      if (cut > 70) { var stop = line.search(/\.\s/); cut = stop > 0 ? stop : -1; }
+      var first = cut > 0 ? line.slice(0, cut) : line, rest = cut > 0 ? line.slice(cut + 1).trim() : "";
       return { line: line, first: first, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
     }
     // The exercise's short name, as its card and its report call it (also resume.js's "Workout in progress" bar).
@@ -1608,7 +1613,20 @@
       // R10-39 (27 Dec 2026): an EMOM circuit on one line keeps every movement too (Tom's real h12 "Burn out with 10 minutes
       // of 4 pull ups, 8 spiderman push ups, and 10 reverse lunges on the minute every minute").
       if (rest && typeof ivOf === "function" && typeof EMOM_RE !== "undefined" && EMOM_RE.test(c.line) && ivOf(c.line) && /,/.test(first + ",") && /\d+\s+[a-z]/i.test(rest)) { var em = c.line.split(/\.\s/)[0].replace(/^(?:an?)\s+(?=\d)/i, "").replace(/[.\s]+$/, ""); return em.charAt(0).toUpperCase() + em.slice(1); }
+      // R11-8 (28 Dec 2026): "10 x 30 on 30 off bike" → "Bike intervals" (it was "On 30 off bike").
+      var ivn = /^\d+\s*[x×]\s*\d+\s*(?:s|secs?|seconds?)?\s+on\s*,?\s*\d+\s*(?:s|secs?|seconds?)?\s+off\s+([a-z].*?)[.\s]*$/i.exec(c.line);
+      if (ivn) return ivn[1].charAt(0).toUpperCase() + ivn[1].slice(1) + " intervals";
       var nm = first.replace(/^(?:the|an?)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/[.\s]+$/, "") || first;  // "2 sets of chair dips…" → "Chair dips…"
+      // R11-8: a trailing clause that isn't the exercise ("3 sets of 6 pull ups and before you drop, …" → "Pull ups"; "a deadhang
+      // and for 3 rounds of 30 seconds practice …" → "Deadhang").
+      nm = nm.replace(/\s+and\s+(?:before|for\s+\d+\s+(?:rounds?|sets?))\b.*$/i, "") || nm;
+      // R11-8: "Finish with A, 25 B, and 15 C" keeps every movement, each by its name ("Rolling the wrist roller, banded flies,
+      // and shrugs"; the flies and shrugs were lost).
+      var lst = rest && /^\s*(?:(?:then|next|now|lastly|finally|and)\s*,?\s+)?(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\b/i.test(l) ? rest.replace(/[.\s]+$/, "").split(/\s*,\s*(?:and\s+)?|\s+and\s+(?=\d)/) : [];
+      if (lst.length && lst.every(function (x) { return /^\d+(?:\s*[-–]\s*\d+)?\s+[a-z]{3}/i.test(x); })) {
+        var mvs = [nm].concat(lst).map(function (x) { return x.replace(/^(?:(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\s+)?(?:an?\s+)?/i, "").replace(PRESCRIPTION, "").replace(/^\d+(?:\s*[-–]\s*\d+)?\s+/, "").replace(/\s+(?:with|using|holding|at|@)\s+.*$/i, "").replace(/\s+(?:up\s+and\s+down|each\s+(?:direction|side|way)|in\s+each\s+hand)\b.*$/i, "").trim(); });
+        nm = mvs.slice(0, -1).join(", ") + ", and " + mvs[mvs.length - 1];
+      }
       // R10-39: "The first exercise will be reverse nordics" → "Reverse nordics" (Tom's real h3, h4); "5 sets will failure each
       // side Pistol squats" → "Pistol squats" (a leading prescription, as "2 sets of chair dips…"); "1 run around block" →
       // "Run around block" (one run is no rep count, h19).
@@ -1726,6 +1744,11 @@
         var lead0 = restLead(l), cutL = lineParts(lead0 ? String(l).slice(lead0.at) : l), line = cutL.line, first = cutL.first, rest = cutL.rest;
         var ss = gp.info[i] && (gp.info[i].g.size >= 2 || gp.info[i].g.block) ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "", blk = ss && ss.g.block;
         var nm = exName(l);
+        // R11-29 (28 Dec 2026): when the name is another part of the line than its first clause ("The first exercise will be reverse
+        // nordics" → "Reverse nordics", "Take a few minutes to catch your breath, then hit 1 lap …" → "Lap with …"), the bold title
+        // is that name and Tom's whole sentence is under it, so the card and the report name the same exercise.
+        var plain0 = first.replace(/^(?:the|an?)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/[.\s]+$/, "");
+        if (!lead0 && nm && plain0 && nm.toLowerCase() !== plain0.toLowerCase() && nm.toLowerCase().indexOf(plain0.toLowerCase()) !== 0 && !cutL.head) { first = nm; rest = line; }
         // R11-26 (28 Dec 2026): a long name cut at a word with "…", the tag included, so the report's 60 letters keep the "…"
         // (it was cut mid-word, and with a tag the report cut it again: "A1 Hanging … to your che").
         names.push((tag ? tag + " " : "") + ((tag ? tag.length + 1 : 0) + nm.length > 60 ? shortName(nm, 59 - (tag ? tag.length + 1 : 0)) : nm));
