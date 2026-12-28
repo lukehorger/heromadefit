@@ -1230,6 +1230,7 @@
       doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags,  // + the AMRAP rule (D25)
       wtOf: wtOf,  // R11 (28 Dec 2026): the line's own weight, for draftweek.js
       warmOf: warmOf,  // R13-7 (28 Dec 2026): the warm-up sets a line declares, for draftweek.js
+      warmRows: warmRows,  // R14-1 (28 Dec 2026): which logged rows are warm-ups, for draftweek.js
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
       dayPlanned: dayPlanned, restLine: restLine,
       // R9 (27 Dec 2026, for Draft next week): an AMRAP circuit's rounds, so "20 lb × 6" on one is judged as rounds.
@@ -2829,25 +2830,15 @@
       // as "Below plan: did 9, plan 20". Extra sets (a max set, a bonus set) are never above or below plan; nor is a
       // planned last set written as AMRAP ("3x10, last set AMRAP": the first 2 count).
       var nPlan = ex.planSets > 0 ? ex.planSets - (ex.amrap === "last" ? 1 : 0) : 0, rows0 = ex.sets || [];
-      // R12-15 (28 Dec 2026): a line that declares warm-up sets (ex.warm), logged with more rows than its planned sets: the
-      // leading rows lighter than the heaviest logged weight are warm-ups and aren't judged ("45 lb × 5; 55 lb × 3; 75 lb ×
-      // 5, 5, 5, 5, 5" on a 5x5 read "Below plan: did 3").
-      if (ex.warm && ex.planSets > 0) {
+      // R12-15 (28 Dec 2026): a line that declares warm-up sets (ex.warm: "2-3 warm up sets working up to a 5x5"): its
+      // warm-up rows aren't judged ("45 lb × 5; 55 lb × 3; 75 lb × 5, 5, 5, 5, 5" on a 5x5 read "Below plan: did 3").
+      // R14-1, R14-2, R14-18 (28 Dec 2026): which rows are warm-ups is the one rule, warmRows (below), the same for liveFlags
+      // and Draft next week. Rows with no reps aren't sets; an empty weight box is the weight above.
+      if (ex.warm && ex.planSets > 0 && bounds.length) {
         var wl = 0, filled = rows0.filter(function (r) { return parseFloat(String(r.r || "").trim()) > 0; }).map(function (r) {
-          var w = parseFloat(String(r.w || "").trim()); if (w > 0) wl = r.u === "kg" ? w * 2.2046 : w; return { r: r.r, lw: wl }; });  // an empty weight box: the weight above
-        // R13-1, R13-19, R13-7 (28 Dec 2026): warm-ups only when more rows are logged than the card's own (its planned sets and
-        // its AMRAP or back-off rows: ex.warmRows), so a back-off set or a lighter first working set is never cut. With weights:
-        // the leading rows lighter than the heaviest, up to the warm-up sets the line declares ("2-3": 3) even when fewer than
-        // the planned sets are left (45, 55, 65 lb, then 75 lb × 5, 5, 5, 4 is "did 4", not "did 2–4"); with a back-off or
-        // AMRAP row, or no count ("working up to a 5x5"), only the rows past the card's own. With no weights: the declared
-        // count's leading rows past the card's own; with no count, none (the first planned rows, as on any card).
-        var own = Math.max(ex.planSets, +ex.warmRows || 0), past = filled.length - own, wn = ex.warm > 0 ? ex.warm : 0, cut = 0;
-        if (past > 0) {
-          var wTop = Math.max.apply(null, filled.map(function (r) { return r.lw; }));
-          if (wTop > 0) { var lim = wn && own <= ex.planSets ? wn : wn ? Math.min(wn, past) : past; while (cut < lim && filled[cut].lw < wTop) cut++; }
-          else cut = wn ? Math.min(wn, past) : 0;
-          rows0 = filled.slice(cut);
-        }
+          var w = parseFloat(String(r.w || "").trim()); if (w > 0) wl = r.u === "kg" ? w * 2.2046 : w; return { r: r.r, lw: wl }; });
+        var own = Math.max(ex.planSets, +ex.warmRows || 0), cut = warmRows(filled.map(function (x) { return { r: parseFloat(x.r), w: x.lw }; }), nPlan, own, Math.min.apply(null, bounds), Math.max.apply(null, bounds));
+        if (cut > 0 || filled.length > own) rows0 = filled.slice(cut);
       }
       var vals = (ex.planSets > 0 ? rows0.slice(0, nPlan) : rows0).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
       if (!bounds.length || !vals.length) return {};
@@ -3228,6 +3219,32 @@
       if (!m[1]) { var m2 = WARM_SETS.exec(String(line || "").slice(m.index + m[0].length)); if (!m2 || !m2[1]) return -1; m = m2; }
       var a = nums[String(m[1]).toLowerCase()] || +m[1], b = m[2] ? nums[String(m[2]).toLowerCase()] || +m[2] : 0;
       return Math.max(a, b) || -1;
+    }
+    // R14-1, R14-2, R14-18 (28 Dec 2026): THE warm-up rule, one function for the card's flags (rangeFlags), liveFlags (the
+    // report card, Needs a look, Their training) and Draft next week (draftweek.js has this same text for when plancards.js
+    // isn't loaded; test-r14-luke.js keeps them equal). Rounds 12-14 each patched a corner of three copies; this replaces them.
+    // rows: the logged sets in order [{r: reps, w: weight in lb, 0 for none}]; n: the planned sets judged; own: the card's own
+    // rows (its planned sets and its AMRAP or back-off rows); lo, hi: the planned reps. → how many leading rows are warm-ups.
+    // 1. By weight: a leading row lighter than the heaviest logged weight is a warm-up when it lies beyond the card's own
+    //    rows, and inside them when its reps miss the plan (45, 55, 65 lb × 2, then 75 lb × 5, 5, 5, 4: three warm-ups, "did
+    //    4"); a lighter first working set that fits the plan stays one (45; 55; 70 lb × 5; 75 lb × 5, 5, 5, 5: five sets).
+    // 2. Then, while rows past the card's own are left that weight can't tell apart (no weights, every row at one weight from
+    //    the ticks' auto-fill, a warm-up at the working weight): the planned sets are the run of rows that best fits the plan;
+    //    the rows before it are warm-ups, those after it extra sets. A tie goes to the later run when weight cut nothing (warm-
+    //    ups come first), to the earlier when it did (the rest are extra sets).
+    // The count the line declares ("2-3") is no limit: four warm-ups are four.
+    function warmRows(rows, n, own, lo, hi) {
+      rows = rows || []; own = Math.max(n, own || 0);
+      var len = rows.length, past = len - own, top = 0, cut = 0, best = 0, bad = Infinity, j;
+      if (!(n > 0) || !len) return 0;
+      var miss = function (r) { return r.r < lo || r.r > hi; };
+      for (j = 0; j < len; j++) if (rows[j].w > top) top = rows[j].w;
+      for (j = 0; j < len - 1 && rows[j].w < top; j++) if (j < past || miss(rows[j])) cut = j + 1;
+      for (var off = 0; off <= len - cut - own; off++) {
+        var b = rows.slice(cut + off, cut + off + n).filter(miss).length;
+        if (b < bad || (b === bad && !cut)) { bad = b; best = off; }
+      }
+      return cut + best;
     }
     var WARMUP = /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i, LOOSEN = /\b(?:stretch(?:es|ing)?|mobility|foam[\s-]?roll(?:s|ing|er)?|cool[\s-]?down|warm[\s-]?up|warming\s+up)\b/i;  // R11-42: + "warming up"
     // R10-21 (27 Dec 2026): a warm-up, cool-down or loosening-up line (the lines notLift leaves out of the charts by their

@@ -173,17 +173,27 @@
     if (!m[1]) { var m2 = WARM_SETS.exec(String(line || "").slice(m.index + m[0].length)); if (!m2 || !m2[1]) return -1; m = m2; }
     return Math.max(nums[String(m[1]).toLowerCase()] || +m[1], m[2] ? nums[String(m[2]).toLowerCase()] || +m[2] : 0) || -1;
   }
-  // perSet's sets with the warm-ups off, as plancards.js rangeFlags cuts them (R13-1, R13-19): only when more sets are logged
-  // than the card's own rows (own: its planned sets n and its AMRAP or back-off rows). With weights: the leading sets lighter
-  // than the heaviest (kg read as lb to compare), up to the declared count (wn) even when fewer than n are left, or with a
-  // back-off / AMRAP row or no count, only the sets past the card's own. With no weights: the declared count's leading sets
-  // past the card's own; with no count, none. → {list, from}, or null when nothing is cut.
-  function warmCut(list, n, own, wn) {
-    own = Math.max(n, own || 0);
-    if (!list || !(n > 0) || list.length <= own) return null;
-    var lb = function (r) { return r.unit === "kg" ? r.w * 2.2046 : r.w || 0; }, top = Math.max.apply(null, list.map(lb)), from = 0, past = list.length - own, k = wn > 0 ? wn : 0;
-    if (top > 0) { var lim = k && own <= n ? k : k ? Math.min(k, past) : past; while (from < lim && lb(list[from]) < top) from++; }
-    else from = k ? Math.min(k, past) : 0;
+  // perSet's sets with the warm-ups off, as the client's card cuts them. R14-1, R14-2, R14-18 (28 Dec 2026): the one rule,
+  // plancards.js warmRows, through the read hook; the copy below (the same text, test-r14-luke.js) only without plancards.js.
+  // n: the planned sets judged; own: the card's own rows; lo, hi: the planned reps. → {list, from}, or null when nothing is cut.
+  function warmRows(rows, n, own, lo, hi) {
+    rows = rows || []; own = Math.max(n, own || 0);
+    var len = rows.length, past = len - own, top = 0, cut = 0, best = 0, bad = Infinity, j;
+    if (!(n > 0) || !len) return 0;
+    var miss = function (r) { return r.r < lo || r.r > hi; };
+    for (j = 0; j < len; j++) if (rows[j].w > top) top = rows[j].w;
+    for (j = 0; j < len - 1 && rows[j].w < top; j++) if (j < past || miss(rows[j])) cut = j + 1;
+    for (var off = 0; off <= len - cut - own; off++) {
+      var b = rows.slice(cut + off, cut + off + n).filter(miss).length;
+      if (b < bad || (b === bad && !cut)) { bad = b; best = off; }
+    }
+    return cut + best;
+  }
+  function warmCut(list, n, own, lo, hi) {
+    if (!list || !list.length) return null;
+    var r = reader(), f = r && typeof r.warmRows === "function" ? r.warmRows : warmRows, from = 0;
+    var rows = list.map(function (x) { return { r: x.r, w: x.unit === "kg" ? x.w * 2.2046 : x.w || 0 }; });
+    try { from = +f(rows, n, own, lo, hi) || 0; } catch (e) { from = warmRows(rows, n, own, lo, hi); }
     return from ? { list: list.slice(from), from: from } : null;
   }
   // R13-19: the heaviest of these sets (kg read as lb to compare), the weight a warm-up line's suggestion starts from.
@@ -504,7 +514,7 @@
       var wn = pl && !(fl && fl.how === "all") ? warmDecl(bare) : 0, warmed = false;
       var rp0 = wn ? rdPlan(bare) : null, own = wn ? (rp0 && rp0.rows > 0 ? rp0.rows : pl.sets + (pl.extra || 0) + (fl && fl.how === "extra" ? 1 : 0)) : 0;
       if (wn && sw) {
-        var wc = warmCut(sw, pl.sets, own, wn);
+        var wc = warmCut(sw, fl && fl.how === "last" ? pl.sets - 1 : pl.sets, own, pl.lo, pl.hi);
         if (wc) { sw = wc.list; warmed = true; }
         var hv = heaviest(sw);
         s = { w: hv.w || s.w, unit: hv.unit || s.unit, reps: sw.map(function (r) { return r.r; }), rir: sw.map(function (r) { return r.rir; }) };
@@ -579,7 +589,7 @@
       var avg = rirs.length ? rirs.reduce(function (a, b) { return a + b; }, 0) / rirs.length : null;
       var room = avg != null ? avg >= 2 : x.eff === "Easy" || (x.eff !== "Hard" && !!x.above);
       if (avg == null && x.eff === "Normal" && top) room = true;
-      var pwc = prev && !fl && wn ? warmCut(perSet(prev.did), pl.sets, own, wn) : null;  // R12-15, R13-1: last time's warm-ups too
+      var pwc = prev && !fl && wn ? warmCut(perSet(prev.did), pl.sets, own, pl.lo, pl.hi) : null;  // R12-15, R13-1: last time's warm-ups too
       var prevBelow = prev && (pwc ? !pwc.list.slice(0, pl.sets).every(function (r) { return r.r >= pl.lo; }) : prev.below || (function () { var ps = sets(prev.did); return ps && ps.reps.length >= pl.sets ? !ps.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; }) : !!ps; })());
       var kind, say, why;
       if (x.pain) {
