@@ -373,8 +373,20 @@
     // R10-16 (28 Dec 2026): an AMRAP heading ("AMRAP 12 min:" with the exercises on the lines under it) logs its rounds on
     // the block's first exercise (plancards.js R9-40: "B1 5 pull ups | 6 rounds"), so the heading takes that exercise's
     // report item: "beat 6 rounds", not "not in their reports since this plan".
+    // R12-1 (28 Dec 2026): a back-off or drop set on its own line that names no exercise ("Back-off set: 1x8 at 155 lb") is more
+    // rows of the card above (plancards.js groups(), R11-32), so that card is judged with it (planOf's extra: the planned sets
+    // on their own, R10-4) and the line itself is no card of its own; it was read as "not in their reports", and the card's
+    // report "185 lb × 5, 5, 5; 155 lb × 8" as four sets at 155 lb ("stay at 155 lb"). The suggestion goes at the end of the
+    // back-off line, so the page still joins the two lines and reads the suggestion as the card's.
+    var joinNext = lines.map(function (l, k) {
+      var nx = lines[k + 1] == null ? "" : lines[k + 1].replace(TAG, ""), b = l.replace(TAG, "");
+      return !!nx && /^\s*(?:(?:\d+|one|an?)\s+)?(?:back[\s-]?off|drop)\s+sets?\b/i.test(nx) && heading(b) < 0 && !!planned(b) &&
+        !/[a-z]{3}/i.test(nx.replace(/\b(?:back[\s-]?off|drop|sets?|reps?|of|at|with|each|side|leg|arm|per|then|lbs?|kgs?|pounds?|kilos?|rpe|rir|amrap|max|to|failure|lighter|same|weight|one|an?|the)\b|[\d.@%x×,;:()\-–\s]/gi, ""));
+    });
+    var joined = lines.map(function (l, k) { return joinNext[k] ? l.replace(TAG, "").replace(/[\s.,;:]+$/, "") + ". " + lines[k + 1].replace(TAG, "").trim() : null; });
+    var later = {};  // R12-1: the back-off line's text, with the card's suggestion when there is one
     var heads = lines.map(function (l, k) { return amrapHead(l.replace(TAG, ""), lines, k); });
-    var owners = lines.map(function (l, k) { var b = l.replace(TAG, ""), f = heads[k] || b; return (planned(b) || failure(b, null) || heads[k]) && !skipLine(b) ? { bare: f, own: own(f) } : null; });
+    var owners = lines.map(function (l, k) { if (k > 0 && joinNext[k - 1]) return null; var b = joined[k] || l.replace(TAG, ""), f = heads[k] || b; return (planned(b) || failure(b, null) || heads[k]) && !skipLine(b) ? { bare: f, own: own(f) } : null; });
     function extra(o, x) { var xw = words(String(x.name).replace(/^\s*[A-H]\d\s+/, "")); return o.own.filter(function (w) { return xw.indexOf(w) === -1; }).length; }
     // Each report item feeds the plan line that names it best (every word over all but one, then the fewest words of
     // the line missing from it); two lines that name it equally well (the same exercise on two days) both may.
@@ -400,7 +412,14 @@
     }
     var out = lines.map(function (line, k) {
       var hd = heading(line); if (hd >= 0) day = hd;
-      var bare = line.replace(TAG, ""), pl = planLine(bare), fl = failure(bare, pl);
+      if (k > 0 && joinNext[k - 1]) return later[k] != null ? later[k] : line;  // R12-1: judged with the card above
+      if (joined[k]) { var rj = judgeLine(line, joined[k], k); if (rj === line) return line;
+        later[k + 1] = lines[k + 1].replace(TAG, "") + rj.slice(joined[k].length); return line.replace(TAG, ""); }
+      return judgeLine(line, line.replace(TAG, ""), k);
+    });
+    // One plan line (bare: without an earlier draft's suggestion; R12-1: with its back-off line joined) → the line as drafted.
+    function judgeLine(line, bare, k) {
+      var pl = planLine(bare), fl = failure(bare, pl);
       // R10-16: an AMRAP heading the card logs as rounds is one all-out effort ("As many rounds as possible in 10 minutes:"
       // has no AMRAP word for the rule above).
       if (!fl && heads[k] && ON_FAILURE) fl = { how: "all", sets: 0 };
@@ -433,7 +452,7 @@
       }
       var r0 = judge(k, bare, pl, fl, null, null);
       return r0 ? put(bare, r0.say, r0.ch) : line;
-    });
+    }
     // One line (or one movement of a one-line superset): its report item, the rules, and its note for Coach Tom (pushed on
     // changes). → {say, ch} for " — this week: …", or null to leave the line as it is.
     function judge(k, bare, pl, fl, me, sibs) {
