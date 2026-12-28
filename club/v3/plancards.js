@@ -2088,7 +2088,9 @@
       ex.planSets = pl.planSets;  // how many sets the range is for ("2x20, then 1 set to failure": 2)
       // R10-3 (27 Dec 2026): an AMRAP block's rounds, logged on its first exercise, are never above or below that movement's
       // reps. R10-21: nor is a warm-up's or cool-down's time (a 7-minute warm-up isn't "worth a look").
-      if (more.rounds || noFlags(line)) { ex.plan = ""; ex.planSets = 0; }
+      // R11-1 (28 Dec 2026): judged by the card's own name (and a line that starts with a warm-up / cool-down word), not by
+      // words anywhere in the line: "Standing barbell overhead press, 2-3 warm up sets working up to a 5x5" stays a 5x5.
+      if (more.rounds || noFlags(name || exName(line)) || WARMUP.test(String(line || "").replace(/^[A-H]\d\s+/, ""))) { ex.plan = ""; ex.planSets = 0; }
       ex.amrap = amrapOf(line, pl.end);  // 27 Dec 2026: AMRAP sets are never above/below plan
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       var grid = h("div", { class: "st-grid" });
@@ -2633,7 +2635,7 @@
       if (amrap === "all") return { above: "", below: "" };
       // R10-3, R10-21 (27 Dec 2026): rounds (an AMRAP block's, on its first movement) and a warm-up's or cool-down's time are
       // never above or below plan, on reports already sent too.
-      if (/\brounds?\s*$/.test(d.split(" · RIR")[0].trim()) || noFlags(nm)) return { above: "", below: "" };
+      if (/\brounds?\s*$/.test(d.split(" · RIR")[0].trim()) || noFlags(exName(nm)) || WARMUP.test(nm)) return { above: "", below: "" };  // R11-1: by its name
       if (!pl.plan) return null;
       var reps = plainNums(d);
       if (!reps.length) return null;
