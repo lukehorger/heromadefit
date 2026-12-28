@@ -1483,7 +1483,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var snip = function (t) { t = String(t).replace(/\s+/g, " ").trim(); return "“" + (t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, "") + "…" : t) + "”"; };
     r.items.forEach(function (it) {
       // R14-5 (28 Dec 2026): a Pain box entry outranks a note that reads as pain (fromNote), for a client and across clients.
-      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).filter(function (x) { return x.kind in order; }).sort(function (a, b) { return order[a.kind] - order[b.kind] || (a.fromNote ? 1 : 0) - (b.fromNote ? 1 : 0); })[0];
+      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at, HMFPlan.plansOf && HMFPlan.plansOf(it)).filter(function (x) { return x.kind in order; }).sort(function (a, b) { return order[a.kind] - order[b.kind] || (a.fromNote ? 1 : 0) - (b.fromNote ? 1 : 0); })[0];
       var tw = toWatch(it);
       var aw = awaiting(it);  // D2: a message waiting for his reply
       var also = null;
@@ -1628,7 +1628,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       oninput: function (e) { r.q = e.target.value; var pos = e.target.selectionStart; renderReal(); var el = document.querySelector(".csearch"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (err) {} } } });
     if (r.items.length > 3) out.push(search);
     var last = function (it) { var m = it.messages.filter(function (x) { return x.from === "client"; }).pop(); return m ? m.at : (it.card.received_at || ""); };
-    var rank = function (it) { if (toWatch(it).length) return -1; if (unread(it) || awaiting(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at).length ? 1 : 2; };
+    var rank = function (it) { if (toWatch(it).length) return -1; if (unread(it) || awaiting(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at, HMFPlan.plansOf && HMFPlan.plansOf(it)).length ? 1 : 2; };
     // Form checks first (25 Dec 2026), and a chip to show only them.
     var fvN = r.items.filter(function (it) { return toWatch(it).length; }).length;
     if (!fvN) r.fvOnly = false;
@@ -2238,7 +2238,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         var fresh = m.at > s0, was = old.indexOf(m) !== -1;
         return h("div", { class: "bubble report" + (fresh ? " fresh" : ""), "data-mid": m.id || null, style: was ? "opacity:.6" : null }, [fresh ? h("span", { class: "newtag", text: "NEW" }) : null,
           was ? h("p", { class: "note", style: "margin:0 0 6px", text: name(it) + " sent an update of this report later. Only the update above counts." }) : null,
-          HMFPlan(h).report(m.text, Object.assign({ at: m.at, history: it.messages, onPick: function (nm, dd) { replyAbout(it, m, nm, dd); } }, fvReport(it, m))) || m.text,
+          HMFPlan(h).report(m.text, Object.assign({ at: m.at, history: it.messages, plans: HMFPlan.plansOf && HMFPlan.plansOf(it), onPick: function (nm, dd) { replyAbout(it, m, nm, dd); } }, fvReport(it, m))) || m.text,
           h("div", { class: "rep-foot" }, [h("small", { text: name(it) + " · " + when(m.at) }), h("button", { type: "button", class: "rep-reply", text: "Reply", onclick: function () { replyAbout(it, m); } })]),
           replyNote(it, m),
           srOn() ? srUnder(it, m) : null]);  // seen mark, replies and the reply box under this report (25 Dec 2026, flag)

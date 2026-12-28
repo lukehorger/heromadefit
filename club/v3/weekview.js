@@ -484,7 +484,9 @@
     return ALLOUT.test(t) && !/\b(?:last|final)\s+set\b|\bthen\b|\bplus\b|\+/i.test(t);
   }
   // The rest of a report line: effort, note, flags, PR, pain, videos.
-  function parts(text) {
+  // R13-27 (28 Dec 2026): plan, the plan the report was sent on (a session's slot's), so the flags are by Tom's line.
+  function planOfSes(s) { return s && s.slot && s.slot.plan && s.slot.plan.text || ""; }
+  function parts(text, plan) {
     return String(text || "").split("\n").slice(1).map(function (l) { return /^(\d+)\. (.*)$/.exec(l); }).filter(Boolean).map(function (m) {
       var p = m[2].split(" | "), o = { n: parseInt(m[1], 10), name: p[0], did: p[1] || "", eff: "", note: "", above: "", below: "", pr: "", first: false, pain: "", vids: 0, other: [] };
       p.slice(2).forEach(function (x) {
@@ -496,7 +498,7 @@
       });
       // Above / below plan by today's rules when the name is Tom's line (plancards.js liveFlags): a stale stored flag from
       // before the AMRAP fix isn't shown, as on the report card and in Needs a look.
-      var lf = R && R.liveFlags ? R.liveFlags(o.name, o.did) : null;
+      var lf = R && R.liveFlags ? R.liveFlags(o.name, o.did, plan && R.lineOf ? R.lineOf(o.name, plan) : "") : null;
       if (lf) { o.above = lf.above; o.below = lf.below; }
       return o;
     });
@@ -528,7 +530,7 @@
     var reps = ses.filter(function (s) { return s.kind === "report"; });
     // Totals.
     var nSets = 0, moved = 0, nPr = 0, nFirst = 0, nPain = 0, nVid = 0, nEx = 0;
-    reps.forEach(function (s) { parts(s.text).forEach(function (x) {
+    reps.forEach(function (s) { parts(s.text, planOfSes(s)).forEach(function (x) {
       if (x.did && x.did !== "not done") nEx++;
       var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); nSets += st.length; st.forEach(function (q) { moved += lbs(q, kd); });
       if (prOf(r, x, s.slot)) nPr++; else if (x.first) nFirst++; if (painOf(x)) nPain++; nVid += x.vids;
@@ -645,7 +647,7 @@
     });
     // R3-7 (27 Dec 2026): shown 1, 2, 3… by place, as the report card numbers them (plancards.js report, shownNo); the
     // message's own number (e.n, which skips Tom's notes and block headers) still picks the form videos (videoBox).
-    parts(s.text).forEach(function (e, ei) {
+    parts(s.text, planOfSes(s)).forEach(function (e, ei) {
       var skip = !e.did || e.did === "not done", st = setsOf(e.did), kd = kindOf(r, e.name, e.did, x), fl = [], ao = allOut(r, e.name, x);
       var sets = skip ? [h("span", { class: "wv-set", text: "not done" })] : st.sets.length ? st.sets.map(function (q, i) {
         var rp = q.r === "1" ? " rep" : " reps";  // D53: plurals right ("1 rep")
@@ -703,7 +705,7 @@
     var rows = weeksOf(sp).map(function (wk) {
       var ps = sl.filter(function (x) { return x.date >= wk.a && x.date < wk.b && !pending(x); }), mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
       var sets = 0, lb = 0, pr = 0, pain = 0;
-      mine.filter(function (s) { return s.kind === "report"; }).forEach(function (s) { parts(s.text).forEach(function (x) {
+      mine.filter(function (s) { return s.kind === "report"; }).forEach(function (s) { parts(s.text, planOfSes(s)).forEach(function (x) {
         var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); sets += st.length; st.forEach(function (q) { lb += lbs(q, kd); }); if (prOf(r, x, s.slot)) pr++; if (painOf(x)) pain++; }); });
       return { wk: wk, planned: ps.length, done: ps.filter(function (x) { return x.by; }).length, n: mine.filter(function (s) { return !s.noWork; }).length, sets: sets, lb: lb, pr: pr, pain: pain };
     });
@@ -744,7 +746,7 @@
   function progressRows(r, ses) {
     var by = {}, order = [];
     ses.filter(function (s) { return s.kind === "report"; }).forEach(function (s) {
-      parts(s.text).forEach(function (x) {
+      parts(s.text, planOfSes(s)).forEach(function (x) {
         if (!x.did || x.did === "not done" || /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i.test(x.name)) return;
         var b = bestSet(x.did); if (!b) return;
         var c = g.HMFCanon ? g.HMFCanon(x.name) : { key: x.name.toLowerCase(), name: x.name };
