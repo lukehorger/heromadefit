@@ -2004,7 +2004,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       var lines = String(x.plan || "").split("\n").filter(function (l) { return l.trim(); }), held = !!x.held_at, open = !!st.show[x.id];
       return h("div", { class: "call-row", style: "grid-template-columns:1fr auto" + (held ? ";border-left:3px solid var(--warn);padding-left:8px" : "") }, [h("div", {}, [
           h("b", { style: "display:block;font:700 14px var(--body)" + (held ? ";color:var(--warn)" : ""), text: held ? "Held, not sent (it was due " + whenLong(x.due_at) + ")" : "Goes out " + whenLong(x.due_at) }),
-          held ? h("span", { class: "note", style: "display:block", text: name(it) + "'s plan changed after you scheduled this, so it didn't replace it. Edit it to send or schedule it again, or cancel it." }) : null,
+          // R8-15 (27 Dec 2026): the script also holds a nutrition plan scheduled before its food check that names a food on their list.
+          held ? h("span", { class: "note", style: "display:block", text: /^allergy:/.test(String(x.held_why || "")) ?
+            "It names " + String(x.held_why).replace(/^allergy:\s*/, "") + ", on " + name(it) + "'s allergy or restriction list, and was scheduled before the food check covered it, so it didn't go out. Check it, then edit it to send or schedule it again, or cancel it." :
+            name(it) + "'s plan changed after you scheduled this, so it didn't replace it. Edit it to send or schedule it again, or cancel it." }) : null,
           st.editing === x.id ? h("span", { class: "note", style: "display:block;color:var(--gold)", text: "It's in the box above for editing. Schedule this plan below replaces this one; until then it " + (held ? "stays held." : "still goes out as it was.") }) : null,
           open ? h("div", { class: "note", style: "white-space:pre-line;margin-top:6px", text: String(x.plan || "") }) : h("span", { class: "note", text: (lines[0] || "").slice(0, 80) + (lines.length > 1 ? " (+" + plural(lines.length - 1, "more line") + ")" : "") })]),
         h("div", { style: "display:flex;flex-direction:column;gap:6px" }, [
