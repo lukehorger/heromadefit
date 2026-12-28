@@ -1949,17 +1949,53 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   function softRender() {
     var a = typingIn(), ev = window.event, t = ev && ev.type === "click" && ev.target && ev.target.nodeType === 1 ? ev.target : null;
-    if (a && !(t && !a.contains(t) && !t.contains(a))) { s.renderLater = true; return; }
-    s.renderLater = false; render();
+    if (a && !(t && !a.contains(t) && !t.contains(a))) { s.renderLater = true; watchHeld(); return; }
+    s.renderLater = false; heldAt = 0; render();
   }
 
   // A redraw held back draws once they leave the box (22 Dec 2026; any box since R8-3), after the finger lifts, so the
   // tap that left the box still lands on the button it was aimed at.
   var ptrDown = false;
-  function drawHeld() { if (s.renderLater && !ptrDown && !typingIn()) { s.renderLater = false; render(); } }
-  document.addEventListener("pointerdown", function () { ptrDown = true; }, true);
-  ["pointerup", "pointercancel"].forEach(function (t) { document.addEventListener(t, function () { ptrDown = false; if (s.renderLater) setTimeout(drawHeld, 400); }, true); });
+  function drawHeld() { if (s.renderLater && !ptrDown && !typingIn()) { s.renderLater = false; heldAt = 0; render(); } }
+  document.addEventListener("pointerdown", function () { ptrDown = true; lastPtr = Date.now(); }, true);
+  ["pointerup", "pointercancel"].forEach(function (t) { document.addEventListener(t, function () { ptrDown = false; lastPtr = Date.now(); if (s.renderLater) setTimeout(drawHeld, 400); }, true); });
   document.addEventListener("focusout", function () { if (s.renderLater) setTimeout(drawHeld, 0); });
+
+  // R9-11 (27 Dec 2026): Android keeps the box focused when the keyboard is closed with Back or the app goes to the
+  // background, so a held redraw waited for the next tap (no new plan, no offline banner). Now it also draws when the
+  // keyboard closes, when the page is back in view, and at the latest HELD_MAX_MS after it was held once nothing has been
+  // typed for HELD_IDLE_MS. The box is let go first (blur: what's typed is kept, as when they leave it), and never while
+  // the keyboard is up (they're typing), a finger is down or has just lifted (so no tap is lost).
+  var HELD_MAX_MS = 15000, HELD_IDLE_MS = 6000, lastKey = 0, lastPtr = 0, heldAt = 0, watch = 0, kbFull = 0, kbWide = 0;
+  function kbUp() {  // the on-screen keyboard is showing: the visible height is well under the page's full height
+    var v = window.visualViewport, w = window.innerWidth, full = window.innerHeight, seen = v ? v.height * (v.scale || 1) : full;
+    if (!(full > 0) || !(seen > 0)) return false;
+    if (w !== kbWide) { kbWide = w; kbFull = 0; }  // turned: measure again
+    kbFull = Math.max(kbFull, full, seen);
+    return seen < kbFull * 0.8;
+  }
+  function letGo(idleToo) {
+    if (!s.renderLater || ptrDown || Date.now() - lastPtr < 600) return;
+    var a = typingIn();
+    if (!a) { drawHeld(); return; }
+    if (kbUp() || (idleToo && Date.now() - lastKey < HELD_IDLE_MS)) return;
+    if (a.blur) a.blur();  // its focusout draws it
+    setTimeout(drawHeld, 0);
+  }
+  function watchHeld() {
+    if (!heldAt) heldAt = Date.now();
+    if (watch || typeof setInterval === "undefined") return;
+    watch = setInterval(function () {
+      if (!s.renderLater) { clearInterval(watch); watch = 0; heldAt = 0; return; }
+      if (!typingIn()) drawHeld();
+      else if (Date.now() - heldAt >= HELD_MAX_MS) letGo(true);
+    }, 1000);
+  }
+  ["keydown", "input", "compositionupdate"].forEach(function (t) { document.addEventListener(t, function () { lastKey = Date.now(); }, true); });
+  function kbClosed() { if (s.renderLater && !kbUp()) setTimeout(function () { letGo(false); }, 150); }
+  if (window.visualViewport && window.visualViewport.addEventListener) window.visualViewport.addEventListener("resize", kbClosed);
+  if (window.addEventListener) { window.addEventListener("resize", kbClosed); window.addEventListener("pageshow", kbClosed); }
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") kbClosed(); });
 
   // --- The one hero redraw (Luke, 15 Nov 2026) ---------------------------------------------------------
   // result.redraw from the script: {available, pending, used}. Shown only once the art is on screen.
