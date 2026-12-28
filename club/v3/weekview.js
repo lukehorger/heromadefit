@@ -598,7 +598,9 @@
       if (/^(Sleep|Energy): /.test(l)) kids.push(h("p", { class: "wv-line" }, [h("b", { text: "Coming in · " }), l]));
       var q = /^Before: "(.*)"$/.exec(l); if (q) kids.push(h("p", { class: "wv-q", text: "Before: “" + q[1] + "”" }));
     });
-    parts(s.text).forEach(function (e) {
+    // R3-7 (27 Dec 2026): shown 1, 2, 3… by place, as the report card numbers them (plancards.js report, shownNo); the
+    // message's own number (e.n, which skips Tom's notes and block headers) still picks the form videos (videoBox).
+    parts(s.text).forEach(function (e, ei) {
       var skip = !e.did || e.did === "not done", st = setsOf(e.did), kd = kindOf(r, e.name, e.did, x), fl = [], ao = allOut(r, e.name, x);
       var sets = skip ? [h("span", { class: "wv-set", text: "not done" })] : st.sets.length ? st.sets.map(function (q, i) {
         var rp = q.r === "1" ? " rep" : " reps";  // D53: plurals right ("1 rep")
@@ -612,7 +614,7 @@
       if (e.note) fl.push(h("span", { class: painOf(e) && !e.pain ? "wv-pain" : "wv-note", text: (painOf(e) && !e.pain ? "⚠ " : "") + "“" + e.note + "”" }));
       if (e.other.length) fl.push(h("span", { class: "wv-note", text: e.other.join(" · ") }));
       if (e.vids) fl.push((hooks && hooks.videoBox && hooks.videoBox(e.n, e.vids, e.name, e.did)) || h("span", { class: "wv-vid", text: "🎥 " + e.vids + " form video" + (e.vids === 1 ? "" : "s") + " (no longer kept)" }));
-      kids.push(h("div", { class: "wv-ex" + (skip ? " wv-skip" : "") }, [h("span", { class: "wv-n", text: String(e.n) }), h("span", { class: "wv-nm", text: e.name }),
+      kids.push(h("div", { class: "wv-ex" + (skip ? " wv-skip" : "") }, [h("span", { class: "wv-n", text: String(ei + 1) }), h("span", { class: "wv-nm", text: e.name }),
         h("span", { class: "wv-sets" }, sets), h("span", { class: "wv-eff " + e.eff.toLowerCase(), text: e.eff.toUpperCase() }),
         fl.length ? h("div", { class: "wv-fl" }, fl) : null]));
     });
@@ -755,5 +757,5 @@
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
     counts: function () { return ON_RATE; }, rateNote: rateNote,
-    _t: { sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState } };
+    _t: { sessionCard: sessionCard, sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState } };
 })(window);
