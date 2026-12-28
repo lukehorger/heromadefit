@@ -50,7 +50,41 @@
   // The script takes workout reports up to 6,000 characters (Code.gs MAX_REPORT_CHARS) and any other message up to 2,000
   // (MAX_MSG_CHARS). 27 Dec 2026: the page refused reports over 2,000, so a long session of Tom's couldn't be sent.
   var MAX_REPORT = 6000, MAX_MSG = 2000;
-  window.HMFPlanRest = { set: function (s) { if (s >= 15 && s <= 900) DEF_REST = s; }, get: function () { return DEF_REST; } };
+  window.HMFPlanRest = { set: function (s) { if (s >= 15 && s <= 900) DEF_REST = s; }, get: function () { return DEF_REST; },
+    // R8-8 (27 Dec 2026): the one rest-line test (restLine, below), for Tom's week view, the workout card and "Logs as".
+    line: function (l) { return restLine(l); } };
+  // "Take 2-3 minutes resting", "Rest 90 sec", "1 min rest" → seconds (the lower end), else 0.
+  // 27 Dec 2026 (F17): a clock too ("rest 2:00", "Rest: 1:30", "(2:00 rest)", "2:00 rest"), "90s rest", "60 sec between sets".
+  // R8-40 (27 Dec 2026): a number word or "a minute" too ("Take two minutes rest", "Rest a minute between sets").
+  // R8-7: a line that starts "Take" and a time, with no rest word ("Take 60 seconds", "Take about 90 seconds") is that rest.
+  // Moved out of HMFPlan (it reads nothing of it) so the rest-line test can be shared.
+  function restOf(text) {
+    var W = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+    text = String(text || "").replace(/\ba\s+minute\s+(?:and|&)\s+a\s+half\b/gi, "90 seconds").replace(/\bhalf\s+a\s+minute\b/gi, "30 seconds")
+      .replace(/\b(?:a|one)\s+(minute|min)\b/gi, "1 $1")
+      .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b(?=(?:\s*(?:-|–|to)\s*\w+)?\s*-?\s*(?:secs?|seconds?|mins?|minutes?)\b)/gi, function (w) { return String(W.indexOf(w.toLowerCase()) + 1); });
+    var c = /(?:\brest(?:ing)?|\bbreak)\b[^.;\d]*?(\d{1,2}):([0-5]\d)\b/i.exec(text) || /\b(\d{1,2}):([0-5]\d)\s*(?:of\s+)?(?:rest(?:ing)?|break)\b/i.exec(text) || /^\s*(?:then\s+)?take\s+(?:(?:about|around|approximately|approx\.?|roughly|another)\s+)?(\d{1,2}):([0-5]\d)\b/i.exec(text);
+    if (c) { var cs = parseInt(c[1], 10) * 60 + parseInt(c[2], 10); return cs >= 10 && cs <= 900 ? cs : 0; }
+    var m = /(?:\brest(?:ing)?|\bbreak)\b[^.;]*?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s\b|minutes?|mins?|m\b)/i.exec(text)
+      || /(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?|m)\s+(?:of\s+)?(?:rest(?:ing)?|break)\b/i.exec(text)
+      || /(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\s+between\s+(?:sets|rounds|each)\b/i.exec(text)
+      || /^\s*(?:then\s+)?take\s+(?:(?:about|around|approximately|approx\.?|roughly|another|at\s+least|up\s+to)\s+)?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\b/i.exec(text);
+    if (!m) return 0;
+    var n = parseFloat(m[1]) * (/^m/i.test(m[2]) ? 60 : 1);
+    return n >= 10 && n <= 900 ? Math.round(n) : 0;
+  }
+  // A rest line (R7-28 → R8-40, R8-7, R8-8; 27 Dec 2026): one that starts "Rest" or "Then rest", or "Take" with the rest
+  // itself after it, and gives a rest time (restOf). "Take" + a time in any of Tom's ways: "Take 90 seconds rest", "Take
+  // 2.5 minutes", "Take 2:30 rest", "Take two minutes", "Take about / approximately / roughly / at least 2 minutes", "Take
+  // the same rest, 90 seconds", "Take a 2 minute break", "Take a few minutes to catch your breath"; never "Take a 16kg
+  // kettlebell and do 20 swings, rest 60 seconds" (an exercise). The one test wherever a rest line is told apart from an
+  // exercise: dayStatus, today(), the cards' rests and last exercise, groups(), noteKind, the "no rest times" check, Tom's
+  // week view (weekview.js), the workout card (workoutcard.js) and "Logs as" (logas.js, through HMFPlanRest.line), and
+  // remind.py's _TAKE_REST (word for word; tools/tests/test-r6-plan-rules.js checks).
+  var TAKE_REST = /^\s*(?:then\s+)?(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|approximately|approx\.?|roughly|another|at\s+least|up\s+to|the\s+same|same)\s+)?(?:(?:\d+(?:[.:]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*(?:-|–|to)\s*(?:\d+(?:[.:]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten))?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|\d{1,2}:[0-5]\d\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i;
+  function restLine(l) {
+    return TAKE_REST.test(String(l || "")) ? restOf(l) : 0;
+  }
   var st = document.createElement("style");
   st.textContent = [
     ".tp-day1 { margin: 2px 0 2px; font: 700 18px/1.3 var(--body); color: var(--text, #fff); }",
@@ -1109,7 +1143,7 @@
       if (reports && fb.sent_at) return { st: "done", at: fb.sent_at };
       // Notes, headings and a block's header aren't exercises (F3, F14; typeof: the tests load this on its own).
       var gl0 = typeof layout === "function" ? layout(lines) : groups(lines), idx = [], gl = gl0.lines, kd = gl0.kind || [];
-      gl.forEach(function (l, j) { if (!kd[j] && !(/^\s*(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|another|at\s+least|up\s+to)\s+)?(?:\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i.test(l) && restOf(l))) idx.push(j); });
+      gl.forEach(function (l, j) { if (!kd[j] && !(restLine(l))) idx.push(j); });
       var ticked = idx.filter(function (j) { try { return localStorage.getItem(k + j) === "1"; } catch (e) { return false; } }).length;
       var sets = Object.keys(fb.ex || {}).some(function (j) { return (fb.ex[j].sets || []).some(function (r) { return r && r.done; }); });
       if (!ticked && !sets) return { st: "" };
@@ -1352,7 +1386,7 @@
       var stamp = 0; try { stamp = +localStorage.getItem(k + "t") || 0; } catch (e) {}
       if (!stamp || new Date(stamp).toDateString() !== new Date().toDateString()) return null;  // not today's workout
       var lay0 = layout(lines), gl = lay0.lines, ex = [];
-      gl.forEach(function (l, j) { if (!lay0.kind[j] && !(/^\s*(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|another|at\s+least|up\s+to)\s+)?(?:\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i.test(l) && restOf(l))) ex.push(j); });  // notes aren't exercises (F3)
+      gl.forEach(function (l, j) { if (!lay0.kind[j] && !(restLine(l))) ex.push(j); });  // notes aren't exercises (F3)
       for (var q = 0; q < ex.length; q++) {
         var ticked = false; try { ticked = localStorage.getItem(k + ex[q]) === "1"; } catch (e) {}
         if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: exName(gl[ex[q]]) };
@@ -1380,9 +1414,9 @@
         if (fin && fin._share) fin._share._upd(); }
       var names = [], allRest = 0, plainNo = 0, lastEx = -1, prevT = null;
       // The day's last exercise (25 Dec 2026): its final set ends the workout, so no rest timer after it.
-      lines.forEach(function (l, j) { if (!kind[j] && !(/^\s*(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|another|at\s+least|up\s+to)\s+)?(?:\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i.test(l) && restOf(l))) lastEx = j; });
+      lines.forEach(function (l, j) { if (!kind[j] && !(restLine(l))) lastEx = j; });
       // A "Rest 90 sec between sets" line; a round block's own rest line is that block's only (F14).
-      lines.forEach(function (l, j) { if (kind[j] !== "brest" && /^\s*(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|another|at\s+least|up\s+to)\s+)?(?:\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i.test(l) && restOf(l)) allRest = restOf(l); });
+      lines.forEach(function (l, j) { if (kind[j] !== "brest" && restLine(l)) allRest = restOf(l); });
       var items = lines.map(function (l, i) {
         if (kind[i]) { names.push(""); return noteItem(kind[i], l, i); }
         var urls = linksOf(l); if (urls.length) l = noLinks(l);  // C2: the link is a button under the card, not part of the name
@@ -1390,7 +1424,7 @@
         var ss = gp.info[i] && (gp.info[i].g.size >= 2 || gp.info[i].g.block) ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "", blk = ss && ss.g.block;
         var nm = exName(l);
         names.push((tag ? tag + " " : "") + (nm.length > 60 ? nm.slice(0, 57) + "…" : nm));
-        var restS = ss ? (blk ? ss.g.rest : ss.g.rest || allRest) : restOf(line) || allRest, isRest = !ss && /^\s*(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|another|at\s+least|up\s+to)\s+)?(?:\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i.test(l) && restOf(l);
+        var restS = ss ? (blk ? ss.g.rest : ss.g.rest || allRest) : restOf(line) || allRest, isRest = !ss && restLine(l);
         // In a superset only the last exercise starts the rest timer: the others go straight to the next one.
     // A line saying "no rest" (cooldown stretches, Luke 26 Dec 2026) starts no timer either; nor does a block with "no breaks".
         var midSS = ss && ss.pos < ss.g.size, noRest = /\bno rest\b/i.test(line) || !!(blk && ss.g.norest);
@@ -3021,7 +3055,7 @@
       }
       // A rest line in a group (R6-1, R7-28, R7-36): only a rest; a "Take <a rest>" or "Rest …" line with a time and no sets;
       // or a "Rest …" line with no numbers at all ("Rest between sets as needed"; not "Rest pause curls").
-      function ssRestLine(t) { t = String(t || ""); return ssRestOnly(t) || (/^\s*(?:then\s+)?(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|another|at\s+least|up\s+to)\s+)?(?:\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i.test(t) && restOf(t) > 0 && !planOf(t).sets) || (/^\s*(?:then\s+)?rest\b(?![-\s]*pause)/i.test(t) && !planOf(t).sets && !planOf(t).plan); }
+      function ssRestLine(t) { t = String(t || ""); return ssRestOnly(t) || (restLine(t) > 0 && !planOf(t).sets) || (/^\s*(?:then\s+)?rest\b(?![-\s]*pause)/i.test(t) && !planOf(t).sets && !planOf(t).plan); }
       function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0, sets: 0 }; }
       // sets: the group's set count (the first member that gives one), for partners written without their own (F16)
       function add(t) { out.push(cap(t).replace(/\s*[,;]\s*$/, "")); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(t)); cur.sets = cur.sets || planOf(t).sets; info.push({ g: cur, pos: cur.size }); }
@@ -3188,18 +3222,6 @@
         localStorage.setItem(key + "lv", "3m");
       } catch (e) {}
     }
-    // "Take 2-3 minutes resting", "Rest 90 sec", "1 min rest" → seconds (the lower end), else 0.
-    // 27 Dec 2026 (F17): a clock too ("rest 2:00", "Rest: 1:30", "(2:00 rest)", "2:00 rest"), "90s rest", "60 sec between sets".
-    function restOf(text) {
-      var c = /(?:\brest(?:ing)?|\bbreak)\b[^.;\d]*?(\d{1,2}):([0-5]\d)\b/i.exec(text) || /\b(\d{1,2}):([0-5]\d)\s*(?:of\s+)?(?:rest(?:ing)?|break)\b/i.exec(text);
-      if (c) { var cs = parseInt(c[1], 10) * 60 + parseInt(c[2], 10); return cs >= 10 && cs <= 900 ? cs : 0; }
-      var m = /(?:\brest(?:ing)?|\bbreak)\b[^.;]*?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s\b|minutes?|mins?|m\b)/i.exec(text)
-        || /(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?|m)\s+(?:of\s+)?(?:rest(?:ing)?|break)\b/i.exec(text)
-        || /(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\s+between\s+(?:sets|rounds|each)\b/i.exec(text);
-      if (!m) return 0;
-      var n = parseFloat(m[1]) * (/^m/i.test(m[2]) ? 60 : 1);
-      return n >= 10 && n <= 900 ? Math.round(n) : 0;
-    }
     function clock(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
     // --- What each line is (27 Dec 2026: F3 notes, F14 round blocks, C2 link lines) ---------------------------------------
     // Tom writes plans like a letter. Only lines without his numbers can become notes, and only by these rules, so a real
@@ -3227,7 +3249,7 @@
       p = planOf(s);
       // A rest on its own ("Rest 60 seconds", "60 second rest", "Take 2 minutes rest"): its own kind (no tick, as before).
       if (restOf(s) && !p.plan && !p.sets && !s.replace(/\b(?:take|then|and|a|an|the|for|of|full|rest(?:ing)?|break|between|each|sets?|rounds?|exercises?|seconds?|secs?|minutes?|mins?)\b|[^a-z]/gi, "")) return "rest";
-      if (p.plan || p.sets || restOf(s) || (typeof ivOf === "function" && ivOf(s))) return /^\s*(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|another|at\s+least|up\s+to)\s+)?(?:\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i.test(s) && restOf(s) && !p.sets ? "rest" : "";  // Tom's numbers: an exercise
+      if (p.plan || p.sets || restOf(s) || (typeof ivOf === "function" && ivOf(s))) return restLine(s) && !p.sets ? "rest" : "";  // Tom's numbers: an exercise
       if (/^\s*(?:then\s+)?(?:take|rest)\b.*\b(?:breath|rest|break|recover)/i.test(s) && s.length <= 90) return "rest";  // "Take a few minutes to catch your breath"
       if (GREET.test(s) || /[!?][\s"”')\]]*$/.test(s)) return "note";
       if (STORY.test(s) && s.length > 30) return "note";
@@ -3448,7 +3470,7 @@
       raw0 = keep.map(function (i) { return all[i]; });
       if (all.brk) { var b0 = {}; Object.defineProperty(raw0, "brk", { value: b0, writable: true, configurable: true }); keep.forEach(function (i, k) { if (all.brk[i]) b0[k] = 1; }); }  // R1-1
       var gp = layout(raw0), lines = gp.lines;
-      if (lines.some(function (l, i) { return !gp.info[i] && gp.kind[i] !== "brest" && /^\s*(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|another|at\s+least|up\s+to)\s+)?(?:\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i.test(l) && restOf(l); })) return [];
+      if (lines.some(function (l, i) { return !gp.info[i] && gp.kind[i] !== "brest" && restLine(l); })) return [];
       var out = [];
       lines.forEach(function (l, i) {
         if (gp.kind[i]) return;  // Tom's notes and a block's header (27 Dec 2026)
