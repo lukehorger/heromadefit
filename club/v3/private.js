@@ -558,9 +558,11 @@
     store(CUSTOM_REPORTS_KEY, l.slice(-200));
     return { ok: true };
   }
-  function sendCustom(text, cw, ctx) {
+  // R4-X3 (27 Dec 2026): an update passes on the id of the report it replaces (plancards.js replacesId), as the plan's
+  // and the packs' sends do; the page posts it as "replaces".
+  function sendCustom(text, cw, ctx, replaces) {
     var t = labelled(text);
-    return ctx.coach(t).then(function (reply) { if (reply && reply.ok) saveCustom(t, cw, true); return reply; });
+    return ctx.coach(t, replaces || "").then(function (reply) { if (reply && reply.ok) saveCustom(t, cw, true); return reply; });
   }
   function customReports() {
     if (!P.on) return [];
@@ -573,7 +575,7 @@
   function customOpts(ctx, cw) {
     return { label: CUSTOM_LINE, name: cw.name, primary: CUSTOM_SEND_DEFAULT,
       save: function (t) { return saveCustom(t, cw, false); },
-      coach: ctx.coach ? function (t) { return sendCustom(t, cw, ctx); } : null,
+      coach: ctx.coach ? function (t, replaces) { return sendCustom(t, cw, ctx, replaces); } : null,
       queued: ctx.queued, sent: function (reply) { if (ctx.coachSent) ctx.coachSent(reply); else setTimeout(ctx.render, 0); },
       saved: function () { setTimeout(ctx.render, 0); } };
   }
