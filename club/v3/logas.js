@@ -69,8 +69,13 @@
     // back-off set) shows "–": no target.
     var inputs = log.querySelectorAll(".st-grid input"), ph = [];
     for (var j = 0; j < rows; j++) { var b = inputs[2 * j + 1], v = b ? String(b.getAttribute("placeholder") || "").trim() : ""; ph.push(v === "–" ? "" : v); }
-    var hint = ph[0] || "", planned = rows, extra = 0;
-    if (hint) { planned = 0; while (planned < rows && ph[planned]) planned++; extra = rows - planned; if (ph.slice(planned).some(Boolean)) { planned = rows; extra = 0; } }
+    // The planned sets are the first run of rows with the same number; each run after them is extra rows: an AMRAP or
+    // back-off set with no target ("–"), or one with its own (a "then 1 back-off set of 12" row).
+    var hint = ph[0] || "", planned = rows, runs = [];
+    if (hint) {
+      planned = 1; while (planned < rows && ph[planned] === hint) planned++;
+      for (var k = planned; k < rows; k++) { var lr = runs[runs.length - 1]; if (lr && lr.v === ph[k]) lr.n++; else runs.push({ v: ph[k], n: 1 }); }
+    }
     var UNIT = { MIN: "min", M: "m", KM: "km", MI: "mi", YD: "yd", CAL: "cal" }, unitW = UNIT[what];
     var sets = function (k) { return k + (k === 1 ? " set" : " sets"); }, say;
     if (timed) say = hint ? planned + " × " + hint + " sec countdown" : rows + (rows === 1 ? " timed set" : " timed sets") + ", seconds not set";
@@ -78,7 +83,9 @@
     else if (unitW) say = hint ? sets(planned) + " × " + hint + " " + unitW : sets(rows) + ", " + (what === "MIN" ? "minutes" : what === "CAL" ? "calories" : "distance") + " not set";
     else say = hint ? sets(planned) + " × " + hint + (reps ? " reps" : " " + what.toLowerCase()) : sets(rows) + ", reps not set";
     if (side) say += ", each side";
-    if (extra) say += " + " + extra + " " + xKind(line) + (extra === 1 ? " set" : " sets") + " (no target)";
+    runs.forEach(function (x) {
+      say += " + " + x.n + " " + (x.v ? "extra" : xKind(line)) + (x.n === 1 ? " set" : " sets") + (x.v ? " × " + x.v + (timed ? " sec" : unitW ? " " + unitW : reps ? " reps" : " " + what.toLowerCase()) : " (no target)");
+    });
     var rest = "";
     if (restBtn) {
       var rb = txt(restBtn), m = /Rest (\d+:\d\d)/.exec(rb);
