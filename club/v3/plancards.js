@@ -3006,9 +3006,11 @@
           left = 0; out.push(a[3]); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(a[3])); info.push({ g: cur, pos: cur.size }); return;
         }
         // R6-1: a rest line ("Rest 2 minutes", "Rest 90 seconds between rounds") is never a member of the group still open:
-        // it ends the group (its rest is the group's) and stays a rest line.
+        // it ends the group (its rest is the group's) and stays a rest line. A group left with one exercise is no group.
         if (left > 0 && cur && (ssRestOnly(l) || (/^\s*(?:then\s+)?(?:rest|take)\b/i.test(l) && restOf(l) > 0 && !planOf(l).sets))) {
-          cur.rest = Math.max(cur.rest, restOf(l)); left = 0; cur = null; out.push(l); src.push(ri); info.push(null); return;
+          cur.rest = Math.max(cur.rest, restOf(l));
+          if (cur.size === 1 && info[out.length - 1] && info[out.length - 1].g === cur) { info[out.length - 1] = null; if ("ABCDEFGH".charAt((next - 1) % 8) === cur.id) next--; }
+          left = 0; cur = null; out.push(l); src.push(ri); info.push(null); return;
         }
         if (left > 0 && cur) { add(l); if (!--left) cur = null; return; }
         if (cur && cur.letter) cur = null;
