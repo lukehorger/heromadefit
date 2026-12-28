@@ -436,10 +436,13 @@
     var t = String(did || ""), rir = [], m = /\s·\s*RIR\s+(.+)$/.exec(t), out = [];
     if (m) { rir = m[1].split(/,\s*/); t = t.slice(0, m.index); }
     t = t.trim();
-    var kind = /sec each side$/.test(t) ? "each" : /\bsec$/.test(t) ? "sec" : /\beach side$/.test(t) ? "side" : "reps";
-    var body = t.replace(/\s*(?:sec each side|reps each side|each side|sec|reps|done)$/, "");  // R5-10: "✓, ✓, ✓ done" (ticks only)
+    // R9-20 (27 Dec 2026): cardio minutes and a distance ("45 min", "50 lb × 40, 40 m") are their own unit: never reps, and
+    // never weight moved. R9-38: a group with no weight entered has no label ("20, 20; 95 lb × 9"; it was "bodyweight × …").
+    var un = /\s(min|m|km|mi|yd|cal)$/.exec(t);
+    var kind = un ? un[1] : /sec each side$/.test(t) ? "each" : /\bsec$/.test(t) ? "sec" : /\beach side$/.test(t) ? "side" : "reps";
+    var body = t.replace(/\s*(?:sec each side|reps each side|each side|sec|reps|done|min|m|km|mi|yd|cal)$/, "");  // R5-10: "✓, ✓, ✓ done" (ticks only)
     if (/ × /.test(body)) body.split(/;\s*/).forEach(function (grp) {
-      var x = /^(\d+(?:\.\d+)?|bodyweight)\s*(lb|kg)?\s*×\s*(.+)$/.exec(grp.trim());
+      var x = /^(\d+(?:\.\d+)?|bodyweight)\s*(lb|kg)?\s*×\s*(.+)$/.exec(grp.trim()) || (/^[\d✓][\d✓,\s]*$/.test(grp.trim()) ? [grp, "bodyweight", "", grp.trim()] : null);
       if (x) x[3].split(/,\s*/).forEach(function (r) { out.push({ w: x[1] === "bodyweight" ? 0 : parseFloat(x[1]), u: x[2] || "lb", r: r.trim() }); });
     });
     else if (/\d\s*×\s*\d/.test(body)) {
@@ -450,7 +453,7 @@
     return { sets: out, kind: kind };
   }
   // Weight moved: weight × reps, for sets of reps only (a timed set's number is seconds, D27).
-  function lbs(s, kind) { var n = parseFloat(s.r); return kind !== "sec" && kind !== "each" && s.w > 0 && n > 0 ? (s.u === "kg" ? s.w * 2.20462 : s.w) * n : 0; }
+  function lbs(s, kind) { var n = parseFloat(s.r); return (kind === "reps" || kind === "side") && s.w > 0 && n > 0 ? (s.u === "kg" ? s.w * 2.20462 : s.w) * n : 0; }
   // A report from before loaded holds said "sec" ("20 lb × 30, 30"): Tom's plan line says it was timed.
   function kindOf(r, name, did, slot) {
     var st = setsOf(did);
@@ -633,7 +636,7 @@
       var skip = !e.did || e.did === "not done", st = setsOf(e.did), kd = kindOf(r, e.name, e.did, x), fl = [], ao = allOut(r, e.name, x);
       var sets = skip ? [h("span", { class: "wv-set", text: "not done" })] : st.sets.length ? st.sets.map(function (q, i) {
         var rp = q.r === "1" ? " rep" : " reps";  // D53: plurals right ("1 rep")
-        var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (kd === "reps" ? (q.w > 0 ? "" : rp) : kd === "side" ? (q.w > 0 ? "" : rp) + " each side" : kd === "each" ? " sec each side" : " sec");
+        var main = (q.w > 0 ? q.w + " " + q.u + " × " : "") + q.r + (kd === "reps" ? (q.w > 0 ? "" : rp) : kd === "side" ? (q.w > 0 ? "" : rp) + " each side" : kd === "each" ? " sec each side" : /^(?:min|m|km|mi|yd|cal)$/.test(kd) ? " " + kd : " sec");  // R9-20
         if (q.r === "✓") main = q.w > 0 ? q.w + " " + q.u + " × ✓" : "✓ done";  // R5-10: a set only ticked has no reps to name
         return h("span", { class: "wv-set", title: "Set " + (i + 1) }, [main, q.rir ? h("i", { text: " · RIR " + q.rir }) : null]);
       }) : [h("span", { class: "wv-set", text: e.did })];
@@ -719,11 +722,11 @@
   // Progress matches them: HMFCanon). Warm-ups and cool-downs left out; an exercise done once shows its best set.
   function bestSet(did) {
     var st = setsOf(did), best = null, sc = 0;
-    var timed = st.kind === "sec" || st.kind === "each";  // D27: a loaded hold is judged by its seconds
+    var timed = st.kind === "sec" || st.kind === "each", own = /^(?:min|m|km|mi|yd|cal)$/.test(st.kind);  // D27: a loaded hold is judged by its seconds
     st.sets.forEach(function (q) { var n = parseFloat(q.r); if (!(n > 0)) return; var v = q.w > 0 && !timed ? (q.u === "kg" ? q.w * 2.20462 : q.w) * (1 + n / 30) : n;
       if (v > sc) { sc = v; best = q; } });
     if (!best) return null;
-    return { score: sc, text: (best.w > 0 ? best.w + " " + best.u + " × " : "") + best.r + (timed ? " sec" : best.w > 0 ? "" : " reps") + (st.kind === "side" || st.kind === "each" ? " each side" : "") };
+    return { score: sc, text: (best.w > 0 ? best.w + " " + best.u + " × " : "") + best.r + (timed ? " sec" : own ? " " + st.kind : best.w > 0 ? "" : " reps") + (st.kind === "side" || st.kind === "each" ? " each side" : "") };
   }
   function progressRows(r, ses) {
     var by = {}, order = [];
