@@ -1529,12 +1529,17 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // links, test phones, store screenshots (HMF_NO_TOUR), the prototype, or while the account is being deleted.
   function tourKind(r) { return r.training && r.training.text ? "client" : "new"; }
   function tourOK(r) { return !!(window.HMFTour && !window.HMF_NO_TOUR && !TEST_PHONE && !FRIEND && r.friend !== true && !s.deleting && !s.closed && !preview && token && r.v3 === true); }
+  // 28 Dec 2026 (Luke: the tour came back on his phone, "I really don't want this to keep happening to other clients"):
+  // the "seen" mark lives in this device's storage, which a phone can clear (or a second way of opening the app never
+  // had). Someone who has already sent a workout report isn't new: the tour never starts by itself for them. "Show me
+  // around" on Profile still replays it.
+  function tourVeteran() { return (s.messages || []).some(function (m) { return m && isReport(m); }); }
   function tourCheck(r) {
-    if (s.tourAsked || !tourOK(r) || HMFTour.seen(tourKind(r))) return;
+    if (s.tourAsked || !tourOK(r) || HMFTour.seen(tourKind(r)) || tourVeteran()) return;
     s.tourAsked = true;
     var tries = 0;
     setTimeout(function wait() {  // after the tabs are drawn, and never while they're typing or the page is hidden
-      if (HMFTour.active() || !tourOK(s.result || {})) return;
+      if (HMFTour.active() || !tourOK(s.result || {}) || tourVeteran()) return;  // messages may arrive after the first check
       var a = document.activeElement, busy = document.body.classList.contains("typing") || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
       if (busy || document.hidden || !document.querySelector("nav.tabs")) { if (++tries < 30) setTimeout(wait, 2000); return; }
       startTour(s.result);
@@ -2490,7 +2495,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     HMFResume.setup({ state: resumeState, tab: function () { return s.tab; },
       done: function () { return !!s.done && !s.checking && !s.closed && !offlineGate(); },
       busy: function () { var a = document.activeElement; return document.body.classList.contains("typing") || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || !!(window.HMFPlan && HMFPlan.busy && HMFPlan.busy()); },
-      tourSoon: function () { var r = s.result || {}; return !!s.ex || !!(window.HMFTour && (HMFTour.active() || (tourOK(r) && !HMFTour.seen(tourKind(r))))); },
+      tourSoon: function () { var r = s.result || {}; return !!s.ex || !!(window.HMFTour && (HMFTour.active() || (tourOK(r) && !HMFTour.seen(tourKind(r)) && !tourVeteran()))); },
       planButton: function () { return document.querySelector('nav.tabs [data-tab="plan"]'); } });
     HMFResume.gate(token);
   }
