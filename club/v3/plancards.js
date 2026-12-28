@@ -2963,6 +2963,15 @@
         if (/^(?:hold\s+(?:the|it|them|each|at|for|your|still)\b|keep|pause|squeeze|stay|slow(?:ly)?|stretch|focus|control(?:led)?|tempo|breathe|brace|try|make\s+sure)\b/i.test(t)) return !ssOwnSets(t);
         return /^(?:(?:wide|narrow|close|neutral|overhand|underhand|mixed|grip|stance|negatives?|tempo|paused?|reps?|slow|controlled)\s*)+$/i.test(stripRx(t));
       }
+      // R7-27, R7-2 (27 Dec 2026): a name that reads as an exercise ("pushdowns", "rows", "dips"; not "go heavy", "wide
+      // grip"), and text with at least one such part or a part with Tom's numbers by a name ("curls 12", "3x10 squats").
+      function ssExName(t) { t = String(t).trim(); return !!t && t.split(/\s+/).length <= 4 && !ssCue(t) && (knownEx(t) || canon(t).group !== "other"); }
+      function ssMembers(t) {
+        return String(t).split(/\s*(?:,|\+|&|\s\/\s|\s(?:and|with)\s)\s*/).some(function (x) {
+          if (!/[a-z]{3}/i.test(x) || ssRestOnly(x) || ssCue(x)) return false;
+          var p = planOf(x); return !!(p.sets || p.plan) || /\d/.test(x) && ssExName(x.replace(/\s+\d+(?:\s*[-–]\s*\d+)?(?:\s*reps?)?\s*$/i, "").replace(/^\d+(?:\s*[x×]\s*\d+)?\s+/i, "")) || ssExName(x);
+        });
+      }
       function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0, sets: 0 }; }
       // sets: the group's set count (the first member that gives one), for partners written without their own (F16)
       function add(t) { out.push(cap(t).replace(/\s*[,;]\s*$/, "")); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(t)); cur.sets = cur.sets || planOf(t).sets; info.push({ g: cur, pos: cur.size }); }
@@ -2983,8 +2992,11 @@
           var label = !body || /^[A-H1-9](?:[:.),]|\s|$)\s*(?:(?:rest|break)\b.*)?$/i.test(body) || /^(?:\(|rest\b|break\b|x\s*\d|\d+\s*(?:rounds?|sets?|x)\b|of\b|for\b|these\b|the next\b)/i.test(body);
           // R6-9: a label with the exercises after its colon ("Superset 3 rounds: curls 12 and pushdowns 15", "Superset these:
           // face pulls 3x15, rest 1 min") lost them; its count is the group's sets and what follows is the body.
+          // R7-27 (27 Dec 2026): only when what follows reads as exercises (Tom's numbers by a name, or an exercise's name):
+          // a cue there ("Superset the next two: go heavy", "Superset 3 rounds: no rest between the two") is no member, and
+          // the group takes the next lines, as before R6-9.
           var lab = label && body ? /^([^:]*):\s*(\S.*)$/.exec(body) : null, labSets = 0;
-          if (lab && /[a-z]{3}/i.test(lab[2]) && !ssRestOnly(lab[2]) && !/^(?:rest|break)\b/i.test(lab[2])) { labSets = planOf(lab[1]).sets; body = lab[2].trim(); label = false; }
+          if (lab && /[a-z]{3}/i.test(lab[2]) && !ssRestOnly(lab[2]) && !/^(?:rest|break)\b/i.test(lab[2]) && ssMembers(lab[2])) { labSets = planOf(lab[1]).sets; body = lab[2].trim(); label = false; }
           if (label) { open(restOf(l)); cur.sets = planOf(l).sets; left = size; return; }
           var parts = body.split(SS_SPLIT).join(",").split(/\s*(?:,|\+|&|\s\/\s)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
           open(0); cur.sets = labSets;
