@@ -47,7 +47,8 @@
         })));
       return h("div", { class: "win" }, kids);
     }
-    var plan = HMFPlan(h, { send: ctx.send, sent: ctx.sent, history: ctx.history, assessed: ctx.assessed });
+    // R5-3 (27 Dec 2026): sentId, so an update to a report that waited in the outbox replaces it (as the plan's do).
+    var plan = HMFPlan(h, { send: ctx.send, sent: ctx.sent, history: ctx.history, assessed: ctx.assessed, sentId: ctx.sentId });
     var key = plan.weekKey(k.log + p[0] + ":") + today() + ":";
     kids.push(h("p", { class: "note", style: "margin:0 0 8px", text: k.added(p[0]) }));
     kids = kids.concat(plan.workout(p[1], key, DAYN[new Date().getDay()]));

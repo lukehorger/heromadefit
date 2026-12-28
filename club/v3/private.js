@@ -589,7 +589,7 @@
     if (cw.note) kids.push(h("p", { class: "cw-note", text: cw.note }));
     if (cw.kind === "sets") {
       var plan = HMFPlan(h, { send: function (t) { return Promise.resolve(saveCustom(t, cw, false)); }, custom: customOpts(ctx, cw),
-        history: function () { return customHistory(ctx); }, assessed: ctx.assessed });
+        history: function () { return customHistory(ctx); }, assessed: ctx.assessed, sentId: ctx.sentId });  // R5-3: updates replace a queued report
       kids = kids.concat(plan.workout(cw.lines, key, DAYN[d]));
     } else kids = kids.concat(cardio(h, ctx, cw, key, d));
     return h("div", { class: "cw-card", id: "cw-" + cw.id, "data-custom": "1" }, kids);
