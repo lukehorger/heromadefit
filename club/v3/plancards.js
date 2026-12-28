@@ -1986,8 +1986,15 @@
       if (!reps && (m = /(\d+(?:\s*[-–]\s*\d+)?)\s*reps?\b/i.exec(s))) { reps = m[1]; end = m.index + m[0].length; if (at < 0) at = m.index; }  // "Upright row 15 reps"
       // R10-39 (27 Dec 2026): "Repeat 20 times" on a line with no other count (Tom's real h1 "Exercise 1: … Repeat 20 times.
       // One rep is …") is 20 reps; never a circuit's or a block's heading ("Circuit 1 - repeat 3 times", "Repeat 3 times:").
+      // R11-42 (28 Dec 2026): only with no other "N times" count on the line (Tom's real ankle warm-up "Rock back and forth 10
+      // times … repeat 15 times") and no per-direction or per-leg count ("Repeat 5 times in each direction. Then repeat with
+      // your right leg", "repeat 10 times each direction"): no target then, and "each direction / side" marks it each side.
+      var dirSides = false;
       if (!reps && !sets && (m = /\brepeat\s+(?:this\s+|it\s+|that\s+)?(\d+)\s*(?:times|x)\b(?!\s*:)/i.exec(s)) && !/^\s*(?:circuit|round|block|part|hiit|amrap|finisher|burn[\s-]*out|complex|superset|tri[\s-]*set|giant)\b/i.test(s) && !/:\s*$/.test(s)) {
-        reps = m[1]; end = m.index + m[0].length; if (at < 0) at = m.index;
+        var perDir = /\b(?:in\s+)?(?:each|either|both)\s+(?:directions?|sides?|ways?)\b|\bthen\s+repeat\s+(?:it\s+|this\s+|that\s+)?(?:with|on|for|using)\s+(?:your\s+|the\s+)?(?:right|left|other)\b/i.test(s);
+        if ((s.match(/\b\d+\s*times\b/gi) || []).length > 1) m = null;
+        else if (perDir) { dirSides = /\b(?:each|either|both)\s+(?:directions?|sides?|ways?)\b/i.test(s); m = null; }
+        if (m) { reps = m[1]; end = m.index + m[0].length; if (at < 0) at = m.index; }
       }
       // R9-42 (27 Dec 2026): "Repeat for 5 slow reps" (Tom's real h1 front lever line) is 5 reps.
       if (!reps && (m = /\brepeat\s+(?:for\s+)?(\d+(?:\s*[-–]\s*\d+)?)\s+(?:[a-z]+\s+){1,2}reps?\b/i.exec(s))) { reps = m[1]; end = m.index + m[0].length; if (at < 0) at = m.index; }
@@ -2087,7 +2094,8 @@
       // R9-37 (27 Dec 2026): on a hold, the side words count up to a "then" after Tom's numbers (Tom's real "Hold for as long
       // as you can for 4 rounds, then do each leg individually 2 more times": 4 holds, not 4 a side). R9-25: "/side" too.
       var scope = at >= 0 && (m = /\bthen\b/i.exec(s.slice(at))) ? s.slice(0, at + m.index) : s;
-      if (timed) sides = /\b(?:each|per|every|either)\s+(?:side|arm|leg)\b|\bboth sides\b|\/\s*(?:side|leg|arm)s?\b/i.test(scope);
+      if (dirSides) sides = true;  // R11-42
+      else if (timed) sides = /\b(?:each|per|every|either)\s+(?:side|arm|leg)\b|\bboth sides\b|\/\s*(?:side|leg|arm)s?\b/i.test(scope);
       else if ((m = /\((\d+)\s+(?:each|per|a)\s+(?:side|arm|leg)\)/i.exec(s))) { reps = m[1]; sides = true; }
       else if (at >= 0) {
         var sd = /(\w+\s+)?(?:\b(?:each|per|every|either)\s+(?:side|arm|leg)\b|\bboth\s+sides\b|\/\s*(?:side|leg|arm)s?\b)/ig;  // R9-25: "3x10/side"
@@ -3090,7 +3098,7 @@
     // R11-23 (28 Dec 2026): easy cardio (a run, ride or walk said easy, recovery, zone 1-2, conversational…): done longer or
     // further than planned is no "above plan" (rangeFlags, by ex.easy); short of it still is "below".
     var EASY_CARDIO = /\b(?:easy|recovery|zone\s*[12]|conversational|light|gentle|relaxed|steady|walk(?:s|ing)?|hike|hiking|stroll(?:ing)?)\b/i;
-    var WARMUP = /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i, LOOSEN = /\b(?:stretch(?:es|ing)?|mobility|foam[\s-]?roll(?:s|ing|er)?|cool[\s-]?down|warm[\s-]?up)\b/i;
+    var WARMUP = /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i, LOOSEN = /\b(?:stretch(?:es|ing)?|mobility|foam[\s-]?roll(?:s|ing|er)?|cool[\s-]?down|warm[\s-]?up|warming\s+up)\b/i;  // R11-42: + "warming up"
     // R10-21 (27 Dec 2026): a warm-up, cool-down or loosening-up line (the lines notLift leaves out of the charts by their
     // words) is never flagged above or below plan.
     function noFlags(line) {
