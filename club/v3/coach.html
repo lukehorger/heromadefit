@@ -887,12 +887,14 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (!Array.isArray(hits)) hits = [String(hits)];
     var checked = a.checked || a.terms || a.allergies || a.list || [];
     if (!Array.isArray(checked)) checked = [String(checked)];
-    return { flagged: a.flagged === true || a.ok === false || a.ready === false || hits.length > 0, hits: hits, checked: checked, note: a.note || a.message || "" };
+    return { flagged: a.flagged === true || a.ok === false || a.ready === false || hits.length > 0, hits: hits, checked: checked, note: a.note || a.message || "",
+      foods: Array.isArray(a.foods) ? a.foods : null };
   }
   // C1 + C2 (27 Dec 2026): the Mac's check covers the AI draft only, so what Tom types is checked here, as he types,
   // against the same words (the list it checked, and what it found: "walnuts (tree nuts)" gives walnuts and tree nuts).
   // A plan that names one needs his tick, again whenever a new one appears; so does a flagged AI draft before its first
-  // send. Send, Fix and Schedule all go through the same tick.
+  // send. Send, Fix and Schedule all go through the same tick. allergyTerms is the list as shown; the check itself is
+  // allergyHits below, which adds the foods behind each item (R7-19).
   function allergyTerms(a) {
     var out = [];
     (a ? a.checked.concat(a.hits) : []).forEach(function (t) {
@@ -911,12 +913,48 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       return new RegExp("(?:^|[^a-z])(?:" + alt + ")(?:s|es)?(?![a-z])", "i").test(s);
     });
   }
+  // R7-19 (27 Dec 2026): an item on their list stands for foods: "Nut allergy" for almonds and peanuts, "Vegan" for meat,
+  // fish, dairy and eggs, their own "tree nuts" for almonds and walnuts. The Mac sends those foods with the check
+  // (allergy_check.foods, from v3.py allergy_foods: [{for, words, except}]). A card it sent before that is read with
+  // ALLERGY_MAP, a copy of v3.py allergy_map() (tools/tests/test-r7-allergy-map.js checks it still matches). "except" is
+  // that restriction's lookalikes, taken out of the text before its foods are looked for ("almond milk" is fine when
+  // dairy-free, "dairy-free cheese" too), exactly as the Mac checks the AI draft. → [{words, except: RegExp or null}]
+  var ALLERGY_MAP = {"tags":{"vegetarian":{"words":["meat","beef","steak","bison","lamb","pork","bacon","ham","sausage","chicken","turkey","venison","veal","jerky","gelatin","lard","fish","salmon","tuna","cod","tilapia","sardine","anchovy","trout","halibut","mackerel","shellfish","shrimp","prawn","crab","lobster","crayfish","crawfish","clam","mussel","oyster","scallop"],"except":""},"vegan":{"words":["meat","beef","steak","bison","lamb","pork","bacon","ham","sausage","chicken","turkey","venison","veal","jerky","gelatin","lard","fish","salmon","tuna","cod","tilapia","sardine","anchovy","trout","halibut","mackerel","shellfish","shrimp","prawn","crab","lobster","crayfish","crawfish","clam","mussel","oyster","scallop","dairy","milk","buttermilk","cheese","yogurt","yoghurt","butter","cream","whey","casein","ghee","parmesan","mozzarella","cheddar","feta","egg","honey"],"except":"\\b(vegan|plant-based)(\\s+\\w+)?\\b|\\b(dairy|egg)-free\\b|\\b(almond|oat|soy|coconut|rice|cashew|plant|plant-based|vegan|nut|peanut|sunflower|cocoa)\\s+(milk|butter|cream|cheese|yogurt)\\b"},"pescatarian":{"words":["meat","beef","steak","bison","lamb","pork","bacon","ham","sausage","chicken","turkey","venison","veal","jerky","gelatin","lard"],"except":""},"halal":{"words":["pork","bacon","ham","lard","gelatin","wine","beer","alcohol"],"except":""},"kosher":{"words":["pork","bacon","ham","lard","shellfish","shrimp","prawn","crab","lobster","crayfish","crawfish","clam","mussel","oyster","scallop"],"except":""},"gluten-free":{"words":["gluten","wheat","bread","pasta","flour","barley","rye","couscous","seitan","soy sauce","noodle","tortilla","cracker","breadcrumb","bagel","beer"],"except":"\\b(gluten|wheat)-free(\\s+\\w+)?\\b|\\bbuckwheat\\b"},"dairy-free":{"words":["dairy","milk","buttermilk","cheese","yogurt","yoghurt","butter","cream","whey","casein","ghee","parmesan","mozzarella","cheddar","feta"],"except":"\\bdairy-free(\\s+\\w+)?\\b|\\b(almond|oat|soy|coconut|rice|cashew|plant|plant-based|vegan|nut|peanut|sunflower|cocoa)\\s+(milk|butter|cream|cheese|yogurt)\\b"},"nut allergy":{"words":["nut","peanut","almond","cashew","walnut","pecan","pistachio","hazelnut","macadamia"],"except":""},"shellfish allergy":{"words":["shellfish","shrimp","prawn","crab","lobster","crayfish","crawfish","clam","mussel","oyster","scallop"],"except":""}},"own":{"nut":["nut","peanut","almond","cashew","walnut","pecan","pistachio","hazelnut","macadamia"],"fish":["fish","salmon","tuna","cod","tilapia","sardine","anchovy","trout","halibut","mackerel"],"seafood":["fish","salmon","tuna","cod","tilapia","sardine","anchovy","trout","halibut","mackerel","shellfish","shrimp","prawn","crab","lobster","crayfish","crawfish","clam","mussel","oyster","scallop"],"shellfish":["shellfish","shrimp","prawn","crab","lobster","crayfish","crawfish","clam","mussel","oyster","scallop"],"dairy":["dairy","milk","buttermilk","cheese","yogurt","yoghurt","butter","cream","whey","casein","ghee","parmesan","mozzarella","cheddar","feta"],"milk":["dairy","milk","buttermilk","cheese","yogurt","yoghurt","butter","cream","whey","casein","ghee","parmesan","mozzarella","cheddar","feta"],"lactose":["dairy","milk","buttermilk","cheese","yogurt","yoghurt","butter","cream","whey","casein","ghee","parmesan","mozzarella","cheddar","feta"],"gluten":["gluten","wheat","bread","pasta","flour","barley","rye","couscous","seitan","soy sauce","noodle","tortilla","cracker","breadcrumb","bagel","beer"],"wheat":["gluten","wheat","bread","pasta","flour","barley","rye","couscous","seitan","soy sauce","noodle","tortilla","cracker","breadcrumb","bagel","beer"],"celiac":["gluten","wheat","bread","pasta","flour","barley","rye","couscous","seitan","soy sauce","noodle","tortilla","cracker","breadcrumb","bagel","beer"],"coeliac":["gluten","wheat","bread","pasta","flour","barley","rye","couscous","seitan","soy sauce","noodle","tortilla","cracker","breadcrumb","bagel","beer"],"egg":["egg","omelet","omelette","mayonnaise","mayo","meringue"],"soy":["soy","soya","tofu","tempeh","edamame","miso"],"sesame":["sesame","tahini"]}};
+  function allergyGroups(a) {
+    if (!a) return [];
+    var src = a.foods && a.foods.length ? a.foods : a.checked.map(function (c) {
+      var w = String(c || "").toLowerCase().replace(/\s+/g, " ").trim(), tag = ALLERGY_MAP.tags[w], words = [w];
+      if (tag) return { words: tag.words, except: tag.except };
+      Object.keys(ALLERGY_MAP.own).forEach(function (k) { if (namesAllergy(w, [k]).length) words = words.concat(ALLERGY_MAP.own[k]); });
+      return { words: words, except: "" };
+    });
+    return src.map(function (g) {
+      var x = null;
+      try { x = g && g.except ? new RegExp(String(g.except), "g") : null; } catch (e) { x = null; }  // a pattern that won't read: more is flagged, never less
+      var words = (g && Array.isArray(g.words) ? g.words : []).map(function (w) { return String(w || "").toLowerCase().replace(/\s+/g, " ").trim(); }).filter(function (w) { return w.length >= 3; });
+      return { words: words, except: x };
+    });
+  }
+  // → the foods on their list that the text names (C2): each item's foods, with its lookalikes taken out first; then the
+  // words of the list and what the AI found (allergyTerms), less a restriction's own name ("dairy-free", "vegan") and the
+  // foods already looked for above (so "milk" found in the draft doesn't flag "oat milk" for dairy-free).
+  function allergyHits(a, text) {
+    if (!a) return [];
+    var low = String(text || "").toLowerCase(), out = [], seen = {};
+    var stem = function (w) { return w.replace(/s$/, ""); }, add = function (w) { if (out.indexOf(w) === -1) out.push(w); };
+    allergyGroups(a).forEach(function (g) {
+      namesAllergy(g.except ? low.replace(g.except, " ") : low, g.words).forEach(add);
+      g.words.forEach(function (w) { seen[stem(w)] = 1; });
+    });
+    namesAllergy(low, allergyTerms(a).filter(function (w) { return !ALLERGY_MAP.tags[w] && !seen[stem(w)] && !/^their own words/.test(w); })).forEach(add);
+    return out;
+  }
   // → null when no tick is needed, else {draft: a flagged AI draft that hasn't gone yet, hits: allergy words the text names,
   // text: the plan it's for}
   function ackNeed(it, text) {
     var a = allergy(it.card);
     if (!a) return null;
-    var hits = namesAllergy(text, allergyTerms(a)), draft = !!a.flagged && !it.sent;
+    var hits = allergyHits(a, text), draft = !!a.flagged && !it.sent;  // R7-19: the foods behind each item too
     return draft || hits.length ? { draft: draft, hits: hits, text: String(text || "").trim() } : null;
   }
   // ack: what he ticked for ({draft, hits, text}). R6-14 (27 Dec 2026): the tick is for the exact plan he checked, so any
@@ -1020,6 +1058,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function dropDraft(it, kind, text) {  // sent (text: what went) or discarded
     var was = boxOf(kind)[it.token];
     if (kind === "nutrition") delete r.ack[it.token];  // R6-14: the box changes, so the allergy tick goes
+    else if (r.restAsk) delete r.restAsk[it.token];  // R7-22: and a "Send without rest times?" about the old text goes too
     if (r.swapped) delete r.swapped[kind + it.token];
     if (text != null) boxOf(kind)[it.token] = text; else delete boxOf(kind)[it.token];
     delete r.base[kind + it.token];
@@ -1641,6 +1680,22 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }).catch(function () { dv.removing = ""; dv.err = "That didn't remove it. Check your connection and try again."; renderReal(); });
   }
 
+  // C2 (27 Dec 2026): the Mac's badge says what it checked (the AI draft); once a plan has gone, a calm line says who
+  // checked it. What's in the box is checked live (realDetail's live), and the tick (ackBox) is asked for whenever it's
+  // needed. R7 follow-up (27 Dec 2026): the Mac sends a check for every client with allergies or restrictions, an AI draft
+  // or not, so the line says their typing is checked whenever there is a list to check against, and only then.
+  function nutritionCheck(it, a) {
+    var c = it.card, terms = allergyTerms(a), checkedOn = it.sent ? day(it.sent.fixed_at || it.sent.sent_at) : "";
+    var promise = terms.length ? " Their allergy or restriction list: " + terms.join(", ") + ". What you type below is checked for common foods on it. It's a word check and can miss one, so read the plan too." : "";  // R7-19
+    if (it.sent) return h("div", { class: "check" }, [h("b", { text: "SENT PLAN" }), "Sent plan, checked by you" + (checkedOn ? " on " + checkedOn : "") + "." + promise]);
+    if (!c.nutrition_draft) return h("div", { class: "check", text: "The AI draft isn't ready for this client yet. It's tried again automatically, usually within a few minutes; refresh to check. You can write the plan yourself." + promise });
+    if (a && a.flagged) return h("div", { class: "check bad" }, [h("b", { text: "ALLERGY CHECK: FIX BEFORE SENDING" }),
+      "The AI draft names " + (a.hits.length ? a.hits.join(", ") : "something") + ", which is on their allergy or restriction list. Edit the plan, then tick the box below." + (a.note ? " " + a.note : "")]);
+    if (a) return h("div", { class: "check good" }, [h("b", { text: "AI DRAFT CHECKED" }),
+      (a.checked.length ? "AI draft checked against: " + a.checked.join(", ") + "." : "The AI draft names nothing on their allergy or restriction list.") + (a.note ? " " + a.note : "") +
+        (terms.length ? " What you type is checked for common foods on their list as you type, but a word check can miss one." : "")]);  // R7-19: only with a list
+    return null;
+  }
   function realDetail(it) {
     var c = it.card, t = it.token, a = allergy(c), busy = r.busy[t];
     var sentPlan = it.sent && it.sent.plan, start = r.plans[t] != null ? r.plans[t] : sentPlan != null ? sentPlan : (c.nutrition_draft || "");
@@ -1658,17 +1713,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var sendBtn = h("button", { type: "button", class: "btn solid", text: busy === "send" ? "Sending…" : it.sent ? "Send as a new plan" : "Send to " + name(it), onclick: function () { send(it, "nutrition", "new"); } });
     var fixBtn = it.sent ? h("button", { type: "button", class: "btn", text: busy === "fix" ? "Sending…" : "Fix the current plan instead", onclick: function () { send(it, "nutrition", "fix"); } }) : null;
 
-    // C2 (27 Dec 2026): the Mac's badge says what it checked (the AI draft); once a plan has gone, a calm line says who
-    // checked it. What's in the box is checked live (live), and the tick (ackBox) is asked for whenever it's needed.
-    var check = null, terms = allergyTerms(a), checkedOn = it.sent ? day(it.sent.fixed_at || it.sent.sent_at) : "";
-    if (it.sent) check = h("div", { class: "check" }, [h("b", { text: "SENT PLAN" }), "Sent plan, checked by you" + (checkedOn ? " on " + checkedOn : "") + "." +
-      (terms.length ? " Their allergy or restriction list: " + terms.join(", ") + ". What you type below is checked against it." : "")]);
-    else if (!c.nutrition_draft) check = h("div", { class: "check", text: "The AI draft isn't ready for this client yet. It's tried again automatically, usually within a few minutes; refresh to check. You can write the plan yourself." });
-    else if (a && a.flagged) check = h("div", { class: "check bad" }, [h("b", { text: "ALLERGY CHECK: FIX BEFORE SENDING" }),
-      "The AI draft names " + (a.hits.length ? a.hits.join(", ") : "something") + ", which is on their allergy or restriction list. Edit the plan, then tick the box below." + (a.note ? " " + a.note : "")]);
-    else if (a) check = h("div", { class: "check good" }, [h("b", { text: "AI DRAFT CHECKED" }),
-      (a.checked.length ? "AI draft checked against: " + a.checked.join(", ") + "." : "The AI draft names nothing on their allergy or restriction list.") + (a.note ? " " + a.note : "") +
-        " What you type is checked as you type."]);
+    var check = nutritionCheck(it, a);  // C2; R7 follow-up: its own function (tools/tests/test-r7-nodraft-check.js)
     var live = h("div"), ackBox = h("div");
     function gates(keepAck) {
       var need = ackNeed(it, boxText());
@@ -1778,7 +1823,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }
     var box = h("textarea", { class: "plan" + (ON_PLAN_LAYOUT ? " grow" : ""), id: "training-" + t, maxlength: "10000", "aria-label": "Training plan for " + name(it),
       placeholder: "Write or paste their training plan here.", oninput: function (e) { edit(it, "training", e.target.value); btn.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(e.target);
-        if (r.fixAsk && r.fixAsk[t]) { delete r.fixAsk[t]; var fa = document.getElementById("fixask-" + t); if (fa) fa.remove(); } } });
+        if (r.fixAsk && r.fixAsk[t]) { delete r.fixAsk[t]; var fa = document.getElementById("fixask-" + t); if (fa) fa.remove(); }
+        if (r.restAsk && r.restAsk[t]) { delete r.restAsk[t]; var ra = document.getElementById("restask-" + t); if (ra) ra.remove(); } } });  // R7-22: it was about the text before
     box.value = start;
     if (ON_PLAN_LAYOUT) setTimeout(function () { if (box.isConnected) growBox(box); }, 0);
     var btn = h("button", { type: "button", class: "btn solid", text: busy === "training" ? "Sending…" : sent ? "Send as a new plan" : "Send the training plan to " + name(it),
@@ -2222,7 +2268,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var q = r.restAsk && r.restAsk[it.token];
     if (!q) return null;
     var go = function () { delete r.restAsk[it.token]; if (q.go) q.go(); else send(it, "training", q.mode, true, q.sched); }, verb = q.verb || "Send";  // q.go: Schedule this plan (C1)
-    return h("div", { class: "promise", style: "margin-top:10px" }, [
+    return h("div", { class: "promise", id: "restask-" + it.token, style: "margin-top:10px" }, [
       h("p", { style: "margin:0 0 8px", text: verb + " without rest times? " + name(it) + "'s app has a rest timer, and these have no rest written: " + q.missing.slice(0, 6).join(", ") + (q.missing.length > 6 ? " and " + (q.missing.length - 6) + " more" : "") + ". Without one, their timer uses 1:30." }),
       h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
         h("button", { type: "button", class: "btn solid", text: verb + " anyway", onclick: go }),
@@ -2263,6 +2309,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         if (r.undoSaid) delete r.undoSaid[kind + t];
         takeSched(it, kind, reply.scheduled);  // D5
         var gone = (reply.cancelled || []).map(function (x) { return String(x.plan || ""); }).filter(Boolean), sst = (r.sched = r.sched || {})[kind + t] || (r.sched[kind + t] = {});
+        // R7-23 (27 Dec 2026): a note from before this send ("Cancelled. Your edited text is still in the box: nothing goes
+        // to …") is about the box before it went; text still kept from a cancel keeps a plain line of its own.
+        delete sst.saidFor; if (sst.kept) sst.said = "A cancelled plan's text is kept here, in case you want it:"; else delete sst.said;
         if (gone.length) { sst.kept = gone.join("\n\n"); sst.said = "The scheduled plan was cancelled. Its text is kept here, in case you want it:"; }
         else if (sched && sched.choice === "keep") sst.said = KEPT_SAID;
       } else if (reply && reply.changed) {
