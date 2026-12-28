@@ -1762,6 +1762,12 @@
         var lead0 = restLead(l), cutL = lineParts(lead0 ? String(l).slice(lead0.at) : l), line = cutL.line, first = cutL.first, rest = cutL.rest;
         var ss = gp.info[i] && (gp.info[i].g.size >= 2 || gp.info[i].g.block) ? gp.info[i] : null, tag = ss ? ss.g.id + ss.pos : "", blk = ss && ss.g.block;
         var nm = exName(l);
+        // R12-28 (28 Dec 2026): a part split off a warm-up or cool-down line ("Warm up with 3 sets of 5 superman band pull ups,
+        // superset with 10 scapular push ups, and a 30 second hollow hold", Tom's real h12) is that warm-up's too: "Warm up:
+        // scapular push ups", so it is judged as the first part is (no Below plan), here, in liveFlags and in Draft next week.
+        var src0 = gp.src && raw && gp.src[i] != null && raw[gp.src[i]] != null ? untag(String(raw[gp.src[i]])).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "") : "";
+        var wu0 = src0 && untag(String(l)).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "").trim() !== src0.trim() ? WARMUP.exec(src0) : null;
+        if (wu0 && nm && !noFlags(nm)) { var wn = nm.replace(/^\d+(?:\s*[-–]\s*\d+)?\s+(?=[a-z]{3})/i, "") || nm; nm = (/^c/i.test(wu0[0]) ? "Cool down" : "Warm up") + ": " + wn.charAt(0).toLowerCase() + wn.slice(1); }
         // R11-29 (28 Dec 2026): when the name is another part of the line than its first clause ("The first exercise will be reverse
         // nordics" → "Reverse nordics", "Take a few minutes to catch your breath, then hit 1 lap …" → "Lap with …"), the bold title
         // is that name and Tom's whole sentence is under it, so the card and the report name the same exercise.
@@ -4325,7 +4331,7 @@
       function brk(j) { return !!rb[src[j]] && lines[j] === untag(raw[src[j]]); }
       // R5-17: a rest day's lines (planDays' restDay mark) are notes, never exercise cards.
       if (raw && raw.restDay) { kind = kind.map(function (k) { return k || "note"; }); info = info.map(function () { return undefined; }); }
-      if (!notes && !blocks && !links) return { lines: lines, info: info, kind: kind, wt: wt, head: head };
+      if (!notes && !blocks && !links) return { lines: lines, info: info, kind: kind, wt: wt, head: head, src: src };
       var steps = false;
       lines.forEach(function (l, i) {
         if (raw && raw.restDay) return;  // R10-26: a rest day's lines stay plain notes ("Rest" was drawn as a ⏱ rest line)
@@ -4401,7 +4407,7 @@
         if (mine.length >= 2 && parts.length === mine.length && parts.every(function (x) { return /^[^:]*[a-z][^:]*:\s*\S/i.test(x); })) { tagSeen[r] = 1; mine.forEach(function (j, k) { tag[j] = parts[k]; }); return; }
         tagSeen[r] = 1; tag[i] = say;
       });
-      return { lines: lines, info: info, kind: kind, wt: wt, head: head, tag: tag };
+      return { lines: lines, info: info, kind: kind, wt: wt, head: head, tag: tag, src: src };
     }
     function unit() { try { return localStorage.getItem("hmf-unit") === "kg" ? "kg" : "lb"; } catch (e) { return "lb"; } }
     var unitWatch = [];
