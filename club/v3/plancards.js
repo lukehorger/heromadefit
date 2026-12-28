@@ -739,14 +739,23 @@
   function canon(raw) {
     var map = aliasMap(), c = CANON_CACHE[raw];
     if (c) return c;
+    var look0 = function (q) { return map[q] || map[q.replace(/\b(barbell|standing|strict|bodyweight|regular|standard|full|perfect)\b/g, " ").replace(/\s+/g, " ").trim()]; };
     // R11-18 (28 Dec 2026): an AMRAP, EMOM or circuit named with its movements ("AMRAP 10 min: 5 pull ups, 10 push ups") is
     // that set of movements, not the word AMRAP: two different AMRAPs were one exercise (Last time, PRs, Progress).
     var fm = /^[^:]*?\b(AMRAP|EMOM|circuit)\b[^:]*:\s*(.*[a-z]{3}.*)$/i.exec(String(raw || "").replace(/^[A-H]\d\s+/, ""));
     if (fm) {
+      var mv0 = fm[2].split(/\.\s/)[0].split(/\s*(?:,|;|\+|&|\band\b)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
       var mv = fm[2].split(/\.\s/)[0].split(/\s*(?:,|;|\+|&|\band\b)\s*/).map(function (x) { return x.replace(/^\s*\d+(?:\.\d+)?\s*(?:x\s*|×\s*)?(?:(?:m|km|cals?|calories|secs?|seconds?|mins?|minutes?|reps?)\b\s*)?/i, "").trim(); })
         .filter(function (x) { return /[a-z]{3}/i.test(x); }).map(function (x) { return canon(x); });
       if (mv.length >= 2) {
         c = { key: fm[1].toLowerCase() + ": " + mv.map(function (x) { return x.key; }).join(", "), name: fm[1].replace(/^circuit$/i, "Circuit") + ": " + mv.map(function (x) { return x.name; }).join(", "), group: "cond" };
+        CANON_CACHE[raw] = c; return c;
+      }
+      // R12-11 (28 Dec 2026): a one-movement EMOM or AMRAP ("EMOM 8 minutes: 10 burpees") is that movement's too, when it is
+      // one (a count before it, or a name the list knows), its weight phrase off ("with a 24 kg kettlebell"): every such block
+      // was "EMOM", so a burpee EMOM showed last week's swing EMOM as Last time. A one-movement circuit stays that movement.
+      if (mv.length === 1 && mv0.length === 1 && !/^circuit$/i.test(fm[1]) && (/^\s*\d/.test(mv0[0]) || look0(ckey(stripRx(mv0[0]))))) {
+        c = { key: fm[1].toLowerCase() + ": " + mv[0].key, name: fm[1].toUpperCase() + ": " + mv[0].name, group: "cond" };
         CANON_CACHE[raw] = c; return c;
       }
     }
