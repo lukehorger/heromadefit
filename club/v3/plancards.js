@@ -2279,18 +2279,23 @@
         return null;
       }
       function notePr() { var p = prNow(); ex.pr = p ? { kind: p.kind, text: p.text || "" } : null; return p; }
+      // Last time's weight for each set → [{v, u}] by place. R12-24 (28 Dec 2026): a group with no weight ("20, 20; 95 lb × 10")
+      // keeps its places (null), so the 2x20 rows don't show the AMRAP set's 95. R12-2: each group in its own unit (R11-17 sends
+      // "75 lb × 5, 5; 34 kg × 5, 5, 5"; it was all read as kg); a group with no unit takes the line's last stated one.
       var lastW = (function () {
         if (!lt || lt.pain || timed) return [];
-        var t = String(lt.did || "").split(" · RIR")[0], out = [], from = /\bkg\b/.test(t) ? "kg" : "lb";
-        if (/ × /.test(t)) t.split(/;\s*/).forEach(function (g) { var m = /^(\d+(?:\.\d+)?)\s*(?:lb|kg)?\s*×\s*(.+)$/.exec(g.trim()); if (m) m[2].split(/,\s*/).forEach(function () { out.push(parseFloat(m[1])); }); });
-        else (t.match(/(\d+(?:\.\d+)?)\s*×\s*\d+/g) || []).forEach(function (x) { out.push(parseFloat(x)); });
-        out.from = from;
+        var t = String(lt.did || "").split(" · RIR")[0], out = [], lu = (t.match(/\b(?:kg|lb)\b/g) || ["lb"]).pop();
+        if (/ × /.test(t)) t.split(/;\s*/).forEach(function (g) { var m = /^(\d+(?:\.\d+)?)\s*(lb|kg)?\s*×\s*(.+)$/.exec(g.trim());
+          if (m) m[3].split(/,\s*/).forEach(function () { out.push({ v: parseFloat(m[1]), u: m[2] || lu }); });
+          else if (/^[\d✓][\d✓,\s]*(?:reps?)?$/.test(g.trim())) g.trim().replace(/\s*reps?$/, "").split(/,\s*/).forEach(function () { out.push(null); }); });
+        else (t.match(/(\d+(?:\.\d+)?)\s*×\s*\d+/g) || []).forEach(function (x) { out.push({ v: parseFloat(x), u: lu }); });
         return out;
       })();
       function lastWeight(j) {  // in the unit shown right now (the LB ⇄ KG switch converts it)
         if (!lastW.length) return "";
         var w = lastW[Math.min(j, lastW.length - 1)], u = unit();
-        return u === lastW.from ? String(w) : u === "kg" ? String(Math.round(w * 0.45359 * 2) / 2) : String(Math.round(w * 2.20462));
+        if (!w) return "";  // R12-24: no weight that set last time
+        return u === w.u ? String(w.v) : u === "kg" ? String(Math.round(w.v * 0.45359 * 2) / 2) : String(Math.round(w.v * 2.20462));
       }
       // F13 (27 Dec 2026): the weight Tom wrote is the target, set 1 on (before last time's): "with a 20kg dumbbell",
       // "@135", a heading's "put 135lb on the barbell". In the unit shown. Only when the line names one weight; an AMRAP
@@ -3063,12 +3068,12 @@
         reportItems(m.text).forEach(function (x) {
           if (!x.did || x.did === "not done" || !(sameEx(x.name, name) || (!!alias && alias !== name && sameEx(x.name, alias)))) return;
           out.seen = true;
-          var sets = setList(x.did), kg = /\bkg\b/.test(String(x.did).split(" · RIR")[0]);
+          var sets = setList(x.did);
           // R11-15 (28 Dec 2026): minutes, a distance, calories or rounds are never reps to beat (as bests() reads them).
           if (/\s(?:min|m|km|mi|yd|cal)(?:\s+each\s+side)?$/.test(String(x.did).split(" · RIR")[0].trim()) || /\brounds?\b/.test(x.did)) return;
           if (!sets.length) sets = plainNums(x.did).map(function (n) { return { w: 0, r: n }; });
-          // R10-33: the best set's unit, weight (lb) and reps, for the LB ⇄ KG margin in prNow.
-          sets.forEach(function (st) { var sc = setScore(st.w, st.r, timed); if (sc > 0) out.scored = true; if (sc > out.score) { out.score = sc; if (st.w > 0) { out.u = kg ? "kg" : "lb"; out.w = st.w; out.r = st.r; } else { delete out.u; delete out.w; delete out.r; } } });
+          // R10-33: the best set's unit, weight (lb) and reps, for the LB ⇄ KG margin in prNow (R12-2: that set's own group's unit).
+          sets.forEach(function (st) { var sc = setScore(st.w, st.r, timed); if (sc > 0) out.scored = true; if (sc > out.score) { out.score = sc; if (st.w > 0) { out.u = st.u || "lb"; out.w = st.w; out.r = st.r; } else { delete out.u; delete out.w; delete out.r; } } });
         });
       });
       return out;  // R2-15: scored = an earlier set had a number (a bare tick doesn't)
@@ -3155,15 +3160,18 @@
     // "45 min") are no reps either: no weight × reps for the weekly volume, the PR scores or Living rank (as weekview.js
     // setsOf). carry: metricOf's own reading, which still charts a loaded carry by its weight.
     function setList(did, carry) {
-      var t = String(did || "").split(" · RIR")[0].trim(), out = [], kg = /\bkg\b/.test(t), f = kg ? 2.2046 : 1;
+      // R12-2 (28 Dec 2026): each "w unit × reps" group in its own unit (R11-17 reports can mix lb and kg in one item); a group
+      // with no unit takes the line's last stated one. Each set keeps its unit (u) for best().
+      var t = String(did || "").split(" · RIR")[0].trim(), out = [], kg = /\bkg\b/.test(t), f = kg ? 2.2046 : 1, lu = (t.match(/\b(?:kg|lb)\b/g) || ["lb"]).pop();
       if (/\bsec\b/.test(t)) return out;  // D27: a loaded hold's numbers are seconds: no weight × reps (charted by its seconds)
       if (!carry && /\s(?:min|m|km|mi|yd|cal)(?:\s+each\s+side)?$/.test(t)) return out;
       t = t.replace(/\s+each side$/, "");
       if (/ × /.test(t)) t.split(/;\s*/).forEach(function (g) {
-        var m = /^(\d+(?:\.\d+)?|bodyweight)\s*(?:lb|kg)?\s*×\s*(.+)$/.exec(g.trim()) || (/^[\d✓][\d✓,\s]*$/.test(g.trim()) ? [g, "bodyweight", g.trim()] : null); if (!m) return;  // R9-38: "20, 20; 95 lb × 9"
-        m[2].split(/,\s*/).forEach(function (r) { var n = parseInt(r, 10); if (n > 0) out.push({ w: m[1] === "bodyweight" ? 0 : parseFloat(m[1]) * f, r: n }); });
+        var m = /^(\d+(?:\.\d+)?|bodyweight)\s*(lb|kg)?\s*×\s*(.+)$/.exec(g.trim()) || (/^[\d✓][\d✓,\s]*$/.test(g.trim()) ? [g, "bodyweight", "", g.trim()] : null); if (!m) return;  // R9-38: "20, 20; 95 lb × 9"
+        var gu = m[2] || lu, gf = gu === "kg" ? 2.2046 : 1;
+        m[3].split(/,\s*/).forEach(function (r) { var n = parseInt(r, 10); if (n > 0) out.push(m[1] === "bodyweight" ? { w: 0, r: n } : { w: parseFloat(m[1]) * gf, r: n, u: gu }); });
       });
-      else (t.match(/\d+(?:\.\d+)?\s*×\s*\d+/g) || []).forEach(function (x) { var p = x.split(/\s*×\s*/); out.push({ w: parseFloat(p[0]) * f, r: parseInt(p[1], 10) }); });
+      else (t.match(/\d+(?:\.\d+)?\s*×\s*\d+/g) || []).forEach(function (x) { var p = x.split(/\s*×\s*/); out.push({ w: parseFloat(p[0]) * f, r: parseInt(p[1], 10), u: kg ? "kg" : "lb" }); });
       return out;
     }
     function workouts(msgs) {
