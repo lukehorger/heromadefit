@@ -2891,9 +2891,17 @@
       // clause or "a 20kg dumbbell").
       function ssWith(t) {
         var m = /^(.*?\d.*?)\s+(?:with|and)\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?|rest|resting|break|breaks|then)\b)[a-z].*)$/i.exec(String(t));
-        if (!m || ssRestOnly(m[2])) return [t];
+        if (!m || ssRestOnly(m[2]) || ssCue(m[2])) return [t];
         var a = planOf(m[1]), b = planOf(m[2]);
         return (a.sets || a.plan) && (b.sets || b.plan) ? [m[1], m[2]] : [t];
+      }
+      // R5-4 (27 Dec 2026): a cue after "and" / "with" is how to do the first exercise, not a partner: "squats 3x10 and hold
+      // the bottom for 5 seconds", "pull ups 3x8 with wide grip for 3 sets", "and slow negatives for 3 sets", "and stretch
+      // your lats for 30 seconds". ("Hold a plank for 30 seconds" and "wide grip pull ups 3x8" are still exercises.)
+      function ssCue(t) {
+        t = String(t).trim();
+        if (/^(?:hold\s+(?:the|it|them|each|at|for|your|still)\b|keep|pause|squeeze|stay|slow(?:ly)?|stretch|focus|control(?:led)?|tempo|breathe|brace|try|make\s+sure)\b/i.test(t)) return true;
+        return /^(?:(?:wide|narrow|close|neutral|overhand|underhand|mixed|grip|stance|negatives?|tempo|paused?|reps?|slow|controlled)\s*)+$/i.test(stripRx(t));
       }
       function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0, sets: 0 }; }
       // sets: the group's set count (the first member that gives one), for partners written without their own (F16)
