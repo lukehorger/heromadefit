@@ -2953,7 +2953,8 @@
         var a = planOf(m[1]), b = planOf(m[2]);
         if (/^\d/.test(m[2]) && !(b.sets && /[a-z]{3}/i.test(m[2]))) return [t];  // a count first: only with its sets
         if (/^(?:bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?)\b/i.test(m[2]) &&
-          !((ssOwnSets(m[2]) || labSets > 0 && b.plan) && m[2].split(/\s*\d/)[0].trim().split(/\s+/).length >= 2)) return [t];
+          !((ssOwnSets(m[2]) || labSets > 0 && b.plan) && m[2].split(/\s*\d/)[0].trim().split(/\s+/).length >= 2 &&
+            !/\b(?:in|at|on|held|holding|each|both|your|per|to|from|by|over|under|against|across|around)\b/i.test(m[2].split(/\s*\d/)[0]))) return [t];  // R7-34: "with dumbbells in each hand 3 sets", "with kettlebell held at your chest 3 sets": how, not a partner
         function bare(x) { var n = /^(.*?[a-z]{3}.*?)\s+\d+(?:\s*[-\u2013]\s*\d+)?(?:\s*reps?)?\s*$/i.exec(String(x).trim()); return !!n && ssExName(n[1]); }
         var aOk = !!(a.sets || a.plan) || bare(m[1]), bOk = !!(b.sets || b.plan) || bare(m[2]);
         if (aOk && !bOk && !/\d/.test(m[2]) && (a.sets || a.plan) && ssExName(m[2])) bOk = true;
