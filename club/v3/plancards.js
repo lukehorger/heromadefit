@@ -2281,6 +2281,9 @@
           return { j: bi, kind: "pr", text: timed ? String(r.r).trim() + " sec" : (parseFloat(r.w) > 0 ? String(r.w).trim() + " " + u + " × " + String(r.r).trim() : String(r.r).trim() + " reps") }; }
         return null;
       }
+      // R12-13: every planned set done (the rows logged when they are more: warm-ups, an added set; else the planned sets).
+      function plannedDone() { var n = ex.planSets > 0 && rows.length <= ex.planSets + (pl.extra || 0) + (ex.amrap === "extra" ? 1 : 0) ? ex.planSets : rows.length;
+        return rows.filter(function (x) { return x.done; }).length >= n; }
       function notePr() { var p = prNow(); ex.pr = p ? { kind: p.kind, text: p.text || "" } : null; return p; }
       // Last time's weight for each set → [{v, u}] by place. R12-24 (28 Dec 2026): a group with no weight ("20, 20; 95 lb × 10")
       // keeps its places (null), so the 2x20 rows don't show the AMRAP set's 95. R12-2: each group in its own unit (R11-17 sends
@@ -2385,7 +2388,7 @@
           } });
           var sd = h("button", { type: "button", class: "sd" + (r.done ? " on" : ""), "aria-pressed": r.done ? "true" : "false", "aria-label": "Set " + (j + 1) + " done", text: "✓", onclick: function () {
             pinScroll(sd);  // Luke, 26 Dec 2026: a set tick bounced him down the page; keep this exercise where it was on screen
-            var was = prNow(); r.done = !r.done;
+            var was = prNow(), wasAll = plannedDone(); r.done = !r.done;
             if (r.done) {  // like Hevy: an empty box takes what it shows (the weight above, the planned reps)
               if (!String(r.w || "").trim() && weightAbove(j)) { r.w = weightAbove(j); r.u = unit(); }  // R11-17
               // A range ("3x8-12", Luke 27 Dec 2026): a quick tick logged ✓ with no count, so Tom saw ticks and Progress
@@ -2396,7 +2399,10 @@
             }
             if (r.done) { var tNow = Date.now(); if (!fb.t0) fb.t0 = tNow; fb.t1 = tNow; }  // the workout's minutes, for the share card (workoutcard.js)
             var now = notePr(); keep(); draw();
-            if (r.done && now && now.j === j && (!was || was.j !== j || was.kind !== now.kind))
+            // R12-13 (28 Dec 2026): a PR toast only once the planned sets are all done (a later set short of plan withdrew it,
+            // R8-26), for the PR as it stands then; until then the row's PR badge only. First time stays on the first set.
+            if (r.done && now && (now.kind === "first" ? now.j === j && (!was || was.j !== j || was.kind !== now.kind)
+              : plannedDone() && (!wasAll || !was || was.j !== now.j || was.kind !== now.kind || was.text !== now.text)))
               toast(now.kind === "first" ? "🆕 First time logged · " + shortName(name, 40) : "🏆 New PR · " + shortName(name, 40) + " · " + now.text);  // R11-26
             else if (r.done && rangeFill && rangeFill !== repsShown(j) && !rangeTold) { rangeTold = true; toast("Logged " + rangeFill + (timed ? " sec" : " reps") + " · tap the number to change it"); }
             if (r.done) {
