@@ -1077,7 +1077,7 @@
         if (q === "waiting") {
           var vids = []; Object.keys(fb.ex || {}).forEach(function (j) { (fb.ex[j].vids || []).forEach(function (v) { if (opts.video && opts.video.meta(v)) vids.push(v); }); });
           var vp = vids.length && opts.video && opts.video.pending(vids) ? opts.video.progress(vids) : null;
-          return { st: "sending", text: vp && vp.n ? "SENDING · " + vp.pct + "%" : "SENDING…" };  // the videos' one number
+          return { st: "sending", text: vp && vp.n ? "SENDING · " + vp.pct + "%" : "SENDING…", vids: !!(vp && vp.n) };  // the videos' one number
         }
         if (q) return { st: "done", at: q };
       }
@@ -1104,7 +1104,12 @@
       var d = x.at ? new Date(x.at) : null;
       if (x.st === "done" && d && !isNaN(d) && opts.send) {
         el.hidden = false; el.textContent = "Report sent to " + CO.title + " · " + d.toLocaleDateString([], { weekday: "short" }) + " " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-      } else if (x.st === "sending") { el.hidden = false; el.textContent = "Sending your report to " + CO.title + "… it goes once its form videos are up."; }
+      } else if (x.st === "sending") {
+        // R5-9 (27 Dec 2026): the form-video wording only while its videos are still going up; queued offline without any,
+        // it says what the report's own box says.
+        el.hidden = false; el.textContent = x.vids ? "Sending your report to " + CO.title + "… it goes once its form videos are up."
+          : "Your report to " + CO.title + " is waiting to send — it goes when you're back online.";
+      }
       else el.hidden = true;
     }
     // A workout report done since this Monday that covers at least half of this day's exercises (any device). Done, not
