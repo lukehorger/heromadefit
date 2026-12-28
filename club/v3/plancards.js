@@ -3178,6 +3178,12 @@
       // A rest line in a group (R6-1, R7-28, R7-36): only a rest; a "Take <a rest>" or "Rest …" line with a time and no sets;
       // or a "Rest …" line with no numbers at all ("Rest between sets as needed"; not "Rest pause curls").
       function ssRestLine(t) { t = String(t || ""); return ssRestOnly(t) || (restLine(t) > 0 && !planOf(t).sets) || (/^\s*(?:then\s+)?rest\b(?![-\s]*pause)/i.test(t) && !planOf(t).sets && !planOf(t).plan); }
+      // R8-23 (27 Dec 2026): a heading's rounds written "x3" / "× 4" too ("Superset x 3:", "Tri-set x3:"): each member got 1 set.
+      function hSets(t) {
+        var p = planOf(t).sets; if (p) return p;
+        var x = /(?:^|[\s,(])[x×]\s*(\d{1,2})\b(?!\s*[x×\d])|\b(\d{1,2})\s*[x×]\s*(?=[:)\-\u2013]|$)/i.exec(String(t)), n = x ? +(x[1] || x[2]) : 0;
+        return n >= 2 && n <= 10 ? n : 0;
+      }
       function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0, sets: 0 }; }
       // sets: the group's set count (the first member that gives one), for partners written without their own (F16)
       function add(t) { out.push(cap(t).replace(/\s*[,;]\s*$/, "")); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(t)); cur.sets = cur.sets || planOf(t).sets; info.push({ g: cur, pos: cur.size }); }
@@ -3195,15 +3201,15 @@
         if (pair) hd[2] = pair[1];
         if (hd && !(cur && cur.letter)) {
           var size = /^tri/i.test(hd[1]) ? 3 : /^giant/i.test(hd[1]) ? 4 : 2, body = hd[2].trim();
-          var label = !body || /^[A-H1-9](?:[:.),]|\s|$)\s*(?:(?:rest|break)\b.*)?$/i.test(body) || /^(?:\(|rest\b|break\b|x\s*\d|\d+\s*(?:rounds?|sets?|x)\b|of\b|for\b|these\b|the next\b)/i.test(body);
+          var label = !body || /^[A-H1-9](?:[:.),]|\s|$)\s*(?:(?:rest|break)\b.*)?$/i.test(body) || /^(?:\(|rest\b|break\b|[x×]\s*\d|\d+\s*(?:rounds?|sets?|[x×])(?![a-z\d])|of\b|for\b|these\b|the next\b)/i.test(body);
           // R6-9: a label with the exercises after its colon ("Superset 3 rounds: curls 12 and pushdowns 15", "Superset these:
           // face pulls 3x15, rest 1 min") lost them; its count is the group's sets and what follows is the body.
           // R7-27 (27 Dec 2026): only when what follows reads as exercises (Tom's numbers by a name, or an exercise's name):
           // a cue there ("Superset the next two: go heavy", "Superset 3 rounds: no rest between the two") is no member, and
           // the group takes the next lines, as before R6-9.
           var lab = label && body ? /^([^:]*):\s*(\S.*)$/.exec(body) : null, labSets = 0;
-          if (lab && /[a-z]{3}/i.test(lab[2]) && !ssRestOnly(lab[2]) && !/^(?:rest|break)\b/i.test(lab[2]) && ssMembers(lab[2])) { labSets = planOf(lab[1]).sets; body = lab[2].trim(); label = false; }
-          if (label) { open(restOf(l)); cur.sets = planOf(l).sets; left = size; return; }
+          if (lab && /[a-z]{3}/i.test(lab[2]) && !ssRestOnly(lab[2]) && !/^(?:rest|break)\b/i.test(lab[2]) && ssMembers(lab[2])) { labSets = hSets(lab[1]); body = lab[2].trim(); label = false; }
+          if (label) { open(restOf(l)); cur.sets = hSets(l); left = size; return; }
           var parts = body.split(SS_SPLIT).join(",").split(/\s*(?:,|\+|&|\s\/\s)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
           open(0); cur.sets = labSets;
           // R3-18 (27 Dec 2026): a part that is only the rest ("…, 60 seconds rest.") is the superset's rest, not a card;
