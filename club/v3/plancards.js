@@ -57,18 +57,21 @@
   // 27 Dec 2026 (F17): a clock too ("rest 2:00", "Rest: 1:30", "(2:00 rest)", "2:00 rest"), "90s rest", "60 sec between sets".
   // R8-40 (27 Dec 2026): a number word or "a minute" too ("Take two minutes rest", "Rest a minute between sets").
   // R8-7: a line that starts "Take" and a time, with no rest word ("Take 60 seconds", "Take about 90 seconds") is that rest.
+  // R9-1 (27 Dec 2026): only when nothing but the rest follows the time (a rest word, "between", "before", "after",
+  // "then", "and go again", "to recover", a comma or the end): "Take 10 minutes on the bike to warm up", "Take 2 minutes
+  // to foam roll your quads" and "Take 30 seconds to stretch your hip flexors" are exercises, not rests (TAKE_REST too).
   // Moved out of HMFPlan (it reads nothing of it) so the rest-line test can be shared.
   function restOf(text) {
     var W = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
     text = String(text || "").replace(/\ba\s+minute\s+(?:and|&)\s+a\s+half\b/gi, "90 seconds").replace(/\bhalf\s+a\s+minute\b/gi, "30 seconds")
       .replace(/\b(?:a|one)\s+(minute|min)\b/gi, "1 $1")
       .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\b(?=(?:\s*(?:-|–|to)\s*\w+)?\s*-?\s*(?:secs?|seconds?|mins?|minutes?)\b)/gi, function (w) { return String(W.indexOf(w.toLowerCase()) + 1); });
-    var c = /(?:\brest(?:ing)?|\bbreak)\b[^.;\d]*?(\d{1,2}):([0-5]\d)\b/i.exec(text) || /\b(\d{1,2}):([0-5]\d)\s*(?:of\s+)?(?:rest(?:ing)?|break)\b/i.exec(text) || /^\s*(?:then\s+)?take\s+(?:(?:about|around|approximately|approx\.?|roughly|another)\s+)?(\d{1,2}):([0-5]\d)\b/i.exec(text);
+    var c = /(?:\brest(?:ing)?|\bbreak)\b[^.;\d]*?(\d{1,2}):([0-5]\d)\b/i.exec(text) || /\b(\d{1,2}):([0-5]\d)\s*(?:of\s+)?(?:rest(?:ing)?|break)\b/i.exec(text) || /^\s*(?:then\s+)?take\s+(?:(?:about|around|approximately|approx\.?|roughly|another)\s+)?(\d{1,2}):([0-5]\d)\b(?=\s*(?:(?:of\s+|for\s+)?(?:rest(?:ing)?|break|off|recovery)\b|between\b|before\b|after\b|then\b|and\s+(?:go|repeat|start)\b|to\s+(?:rest|recover|catch)\b|[,.;)!]|$))/i.exec(text);
     if (c) { var cs = parseInt(c[1], 10) * 60 + parseInt(c[2], 10); return cs >= 10 && cs <= 900 ? cs : 0; }
     var m = /(?:\brest(?:ing)?|\bbreak)\b[^.;]*?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s\b|minutes?|mins?|m\b)/i.exec(text)
       || /(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?|m)\s+(?:of\s+)?(?:rest(?:ing)?|break)\b/i.exec(text)
       || /(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\s+between\s+(?:sets|rounds|each)\b/i.exec(text)
-      || /^\s*(?:then\s+)?take\s+(?:(?:about|around|approximately|approx\.?|roughly|another|at\s+least|up\s+to)\s+)?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\b/i.exec(text);
+      || /^\s*(?:then\s+)?take\s+(?:(?:about|around|approximately|approx\.?|roughly|another|at\s+least|up\s+to)\s+)?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\b(?=\s*(?:(?:of\s+|for\s+)?(?:rest(?:ing)?|break|off|recovery)\b|between\b|before\b|after\b|then\b|and\s+(?:go|repeat|start)\b|to\s+(?:rest|recover|catch)\b|[,.;)!]|$))/i.exec(text);
     if (!m) return 0;
     var n = parseFloat(m[1]) * (/^m/i.test(m[2]) ? 60 : 1);
     return n >= 10 && n <= 900 ? Math.round(n) : 0;
@@ -81,7 +84,7 @@
   // exercise: dayStatus, today(), the cards' rests and last exercise, groups(), noteKind, the "no rest times" check, Tom's
   // week view (weekview.js), the workout card (workoutcard.js) and "Logs as" (logas.js, through HMFPlanRest.line), and
   // remind.py's _TAKE_REST (word for word; tools/tests/test-r6-plan-rules.js checks).
-  var TAKE_REST = /^\s*(?:then\s+)?(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|approximately|approx\.?|roughly|another|at\s+least|up\s+to|the\s+same|same)\s+)?(?:(?:\d+(?:[.:]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*(?:-|–|to)\s*(?:\d+(?:[.:]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten))?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|\d{1,2}:[0-5]\d\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i;
+  var TAKE_REST = /^\s*(?:then\s+)?(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|approximately|approx\.?|roughly|another|at\s+least|up\s+to|the\s+same|same)\s+)?(?:(?:\d+(?:[.:]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*(?:-|–|to)\s*(?:\d+(?:[.:]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten))?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b(?=\s*(?:(?:of\s+|for\s+)?(?:rest(?:ing)?|break|off|recovery)\b|between\b|before\b|after\b|then\b|and\s+(?:go|repeat|start)\b|to\s+(?:rest|recover|catch)\b|[,.;)!]|$))|\d{1,2}:[0-5]\d\b(?=\s*(?:(?:of\s+|for\s+)?(?:rest(?:ing)?|break|off|recovery)\b|between\b|before\b|after\b|then\b|and\s+(?:go|repeat|start)\b|to\s+(?:rest|recover|catch)\b|[,.;)!]|$))|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i;
   function restLine(l) {
     return TAKE_REST.test(String(l || "")) ? restOf(l) : 0;
   }
@@ -996,7 +999,15 @@
   // 10 push ups, 20 squats", "Rest, then 3x10 push ups before bed" lost their cards. Sets, reps, rounds and "3x15" count on
   // the whole line again, except after " or " (optional: "Rest day, or 3 rounds of light mobility"); a distance counts in
   // the first clause only, and never a walk's or steps' ("Off. Optional 2 mile walk", "Rest day, walk 10k steps").
-  var REST_LINE = /^(?!(?:(?!\bor\b).)*?\d\s*(?:[x×]\s*\d|sets?\b|reps?\b|rounds?\b))(?!(?:(?!\bor\b)[^,;.])*?\d\s*(?:k|kms?|mi|miles?)\b(?![^,;.]*\b(?:steps?|walk(?:s|ing)?|hike|hiking)\b))(?:(?:full\s+|complete\s+|total\s+)?(?:rest|off|day\s+off|recovery|active\s+recovery|recover)|no\s+(?:training|workouts?|lifting|gym))\b(?!-(?!days?\b)[a-z])(?!\s+(?:pause|run|runs|running|jog|jogging|ride|riding|bike|biking|cycle|cycling|swim|swimming|row|rowing|spin)\b)/i;
+  // R9-3, R9-13 (27 Dec 2026): read by clauses. A line splits into clauses at a comma, ";", ":", a bracket, a full stop
+  // (not a decimal), " - ", "and" or "then". A clause with a count (sets, reps, rounds, "3x10") makes the line a workout,
+  // unless the coach marks it optional ("or", "optional(ly)", "if you …" anywhere before it, or "optional" / "if you …"
+  // in its own clause), or the clause is light recovery (stretching, mobility, yoga, a walk, steps, foam rolling): "Rest
+  // day. Optional: 3x10 push ups if you feel good", "Off - if you want, 2 rounds of 10 push ups", "Rest, 3 sets of 30 sec
+  // stretches", "Off. Mobility 3 x 10 min if you want" rest; "Active recovery, 3x15 band pull aparts", "Recovery, 3
+  // rounds: 10 push ups", "Rest, then 3x10 push ups", "Off day. 3x10 push ups", "Recovery, 5k walk and 3x10 face pulls"
+  // stay workouts. A rest word joined to cardio is a workout too ("Off-day cardio 20 min", "Rest day HIIT").
+  var REST_LINE = /^(?!(?:(?!\b(?:or|optional(?:ly)?|if\s+you)\b).)*?(?:^|[,;:()]|\.(?!\d)|\s[-–]\s|\b(?:and|then)\b)(?:(?![,;:()]|\.(?!\d)|\s[-–]\s|\b(?:and|then|or|optional(?:ly)?|if\s+you|stretch\w*|mobility|yoga|walk\w*|steps?|foam\s+roll\w*)\b).)*?\d\s*(?:[x×]\s*\d|sets?\b|reps?\b|rounds?\b)(?:(?![,;:()]|\.(?!\d)|\s[-–]\s|\b(?:and|then|optional(?:ly)?|if\s+you|stretch\w*|mobility|yoga|walk\w*|steps?|foam\s+roll\w*)\b).)*(?:[,;:()]|\.(?!\d)|\s[-–]\s|\b(?:and|then)\b|$))(?!(?:(?!\bor\b)[^,;.])*?\d\s*(?:k|kms?|mi|miles?)\b(?![^,;.]*\b(?:steps?|walk(?:s|ing)?|hike|hiking)\b))(?:(?:full\s+|complete\s+|total\s+)?(?:rest|off|day\s+off|recovery|active\s+recovery|recover)|no\s+(?:training|workouts?|lifting|gym))\b(?!-(?!days?\b)[a-z])(?!(?:[\s-]+days?)?\s+(?:pause|run|runs|running|jog|jogging|ride|riding|bike|biking|cycle|cycling|swim|swimming|row|rowing|spin|cardio|conditioning|hiit|sprints?|intervals?|tempo)\b)/i;
   function restOnly(lines) {
     var ls = (lines || []).map(function (l) { return String(l || "").trim(); }).filter(Boolean);
     return ls.length >= 1 && ls.length <= 2 && ls.every(function (l) { return REST_LINE.test(l); });
@@ -1135,19 +1146,30 @@
     // nothing follows). A rest line between a group's members is the group's as before (groups()). The whole day's only
     // when it says so ("Rest 90 seconds between all sets", "throughout") or comes before the first exercise. → {rest[i]
     // (seconds, 0 = none given: the default), grp(i) (the group card i is in, or null)}. exerciseList and read.rests use it.
+    // R9-2 (27 Dec 2026): a rest line after the day's last exercise (nothing but warm-up or cool-down cards after it) is the
+    // whole day's when it is the day's only rest line ("Squat 3x5 / Bench 3x8 / RDL 3x10 / Rest 60-90 seconds between
+    // sets": every card 1:00); with other rest lines the coach is giving each exercise its own, and it stays the last
+    // card's. "For everything", "for all", "each exercise", "between exercises" make it the day's anywhere. Looking for
+    // the card above skips a warm-up or cool-down and a card with no sets or reps ("Warm up / Rest 2 min between sets /
+    // Squat 3x5": before the first exercise, so the day's); those cards never take the day's rest themselves. Cards with
+    // their own rest keep it. restCheck (Send's "without rest times?") reads the same attachments. → also {day}.
     function cardRests(gp) {
-      var lines = gp.lines, kind = gp.kind, info = gp.info, day = 0, own = {}, after = [], rest = [], none = [];
+      var lines = gp.lines, kind = gp.kind, info = gp.info, day = 0, own = {}, after = [], rest = [], none = [], alone = [];
       function grp(j) { var x = info[j]; return x && (x.g.size >= 2 || x.g.block) ? x : null; }
       function card(j) { return !kind[j] && !restLine(lines[j]); }
-      lines.forEach(function (l, j) {
-        if (kind[j] === "brest" || grp(j) || !restLine(l)) return;
-        var r = restLine(l), k = j - 1;
-        while (k >= 0 && !card(k)) k--;
-        if (k < 0 || /\b(?:all|every)\s+(?:the\s+|your\s+)?(?:sets?|exercises?|rounds?|movements?|lifts?)\b|\bthroughout\b|\b(?:whole|entire)\s+(?:workout|session|day)\b/i.test(l)) { day = r; return; }
+      function warm(j) { return !grp(j) && /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i.test(lineParts(noLinks(lines[j])).line); }
+      function bare(j) { if (grp(j)) return false; var p = planOf(lineParts(noLinks(lines[j])).line); return warm(j) || !(p.sets || p.plan); }
+      lines.forEach(function (l, j) { if (kind[j] !== "brest" && !grp(j) && restLine(l)) alone.push(j); });
+      alone.forEach(function (j) {
+        var l = lines[j], r = restLine(l), k = j - 1, q = j + 1;
+        while (k >= 0 && (!card(k) || bare(k))) k--;
+        while (q < lines.length && (!card(q) || warm(q))) q++;
+        if (k < 0 || /\b(?:all|every)\s+(?:the\s+|your\s+)?(?:sets?|exercises?|rounds?|movements?|lifts?)\b|\bthroughout\b|\b(?:whole|entire)\s+(?:workout|session|day)\b|\bfor\s+(?:everything|all)\b|\beach\s+(?:exercise|movement|lift)\b|\bbetween\s+(?:the\s+)?(?:exercises|movements|lifts)\b/i.test(l)) { day = r; return; }
+        if (q >= lines.length && alone.length === 1) day = r;  // R9-2: the day's one rest line, after its last exercise
         var x = grp(k);
         if (x) {
           if (x.g.block) return;
-          for (var q = j + 1; q < lines.length; q++) if (info[q] && info[q].g === x.g) return;  // between its members: groups() has it
+          for (var q2 = j + 1; q2 < lines.length; q2++) if (info[q2] && info[q2].g === x.g) return;  // between its members: groups() has it
           after.push([x.g, r]); return;
         }
         if (!restOf(lineParts(noLinks(lines[k])).line)) own[k] = r;
@@ -1155,7 +1177,7 @@
       lines.forEach(function (l, i) {
         var ss = grp(i), ga = 0;
         if (ss && !ss.g.block) after.forEach(function (a) { if (a[0] === ss.g) ga = a[1]; });
-        rest[i] = ss ? (ss.g.block ? ss.g.rest : ga || ss.g.rest || day) : own[i] || day;
+        rest[i] = ss ? (ss.g.block ? ss.g.rest : ga || ss.g.rest || day) : own[i] || (warm(i) ? 0 : day);
         // R8-24 (27 Dec 2026): a run, ride, swim, row or walk on its own ("Easy run 30 min", "Run 5k easy", "Bike 20 min zone
         // 2") is one go, with no rest timer after it; intervals with sets ("Run 4 x 400m, rest 90 sec") keep theirs.
         var c = lineParts(noLinks(l)).line;
@@ -1163,7 +1185,7 @@
         none[i] = !ss && !kind[i] && !!cw && (/\d\s*-?\s*(?:k|km|kms|mi|miles?|m|metres?|meters?|min|mins|minutes?|hours?|hrs?)\b/i.test(cw[1]) ||
           !cw[1].replace(/\b(?:easy|steady|light|slow|brisk|zone\s*\d|pace|conversational|today|outside|outdoors)\b|[^a-z]/gi, "")) && !planOf(c).sets && !restOf(c);
       });
-      return { rest: rest, grp: grp, none: none };
+      return { rest: rest, grp: grp, none: none, day: day };
     }
     function dayPlanned(d) { var gp = layout(d.lines || []); return daySends(gp.lines.filter(function (_, j) { return !gp.kind[j]; }).length, d.dow >= 0 || d.num ? d.name : "", d.sub || "", !!(d.lines && d.lines.restDay)); }
     function training(title, p, preview) {
@@ -1446,6 +1468,13 @@
       if (/^warm[\s-]?up$|^cool[\s-]?down$|^finisher$/i.test(nm) && rest) {  // "Warm up, 2x10 scap pull ups, …" → "Warm up: scap pull ups"
         var what = rest.split(/[,.]\s/)[0].replace(PRESCRIPTION, "").trim();
         if (what) nm += ": " + what.charAt(0).toLowerCase() + what.slice(1);
+      }
+      // R9-3 (27 Dec 2026): a rest-word line that is a workout ("Active recovery, 3x15 band pull aparts", "Off day. 3x10 push
+      // ups") is named by its exercise after the comma or stop, not "Active recovery" (left as is when that part starts with
+      // a number: "Recovery, 3 rounds: 10 push ups").
+      if (rest && /^(?:full\s+|complete\s+|total\s+)?(?:active\s+)?(?:rest|off|recovery|recover)(?:[\s-]+day)?$/i.test(nm)) {
+        var ex2 = exName(rest);
+        if (/^[a-z]/i.test(ex2) && /[a-z]{3}/i.test(ex2)) return ex2;
       }
       return nm.charAt(0).toUpperCase() + nm.slice(1);
     }
@@ -3416,10 +3445,27 @@
     var HEAD_WORD = /\b(?:day|session|workout|training|intensive|focus|mobility|recovery|strength|hypertrophy|hiit|conditioning|upper|lower|full\s+body|practice|skills?|burnout|finisher|week|program|routine|deload|endurance|cardio|basics|circuits?)\b/i;
     var DAY_WORD = /^\s*(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday|tues|thurs)\b/i;
     var LEAD_VERB = /^\s*(?:begin|start|warm|cool|run|do|hit|go|next|then|finish|practice|work|now|from|lastly|finally|burn|take|hold|repeat|rest|grab|set|stand|sit|lie|lay|place|put|use|walk|jog|bounce|reach|swing|flap|roll|lift|shift)\b/i;
+    // R9-31 (27 Dec 2026): "Rest as needed", "Rest when ready", "Rest as long as you need between sets": a rest with no time
+    // and nothing else is a rest note (no tick, no timer of its own; the card above keeps its rest). Not "Rest-pause …".
+    var REST_NOTE = /^\s*(?:then\s+)?rest\b(?![-\s]*pause)(?:[\s,]+(?:as|when|until|till|if|between|after|before|fully|completely|properly|well|up|you|need(?:ed)?|required|ready|recovered|long|much|necessary|is|it|each|every|sets?|rounds?|exercises?|movements?|the|your|a|an|and|then|to|for|of|feel|good|again|enough|in|there)\b)*[\s.!]*$/i;
+    // R9-13 (27 Dec 2026): a coaching cue with no numbers ("If your shoulder pinches on bench, switch to dumbbells and tell
+    // me.", "Make sure you brace hard on every rep.", "Don't go to failure on squats this week.", "Keep the weight light on
+    // these.") is a note, not an exercise card. A line with a count stays a card ("Keep a neutral spine on deadlifts 3x5").
+    var CUE_START = /^\s*(?:if|when|whenever|make\s+sure|be\s+sure|don'?t|do\s+not|never|keep|try\s+to|avoid|focus\s+on)\b/i;
     // R7-28 (27 Dec 2026): a line that starts "Take" is a rest line only when the rest itself follows ("Take 90 seconds
     // rest", "Take a 2 minute break", "Take a few minutes to catch your breath"), never "Take a 16kg kettlebell and do 20
     // swings, rest 60 seconds" (an exercise; its rest was the whole day's). The same test wherever a rest line is told
     // apart from an exercise (dayStatus, today(), the cards' rest and last exercise, groups(), the report).
+    // R9-13 (27 Dec 2026): under a rest heading ("Sunday: Rest"), a line is a note (the day stays a rest day, on the page and
+    // in the reminder alike) when it prescribes nothing (no sets, reps, hold, time, distance or interval: "Eat well and
+    // sleep", "Nothing today", "Get 8k steps in", "Sleep in"), is about sleep, food or water ("Hydrate and sleep 8 hours."),
+    // or is an optional walk ("Go for a walk if you like", "Walk 30 min if you feel like it"). "Foam roll 10 minutes",
+    // "Stretch for 10 minutes if you're sore" and "Cat cow 2x10" there are still cards. remind.py rest_day_note, word for word.
+    var REST_DAY_LIFE = /\b(?:sleep|nap|eat|meals?|food|nutrition|protein|hydrat\w*|drink|water|relax|chill|nothing|take\s+it\s+easy)\b/i;
+    var REST_DAY_WALK = /\b(?:walk\w*|steps?|stroll\w*)\b[^.]*\b(?:if\s+you|optional(?:ly)?|feel\s+like)\b|\b(?:if\s+you|optional(?:ly)?)\b[^.]*\b(?:walk\w*|steps?|stroll\w*)\b/i;
+    var PRESC_TIME = /\d\s*-?\s*(?:seconds?|secs?|s|minutes?|mins?|hours?|hrs?)\b|\d\s*(?:k|km|kms|mi|miles?|m|metres?|meters?|yds?|yards?)\b(?![^,;.]*\bsteps?\b)/i;
+    function prescribes(s) { var p = planOf(s); return !!(p.sets || p.plan || PRESC_TIME.test(s) || ivOf(s)); }
+    function restDayNote(l) { var s = String(l || "").trim(); return !prescribes(s) || REST_DAY_LIFE.test(s) || REST_DAY_WALK.test(s); }
     function noteKind(l, first) {
       var s = String(l || "").trim(), p;
       if (!s.replace(/[^a-z0-9]/gi, "")) return "note";
@@ -3428,12 +3474,14 @@
       // A rest on its own ("Rest 60 seconds", "60 second rest", "Take 2 minutes rest"): its own kind (no tick, as before).
       if (restOf(s) && !p.plan && !p.sets && !s.replace(/\b(?:take|then|and|a|an|the|for|of|full|rest(?:ing)?|break|between|each|sets?|rounds?|exercises?|seconds?|secs?|minutes?|mins?)\b|[^a-z]/gi, "")) return "rest";
       if (p.plan || p.sets || restOf(s) || (typeof ivOf === "function" && ivOf(s))) return restLine(s) && !p.sets ? "rest" : "";  // Tom's numbers: an exercise
-      if (/^\s*(?:then\s+)?(?:take|rest)\b.*\b(?:breath|rest|break|recover)/i.test(s) && s.length <= 90) return "rest";  // "Take a few minutes to catch your breath"
+      if (/^\s*(?:then\s+)?(?:take|rest)\b.*\b(?:breath|rest|break|recover)/i.test(s) && s.length <= 90 || REST_NOTE.test(s)) return "rest";  // "Take a few minutes to catch your breath", R9-31
       if (GREET.test(s) || /[!?][\s"”')\]]*$/.test(s)) return "note";
+      if (CUE_START.test(s) && !/\d/.test(s)) return "note";  // R9-13
       var words = s.replace(/[^A-Za-z0-9' ]+/g, " ").trim().split(/\s+/).length, plain = !/\d/.test(s) && !knownEx(s) && !LEAD_VERB.test(s);
       // R8-48 (27 Dec 2026): "Tomorrow we go heavy again", "Today you rest up": a short sentence about the day is a note too
-      // (three words or more; remind.py's _note_line reads every rule here the same way).
-      if (STORY.test(s) && (s.length > 30 || /^\s*(?:today|tomorrow)\b/i.test(s) && words >= 3)) return "note";
+      // (three words or more; remind.py's _note_line reads every rule here the same way). R9-4: only with no numbers and no
+      // lead verb ("Today finish with 100 burpees" is an exercise).
+      if (STORY.test(s) && (s.length > 30 || plain && /^\s*(?:today|tomorrow)\b/i.test(s) && words >= 3)) return "note";
       if (first && plain && s.length <= 70 && words <= 10 && !/:\s*$/.test(s) && (HEAD_WORD.test(s) || DAY_WORD.test(s) || /\s[-–]\s/.test(s))) return "title";
       if (plain && s.length <= 40 && words <= 5 && (HEAD_WORD.test(s) || DAY_WORD.test(s))) return "head";
       if (s.length <= 90 && (/:\s*$/.test(s) || (/\b(?:are|include|will\s+be)\s*$/i.test(s) && !/[.,;]/.test(s)))) return "head";
@@ -3493,7 +3541,7 @@
         if (!notes) return;
         if (steps && !brk(i) && !/\d/.test(l) && !knownEx(l) && !(typeof ivOf === "function" && ivOf(l))) { kind[i] = "note"; return; }  // the steps under "The 8 steps of pull ups are"
         steps = false;
-        kind[i] = noteKind(l, i === 0) || (raw.restDay || raw.restHead && typeof REST_LINE !== "undefined" && REST_LINE.test(String(l).trim()) ? "note" : "");  // R5-17, R8-48
+        kind[i] = noteKind(l, i === 0) || (raw.restDay || raw.restHead && typeof REST_LINE !== "undefined" && (REST_LINE.test(String(l).trim()) || restDayNote(l)) ? "note" : "");  // R5-17, R8-48, R9-13
         // R6-10 (27 Dec 2026): in the note before the first day, a long line of prose (more than 12 words) with no sets
         // ("Week 1, strength base. Keep 1-2 reps in the tank on everything this week…") is a note, though it holds a range:
         // it was a tickable "Week 1" exercise with its own Send. A line there with Tom's sets is still an exercise.
@@ -3644,23 +3692,31 @@
       } catch (e) {}
     }
     // Exercises with sets but no rest, for Tom's "send without rest times?" check. None if a line of its own sets a rest.
+    // R9-2 (27 Dec 2026): a rest line covers the cards cardRests gives it (the card or superset above it, or the whole day),
+    // day by day, as the client's cards read it; any other exercise with Tom's sets and no rest is listed (it was "any rest
+    // line anywhere: nothing to ask"). With several days, a superset or circuit is named with its day.
     function restCheck(text) {
-      var all = planLines(text), keep = [], raw0;
-      all.forEach(function (l, i) { if (!dayLine(l)) keep.push(i); });
-      raw0 = keep.map(function (i) { return all[i]; });
-      if (all.brk) { var b0 = {}; Object.defineProperty(raw0, "brk", { value: b0, writable: true, configurable: true }); keep.forEach(function (i, k) { if (all.brk[i]) b0[k] = 1; }); }  // R1-1
-      var gp = layout(raw0), lines = gp.lines;
-      if (lines.some(function (l, i) { return !gp.info[i] && gp.kind[i] !== "brest" && restLine(l); })) return [];
-      var out = [];
-      lines.forEach(function (l, i) {
-        if (gp.kind[i]) return;  // Tom's notes and a block's header (27 Dec 2026)
-        var g = gp.info[i] && (gp.info[i].g.size >= 2 || gp.info[i].g.block) ? gp.info[i] : null;
-        if (g && g.g.block) { if (g.pos === g.g.size && !g.g.rest && !g.g.norest && !g.g.iv) out.push("Circuit " + g.g.id); return; }  // F14: its rest between rounds
-        if (g) { if (g.pos === g.g.size && !g.g.rest) out.push("Superset " + g.g.id); return; }  // one rest, after its last exercise
-        if (/\d+\s*[x×]\s*\d+|\d+\s+sets?\b/i.test(l) && !restOf(l)) out.push(l);
+      var days = planDays(text), segs = [], out = [];
+      if (days.length) days.forEach(function (d) { if (!(d.lines && d.lines.restDay)) segs.push({ name: d.dow >= 0 || d.num ? d.name : "", lines: d.lines }); });
+      else {
+        var all = planLines(text), keep = [], raw0;
+        all.forEach(function (l, i) { if (!dayLine(l)) keep.push(i); });
+        raw0 = keep.map(function (i) { return all[i]; });
+        if (all.brk) { var b0 = {}; Object.defineProperty(raw0, "brk", { value: b0, writable: true, configurable: true }); keep.forEach(function (i, k) { if (all.brk[i]) b0[k] = 1; }); }  // R1-1
+        segs.push({ name: "", lines: raw0 });
+      }
+      segs.forEach(function (sg) {
+        var gp = layout(sg.lines), lines = gp.lines, cr = cardRests(gp), tag = segs.length > 1 && sg.name ? " (" + sg.name + ")" : "";
+        lines.forEach(function (l, i) {
+          if (gp.kind[i] || restLine(l)) return;  // Tom's notes, a block's header, rest lines (27 Dec 2026)
+          var g = gp.info[i] && (gp.info[i].g.size >= 2 || gp.info[i].g.block) ? gp.info[i] : null;
+          if (g && g.g.block) { if (g.pos === g.g.size && !g.g.rest && !g.g.norest && !g.g.iv && !cr.day) out.push("Circuit " + g.g.id + tag); return; }  // F14: its rest between rounds
+          if (g) { if (g.pos === g.g.size && !cr.rest[i]) out.push("Superset " + g.g.id + tag); return; }  // one rest, after its last exercise
+          if (/\d+\s*[x×]\s*\d+|\d+\s+sets?\b/i.test(l) && !restOf(lineParts(noLinks(l)).line) && !cr.rest[i] && !cr.none[i]) out.push(l);
+        });
       });
       return out.map(function (l) {
-        if (/^(?:Superset|Circuit) [A-H]$/.test(l)) return l;
+        if (/^(?:Superset|Circuit) [A-H](?: \(|$)/.test(l)) return l;
         var line = l.replace(LEAD, ""), cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line.slice(0, 50);
         return first.charAt(0).toUpperCase() + first.slice(1);
       });
