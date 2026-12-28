@@ -1117,6 +1117,16 @@
   var NOTE_FILL = "(?:(?:were|was|are|is|kept|keeps|keep|still|started|starting|a\\s+bit|a\\s+little|slightly|just|both)\\s+)*";
   var NOTE_RIB = new RegExp("^[\\s-]+" + NOTE_FILL + "(?:flar(?:e|ed|es|ing)\\b(?![\\s-]*ups?\\b)|cage\\s+(?:(?:stayed|stays|stay|staying|was|is|kept)\\s+)?(?:down|tucked|in)\\b)", "i");
   var NOTE_KNEE = new RegExp("^[\\s-]+" + NOTE_FILL + "cav(?:e|ed|es|ing)\\b", "i");
+  // R17-12 (28 Dec 2026): more of Tom's form cues, each for its own body part only: hips that dropped, sagged, dipped,
+  // shifted or hiked, a (lower) back that rounded or sagged, elbows that flared ("Hips dropped on the left side", "Lower back
+  // rounded on the last rep", "Elbows flared on the last set"). A hurt word or a contrast after it still counts, as above.
+  var NOTE_HIPCUE = new RegExp("^[\\s-]+" + NOTE_FILL + "(?:dropp(?:ed|ing)|drops?|dipp(?:ed|ing)|dips?|sag(?:ged|ging|s)?|shift(?:ed|ing|s)?|hik(?:ed|ing|es?))\\b", "i");
+  // The back only with the rep or set it happened on ("on the last rep", "at the bottom"): a bare "my lower back rounded" still
+  // counts (R14-5), as a missed back problem is worse than an extra look.
+  var NOTE_BACKCUE = new RegExp("^[\\s-]+" + NOTE_FILL + "(?:round(?:ed|ing|s)?|sag(?:ged|ging|s)?)(?=\\s+(?:a\\s+(?:bit|little)\\s+)?(?:on|at|in|during|by|toward|towards|near)\\s+(?:the\\s+|my\\s+)?(?:last|final|first|second|third|end|bottom|top|reps?|sets?|\\d))", "i");
+  var NOTE_ELBOWCUE = new RegExp("^[\\s-]+" + NOTE_FILL + "flar(?:e|ed|es|ing)\\b(?![\\s-]*ups?\\b)", "i");
+  // R17-16: a click, pop or crack is no hurt word in a clause the client closes with "but no pain" ("Knee clicked a bit but no pain").
+  var NOTE_WEAK = /\b(?:click(?:ed|ing|s|y)?|popp(?:ed|ing)|pops?|crack(?:ed|ing|s)?)\b/gi;
   var NOTE_BUT = /\b(?:but|until|till|then|except|still|though|although|at\s+first|after\s+that|later|now|not|sore|tight|tender|stiff|achy|off|weird|gave\s+out|grind\w*|unstable|cranky|bruis\w*|locked|wonky|funny|iffy|unsure)\b/i;
   var NOTE_NONE = /\b(?:(?:no|zero|without)\s+(?:\w+\s+)?(?:pain|discomfort|issues?|problems?)(?:\s+(?:in|on|with|from|at)\s+(?:(?:my|the|either|both|left|right)\s+)*\w+)?|pain[\s-]*free|(?:didn'?t|did\s+not|doesn'?t|does\s+not|don'?t|wasn'?t|was\s+not)\s+hurt)\b/gi;
   // Luke, 28 Dec 2026 ("No, only real pain"): soreness in muscles or from a workout is normal training soreness, not pain
@@ -1129,13 +1139,29 @@
     // R16-1: a match that also names a joint / body part, a hurt word or a contrast ("legs fine but my knee is sore") stays.
     var bodyRe = new RegExp(NOTE_BODY.source, "i");
     t = t.replace(NOTE_DOMS, function (m) { return bodyRe.test(m) || NOTE_HURT.test(m) || /\b(?:but|until|till|then|except|still|though|although|later|now|not)\b/i.test(m) ? m : " "; });  // training soreness is not pain (above)
-    if (!NOTE_BUT.test(t)) t = t.replace(NOTE_NONE, " ");  // R15-10: "Shoulder felt good, no pain"
+    // R15-10: "Shoulder felt good, no pain". R17-16 (28 Dec 2026): each "no pain" goes unless a contrast comes AFTER it in its
+    // sentence ("No pain at first but then my knee ached" stays); one closing a clause with "but" ("Felt heavy but no pain")
+    // goes too, and takes that clause with it when the clause has only a click or pop and no hurt or contrast word.
+    t = t.split(/([.!;\n])/).map(function (seg) {
+      var cut = -1;
+      seg = seg.replace(NOTE_NONE, function (m, off, all) {
+        if (NOTE_BUT.test(all.slice(off + m.length))) return m;
+        var pre = all.slice(0, off), pb = /,?\s*\bbut\s+$/i.exec(pre);
+        if (pb && cut < 0) { var c = pre.slice(0, pb.index); if (!NOTE_HURT.test(c.replace(NOTE_WEAK, " ")) && !NOTE_BUT.test(c)) cut = off; }
+        return new Array(m.length + 1).join(" ");
+      });
+      return cut >= 0 ? new Array(cut + 1).join(" ") + seg.slice(cut) : seg;
+    }).join("");
     if (NOTE_HURT.test(t)) return true;
     var re = new RegExp(NOTE_BODY.source, "gi"), at = new RegExp("^(?:" + NOTE_BODY.source + ")", "i"), m;
     while ((m = re.exec(t))) {
       var rest = t.slice(m.index + m[0].length), ok = null, j;
       if (/^ribs?$/i.test(m[0])) ok = NOTE_RIB.exec(rest);
       else if (/^knees?$/i.test(m[0])) ok = NOTE_KNEE.exec(rest);
+      else if (/^hips?$/i.test(m[0])) ok = NOTE_HIPCUE.exec(rest);  // R17-12
+      else if (/back$/i.test(m[0])) ok = NOTE_BACKCUE.exec(rest);
+      else if (/^back\s+rounded$/i.test(m[0])) ok = { index: 0, 0: "" };
+      else if (/^elbows?$/i.test(m[0])) ok = NOTE_ELBOWCUE.exec(rest);
       if (!ok) {  // "Knees and hips felt good": skip the other body parts sharing the "felt good"
         var run = rest, k;
         while ((k = /^\s*(?:,|and|&|\/)\s*(?:(?:my|the|both|left|right)\s+)*/i.exec(run)) && at.test(run.slice(k[0].length))) run = run.slice(k[0].length + at.exec(run.slice(k[0].length))[0].length);
