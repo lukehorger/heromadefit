@@ -3209,6 +3209,10 @@
           // the group takes the next lines, as before R6-9.
           var lab = label && body ? /^([^:]*):\s*(\S.*)$/.exec(body) : null, labSets = 0;
           if (lab && /[a-z]{3}/i.test(lab[2]) && !ssRestOnly(lab[2]) && !/^(?:rest|break)\b/i.test(lab[2]) && ssMembers(lab[2])) { labSets = hSets(lab[1]); body = lab[2].trim(); label = false; }
+          // R8-32 (27 Dec 2026): a cue after "Superset:" or "Superset -" ("keep it tight", "no rest between", "go straight from
+          // one to the other") is no member either: no numbers, no exercise; the group takes the next lines.
+          var l2 = l.replace(SS_LEAD, ""), sep = /[:\-\u2013]$/.test(l2.slice(0, l2.length - hd[2].length).trim());
+          if (!label && sep && !/\d/.test(body) && !ssMembers(body) && (ssCue(body) || /^(?:no|go|minimal|little|keep|back[\s-]+to[\s-]+back|straight|alternate|focus|slow|fast|quick|easy|heavy|light|don'?t|do\s+not)\b/i.test(body))) label = true;
           if (label) { open(restOf(l)); cur.sets = hSets(l); left = size; return; }
           var parts = body.split(SS_SPLIT).join(",").split(/\s*(?:,|\+|&|\s\/\s)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
           open(0); cur.sets = labSets;
