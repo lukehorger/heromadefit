@@ -2926,9 +2926,13 @@
       // R5-4 (27 Dec 2026): a cue after "and" / "with" is how to do the first exercise, not a partner: "squats 3x10 and hold
       // the bottom for 5 seconds", "pull ups 3x8 with wide grip for 3 sets", "and slow negatives for 3 sets", "and stretch
       // your lats for 30 seconds". ("Hold a plank for 30 seconds" and "wide grip pull ups 3x8" are still exercises.)
+      // R6-17 (27 Dec 2026): a cue word that starts an exercise with its own sets is a partner, not a cue: "with pause squats
+      // 3x8", "tempo push ups 3x12", "squeeze press 3x12", "slow negative pull ups 3x5", "focus pads 3 rounds", "stretch band
+      // pull aparts 3x15". A count after "for" stays the cue's ("slow negatives for 3 sets", "wide grip for 3 sets").
+      function ssOwnSets(t) { var m = /(\bfor\s+)?\b\d+\s*(?:[x×]\s*\d|(?:sets?|rounds?)\b)/i.exec(String(t)); return !!m && !m[1]; }
       function ssCue(t) {
         t = String(t).trim();
-        if (/^(?:hold\s+(?:the|it|them|each|at|for|your|still)\b|keep|pause|squeeze|stay|slow(?:ly)?|stretch|focus|control(?:led)?|tempo|breathe|brace|try|make\s+sure)\b/i.test(t)) return true;
+        if (/^(?:hold\s+(?:the|it|them|each|at|for|your|still)\b|keep|pause|squeeze|stay|slow(?:ly)?|stretch|focus|control(?:led)?|tempo|breathe|brace|try|make\s+sure)\b/i.test(t)) return !ssOwnSets(t);
         return /^(?:(?:wide|narrow|close|neutral|overhand|underhand|mixed|grip|stance|negatives?|tempo|paused?|reps?|slow|controlled)\s*)+$/i.test(stripRx(t));
       }
       function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0, sets: 0 }; }
