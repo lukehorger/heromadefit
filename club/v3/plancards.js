@@ -1654,7 +1654,13 @@
       // never takes the first half of a range ("10-15 seconds" is a range of seconds, not 10 reps).
       var PLAN_NU = "(?!\\s*(?:seconds?|secs?|s|minutes?|mins?|hours?|hrs?|metres?|meters?|m|km|kms|kilometres?|kilometers?|yards?|yds?|miles?|mi|cal|cals|calories|kcals?|arms?|legs?)\\b)";
       // 27 Dec 2026: "3 sets x 45 sec" too (it logged 45 reps); "3 x 45 sec", "3 × 45 s", "3x45secs" were already timed.
-      if ((m = new RegExp("(\\d+)\\s*(?:(?:sets?|rounds?)\\s*)?[x×]\\s*" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {          // 3x8, 3x6-8, 3x30 sec
+      // R8-20 (27 Dec 2026): the time first, then the sets: "Plank 45 sec x 3", "Plank 1 min x 3", "Wall sit 60 seconds x 3",
+      // "Side plank 30s x 2 each side" (3 timed sets, not 1 set of 3 reps), and "Dead hang max hold x 2" (2 timed sets).
+      if ((m = new RegExp("(\\d+(?:\\.\\d+)?)\\s*-?\\s*" + PLAN_TU + "\\s*[x×]\\s*(\\d+)\\b(?!\\s*-?\\s*(?:seconds?|secs?|s|minutes?|mins?)\\b)", "i").exec(s))) {
+        sets = +m[3]; reps = m[1]; unit = m[2]; at = m.index; end = m.index + m[0].length;
+      } else if ((m = /\bmax(?:imum)?\s+(?:time|hold)\s*[x×]\s*(\d+)\b/i.exec(s))) {
+        sets = +m[1]; unit = "s"; at = m.index; end = m.index + m[0].length;
+      } else if ((m = new RegExp("(\\d+)\\s*(?:(?:sets?|rounds?)\\s*)?[x×]\\s*" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {          // 3x8, 3x6-8, 3x30 sec
         sets = +m[1]; reps = m[2]; unit = m[3] || ""; at = m.index; end = m.index + m[0].length;
       } else if ((m = /(\d+)\s+(?:sets?|rounds?)\s+of\b/i.exec(s))) {                                               // 3 sets / rounds of …
         sets = +m[1]; at = m.index; end = m.index + m[0].length;
@@ -1717,6 +1723,7 @@
           break;
         }
       }
+      if (!reps && !unit && /\bmax(?:imum)?\s+(?:time|hold)\b|\bhold\s+(?:it\s+)?(?:for\s+)?(?:as\s+long\s+as\s+(?:you\s+can|possible)|max(?:imum)?\s+time)\b/i.test(s)) unit = "s";  // R8-20: "Dead hang for max time, 2 sets": timed sets, no target
       var timed = !!unit;
       if (timed && /^m/i.test(unit)) reps = reps.split(/\s*[-–]\s*/).map(function (x) { return String(Math.round(parseFloat(x) * 60)); }).join("-");
       reps = reps.replace(/\s+/g, "");
