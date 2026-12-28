@@ -2207,6 +2207,9 @@
       // words anywhere in the line: "Standing barbell overhead press, 2-3 warm up sets working up to a 5x5" stays a 5x5.
       if (more.rounds || noFlags(name || exName(line)) || WARMUP.test(String(line || "").replace(/^[A-H]\d\s+/, ""))) { ex.plan = ""; ex.planSets = 0; }
       ex.amrap = amrapOf(line, pl.end);  // 27 Dec 2026: AMRAP sets are never above/below plan
+      // R12-15 (28 Dec 2026): a line that declares warm-up sets ("2-3 warm up sets working up to a 5x5"): rows logged past
+      // the planned sets are warm-ups first, so the working sets are judged (rangeFlags), not the warm-ups.
+      if (/\b\d+(?:\s*[-–]\s*\d+)?\s+warm[\s-]?up\s+sets?\b|\bwarm[\s-]?up\s+sets?\b|\bwork(?:ing)?\s+up\s+to\b/i.test(untag(line))) ex.warm = 1; else delete ex.warm;
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
@@ -2255,7 +2258,7 @@
         if (!prior.scored) return null;
         // R8-26 (27 Dec 2026): no "New PR" toast, badge or report 🏆 while this exercise is below Tom's plan: Tom's report
         // card and both Progress tiles count none then (D48, isPr), so the client was congratulated on a PR nobody counted.
-        if (rangeFlags({ plan: ex.plan, planSets: ex.planSets, amrap: ex.amrap, kind: ex.kind, easy: ex.easy, sets: rows }).below) return null;
+        if (rangeFlags({ plan: ex.plan, planSets: ex.planSets, amrap: ex.amrap, kind: ex.kind, easy: ex.easy, warm: ex.warm, sets: rows }).below) return null;
         // R9-39 (27 Dec 2026): Tom's "25lb" shown as 11.5 kg, or "14kg" as 31 lb, done again exactly, is no PR.
         // R10-33 (27 Dec 2026): only across units. In the unit of the best so far, any higher score is a PR (350 → 355 lb, 170 →
         // 172.5 kg: R9-39's 1.5% margin hid them). In the other unit, the best's weight is converted and rounded as the grid
@@ -2778,7 +2781,10 @@
       if (!pl.plan) return null;
       var reps = plainNums(d);
       if (!reps.length) return null;
-      var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, du: pl.du, easy: EASY_CARDIO.test(nm) ? 1 : 0, sets: reps.map(function (n) { return { r: String(n) }; }) });
+      // R12-15 (28 Dec 2026): a line that declares warm-up sets: its warm-up rows by their weights (setList), as rangeFlags.
+      var warm = /\b\d+(?:\s*[-–]\s*\d+)?\s+warm[\s-]?up\s+sets?\b|\bwarm[\s-]?up\s+sets?\b|\bwork(?:ing)?\s+up\s+to\b/i.test(nm) ? 1 : 0, wl = warm ? setList(d) : [];
+      var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, du: pl.du, easy: EASY_CARDIO.test(nm) ? 1 : 0, warm: warm,
+        sets: reps.map(function (n, j) { return { r: String(n), w: wl.length === reps.length ? String(wl[j].w || "") : "" }; }) });
       return { above: f.above || "", below: f.below || "" };
     }
     function rangeFlags(ex) {
@@ -2787,8 +2793,21 @@
       // Only Tom's planned sets count (Luke, 26 Dec 2026): "2x20 with the bar, then a max set at 95" read the max set of 9
       // as "Below plan: did 9, plan 20". Extra sets (a max set, a bonus set) are never above or below plan; nor is a
       // planned last set written as AMRAP ("3x10, last set AMRAP": the first 2 count).
-      var nPlan = ex.planSets > 0 ? ex.planSets - (ex.amrap === "last" ? 1 : 0) : 0;
-      var vals = (ex.planSets > 0 ? (ex.sets || []).slice(0, nPlan) : (ex.sets || [])).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
+      var nPlan = ex.planSets > 0 ? ex.planSets - (ex.amrap === "last" ? 1 : 0) : 0, rows0 = ex.sets || [];
+      // R12-15 (28 Dec 2026): a line that declares warm-up sets (ex.warm), logged with more rows than its planned sets: the
+      // leading rows lighter than the heaviest logged weight are warm-ups and aren't judged ("45 lb × 5; 55 lb × 3; 75 lb ×
+      // 5, 5, 5, 5, 5" on a 5x5 read "Below plan: did 3"); with no weights logged, the last planned-sets rows are the work.
+      if (ex.warm && ex.planSets > 0) {
+        var wl = 0, filled = rows0.filter(function (r) { return parseFloat(String(r.r || "").trim()) > 0; }).map(function (r) {
+          var w = parseFloat(String(r.w || "").trim()); if (w > 0) wl = r.u === "kg" ? w * 2.2046 : w; return { r: r.r, lw: wl }; });  // an empty weight box: the weight above
+        if (filled.length > ex.planSets) {
+          var wTop = Math.max.apply(null, filled.map(function (r) { return r.lw; }));
+          if (wTop > 0) while (filled.length > ex.planSets && filled[0].lw < wTop) filled.shift();
+          else filled = filled.slice(filled.length - ex.planSets);
+          rows0 = filled;
+        }
+      }
+      var vals = (ex.planSets > 0 ? rows0.slice(0, nPlan) : rows0).map(function (r) { return parseFloat(String(r.r || "").trim()); }).filter(function (n) { return n > 0; });
       if (!bounds.length || !vals.length) return {};
       var top = Math.max.apply(null, bounds), bottom = Math.min.apply(null, bounds), plan = ex.plan.replace(/-/g, "–") + (ex.kind === "min" ? " min" : ex.kind === "dist" ? " " + (ex.du || "m") : /^(?:m|km|mi|yd|cal)$/.test(ex.kind || "") ? " " + ex.kind : ex.kind ? " sec" : " reps");
       function span(list) { var hi = Math.max.apply(null, list), lo = Math.min.apply(null, list); return "did " + (lo === hi ? hi : lo + "–" + hi) + ", plan " + plan; }

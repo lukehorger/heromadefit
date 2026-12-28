@@ -155,6 +155,18 @@
     });
     return out.length ? out : null;
   }
+  // R12-15 (28 Dec 2026): a line that declares warm-up sets ("2 warm up sets", "2-3 warm-up sets", "working up to a 5x5"), as
+  // plancards.js exerciseLog marks its card (ex.warm).
+  var WARM_DECL = /\b\d+(?:\s*[-–]\s*\d+)?\s+warm[\s-]?up\s+sets?\b|\bwarm[\s-]?up\s+sets?\b|\bwork(?:ing)?\s+up\s+to\b/i;
+  // perSet's sets with the warm-ups off: more sets than planned (n), the leading ones lighter than the heaviest (kg read as
+  // lb to compare); with no weights, the last n. → {list, from}, or null when nothing is cut.
+  function warmCut(list, n) {
+    if (!list || !(n > 0) || list.length <= n) return null;
+    var lb = function (r) { return r.unit === "kg" ? r.w * 2.2046 : r.w || 0; }, top = Math.max.apply(null, list.map(lb)), from = 0;
+    if (top > 0) while (list.length - from > n && lb(list[from]) < top) from++;
+    else from = list.length - n;
+    return from ? { list: list.slice(from), from: from } : null;
+  }
   // One line of a report: "1. Squat | 100 lb × 5, 5, 5 · RIR 2, 2, 1 | Normal | ⚠ Pain: knee"
   function items(text) {
     var lines = String(text || "").split("\n");
@@ -478,6 +490,19 @@
           xTxt = "; " + (xr.length === 1 ? "extra set " : "extra sets ") + xr.map(function (r) { return r.r; }).join(", ") + (xr[0].w ? " at " + fmt(xr[0].w, xr[0].unit) : "");
         }
       }
+      // R12-15 (28 Dec 2026): a line that declares warm-up sets ("2-3 warm up sets working up to a 5x5"), logged with more
+      // sets than planned: the leading sets lighter than the heaviest are warm-ups (with no weights, the last planned sets are
+      // the work), as the client's card judges them (plancards.js rangeFlags). "45 lb × 5; 55 lb × 3; 75 lb × 5, 5, 5, 5, 5"
+      // was judged as "5, 3, 5, 5, 5": below plan, and two reports running a lighter week. A stored "Below plan" from a page
+      // before the fix is read again from the working sets.
+      var warmed = false;
+      if (!fl && WARM_DECL.test(bare)) {
+        var wc = warmCut(perSet(x.did), pl.sets);
+        if (wc) {
+          s = { w: wc.list[0].w || s.w, unit: wc.list[0].unit || s.unit, reps: wc.list.map(function (r) { return r.r; }), rir: s.rir.slice(wc.from, wc.from + wc.list.length) };
+          sw = wc.list; warmed = true;
+        }
+      }
       // R10-31 (28 Dec 2026): a line that names a weight or a weighted implement ("with barbell", "dumbbell", "20kg"), logged
       // with the weight box empty, isn't bodyweight (the report leaves an empty box unlabelled, R9-38): the weight stays or
       // goes up, never "one more rep each set".
@@ -485,6 +510,7 @@
       var grp = sw && sw.length === s.reps.length ? byWeight(sw) : null;  // R11-37
       var did = (grp || s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : kit ? " reps (no weight logged)" : " reps")) + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
       var all = s.reps.length >= pl.sets && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; });
+      if (warmed && all && x.below) x = Object.assign({}, x, { below: "" });  // R12-15: a stale flag from the warm-up sets
       // R11-21 (28 Dec 2026): the weight in the suggestion is in the unit Tom wrote ("185 lb", not "85 kg": the client's kg is
       // converted to his unit's plate step, and within half a step of his weight it is his), and when it isn't his weight the suggestion says so
       // ("stay at 45 lb (what you lifted, the plan said 40)"), so the card's text and its "Coach Tom:" weight don't disagree
@@ -503,7 +529,8 @@
       var avg = s.rir.length ? s.rir.reduce(function (a, b) { return a + b; }, 0) / s.rir.length : null;
       var room = avg != null ? avg >= 2 : x.eff === "Easy" || (x.eff !== "Hard" && !!x.above);
       if (avg == null && x.eff === "Normal" && top) room = true;
-      var prevBelow = prev && (prev.below || (function () { var ps = sets(prev.did); return ps && ps.reps.length >= pl.sets ? !ps.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; }) : !!ps; })());
+      var pwc = prev && !fl && WARM_DECL.test(bare) ? warmCut(perSet(prev.did), pl.sets) : null;  // R12-15: last time's warm-ups too
+      var prevBelow = prev && (pwc ? !pwc.list.slice(0, pl.sets).every(function (r) { return r.r >= pl.lo; }) : prev.below || (function () { var ps = sets(prev.did); return ps && ps.reps.length >= pl.sets ? !ps.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; }) : !!ps; })());
       var kind, say, why;
       if (x.pain) {
         kind = "pain";
