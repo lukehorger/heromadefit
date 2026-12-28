@@ -94,6 +94,25 @@
     if (RD === undefined) { RD = null; try { if (g.HMFPlan) g.HMFPlan(function () { return null; }, { read: function (x) { RD = x; } }); } catch (e) { RD = null; } }
     return RD && typeof RD.planOf === "function" ? RD : null;
   }
+  // R10-4: the client page's own readers, called through the read hook (no copy of them here; test-f40-numbers-flags.js).
+  // null without plancards.js (or if one throws).
+  function rdPlan(line) { var r = reader(), f = r && r.planOf; try { return f ? f(line) : null; } catch (e) { return null; } }
+  function rdAmrap(line, end) { var r = reader(), f = r && typeof r.amrapOf === "function" ? r.amrapOf : null; try { return f ? f(line, end) : null; } catch (e) { return null; } }
+  // R10-4 (28 Dec 2026): the planned sets as the client's card counts them. A back-off, drop, bonus or extra set after Tom's
+  // "3x5" is a row of its own with no target (plancards.js planOf: extra, planSets; R9-8), so "Squat 3x5 plus 1 back-off
+  // set of 8" with "200 lb × 5, 5, 5; 150 lb × 8" was judged as four planned sets at the back-off's 150 lb ("155 lb (up
+  // from 150)"). planned() as before, with .extra (rows past the planned sets that aren't an AMRAP set: amrapOf "extra" is
+  // failure()'s) from planOf when plancards.js is loaded; without it (the rules' node test), the same wording rule.
+  var XB = /^\s*,?\s*(?:then|plus|\+|and)\s+(?:\d+|one|a|an)\s+(?:more|extra|bonus|back[\s-]?off|drop|burnout)\s+sets?\b/i;
+  function planLine(line) {
+    var pl = planned(line);
+    if (!pl) return null;
+    var rp = rdPlan(line), extra = 0;
+    if (rp) extra = rp.plan && !rp.kind && rp.extra > 0 && rdAmrap(line, rp.end) !== "extra" ? rp.extra : 0;
+    else if (XB.test(line.slice(pl.end)) && !AMRAP_RE.test(line.slice(pl.end))) { var xm = /(?:\b(\d+)|\b(?:one|a|an))\s+(?:[\w-]+\s+){0,2}sets?\b/i.exec(line.slice(pl.end)); extra = xm && xm[1] ? Math.min(5, +xm[1]) || 1 : 1; }
+    if (extra) Object.defineProperty(pl, "extra", { value: extra });
+    return pl;
+  }
   // R9-9: no rep target on the client's card for this line (a distance, calories, or a hold): planOf's own answer when
   // plancards.js is loaded, else the distance planned() saw.
   function noTarget(line, pl) {
@@ -219,7 +238,7 @@
     }
     var out = lines.map(function (line, k) {
       var hd = heading(line); if (hd >= 0) day = hd;
-      var bare = line.replace(TAG, ""), pl = planned(bare), fl = failure(bare, pl);
+      var bare = line.replace(TAG, ""), pl = planLine(bare), fl = failure(bare, pl);
       if ((!pl && !fl) || SKIP.test(bare)) return line;
       var hit = null, prev = null;
       newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
@@ -255,6 +274,16 @@
         if (!plan.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return line; }
         s = { w: plan[0].w, unit: plan[0].unit || s.unit, reps: plan.map(function (r) { return r.r; }), rir: s.rir.slice(0, nPlan) };
         pl = { sets: nPlan, lo: pl.lo, hi: pl.hi };
+      }
+      // R10-4: a back-off (or other extra) set after the planned ones: the planned sets judged and weighed on their own, the
+      // extra set shown apart and left as Tom wrote it.
+      var xTxt = "";
+      if (!fl && pl.extra > 0) {
+        var xs = perSet(x.did) || [], xp = xs.slice(0, pl.sets), xr = xs.slice(pl.sets);
+        if (xp.length && xr.length) {
+          s = { w: xp[0].w, unit: xp[0].unit || s.unit, reps: xp.map(function (r) { return r.r; }), rir: s.rir.slice(0, pl.sets) };
+          xTxt = "; " + (xr.length === 1 ? "extra set " : "extra sets ") + xr.map(function (r) { return r.r; }).join(", ") + (xr[0].w ? " at " + fmt(xr[0].w, xr[0].unit) : "");
+        }
       }
       var did = s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : " reps") + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
       var all = s.reps.length >= pl.sets && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; });
@@ -294,6 +323,7 @@
         why = (avg != null && avg < 2) || x.eff === "Hard" ? "every rep done, but close to failure" : avg == null && !x.eff ? "every rep done (no RIR or effort given)" : "every rep done";
       }
       if (maxSay) { say += "; max set: " + maxSay; did += "; max set " + maxTxt; }
+      did += xTxt;
       changes.push({ kind: kind, ex: ex, why: why + " · last: " + did });
       return bare + " — this week: " + say;
     });
