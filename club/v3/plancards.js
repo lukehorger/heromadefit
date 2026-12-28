@@ -1682,7 +1682,7 @@
     // of 8 reps", "Dumbbell pullover 3 sets of 15 with a 20kg dumbbell"). A tail is cut only when nothing but numbers and those
     // words is in it ("Incline dumbbell at 30 degrees", "… practice 4 sets of 15 second tuck L sits" stay). Its canon (stripRx)
     // is the same as the longer name's, so history and Progress still match.
-    var TIDY_TAIL = /^(?:for|of|with|using|a|an|the|reps?|sets?|rounds?|secs?|seconds?|mins?|minutes?|x|each|per|side|sides|leg|legs|arm|arms|hand|hands|in|on|at|kgs?|kilos?|lb[sa]?|pounds?|kbs?|kettlebells?|dumbbells?|dbs?|barbells?|plates?|bag|sandbag|bells?|slow|easy|pace|amrap|max|till|til|until|to|complete|failure|fail|and|then|more|total|weight|as|your|each|bodyweight)$/i;
+    var TIDY_TAIL = /^(?:for|of|with|using|a|an|the|reps?|sets?|rounds?|secs?|seconds?|mins?|minutes?|x|each|per|side|sides|leg|legs|arm|arms|hand|hands|in|on|at|kgs?|kilos?|lb[sa]?|pounds?|kbs?|kettlebells?|dumbbells?|dbs?|barbells?|plates?|bag|sandbag|bells?|slow|easy|pace|amrap|max|till|til|until|to|complete|failure|fail|and|then|more|total|weight|as|your|each|bodyweight|m|km|kms|mi|miles?|yds?|yards?|metres?|meters?|cals?|calories|steps?)$/i;  // R13-10: + a distance ("Farmer carry 3 x 40 m")
     function tidyName(nm) {
       var s = String(nm || ""), prev, n = 0;
       if (/^\s*(?:AMRAP|EMOM|circuit|tabata|finisher)\b[^:]*$/i.test(s)) return s;  // a block's heading keeps its time ("AMRAP 12 min")
@@ -1693,6 +1693,9 @@
       var TAIL = /\s*(?:[-–:,]\s*)?(?:\b\d+(?:\.\d+)?\s*[x×]|\b[x×]\s*\d|\b\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:sets?|reps?|rounds?|secs?|seconds?|mins?|minutes?)\b|\b(?:for|with|using|at)\s+(?:an?\s+|the\s+)?\d|@\s*\d)/gi;
       do {
         prev = s;
+        // R13-17 (28 Dec 2026): a trailing parenthetical isn't the name ("Plate pinch with 35lb plates (drop to 25lb if you hit
+        // failure)" → "Plate pinch").
+        if (/[a-z]{3}/i.test(s.replace(/\s*\([^()]*\)\s*$/, ""))) s = s.replace(/\s*\([^()]*\)\s*$/, "");
         s = s.replace(/^(?:(?:then|next|now|lastly|finally|and)\s*,?\s+)?(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\s+(?=\S)/i, "")
           .replace(/^(?:go(?:\s+right)?\s+into|move\s+(?:on\s+)?to)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/^(?:the|an?)\s+(?=[a-z]{3})/i, "").replace(/^on\s+the\s+(?=[a-z]{3})/i, "")
           .replace(/^(?:single|one)[\s-]+(?:side|arm|leg)(?:d|ed)?\s+(?=\d+(?:\s*[-–]\s*\d+)?\s+reps?\s+of\b)/i, "")
@@ -1702,6 +1705,9 @@
         while ((m = TAIL.exec(s))) { if (m.index > 0 && /[a-z]{3}/i.test(s.slice(0, m.index)) && (s.slice(0, m.index).match(/\(/g) || []).length <= (s.slice(0, m.index).match(/\)/g) || []).length && okTail(s.slice(m.index))) { s = s.slice(0, m.index).replace(/[\s,;:\-–]+$/, ""); break; } if (!m[0].length) TAIL.lastIndex++; }
       } while (s !== prev && ++n < 4);
       s = noCounts(s, true);
+      // R13-17: a long name stops before how it is done ("Balancing on one foot while hooking your 8kg kettlebell with your
+      // toes …" → "Balancing on one foot"); Tom's whole line is under the title.
+      if (s.split(/\s+/).length > 4 && /[a-z]{3}/i.test(s.replace(/\s+(?:while|whilst|holding|keeping|making\s+sure|with\s+your)\b.*$/i, ""))) s = s.replace(/\s+(?:while|whilst|holding|keeping|making\s+sure|with\s+your)\b.*$/i, "").replace(/(?:\s+(?:and|or|then))+\s*$/i, "");
       // A lap is what it is done with: "Lap with the 50lb bag and 20kg bell" stays (canon names it "Lap with the bag and bell").
       if (!/[a-z]{3}/i.test(s) || /^(?:laps?|loops?|trips?|lengths?)$/i.test(s.trim())) return String(nm || "");
       return s.charAt(0).toUpperCase() + s.slice(1);
@@ -1735,7 +1741,18 @@
       var nm = first.replace(/^(?:the|an?)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/[.\s]+$/, "") || first;  // "2 sets of chair dips…" → "Chair dips…"
       // R14-21 (28 Dec 2026): a lift line that declares its warm-up sets with no comma ("Bench press 2 warm-up sets then 3x8 at
       // 135 lb") is named up to the count, so it isn't read as a warm-up line by its name (noFlags): flagged and drafted.
-      nm = nm.replace(/[\s,;:–-]+(?:with\s+|do\s+)?(?:\d|one|two|three|four|five)(?:\s*(?:[-–]|to|or)\s*(?:\d|one|two|three|four|five))?\s+warm[\s-]?up\s+sets?\b.*$/i, "") || nm;
+      // R15-18 (28 Dec 2026): never a broken name from that cut: an unclosed "(" and a trailing joining word go ("Romanian
+      // deadlift 3x10 (do 1 warm up set first)" → "Romanian deadlift 3x10", "Front squat 5x3 after 2 warm-up sets" → "Front
+      // squat 5x3"); a lone verb left ("Do 3 warm up sets, then deadlift 3x5" → "Do") names the lift after "then".
+      var wcut = nm.replace(/[\s,;:–-]+(?:with\s+|do\s+)?(?:\d|one|two|three|four|five)(?:\s*(?:[-–]|to|or)\s*(?:\d|one|two|three|four|five))?\s+warm[\s-]?up\s+sets?\b.*$/i, "");
+      if (wcut !== nm) {
+        wcut = wcut.replace(/\s*\([^)]*$/, "").replace(/(?:[\s,;:–-]+(?:after|before|then|and|with|do|plus|followed\s+by))+\s*$/i, "").replace(/[\s,;:–-]+$/, "");
+        if (!/[a-z]{3}/i.test(wcut) || /^(?:do|then|start|begin|perform|complete|first|after)$/i.test(wcut.trim())) {
+          var thn = /\bthen\s+(?:do\s+|go\s+(?:to|into)\s+)?(?:the\s+|an?\s+)?([a-z].*)$/i.exec(c.line);
+          wcut = thn ? thn[1].replace(/[.\s]+$/, "") : "";
+        }
+        nm = wcut || nm;
+      }
       // R11-8: a trailing clause that isn't the exercise ("3 sets of 6 pull ups and before you drop, …" → "Pull ups"; "a deadhang
       // and for 3 rounds of 30 seconds practice …" → "Deadhang").
       nm = nm.replace(/\s+and\s+(?:before|for\s+\d+\s+(?:rounds?|sets?))\b.*$/i, "") || nm;
@@ -1749,6 +1766,15 @@
       if (lst.length && lst.every(function (x) { return /^\d+(?:\s*[-–]\s*\d+)?\s+[a-z]{3}/i.test(x); })) {
         lst = lst.filter(function (x) { return /^\d+(?:\s*[-–]\s*\d+)?\s+(?!(?:sets?|rounds?|reps?|x|times?|minutes?|mins?|seconds?|secs?|hours?|m|km|kms|mi|miles?|yds?|yards?|metres?|meters?|cals?|calories|back[\s-]?offs?|drops?|extra|more|amrap|max|warm[\s-]?ups?)\b)[a-z]{3}/i.test(x); });
       } else lst = [];
+      // R13-17 (28 Dec 2026): "3 rounds of 10 diamond push ups, 10 knuckle push ups, and 10 fingertip push ups" names every
+      // movement of the rounds (Tom's real h8, h10, h11 were titled "Diamond push ups").
+      if (rest && !lst.length && /^\d+\s+rounds?\s+of\s+\d/i.test(first.replace(/^(?:the|an?)\s+/i, "").replace(/^(?:(?:then|next|now)\s*,?\s+)?(?:(?:hit|do|perform)\s+)?/i, ""))) {
+        var rl = rest.split(/\.\s/)[0].replace(/[.\s]+$/, "").split(/\s*,\s*(?:and\s+)?|\s+and\s+(?=\d)/);
+        if (rl.length && rl.every(function (x) { return /^\d+(?:\s*[-–]\s*\d+)?\s+(?!(?:sets?|rounds?|reps?|x|times?|minutes?|mins?|seconds?|secs?)\b)[a-z]{3}/i.test(x); })) {
+          var rm = [nm].concat(rl.map(function (x) { return x.replace(/^\d+(?:\s*[-–]\s*\d+)?\s+/, "").trim(); }));
+          nm = rm.length === 2 ? rm[0] + " and " + rm[1] : rm.slice(0, -1).join(", ") + ", and " + rm[rm.length - 1];
+        }
+      }
       if (lst.length) {
         var mvs = [nm].concat(lst).map(function (x) { return x.replace(/^(?:(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\s+)?(?:an?\s+)?/i, "").replace(PRESCRIPTION, "").replace(/^\d+(?:\s*[-–]\s*\d+)?\s+/, "").replace(/\s+(?:with|using|holding|at|@)\s+.*$/i, "").replace(/\s+(?:up\s+and\s+down|each\s+(?:direction|side|way)|in\s+each\s+hand)\b.*$/i, "").trim(); });
         mvs = mvs.filter(function (x) { return /[a-z]{3}/i.test(x); });
@@ -1757,7 +1783,10 @@
       // R10-39: "The first exercise will be reverse nordics" → "Reverse nordics" (Tom's real h3, h4); "5 sets will failure each
       // side Pistol squats" → "Pistol squats" (a leading prescription, as "2 sets of chair dips…"); "1 run around block" →
       // "Run around block" (one run is no rep count, h19).
+      // R13-10: "(Next) you’ll work up to the external rotation" → "External rotation" (Tom's real h4).
       nm = nm.replace(/^(?:the\s+)?(?:first|second|third|fourth|fifth|next|last|final)\s+(?:exercise|movement|move|lift)\s+(?:will\s+be|is)\s+(?:the\s+|an?\s+)?(?=[a-z])/i, "")
+        .replace(/^(?:next\s*,?\s+)?(?:you|we)(?:['’]ll|\s+will)\s+(?:work\s+up\s+to|move\s+(?:on\s+)?to|go\s+into)\s+(?:the\s+|an?\s+)?(?=[a-z]{3})/i, "")
+        .replace(/^use\s+(?:your|the|a|an)\s+[a-z][a-z\s'’-]{0,30}?\s+to\s+(?:practi[cs]e|do|perform|work\s+on)\s+(?=\S)/i, "").replace(PRESCRIPTION, "")  // R13-17: "Use your Parallettes to practice 4 sets of 15 second tuck L sits" → "Tuck L sits"
         .replace(/^\d+\s*(?:x\s*)?(?:sets?\s*|rounds?\s*)?(?:(?:till|til|until|will|to)\s+)?(?:complete\s+)?(?:failure|fail)\s*(?:(?:on\s+)?(?:each|per)\s+(?:side|leg|arm))?\s+(?=[a-z])/i, "")
         .replace(/^(?:an?|1)\s+(?=(?:run|lap|loop|trip|length|sprint)s?\b)/i, "") || nm;
       // R9-42 (27 Dec 2026): "… 5 seconds on each leg in a single leg L sit" → "Single leg L sit"; "In between each round, hit 4
@@ -1887,7 +1916,7 @@
         // what is done in it ("Warm up, 2x10 scap pull ups, …" → "Warm up: scap pull ups"): the bold title is the report's name,
         // Tom's whole line under it (Luke's Monday cards were titled "3 sets of …" and a bare "Warm up").
         else if (nm && plain0 && !cutL.head && (nm.toLowerCase() === plain0.toLowerCase() ? first.replace(/^(?:the|an?)\s+(?=\S)/i, "").toLowerCase().indexOf(nm.toLowerCase()) !== 0
-          : nm.toLowerCase().indexOf(plain0.toLowerCase() + ": ") === 0)) { first = nm; rest = line; }
+          : nm.toLowerCase().indexOf(plain0.toLowerCase() + ": ") === 0 || (nm.toLowerCase().indexOf(plain0.toLowerCase()) === 0 && /^(?:,\s|\s+and\s)/i.test(nm.slice(plain0.length)) && !/\d/.test(nm.slice(plain0.length))))) { first = nm; rest = line; }  // R13-17: + every movement of a rounds line
         // R11-26 (28 Dec 2026): a long name cut at a word with "…", the tag included, so the report's 60 letters keep the "…"
         // (it was cut mid-word, and with a tag the report cut it again: "A1 Hanging … to your che").
         names.push((tag ? tag + " " : "") + ((tag ? tag.length + 1 : 0) + nm.length > 60 ? shortName(nm, 59 - (tag ? tag.length + 1 : 0)) : nm));
@@ -3119,6 +3148,13 @@
       var ka = exKey(a), kb = exKey(b);
       if (!ka || !kb) return false;
       if (ka === kb || canon(a).key === canon(b).key) return true;
+      // R13-10, R13-17 (28 Dec 2026): a report name from before a name fix joins today's: by the name both read as now ("You’ll
+      // work up to the external rotation" → "External rotation", "Balancing on one foot while hooking …" → "Balancing on one
+      // foot"), and a three-movement rounds line by its first movement (it was named "Diamond push ups").
+      var ta = typeof tidyName === "function" && typeof exName === "function" ? exKey(tidyName(exName(a))) : "", tb = ta ? exKey(tidyName(exName(b))) : "";  // (a test may lift sameEx out alone)
+      if (ta && ta === tb) return true;
+      var lead = function (x, y) { return /,\s.+,\s+and\s/.test(y) && exKey(String(y).split(/,\s/)[0]) === exKey(x); };
+      if (lead(a, b) || lead(b, a)) return true;
       // R1-28: a name cut short ("…": an older report kept 57 letters of a long line) is the same exercise as a name it
       // begins: its key (canon or exKey) is the start of the other's, so "Begin with 3 rounds of 30 second hollow holds to
       // activate…" keeps its "Last time" and Progress history beside today's tidier "Hollow holds to activate your core".
@@ -3341,7 +3377,8 @@
       var dealt = function (at) { return (handledAt && handledAt >= at) || (planAt && planAt > at); };
       var open = function (m) { return now - Date.parse(m.at) < 7 * 86400000 && !dealt(m.at); };
       var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
-      var exOf = function (x) { return short(x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, "").toLowerCase(), 32); };
+      // R13-17 (28 Dec 2026): only the first letter lowercased, so "Tuck L sits" reads "tuck L sits" (it read "tuck l sits").
+      var exOf = function (x) { var t = x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, ""); return short(/^[A-Z](?:[a-z]|\s|$)/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t, 32); };
       var seen = {}, notes = [];
       for (var k = wr.length - 1; k >= 0; k--) {
         if (!open(wr[k])) continue;

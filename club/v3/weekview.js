@@ -340,7 +340,9 @@
     var n = {}, total = 0;
     (lines || []).forEach(function (l) {
       if (/^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i.test(l)) return;
-      var nm = r && r.exName ? r.exName(l) : l, gp = g.HMFCanon ? g.HMFCanon(nm).group : "other";
+      var nm = r && r.exName ? r.exName(l) : l;
+      if (/,\s.+,\s+and\s/.test(nm)) nm = nm.split(/,\s/)[0];  // R13-17: a rounds line named by every movement, grouped by its first
+      var gp = g.HMFCanon ? g.HMFCanon(nm).group : "other";
       if (gp === "other") return;
       n[gp] = (n[gp] || 0) + 1; total++;
     });
