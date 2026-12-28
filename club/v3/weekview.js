@@ -219,7 +219,11 @@
   function unscheduled(r, text) {
     return r.planLines(text).filter(function (l) { return SESSION_HEAD.test(l); }).length >= 2 || PER_WEEK.test(String(text || ""));
   }
-  function exLines(lines) { return (lines || []).filter(function (l) { return /[a-z]{3}/i.test(l) && !/^\s*(?:rest|take)\b.*\d/i.test(l); }); }
+  // R8-8 (27 Dec 2026): a rest line is told apart by the client page's own test (plancards.js restLine, through
+  // HMFPlanRest.line), so "Take a 16kg kettlebell and do 20 swings, rest 60 seconds" stays an exercise here as on the page.
+  // (The older wide rule only where plancards.js isn't loaded.)
+  function restLine(l) { var hr = g.HMFPlanRest; return hr && hr.line ? !!hr.line(l) : /^\s*(?:rest|take)\b.*\d/i.test(l); }
+  function exLines(lines) { return (lines || []).filter(function (l) { return /[a-z]{3}/i.test(l) && !restLine(l); }); }
   // Planned sessions in [a, b): one per named day of the plan in effect that day (each weekday falls once in 7 days), or
   // one for a plan without day names (sent in the window, or still open from before it).
   function slots(h, it, a, b, ses) {
@@ -307,6 +311,14 @@
       if (s.planDay) d = days.filter(function (x) { return x.name.toLowerCase() === s.planDay.toLowerCase(); })[0];
       if (!d) d = days.filter(function (x) { var ls = exLines(x.lines); return ls.length && overlap(r, s, ls) >= Math.max(1, Math.ceil(ls.length / 2)); })[0];
       if (!d || sl.some(function (x) { return x.plan.from === p.from && x.dow === d.dow && weekOf(x.date) === weekOf(s.at); })) return;
+      var dd = addDays(weekOf(s.at), (d.dow + 6) % 7);
+      // R8-25 (27 Dec 2026): a later day of this week's plan done ahead of it ("Tuesday's plan" sent on Monday): a range that
+      // ends today has no slot for Tuesday yet, so it read "Extra workout · not in your plan" until Tuesday. It is that
+      // day's session, done early (from Tuesday on, Tuesday's own slot takes it, as before).
+      if (s.planDay && dd > dayStart(s.at) && dd >= dayStart(p.from)) {
+        var early = { plan: p, day: d.name, dow: d.dow, sub: d.sub, lines: exLines(d.lines), date: dayStart(s.at), early: true, planned: dd, by: s };
+        sl.push(early); s.slot = early; return;
+      }
       if (addDays(weekOf(s.at), (d.dow + 6) % 7 + 1) > p.from) return;  // that day wasn't over when the plan came: not late
       var late = { plan: p, day: d.name, dow: d.dow, sub: d.sub, lines: exLines(d.lines), date: dayStart(s.at), late: true, by: s };
       sl.push(late); s.slot = late;
@@ -335,6 +347,7 @@
   function movedNote(x) {
     if (!x.by) return "";
     if (x.late) return "done after your plan came (" + dDay(x.plan.from) + ")";
+    if (x.early) return "done early · planned " + dDay(x.planned);  // R8-25
     if (!x.one && dayStart(x.by.at) !== x.date) return "moved from " + dDay(x.date);
     return "";
   }
@@ -372,7 +385,7 @@
     return { sp: sp, w: w, S: S, days: dayCards(rd(h), wAll.slots, wAll.ses, S, now, sp.a), earlier: wAll.ses.filter(function (s) { return s.at < sp.a; }).length };
   }
   function slotState(x, now) {
-    if (x.late) return "moved";
+    if (x.late || x.early) return "moved";
     if (x.by) return dayStart(x.by.at) === x.date || x.one ? "done" : "moved";
     var today = x.t0 != null ? x.t0 : dayStart(now || Date.now());
     return x.date < today ? "skip" : "wait";
@@ -549,7 +562,7 @@
       var planList = h("ul", { class: "wv-plan" }, sl.map(function (x) {
           var st = slotState(x, now), mv = movedNote(x);
           var said = x.by ? "✓ Done " + dShort(x.by.at) : st === "skip" ? "Not done" : "Today · not logged yet";
-          return h("li", {}, [h("span", {}, [h("b", { text: x.one ? planFocus(r, x) : x.day + (x.late ? "" : ", " + dayMonth(x.date)) }),
+          return h("li", {}, [h("span", {}, [h("b", { text: x.one ? planFocus(r, x) : x.day + (x.late ? "" : ", " + dayMonth(x.early ? x.planned : x.date)) }),
               h("span", { class: "note", text: " · " + (x.one ? "plan of " + dShort(x.plan.from) : x.sub || planFocus(r, x)) })]),
             h("span", {}, [h("span", { class: "wv-st wv-" + (x.by ? "done" : st), text: said }),
               h("span", { class: "note", style: "display:block", text: (mv ? mv + " · " : "") + (x.by ? x.by.items.filter(function (y) { return y.did && y.did !== "not done"; }).length + " of " + x.by.items.length + " exercises done"
