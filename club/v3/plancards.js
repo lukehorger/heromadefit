@@ -2183,8 +2183,11 @@
       var safe = h("p", { class: "fb-safe", hidden: pain.hidden, text: (opts.track || opts.custom ? "Stop this exercise. " : "Stop this exercise and tell " + CO.title + " here (only " + CO.he + " sees it). ") + "If you have chest pain, feel dizzy or faint, or can't catch your breath, stop now and get medical help." });
       var pb = h("button", { type: "button", class: "fb-pain" + (pain.hidden ? "" : " on"), text: "⚠ Pain or discomfort", onclick: function () {
         pain.hidden = !pain.hidden; safe.hidden = pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
-        pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (!pain.hidden) pain.focus(); } });
+        pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (pain.onfill) pain.onfill(); if (!pain.hidden) pain.focus(); } });
       var did = field(fb, key, ["ex", i, "did"], "Notes (optional)", 300, 1);  // grows as you type (Luke, 22 Dec 2026)
+      // R12-4 (28 Dec 2026): a pain or exercise note alone is something to send (anyDone), so Send's label says so as it is typed
+      // (it stayed "Tick what you did first", though a tap sent).
+      pain.onfill = did.onfill = function () { if (more.changed) more.changed(); };
       // "2 sets of chair dips to failure": 2 rows, no reps hint
       var nSets = pl.rows, repsHint = pl.plan;
       // R6-12 (27 Dec 2026): an AMRAP circuit with a time cap is logged and reported as rounds (amrapRounds).
