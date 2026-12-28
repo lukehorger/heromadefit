@@ -2917,9 +2917,14 @@
       }
       // R4-11 (27 Dec 2026): "A <sets> and B <sets>" too, on the same terms (both halves with a prescription, B not a rest
       // clause or "a 20kg dumbbell").
+      // R6-8 (27 Dec 2026): a partner that starts with a piece of kit is one when it has its own sets and a name of two words
+      // or more ("with Dumbbell shoulder press 3x10 at 16kg", "and cable flyes 3x12"); "with dumbbells 3x10" or "with a 20kg
+      // dumbbell" is still how the first one is done.
       function ssWith(t) {
-        var m = /^(.*?\d.*?)\s+(?:with|and)\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?|rest|resting|break|breaks|then)\b)[a-z].*)$/i.exec(String(t));
+        var m = /^(.*?\d.*?)\s+(?:with|and)\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|rest|resting|break|breaks|then)\b)[a-z].*)$/i.exec(String(t));
         if (!m || ssRestOnly(m[2]) || ssCue(m[2])) return [t];
+        if (/^(?:bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?)\b/i.test(m[2]) &&
+          !(ssOwnSets(m[2]) && m[2].split(/\s*\d/)[0].trim().split(/\s+/).length >= 2)) return [t];
         var a = planOf(m[1]), b = planOf(m[2]);
         return (a.sets || a.plan) && (b.sets || b.plan) ? [m[1], m[2]] : [t];
       }
