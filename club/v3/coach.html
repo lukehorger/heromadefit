@@ -2524,6 +2524,24 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   (function () { var m = document.getElementById("motes"); for (var i = 0; i < 46; i++) { var d = document.createElement("i");
     d.style.left = (Math.random() * 100) + "%"; d.style.top = (Math.random() * 100) + "%"; d.style.opacity = .15 + Math.random() * .5;
     d.style.animationDuration = (3 + Math.random() * 6) + "s"; d.style.animationDelay = (-Math.random() * 6) + "s"; m.appendChild(d); } })();
+  // R14-25 (28 Dec 2026): the service worker (app.js registers it here too) keeps every in-scope script, but only the client
+  // page told it what to keep, so each deploy left old ?v= copies of the dashboard's own scripts (draftweek, weekview, logas,
+  // …) on Tom's phone. This page lists its scripts and styles too, once the worker runs and again if a new one takes over;
+  // the worker drops older ?v= copies of those files (and keeps what a saved client page loads, sw.js R3-17).
+  function cacheList() {
+    var urls = [];
+    Array.prototype.forEach.call(document.querySelectorAll("script[src], link[rel=stylesheet][href]"), function (el) { urls.push(el.src || el.href); });
+    return urls;
+  }
+  function postCacheList() {
+    try {
+      if (!("serviceWorker" in navigator) || !navigator.serviceWorker.ready) return;
+      var send = function (to) { if (to) to.postMessage({ type: "cache-urls", urls: cacheList() }); };
+      navigator.serviceWorker.addEventListener("controllerchange", function () { send(navigator.serviceWorker.controller); });
+      navigator.serviceWorker.ready.then(function (reg) { send(reg && reg.active); }).catch(function () {});
+    } catch (e) {}
+  }
+  postCacheList();
   if (KEY) {
     var foot = document.getElementById("foot");
     foot.textContent = CO.poss(CO.title) + " dashboard · your private link, please don't share it · made with Hero Made Fit ";
