@@ -555,6 +555,14 @@
       newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
       if (!hit) { var nm = short(nameOf(bare)); changes.push({ kind: "none", ex: nm, why: "not in their reports " + (fallback ? "from the last 10 days" : "since this plan") + ", left as it is" }); return null; }
       older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { prev = x; return true; } return false; });
+      // R17-4 (28 Dec 2026): above / below plan by today's rules on the line the item was matched to (as the report card and Needs a
+      // look judge it, by Tom's line): a short name's stale stored flag ("Bench press | … | Below plan: did 5, plan 8" on "3x8,
+      // last set AMRAP") no longer holds the line back. It only takes a stored flag away; the draft's own rules below still
+      // judge the sets (a flag it adds would only change the notes' wording).
+      if (!heads[k] && (hit.it.above || hit.it.below) && g.HMFPlan && g.HMFPlan.liveFlags) {
+        var lfk = g.HMFPlan.liveFlags(hit.it.name, hit.it.did, bare);
+        if (lfk) hit.it = Object.assign({}, hit.it, { above: lfk.above ? hit.it.above : "", below: lfk.below ? hit.it.below : "" });
+      }
       var x = hit.it, s = sets(x.did), sw = perSet(x.did, true), ex = heads[k] ? short(bare.replace(NUMBERING, "").replace(/\s*:\s*$/, "")) : short(x.name);
       if (!s) {
         var pn1 = painSaid(x);  // R14-6
