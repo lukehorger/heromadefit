@@ -1603,6 +1603,8 @@
       if (!reps && (m = /(\d+(?:\s*[-–]\s*\d+)?)\s*reps?\b/i.exec(s))) { reps = m[1]; end = m.index + m[0].length; if (at < 0) at = m.index; }  // "Upright row 15 reps"
       if (!reps && gSets != null && (m = new RegExp("^\\s*(?:an?\\s+)?" + N + "\\s+(?!(?:sets?|rounds?|times|seconds?|secs?|s|minutes?|mins?)\\b)(?=[a-z])", "i").exec(s))) {
         reps = m[1]; end = m[0].length; at = 0;                                                                          // a superset partner: "6 superman towel pull ups"
+      } else if (!reps && gSets != null && (m = /^(\s*[a-z][a-z\s'\u2019-]*?[a-z]\s+)(\d+(?:\s*[-\u2013]\s*\d+)?)\s*$/i.exec(s))) {
+        reps = m[2]; at = m[1].length; end = s.length;                                                                   // R7-2: "Curls 12" (a name and its reps, split off "curls 12 and pushdowns 15")
       }
       if (!reps) {  // a hold by its time alone: "Hollow hold 30 seconds", "45 second hollow hold" (not a rest, a run, an EMOM)
         var tm = new RegExp("(\\d+(?:\\s*[-–]\\s*\\d+)?)\\s*-?\\s*" + PLAN_TU, "ig");
