@@ -1394,7 +1394,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         p.sent_at ? h("p", { class: "note", style: "margin:10px 0 0", text: "From " + CO.title + ", " + new Date(p.sent_at).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) + "." }) : null] : [];
     }
     var plan = HMFPlan(h, preview || !token ? {} : {  // workout reports go to Tom as a message (22 Dec 2026)
-      send: function (text, vids) { return sendOrQueue(text, "report", vids); },  // offline: kept and sent later (23 Dec 2026); form videos (25 Dec 2026)
+      send: function (text, vids, replaces) { return sendOrQueue(text, "report", vids, replaces); },  // offline: kept and sent later (23 Dec 2026); form videos (25 Dec 2026); R3-8 replaces
+      sentId: sentId,  // R3-8: the script's id for a report that waited in the outbox
       video: formVideos(),  // form-check videos: only for Tom's 1:1 clients (the script's form_videos), else null
       redraw: function () { softRender(); },  // a video added after the page redrew mid-pick shows on the page on screen (25 Dec 2026)
       sent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
@@ -1437,9 +1438,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var hasPlan = !!(r.training && r.training.text), tkCtx = { history: allMsgs, assessed: function () { return s.result; }, render: render, hasPlan: hasPlan,
       // Luke's custom workouts (private.js, 25 Dec 2026): "Send to Coach Tom" goes through the outbox like a report, but
       // only with the "⚠️ CUSTOM WORKOUT" first line; anything without it is refused here.
-      coach: preview || !token ? null : function (text) {
+      coach: preview || !token ? null : function (text, replaces) {
         if (!HMFPlan.isCustom || !HMFPlan.isCustom(text)) return Promise.reject(new Error("That report isn't marked as your own workout, so it wasn't sent."));
-        return sendOrQueue(text, "report"); },
+        return sendOrQueue(text, "report", null, replaces); },
       coachSent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
       queued: queuedState };
     var tracksWin = privateOn() && !s.ex ? HMFPrivate.section(h, tkCtx) : null;
@@ -1972,6 +1973,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // redraw and Your data are never queued: their buttons say "Needs a connection".
   var LINK_NO = String(token || "").split(".")[0];
   var SAVE_KEY = "hmf-saved:" + LINK_NO, OUT_KEY = "hmf-outbox:" + LINK_NO, SENT_KEY = "hmf-outbox-sent:" + LINK_NO, LOCK_KEY = "hmf-outbox-lock:" + LINK_NO;
+  var SENT_ID_KEY = "hmf-outbox-ids:" + LINK_NO;  // R3-8: {cid: the script's message id} for items that went (the last 40)
   var AVATAR_SAVE_MAX = 1500000;  // characters of base64; a bigger picture isn't kept offline
   var WAIT_TEXT = "Waiting to send — sends when you're back online";
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
@@ -2009,7 +2011,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       h("button", { type: "button", class: "btn", text: "Try again", onclick: function () { checkResult(); } })];
   }
   function netNote() { return s.offline ? h("p", { class: "note net-note", text: "Needs a connection" }) : null; }
-  // The outbox: [{cid, kind: "report" | "message", text, at, error?}] per link, oldest first.
+  // The outbox: [{cid, kind: "report" | "message", text, at, error?, videos?, replaces?}] per link, oldest first.
   function outbox() { var l = lsGet(OUT_KEY, []); return Array.isArray(l) ? l : []; }
   function setOutbox(list) { if (list.length) lsSet(OUT_KEY, list); else lsDel(OUT_KEY); }
   function newCid() { return "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
@@ -2017,6 +2019,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function queuedState(cid) {
     if (outbox().some(function (x) { return x.cid === cid; })) return "waiting";
     return lsGet(SENT_KEY, {})[cid] || null;
+  }
+  // R3-8 (27 Dec 2026): "Send an update" sends the id of the report it replaces ("replaces"). A report that waited in the
+  // outbox is known by its cid until it goes; then by the script's id, kept here. → that id, the cid while it still
+  // waits, or "" (cancelled, or gone too long ago).
+  function sentId(cid) {
+    if (!cid) return "";
+    if (outbox().some(function (x) { return x.cid === cid; })) return cid;
+    return lsGet(SENT_ID_KEY, {})[cid] || "";
   }
   // Luke-only (private.js): his track workouts join the progress charts. Everyone else: allMsgs(), unchanged.
   function privateOn() { return !!(window.HMFPrivate && HMFPrivate.on); }
@@ -2049,7 +2059,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function allMsgs() {
     if (s.ex) return s.messages || [];  // the tour's example (tour v2): never their reports still waiting to send
     return (s.messages || []).concat(outbox().filter(function (x) { return x.kind !== "message"; }).map(function (x) {
-      return { id: x.cid, from: "client", text: x.text, at: x.at, pending: true }; }));
+      return { id: x.cid, from: "client", text: x.text, at: x.at, pending: true, replaces: x.replaces || undefined }; }));
   }
   // --- Form-check videos (25 Dec 2026, formvideo.js): optional, only for Tom's 1:1 clients ---------------------------
   // The script says who may (result.form_videos). Videos start uploading as soon as they're added; a report with videos
@@ -2096,13 +2106,19 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   // Workout reports, training logs and messages: sent now, or kept for later when the network (not the script) fails.
   // One client id per item, sent along (cid) and kept for every retry. vids: a report's form videos (25 Dec 2026).
-  function sendOrQueue(text, kind, vids) {
+  // R3-8: replaces (an update's, optional): the id of the report it replaces, sent as the field "replaces" (a script from
+  // before R3-8 ignores it). The id of a report still waiting in the outbox (its cid) makes the update wait behind it,
+  // and flushOutbox swaps in the script's id once that one has gone.
+  function sendOrQueue(text, kind, vids, replaces) {
     var cid = newCid();
+    replaces = /^[A-Za-z0-9_-]{1,64}$/.test(String(replaces || "")) ? String(replaces) : "";
+    var behind = !!replaces && outbox().some(function (x) { return x.cid === replaces; });
     // The script's per-report limit (27 Dec 2026: was a fixed 6, so videos 7-30 never reached Tom); 30 if it didn't say.
     vids = Array.isArray(vids) && vids.length ? vids.slice(0, (s.formVideos && s.formVideos.per_report > 0 && s.formVideos.per_report) || 30) : null;
     function keep() {
       var list = outbox(), item = { cid: cid, kind: kind, text: text, at: new Date().toISOString() };
       if (vids) item.videos = vids;
+      if (replaces) item.replaces = replaces;
       list.push(item);
       if (!lsSet(OUT_KEY, list)) { var e = new Error("No connection, and this phone has no room to keep it. Try again when you're back online."); e.shown = true; throw e; }
       return { ok: true, queued: true, cid: cid, messages: s.messages };
@@ -2110,7 +2126,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (s.offline) return Promise.resolve().then(function () { var r = keep(); setTimeout(checkResult, 0); return r; });  // and see if we're back
     // Videos still uploading: the report waits in the outbox (it says so) and goes by itself once they're up.
     if (vids && fvApi && fvApi.pending(vids)) return Promise.resolve().then(function () { var r = keep(); fvApi.kick(); setTimeout(flushOutbox, 0); return r; });
-    var f = { action: "message", text: text, cid: cid }; if (vids) f.videos = JSON.stringify(vids);
+    if (behind) return Promise.resolve().then(function () { var r = keep(); setTimeout(flushOutbox, 0); return r; });  // R3-8: after the one it replaces
+    var f = { action: "message", text: text, cid: cid }; if (vids) f.videos = JSON.stringify(vids); if (replaces) f.replaces = replaces;
     return post(f).catch(function (e) { if (e && e.network) return keep(); throw e; });
   }
   var flushing = false;
@@ -2119,11 +2136,17 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var lock = lsGet(LOCK_KEY, 0); if (lock && Date.now() - lock < 60000) return;  // another tab of this page is sending them
     flushing = true; lsSet(LOCK_KEY, Date.now());
     function stop() { flushing = false; s.sendingCid = ""; lsDel(LOCK_KEY); softRender(); }
-    function gone(it, reply) {
+    function gone(it, reply, same) {
       setOutbox(outbox().filter(function (x) { return x.cid !== it.cid; }));
       var sent = lsGet(SENT_KEY, {}); sent[it.cid] = new Date().toISOString();
       var keys = Object.keys(sent).sort(function (a, b) { return sent[a] < sent[b] ? -1 : 1; }); keys.slice(0, Math.max(0, keys.length - 40)).forEach(function (k) { delete sent[k]; });
       lsSet(SENT_KEY, sent);
+      var mid = reply && reply.message && reply.message.id ? reply.message.id : same && same.id;
+      if (mid) {  // R3-8: the script's id, for an update that names this one (kept as long as SENT_KEY keeps the cid)
+        var ids = lsGet(SENT_ID_KEY, {}); ids[it.cid] = String(mid);
+        Object.keys(ids).forEach(function (k) { if (!(k in sent)) delete ids[k]; });
+        lsSet(SENT_ID_KEY, ids);
+      }
       if (reply) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); }
     }
     (function next() {
@@ -2131,10 +2154,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       if (!it) return stop();
       // Already in the thread (an earlier try reached the script but its answer was lost): never post it twice.
       var from = Date.parse(it.at) - 120000, text = String(it.text).trim();
-      if ((s.messages || []).some(function (m) { return m.from === "client" && m.text === text && Date.parse(m.at) >= from; })) { gone(it, null); return next(); }
+      var same = (s.messages || []).filter(function (m) { return m.from === "client" && m.text === text && Date.parse(m.at) >= from; })[0];
+      if (same) { gone(it, null, same); return next(); }
       if (fvWaiting(it)) { fvApi.kick(); return stop(); }  // its form videos first (oldest first, so the rest wait too)
       s.sendingCid = it.cid; lsSet(LOCK_KEY, Date.now()); softRender();
       var f = { action: "message", text: it.text, cid: it.cid }; if (it.videos && it.videos.length) f.videos = JSON.stringify(it.videos);
+      // R3-8: an update of a report that waited here too: the script's id of that one (it went first, oldest first).
+      var rid = it.replaces ? (lsGet(SENT_ID_KEY, {})[it.replaces] || (/^c[a-z0-9]{8,}$/.test(it.replaces) ? "" : it.replaces)) : "";
+      if (rid) f.replaces = rid;
       post(f).then(function (reply) {
         if (reply && reply.ok) { gone(it, reply); next(); return; }
         setOutbox(outbox().map(function (x) { if (x.cid === it.cid) x.error = (reply && reply.error) || "That didn't send."; return x; }));

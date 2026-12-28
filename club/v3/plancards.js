@@ -814,16 +814,24 @@
   // "Send an update" (D19, 27 Dec 2026): a client who changes a report they sent sends the whole report again, with the
   // same first line ("📋 WORKOUT REPORT · <day>[ · <plan>]"). A later report with the same first line, sent within
   // UPDATE_DAYS, replaces the earlier one: the later one wins, so sessions, sets, weight, PRs and pain count once. Every
-  // count reads messages through latestReports(); other messages pass through untouched, in their order.
+  // count reads messages through latestReports(); other messages pass through untouched, in their order. R3-8: the update
+  // now names the report it replaces ("replaces", below); the same first line alone is only the old reports' rule.
   var UPDATE_DAYS = 3;
   function reportHead(m) {
     if (!m || m.from !== "client") return "";
     var l = String(m.text || "").split("\n"), c = CUSTOM_RX.test(l[0]) ? 1 : 0;
     return /^📋 WORKOUT REPORT/.test(l[c] || "") ? (c ? "custom|" : "") + l[c].trim() : "";
   }
-  // R2-5 (27 Dec 2026): the same first line isn't enough. Two different workouts on one day can share it ("Sun, Dec 27 ·
-  // Sunday's plan"), and the first one (with its pain row) vanished. An update resends the same list, so it must also share
-  // at least half the exercise names (an "A1 " superset tag left off) with the report it replaces.
+  // R2-5 → R3-8 (27 Dec 2026): which report an update replaces is no longer guessed. "Send an update" sends the id of
+  // the report it replaces with it (the message field "replaces", kept and given back by the script on each message in
+  // result and coach_list). A message with "replaces" replaces exactly that report (one sent earlier by the same client,
+  // which the script checks), at any distance, and a chain of updates replaces each one before. Nothing else does, from
+  // REPLACES_FROM on: a report with no "replaces" sent after that is its own workout. The old guess is kept only for
+  // reports with no "replaces" sent before then (sent by pages from before this rule) and for custom workouts (private.js
+  // doesn't pass the field on yet): the same first line within UPDATE_DAYS, the same number of exercise lines (an update
+  // resends the day's whole card list, "not done" lines included, so a 3-exercise morning and a 5-exercise afternoon
+  // under one date are two workouts) and at least half the exercise names in common (an "A1 " superset tag left off).
+  var REPLACES_FROM = Date.parse("2026-12-28T00:00:00-10:00");
   function reportNames(m) {
     var out = [];
     String(m.text || "").split("\n").forEach(function (l) {
@@ -832,18 +840,29 @@
     });
     return out;
   }
+  function reportLines(m) { return String(m.text || "").split("\n").filter(function (l) { return /^\d+\. /.test(l); }).length; }
   function sameWorkout(a, b) {
+    if (reportLines(a) !== reportLines(b)) return false;
     var na = reportNames(a), nb = reportNames(b), common = na.filter(function (k) { return nb.indexOf(k) !== -1; }).length;
     return common * 2 >= Math.max(na.length, nb.length);
   }
+  // The old guess may say m is an update: no "replaces", and sent before REPLACES_FROM (or a custom workout's).
+  function guessable(m, k, t) { return !m.replaces && (t < REPLACES_FROM || /^custom\|/.test(k)); }
   function replacedReports(msgs) {  // → the messages a later update replaces
-    var by = {}, out = [];
-    (msgs || []).forEach(function (m) { var k = reportHead(m), t = k ? Date.parse(m.at) : NaN; if (k && !isNaN(t)) (by[k] = by[k] || []).push({ m: m, t: t }); });
+    var by = {}, byId = {}, out = [];
+    (msgs || []).forEach(function (m) { if (m && m.id && m.from === "client") byId[m.id] = m; });
+    (msgs || []).forEach(function (m) {
+      var r = m && m.from === "client" && m.replaces ? byId[String(m.replaces)] : null;
+      if (r && r !== m && out.indexOf(r) === -1) out.push(r);
+    });
+    (msgs || []).forEach(function (m) { var k = reportHead(m), t = k ? Date.parse(m.at) : NaN; if (k && !isNaN(t)) (by[k] = by[k] || []).push({ m: m, t: t, k: k }); });
     Object.keys(by).forEach(function (k) {
       var list = by[k].sort(function (a, b) { return a.t - b.t; });
-      for (var i = 0; i + 1 < list.length; i++)
+      for (var i = 0; i + 1 < list.length; i++) {
+        if (out.indexOf(list[i].m) !== -1) continue;
         for (var j = i + 1; j < list.length && list[j].t - list[i].t <= UPDATE_DAYS * 86400000; j++)
-          if (sameWorkout(list[i].m, list[j].m)) { out.push(list[i].m); break; }
+          if (guessable(list[j].m, k, list[j].t) && sameWorkout(list[i].m, list[j].m)) { out.push(list[i].m); break; }
+      }
     });
     return out;
   }
@@ -1310,7 +1329,7 @@
         var yt = !clip && !stand && !isRest && privateOn() ? ytLink(nm) : null;
         var iv = !isRest && !(blk && ss.g.iv) ? ivOf(line) : null, tw = isRest ? null : wtOf(line) || gp.wt[i] || null;  // F18, F13
         var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
-          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton }) : null;
+          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: iv ? "Log it ▸" : "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
@@ -1566,8 +1585,11 @@
       function above(j, f) { for (var k = j - 1; k >= 0; k--) if (String(rows[k][f] || "").trim()) return String(rows[k][f]).trim(); return ""; }
       // Release B (23 Dec 2026): set 1 (and any set with nothing above it) shows last session's weight for that set, in
       // the unit now in use; ticking takes it. Weight only: reps keep Tom's current target. Skipped after a pain flag.
-      var lt = opts.history ? lastTime(opts.history(), name) : null;
-      var prior = opts.history ? best(opts.history(), name, timed) : null;
+      // R3-6 (27 Dec 2026): "last time" and the best so far leave out the reports this log has already produced (and,
+      // through latestReports, the ones they replaced), so "Send an update" isn't scored against the report it replaces.
+      var hist = opts.history ? (opts.history() || []).filter(function (m) { return !ownReport(m, fb, more.day || ""); }) : null;
+      var lt = hist ? lastTime(hist, name) : null;
+      var prior = hist ? best(hist, name, timed) : null;
       var fromTest = prior && opts.assessed ? assessedBest(opts.assessed(), name, timed) : null;
       if (fromTest !== null) { prior.seen = true; prior.score = Math.max(prior.score, fromTest); if (fromTest > 0) prior.scored = true; }
       function rowScore(r) { var n = parseFloat(String(r.r || "").trim()), w = parseFloat(String(r.w || "").trim()) || 0;
@@ -1925,9 +1947,12 @@
         var text = reportText(fb, names, done, day);
         if (text.length > MAX_REPORT) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
         btn.disabled = true; btn.textContent = tk ? "Saving…" : "Sending…";
-        opts.send(text, opts.video && !opts.track ? allVids(fb) : []).then(function (reply) {
+        // R3-8: an update says which report it replaces (the page drops it for a first send or when none is found).
+        var was = fb.sent_at || fb.queued ? replacesId(fb, day) : "";
+        opts.send(text, opts.video && !opts.track ? allVids(fb) : [], was).then(function (reply) {
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
-          if (reply.queued) fb.queued = reply.cid; else { fb.sent_at = new Date().toISOString(); delete fb.queued; }
+          if (reply.queued) { fb.queued = reply.cid; fb.mcid = reply.cid; delete fb.mid; }
+          else { fb.sent_at = new Date().toISOString(); delete fb.queued; delete fb.mcid; if (reply.message && reply.message.id) fb.mid = String(reply.message.id); else delete fb.mid; }
           saveFb(key, fb);
           if (opts.sent) opts.sent(reply);
           btn.disabled = false; btn.textContent = againTxt; sentLine(); if (shareEl) shareEl._upd();
@@ -1986,9 +2011,11 @@
       sendBtn = c.coach ? h("button", { type: "button", class: "cw-btn" + (c.primary === "save" ? "" : " main"), onclick: function () {
         var t = text(true); if (!t) return;
         sendBtn.disabled = true; sendBtn.textContent = "Sending…";
-        c.coach(t).then(function (reply) {
+        var was = fb.sent_at || fb.queued ? replacesId(fb, day) : "";  // R3-8 (private.js passes it on once it takes it)
+        c.coach(t, was).then(function (reply) {
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
-          if (reply.queued) fb.queued = reply.cid; else { fb.sent_at = new Date().toISOString(); delete fb.queued; }
+          if (reply.queued) { fb.queued = reply.cid; fb.mcid = reply.cid; delete fb.mid; }
+          else { fb.sent_at = new Date().toISOString(); delete fb.queued; delete fb.mcid; if (reply.message && reply.message.id) fb.mid = String(reply.message.id); else delete fb.mid; }
           saveFb(key, fb); sendBtn.disabled = false; line();
           if (c.sent) c.sent(reply);
         }).catch(function (e) { fail(sendBtn, e); });
@@ -2060,6 +2087,26 @@
     function doneDay(fb) {
       var now = new Date(), t0 = fb && +fb.t0 ? new Date(+fb.t0) : null;
       return t0 && !isNaN(t0) && t0 <= now && now - t0 < 14 * 86400000 ? t0 : now;
+    }
+    // The report's first line ("📋 WORKOUT REPORT · Mon, Dec 28 · Monday's plan"), as reportHead() reads it back.
+    function reportFirst(fb, day) { return reportText(fb, [], [], day).split("\n")[opts.custom ? 1 : 0]; }
+    // R3-6, R3-8 (27 Dec 2026): the reports this log has already produced. By id: the one this phone last sent (fb.mid,
+    // the script's id; fb.mcid, the outbox's id while it waited, and the script's id it got once it went, opts.sentId).
+    // Else (sent before this, or from another device) the same first line, sent once this log began (fb.t0, 2 minutes'
+    // grace for the phone's clock): a log is one plan day of one week, so a report with its first line since then is it.
+    function ownReport(m, fb, day) {
+      if (!m || m.from !== "client" || !fb) return false;
+      var ids = [fb.mid, fb.mcid, fb.mcid && opts.sentId ? opts.sentId(fb.mcid) : ""].filter(Boolean);
+      if (m.id && ids.indexOf(String(m.id)) !== -1) return true;
+      var t0 = +fb.t0 || 0, t = Date.parse(m.at);
+      return t0 > 0 && !isNaN(t) && t >= t0 - 120000 && reportHead(m) === (opts.custom ? "custom|" : "") + reportFirst(fb, day);
+    }
+    // The id "Send an update" sends as "replaces": this log's newest report in the history (a report still waiting in the
+    // outbox has the outbox's id; index.html swaps it for the script's id when it goes). "" when there's none.
+    function replacesId(fb, day) {
+      var hs = opts.history ? opts.history() || [] : [], best = null;
+      hs.forEach(function (m) { if (m && m.id && ownReport(m, fb, day) && (!best || String(m.at) >= String(best.at))) best = m; });
+      return best ? String(best.id) : "";
     }
     function reportText(fb, names, done, day) {
       var now = doneDay(fb), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
