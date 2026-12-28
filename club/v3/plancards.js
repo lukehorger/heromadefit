@@ -1067,8 +1067,20 @@
   // uses a pain word, counts as pain everywhere pain counts (Needs a look, the card's pain pill, the report card, Their
   // training, Progress); the words stay theirs.
   var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable)\b/i;
-  var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b(?![\s-]+(?:width|wide|height|high|level|distance|apart|press(?:es)?|thrusts?|hinges?|raises?|straps?|wraps?|sleeves?|circles?|rolls?|dislocates?|taps?|bridges?)\b)/i;
-  function notePain(t) { t = String(t || ""); return !!t && (NOTE_HURT.test(t) || NOTE_BODY.test(t)); }
+  var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b(?![\s-]+(?:width|wide|height|high|level|distance|apart|press(?:es)?|thrusts?|hinges?|raises?|straps?|wraps?|sleeves?|circles?|rolls?|dislocates?|taps?|bridges?|flar(?:e|ed|es|ing)|cage|cav(?:e|ed|es|ing))\b)/i;
+  // R14-5 (28 Dec 2026): a form note isn't pain. Tom's own cue ("squeeze core to stop rib flare": "Ribs flared a bit on the
+  // last set", "core tight, no rib flare", "rib cage down", "knees caved a little": NOTE_BODY's lookahead above), nor a body
+  // part named only to say it felt good ("shoulders felt good", "back felt strong": NOTE_OK after it). A hurt word still
+  // counts ("rib pain when flaring"), and so does any other body word in the same note.
+  var NOTE_OK = /^\s+(?:(?:felt|feel|feels|feeling|were|was|are|is|stayed|stays?)\s+)?(?:really\s+|very\s+|pretty\s+|so\s+|super\s+|totally\s+)?(?:good|fine|great|strong|solid|better|ok|okay|stable|happy)\b/i;
+  function notePain(t) {
+    t = String(t || "");
+    if (!t) return false;
+    if (NOTE_HURT.test(t)) return true;
+    var re = new RegExp(NOTE_BODY.source, "gi"), m;
+    while ((m = re.exec(t))) if (!NOTE_OK.test(t.slice(m.index + m[0].length))) return true;
+    return false;
+  }
   // Which plan days get the check-in and "Send workout report" (R1-16 → R2-1 → R3-1 → R4-2, one rule): a day with
   // exercise cards always does (a one-day plan with no name too). A day with no cards does when it has a name (a weekday,
   // "Day 2") and its heading (name and the rest of it) has no rest word: "Wednesday: Easy run", "Saturday:" + "Judo class
@@ -3154,7 +3166,7 @@
       var open = function (m) { return now - Date.parse(m.at) < 7 * 86400000 && !dealt(m.at); };
       var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
       var exOf = function (x) { return short(x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, "").toLowerCase(), 32); };
-      var seen = {};
+      var seen = {}, notes = [];
       for (var k = wr.length - 1; k >= 0; k--) {
         if (!open(wr[k])) continue;
         reportItems(wr[k].text).forEach(function (x) {
@@ -3162,9 +3174,13 @@
           // D8: a note that reads as pain ("Lower back felt arched") is pain here too, in their words.
           var t = x.pain ? "pain: " + short(x.pain, 48) + " (" + exOf(x) + ")" : "note: " + short(x.note, 48) + " (" + exOf(x) + ")";
           if (seen[t]) return;  // the same pain in two reports: once, from the newer
-          seen[t] = 1; out.push({ kind: "pain", at: wr[k].at, text: t });
+          seen[t] = 1;
+          // R14-5 (28 Dec 2026): a Pain box entry always comes before a note that reads as pain (fromNote), so the one Needs
+          // a look row a client gets is the pain they tapped, whatever order the report lists them in.
+          if (x.pain) out.push({ kind: "pain", at: wr[k].at, text: t }); else notes.push({ kind: "pain", at: wr[k].at, text: t, fromNote: true });
         });
       }
+      out = out.concat(notes);
       if (lastRep && open(lastRep)) {
         reportItems(lastRep.text).forEach(function (x) {
           if (x.pain || x.notePain) return;  // shown above
