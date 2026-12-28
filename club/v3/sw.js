@@ -153,11 +153,20 @@ self.addEventListener("message", function (e) {
     return Promise.all(jobs).then(function () { return c.keys(); }).then(function (reqs) {
       // R3-17: what any saved copy of the client page loads stays, so an older page that ran (after a slow open) can't
       // drop the scripts of the newer page saved meanwhile.
+      // R4-13 (27 Dec 2026): and any of those not saved yet are fetched now. Yesterday's worker could save a late page
+      // without its scripts; this worker keeps that page (same CACHE), and the older page that ran posts only its own
+      // scripts, so the saved page opened blank offline.
       var pages = reqs.filter(function (r) { return isClientPage(new URL(r.url)); });
       return Promise.all(pages.map(function (r) {
         return c.match(r).then(function (res) { return res ? res.text() : ""; }).then(function (html) {
-          pageAssets(html, r.url).forEach(function (u) { want[u] = true; });
-        }, function () {});
+          return Promise.all(pageAssets(html, r.url).map(function (u) {
+            want[u] = true;
+            return c.match(u).then(function (hit) {
+              if (hit) return;
+              return fetch(u).then(function (res) { if (ok(res)) return c.put(u, res); }).catch(function () {});
+            });
+          }));
+        }).catch(function () {});
       })).then(function () { return reqs; });
     }).then(function (reqs) {
       // Drop older versions of files the page now loads with a different ?v=, so the cache doesn't grow with each deploy.
