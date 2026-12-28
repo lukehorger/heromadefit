@@ -2067,6 +2067,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           } else {
             if (reply && reply.gone) delete st.editing;
             st.err = reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't schedule. Please try again.");
+            if (reply && reply.allergy) load(true);  // R8-34: as Send
           }
           renderReal();
         }).catch(function () { st.busy = false; st.err = "That didn't schedule. Check your connection and try again."; renderReal(); });
@@ -2371,7 +2372,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         if (stale(it, kind)) r.err[errKey] += " Tap Keep mine to send your text over it.";  // R1-20: the banner's button
         load(true);
       }
-      else r.err[errKey] = reply && reply.error && reply.error !== "not allowed" ? "That didn't send: " + reply.error : why(reply, "That didn't send. Please try again.");
+      else {
+        r.err[errKey] = reply && reply.error && reply.error !== "not allowed" ? "That didn't send: " + reply.error : why(reply, "That didn't send. Please try again.");
+        if (reply && reply.allergy) load(true);  // R8-34 (27 Dec 2026): the script's card asks for the tick; refresh it so the tick box shows
+      }
       renderReal();
     }).catch(function () { delete r.busy[t]; r.err[errKey] = "That didn't send. Check your connection and try again."; renderReal(); });
   }
