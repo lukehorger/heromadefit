@@ -1081,9 +1081,15 @@
     if (!key) return;
     try {
       if (v == null) localStorage.removeItem(key + part); else localStorage.setItem(key + part, v);
-      if (/^hmf-tp:/.test(key)) { var lv = localStorage.getItem(key + "lv"); if (!lv || lv === "2") localStorage.setItem(key + "lv", "3"); }
+      if (/^hmf-tp:/.test(key)) {
+        var lv = localStorage.getItem(key + "lv"); if (!lv || lv === "2") localStorage.setItem(key + "lv", "3");
+        if (SRC_NOW[key] != null && localStorage.getItem(key + "src") == null) localStorage.setItem(key + "src", SRC_NOW[key]);  // R8-53
+      }
     } catch (e) {}
   }
+  // R8-53 (27 Dec 2026): each plan log's card sources as this page reads its plan lines (fixLog sets it), stamped beside the
+  // log (key+"src") on its first write.
+  var SRC_NOW = {};
   function touchDay(key) {
     logPut(key, "t", String(Date.now()));
     if (dayRefresh[key]) setTimeout(dayRefresh[key], 0);
@@ -3341,22 +3347,23 @@
     var LV_AT = Date.UTC(2026, 11, 27, 17, 5, 49);
     function fixLog(key, raw) {
       if (!key || !raw || !raw.length) return;
-      try {
-        var lv = localStorage.getItem(key + "lv");
-        if (lv && lv !== "2") return;
-        var sent = /^hmf-tp:(.+?):w\d{4}-\d\d-\d\d:/.exec(key);
-        if (!sent) return;
-        var fs0 = localStorage.getItem(key + "fb"), fb = fs0 ? JSON.parse(fs0) || {} : null, ex = (fb && fb.ex) || {};
-        var oldSrc = groupsV1(raw), newSrc = groups(raw).src, top = Math.max(oldSrc.length, newSrc.length), tk = [], any = Object.keys(ex).length > 0;
-        for (var i = 0; i < top; i++) { tk[i] = localStorage.getItem(key + i) === "1"; if (tk[i]) any = true; }
-        if (!any) return;  // nothing logged yet: whatever is logged from now on is by today's places
-        var first = (fb && +fb.t0) || 0, last = Math.max(+localStorage.getItem(key + "t") || 0, (fb && +fb.t1) || 0, first), keys = Object.keys(ex);
-        var marked = keys.some(function (k) { return ex[k] && typeof ex[k] === "object" && Object.prototype.hasOwnProperty.call(ex[k], "amrap"); });
-        // Old places: all of it before 07:05:49 (or before the day stamps of 25 Dec), or (R2-16) sets only ever saved by a
-        // page from before 06:14, used after 07:05. Otherwise today's places: saved by a newer page (one begun before 07:05
-        // too is the R2-2 mix, left as it is), or ticks only touched after 07:05.
-        var old = !last || last < LV_AT || (keys.length > 0 && !marked);
-        if (!old || oldSrc.join() === newSrc.join()) { localStorage.setItem(key + "lv", "3"); return; }
+      // R8-53 (27 Dec 2026): a log keeps the card sources it was saved under (key+"src", groups().src: the plan line each card
+      // came from), stamped on its first write. When today's reading of the same lines gives other cards (a later page splits
+      // "Superset curls 3x12 and pushdowns" in two), its ticks and sets move to the card that now shows the same plan line,
+      // as below for groupsV1, and the new sources are stamped. Logs saved before the stamp are read as before.
+      function srcFix(key, raw) {
+        if (!/^hmf-tp:/.test(key)) return;
+        var cur = groups(raw).src.join(","), was = localStorage.getItem(key + "src");
+        SRC_NOW[key] = cur;
+        if (was == null || was === cur) return;
+        moveLog(key, was.split(",").map(Number), cur.split(",").map(Number));
+        localStorage.setItem(key + "src", cur);
+      }
+      // Moves a log's ticks (key+i) and sets (fb.ex[i]) from the cards of oldSrc to the cards of newSrc (each: the plan line
+      // per card), by plan line: an old card's line split in two goes to the first of them; cards past the old list stay.
+      function moveLog(key, oldSrc, newSrc) {
+        var fs0 = localStorage.getItem(key + "fb"), fb = fs0 ? JSON.parse(fs0) || {} : null, ex = (fb && fb.ex) || {}, top = Math.max(oldSrc.length, newSrc.length), tk = [], i;
+        for (i = 0; i < top; i++) tk[i] = localStorage.getItem(key + i) === "1";
         var to = oldSrc.map(function (r, i) {
           var s = i - oldSrc.indexOf(r), c = []; newSrc.forEach(function (x, j) { if (x === r) c.push(j); });
           return c.length ? c[Math.min(s, c.length - 1)] : -1;
@@ -3371,6 +3378,25 @@
         });
         for (i = 0; i < top; i++) { if (nt[i]) localStorage.setItem(key + i, "1"); else localStorage.removeItem(key + i); }
         if (fb) { fb.ex = nx; localStorage.setItem(key + "fb", JSON.stringify(fb)); }
+      }
+      try {
+        var lv = localStorage.getItem(key + "lv");
+        if (lv && lv !== "2") { srcFix(key, raw); return; }
+        if (/^hmf-tp:/.test(key)) SRC_NOW[key] = groups(raw).src.join(",");  // R8-53: stamped with its first write (logPut)
+        var sent = /^hmf-tp:(.+?):w\d{4}-\d\d-\d\d:/.exec(key);
+        if (!sent) return;
+        var fs0 = localStorage.getItem(key + "fb"), fb = fs0 ? JSON.parse(fs0) || {} : null, ex = (fb && fb.ex) || {};
+        var oldSrc = groupsV1(raw), newSrc = groups(raw).src, top = Math.max(oldSrc.length, newSrc.length), tk = [], any = Object.keys(ex).length > 0;
+        for (var i = 0; i < top; i++) { tk[i] = localStorage.getItem(key + i) === "1"; if (tk[i]) any = true; }
+        if (!any) return;  // nothing logged yet: whatever is logged from now on is by today's places
+        var first = (fb && +fb.t0) || 0, last = Math.max(+localStorage.getItem(key + "t") || 0, (fb && +fb.t1) || 0, first), keys = Object.keys(ex);
+        var marked = keys.some(function (k) { return ex[k] && typeof ex[k] === "object" && Object.prototype.hasOwnProperty.call(ex[k], "amrap"); });
+        // Old places: all of it before 07:05:49 (or before the day stamps of 25 Dec), or (R2-16) sets only ever saved by a
+        // page from before 06:14, used after 07:05. Otherwise today's places: saved by a newer page (one begun before 07:05
+        // too is the R2-2 mix, left as it is), or ticks only touched after 07:05.
+        var old = !last || last < LV_AT || (keys.length > 0 && !marked);
+        if (!old || oldSrc.join() === newSrc.join()) { localStorage.setItem(key + "lv", "3"); srcFix(key, raw); return; }
+        moveLog(key, oldSrc, newSrc);
         localStorage.setItem(key + "lv", "3m");
       } catch (e) {}
     }
