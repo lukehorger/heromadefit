@@ -67,24 +67,30 @@
     var rows = log.querySelectorAll(".st-grid .sn").length || 1;
     // Each row's weight box, then its count box (plancards.js exerciseLog); a row past Tom's planned sets (an AMRAP or
     // back-off set) shows "–": no target.
-    var inputs = log.querySelectorAll(".st-grid input"), ph = [];
-    for (var j = 0; j < rows; j++) { var b = inputs[2 * j + 1], v = b ? String(b.getAttribute("placeholder") || "").trim() : ""; ph.push(v === "–" ? "" : v); }
+    var inputs = log.querySelectorAll(".st-grid input"), ph = [], wph = [];
+    for (var j = 0; j < rows; j++) {
+      var b = inputs[2 * j + 1], v = b ? String(b.getAttribute("placeholder") || "").trim() : ""; ph.push(v === "–" ? "" : v);
+      var wb = inputs[2 * j], wv = wb ? String(wb.getAttribute("placeholder") || "").trim() : ""; wph.push(wv === "–" ? "" : wv);  // R11-36
+    }
+    // R11-36 (28 Dec 2026): the weight column's unit (its "LB ⇄" / "KG ⇄" header), for an extra row's own weight.
+    var wu = /\bKG\b/i.test(hd[1] || "") ? "kg" : "lb", repW = function (v) { return v === "1" ? " rep" : " reps"; };
     // The planned sets are the first run of rows with the same number; each run after them is extra rows: an AMRAP or
     // back-off set with no target ("–"), or one with its own (a "then 1 back-off set of 12" row).
     var hint = ph[0] || "", planned = rows, runs = [];
     if (hint) {
       planned = 1; while (planned < rows && ph[planned] === hint) planned++;
-      for (var k = planned; k < rows; k++) { var lr = runs[runs.length - 1]; if (lr && lr.v === ph[k]) lr.n++; else runs.push({ v: ph[k], n: 1 }); }
+      for (var k = planned; k < rows; k++) { var lr = runs[runs.length - 1]; if (lr && lr.v === ph[k]) { lr.n++; if (lr.w !== wph[k]) lr.w = ""; } else runs.push({ v: ph[k], n: 1, w: wph[k] }); }
     }
     var UNIT = { MIN: "min", M: "m", KM: "km", MI: "mi", YD: "yd", CAL: "cal" }, unitW = UNIT[what];
     var sets = function (k) { return k + (k === 1 ? " set" : " sets"); }, say;
     if (timed) say = hint ? planned + " × " + hint + " sec countdown" : rows + (rows === 1 ? " timed set" : " timed sets") + ", seconds not set";
     else if (byRounds) say = (rows === 1 ? "" : rows + " sets: ") + "rounds done (AMRAP)";
     else if (unitW) say = hint ? sets(planned) + " × " + hint + " " + unitW : sets(rows) + ", " + (what === "MIN" ? "minutes" : what === "CAL" ? "calories" : "distance") + " not set";
-    else say = hint ? sets(planned) + " × " + hint + (reps ? " reps" : " " + what.toLowerCase()) : sets(rows) + ", reps not set";
+    else say = hint ? sets(planned) + " × " + hint + (reps ? repW(hint) : " " + what.toLowerCase()) : sets(rows) + ", reps not set";  // R11-36: "1 rep"
     if (side) say += ", each side";
     runs.forEach(function (x) {
-      say += " + " + x.n + " " + (x.v ? "extra" : xKind(line)) + (x.n === 1 ? " set" : " sets") + (x.v ? " × " + x.v + (timed ? " sec" : unitW ? " " + unitW : reps ? " reps" : " " + what.toLowerCase()) : " (no target)");
+      // R11-36: an AMRAP row with Coach Tom's weight in its weight box is "+ 1 AMRAP set at 95 lb", not "(no target)".
+      say += " + " + x.n + " " + (x.v ? "extra" : xKind(line)) + (x.n === 1 ? " set" : " sets") + (x.v ? " × " + x.v + (timed ? " sec" : unitW ? " " + unitW : reps ? repW(x.v) : " " + what.toLowerCase()) : x.w && /^\d+(?:\.\d+)?$/.test(x.w) ? " at " + x.w + " " + wu : " (no target)");
     });
     var rest = "";
     if (restBtn) {
