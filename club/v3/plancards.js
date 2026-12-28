@@ -3625,7 +3625,7 @@
       // hopts.noCount: the card's own "This week: N workouts" line (weekview.js) says it, so only the lift is left here.
       var ws = workouts(msgs), all = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); });  // R12-21
       if (!all.length) return "";
-      var wk = all.filter(function (m) { return !noWork(m.text) && Date.now() - Date.parse(doneAt(m)) < 7 * 86400000; }).length, ls = liftSeries(ws);  // R17-5
+      var wk = all.filter(function (m) { return !(typeof noWork === "function" && noWork(m.text)) && Date.now() - Date.parse(doneAt(m)) < 7 * 86400000; }).length, ls = liftSeries(ws);  // R17-5
       var bits = hopts && hopts.noCount ? [] : [wk + (wk === 1 ? " workout" : " workouts") + " in 7 days"];
       if (ls) { var d = ls.pts[ls.pts.length - 1].top - ls.pts[0].top; bits.push(ls.name.replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").slice(0, 26) + " " + ls.pts[ls.pts.length - 1].top + " lb" + (d ? " (" + (d > 0 ? "+" : "") + d + ")" : "")); }
       return bits.join(" · ");
@@ -3786,7 +3786,7 @@
       var root = h("div", { class: "win pg-win" }), st = PG[title] = PG[title] || {};
       function draw() {
         var u = unit(), conv = function (lb) { return u === "kg" ? Math.round(lb * 0.45359 * 2) / 2 : Math.round(lb * 2) / 2; };
-        var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)) && !noWork(m.text) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
+        var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)) && !(typeof noWork === "function" && noWork(m.text)) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
         var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain || x.notePain; }).length; }, 0);
         var series = allSeries(ws, msgs), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
         var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : x.kind === "rounds" ? "rounds" : /^(?:m|km|mi|yd|cal)$/.test(x.kind) ? x.kind : "reps"; };
@@ -3898,7 +3898,7 @@
       var days = planText ? planDays(planText).filter(function (x) { return x.dow >= 0; }) : [];
       if (days.length) days = days.filter(dayPlanned);
       var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain || x.notePain; }); });  // D8: a note that reads as pain too
-      var reps = mine.filter(function (m) { return /^📋/.test(m.text) && !noWork(m.text); }), done = reps.length;  // R17-5: pain above still from every report
+      var reps = mine.filter(function (m) { return /^📋/.test(m.text) && !(typeof noWork === "function" && noWork(m.text)); }), done = reps.length;  // R17-5: pain above still from every report
       if (days.length) {
         var used = [];
         done = days.filter(function (dd) {
