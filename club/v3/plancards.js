@@ -919,6 +919,11 @@
     if (nEx > 0) return true;
     return !!day && !rest && !REST_HEAD.test(String(day || "") + " " + String(sub || ""));
   }
+  // An exercise done, as its report says and the day's "N of M done" counts it (R5-11, 27 Dec 2026): ticked, or a set
+  // ticked or its reps typed (ticking sets counts as doing it, seen in the 23 Dec recordings), or an EMOM's rounds in.
+  function exDid(ticked, ex) {
+    return !!ticked || !!(ex && ((ex.sets || []).some(function (r) { return r && (r.done || String(r.r || "").trim()); }) || ex.ivDone));
+  }
   function customLabel(l) { return CUSTOM_RX.test(String(l || "")) ? String(l) : "\u26A0\uFE0F CUSTOM WORKOUT · not part of " + CO.poss(CO.title) + " plan"; }
   var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
   function dayOpenMap() {
@@ -1330,7 +1335,11 @@
       var fb = key && opts.send ? loadFb(key) : null;
       var count = h("p", { class: "tp-count" }), nEx = lines.filter(function (_, j) { return !kind[j]; }).length;
       var fin = null;  // the HOW DID IT GO? box (its share slot re-checks on each tick: workoutcard.js)
-      function tally() { var n = done.filter(Boolean).length; count.textContent = n ? n + " of " + nEx + " done" : ""; count.style.display = n ? "" : "none";
+      // R5-11 (27 Dec 2026): done as the report counts it (reportText): ticked, or a set ticked or its reps typed, or an
+      // EMOM's rounds in, so "N of M done" here is the number Tom's report card shows.
+      function tally() {
+        var n = lines.filter(function (_, j) { return !kind[j] && exDid(done[j], fb && fb.ex && fb.ex[j]); }).length;
+        count.textContent = n ? n + " of " + nEx + " done" : ""; count.style.display = n ? "" : "none";
         if (fin && fin._share) fin._share._upd(); }
       var names = [], allRest = 0, plainNo = 0, lastEx = -1, prevT = null;
       // The day's last exercise (25 Dec 2026): its final set ends the workout, so no rest timer after it.
@@ -1361,7 +1370,7 @@
         var yt = !clip && !stand && !isRest && privateOn() ? ytLink(nm) : null;
         var iv = !isRest && !(blk && ss.g.iv) ? ivOf(line) : null, tw = isRest ? null : wtOf(line) || gp.wt[i] || null;  // F18, F13
         var log = fb && !isRest ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
-          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day }) : null;
+          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day, changed: function () { tally(); } }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: iv ? "Log it ▸" : "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
@@ -1623,6 +1632,7 @@
         if (fb.t0 && (!cur.t0 || fb.t0 < cur.t0)) cur.t0 = fb.t0;
         if (fb.t1 && (!cur.t1 || fb.t1 > cur.t1)) cur.t1 = fb.t1;
         saveFb(key, cur);
+        if (more.changed) more.changed();  // R5-11: the day's "N of M done"
       }
       function above(j, f) { for (var k = j - 1; k >= 0; k--) if (String(rows[k][f] || "").trim()) return String(rows[k][f]).trim(); return ""; }
       // Release B (23 Dec 2026): set 1 (and any set with nothing above it) shows last session's weight for that set, in
@@ -1781,7 +1791,7 @@
           e.target.removeAttribute("data-mins");
           if (v >= 0 && v <= 99) ex.ivDone = { rounds: v, of: more.iv.n, mins: tm > 0 ? tm : (ex.ivDone && ex.ivDone.mins) || Math.round(more.iv.total / 60) }; else delete ex.ivDone;
           if (tm > 0 && ex.ivDone) { var tNow = Date.now(); if (!fb.t0) fb.t0 = tNow - tm * 60000; fb.t1 = tNow; }
-          saveFb(key, fb); if (tm > 0 && ex.ivDone) show(ex.ivDone); } });
+          saveFb(key, fb); if (tm > 0 && ex.ivDone) show(ex.ivDone); if (more.changed) more.changed(); } });
         var show = function (r) { rin.value = String(r.rounds); said.hidden = false; said.textContent = "Done: " + r.rounds + " of " + r.of + " rounds, " + r.mins + " min. Change the number if it's off."; };
         if (ex.ivDone) show(ex.ivDone);
         ivEl = h("div", { class: "fb-ex-iv", style: "display:grid;gap:8px" }, [more.ivBtn(more.iv, i, show), h("label", { class: "tp-iv-row" }, ["Rounds done (of " + more.iv.n + ")", rin]), said]);
@@ -2164,7 +2174,7 @@
         if (!n) return;  // Tom's notes and headings (27 Dec 2026, F3): not exercises, never "not done". Numbers stay by place.
         var ex = (fb.ex || {})[i] || {}, parts = [(i + 1) + ". " + clean(n, 60)];
         // Ticking sets counts as doing the exercise, even if its own box wasn't ticked (seen in the 23 Dec recordings).
-        var did = done[i] || (ex.sets || []).some(function (r) { return r && (r.done || String(r.r || "").trim()); }) || !!ex.ivDone;
+        var did = done[i] || (ex.sets || []).some(function (r) { return r && (r.done || String(r.r || "").trim()); }) || !!ex.ivDone;  // R5-11: the rule exDid() gives the day's "N of M done"
         // An EMOM's timer (F18): "12 of 15 rounds · 15 min".
         var ivd = ex.ivDone ? ex.ivDone.rounds + " of " + ex.ivDone.of + " rounds · " + ex.ivDone.mins + " min" : "";
         parts.push(did ? setsText(ex.sets, ex.kind || (ex.side ? "side" : "")) || ivd || "done" : "not done");
