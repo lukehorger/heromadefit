@@ -1392,6 +1392,10 @@
       });
       // R5-2, R5-17: a named day with only one or two rest lines (restOnly, the reminder's rule); the mark rides unseen.
       out.forEach(function (d) { if ((d.dow >= 0 || d.num > 0) && !d.sub && typeof restOnly === "function" && restOnly(d.lines)) Object.defineProperty(d.lines, "restDay", { value: true, configurable: true }); });
+      // R8-48 (27 Dec 2026): a day whose heading says rest ("Wednesday: Rest") marks its lines too (restHead, unseen): a rest
+      // line under it ("Rest day, walk 10k steps") is a note there, not a "Rest day" card with Send (remind.py is_rest reads
+      // it so).
+      out.forEach(function (d) { if ((d.dow >= 0 || d.num > 0) && d.sub && typeof REST_HEAD !== "undefined" && REST_HEAD.test(d.sub)) Object.defineProperty(d.lines, "restHead", { value: true, configurable: true }); });
       return out.filter(function (d) { return d.dow >= 0 || d.num > 0; }).length >= 2 ? out : [];  // D4: "Day 1", "Day 2" count
     }
     // "Next go into decline push ups, elevate…" → bold "Decline push ups", then the rest; numbers in gold.
@@ -3357,8 +3361,10 @@
       if (p.plan || p.sets || restOf(s) || (typeof ivOf === "function" && ivOf(s))) return restLine(s) && !p.sets ? "rest" : "";  // Tom's numbers: an exercise
       if (/^\s*(?:then\s+)?(?:take|rest)\b.*\b(?:breath|rest|break|recover)/i.test(s) && s.length <= 90) return "rest";  // "Take a few minutes to catch your breath"
       if (GREET.test(s) || /[!?][\s"”')\]]*$/.test(s)) return "note";
-      if (STORY.test(s) && s.length > 30) return "note";
       var words = s.replace(/[^A-Za-z0-9' ]+/g, " ").trim().split(/\s+/).length, plain = !/\d/.test(s) && !knownEx(s) && !LEAD_VERB.test(s);
+      // R8-48 (27 Dec 2026): "Tomorrow we go heavy again", "Today you rest up": a short sentence about the day is a note too
+      // (three words or more; remind.py's _note_line reads every rule here the same way).
+      if (STORY.test(s) && (s.length > 30 || /^\s*(?:today|tomorrow)\b/i.test(s) && words >= 3)) return "note";
       if (first && plain && s.length <= 70 && words <= 10 && !/:\s*$/.test(s) && (HEAD_WORD.test(s) || DAY_WORD.test(s) || /\s[-–]\s/.test(s))) return "title";
       if (plain && s.length <= 40 && words <= 5 && (HEAD_WORD.test(s) || DAY_WORD.test(s))) return "head";
       if (s.length <= 90 && (/:\s*$/.test(s) || (/\b(?:are|include|will\s+be)\s*$/i.test(s) && !/[.,;]/.test(s)))) return "head";
@@ -3418,7 +3424,7 @@
         if (!notes) return;
         if (steps && !brk(i) && !/\d/.test(l) && !knownEx(l) && !(typeof ivOf === "function" && ivOf(l))) { kind[i] = "note"; return; }  // the steps under "The 8 steps of pull ups are"
         steps = false;
-        kind[i] = noteKind(l, i === 0) || (raw.restDay ? "note" : "");  // R5-17
+        kind[i] = noteKind(l, i === 0) || (raw.restDay || raw.restHead && typeof REST_LINE !== "undefined" && REST_LINE.test(String(l).trim()) ? "note" : "");  // R5-17, R8-48
         // R6-10 (27 Dec 2026): in the note before the first day, a long line of prose (more than 12 words) with no sets
         // ("Week 1, strength base. Keep 1-2 reps in the tank on everything this week…") is a note, though it holds a range:
         // it was a tickable "Week 1" exercise with its own Send. A line there with Tom's sets is still an exercise.
