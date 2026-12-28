@@ -762,7 +762,10 @@
       parts(s.text, planOfSes(s)).forEach(function (x) {
         if (!x.did || x.did === "not done" || /^\s*(?:warm[\s-]?up|cool[\s-]?down)\b/i.test(x.name)) return;
         var b = bestSet(x.did); if (!b) return;
-        var c = g.HMFCanon ? g.HMFCanon(x.name) : { key: x.name.toLowerCase(), name: x.name };
+        // R17-20 (28 Dec 2026): keyed by the name as the page names it today (tidyName(exName)), so a report from before the
+        // rename and one after are one row ("…, knuckle push ups, and fingertip push ups" and "Diamond push ups").
+        var nm = r && r.tidyName && r.exName ? r.tidyName(r.exName(x.name)) || x.name : x.name;
+        var c = g.HMFCanon ? g.HMFCanon(nm) : { key: nm.toLowerCase(), name: nm };
         if (!by[c.key]) { by[c.key] = { name: c.name, list: [] }; order.push(c.key); }
         by[c.key].list.push({ at: s.at, best: b });
       });
