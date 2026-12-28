@@ -892,6 +892,19 @@
   var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable)\b/i;
   var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b(?![\s-]+(?:width|wide|height|high|level|distance|apart|press(?:es)?|thrusts?|hinges?|raises?|straps?|wraps?|sleeves?|circles?|rolls?|dislocates?|taps?|bridges?)\b)/i;
   function notePain(t) { t = String(t || ""); return !!t && (NOTE_HURT.test(t) || NOTE_BODY.test(t)); }
+  // Which plan days get the check-in and "Send workout report" (R1-16 → R2-1 → R3-1, one rule): a day with exercise
+  // cards always does (a one-day plan with no name too). A day with no cards does only when it has a name (a weekday,
+  // "Day 2") and its heading names an activity to report ("Wednesday: Easy run", "Thursday: Judo class", "Saturday:
+  // Long hike"), and never when the heading says rest ("Tuesday: Rest day", "Sunday: Rest", "Day 3: Off", "Friday:
+  // Recovery"). The unnamed "Before the week" box of notes never does. nEx: the day's exercise cards; day: its name ("" for
+  // none); sub: the rest of its heading.
+  var REST_HEAD = /\b(?:rest|off|recovery|recover)\b/i;
+  var ACTIVITY_HEAD = /\b(?:runs?|running|jog(?:s|ging)?|sprints?|sprinting|intervals?|hiit|tempo|fartlek|swim(?:s|ming)?|ride|rides|riding|bike|biking|cycle|cycling|spin|row|rowing|erg|walk(?:s|ing)?|hike|hikes|hiking|ruck(?:ing)?|judo|bjj|jiu[\s-]?jitsu|grappling|wrestling|boxing|kickboxing|muay\s+thai|mma|karate|taekwondo|martial\s+arts?|sparring|climb(?:s|ing)?|boulder(?:ing)?|class(?:es)?|yoga|pilates|barre|dance|cardio|conditioning|zone\s*2|metcon|crossfit|circuit|mobility|stretch(?:es|ing)?|tennis|soccer|football|basketball|volleyball|hockey|rugby|golf|surf(?:ing)?|paddle|kayak(?:ing)?|ski(?:ing)?|snowboard(?:ing)?|skate|skating|sports?|game|match|practice|race)\b/i;
+  function daySends(nEx, day, sub) {
+    if (nEx > 0) return true;
+    var hd = String(day || "") + " " + String(sub || "");
+    return !!day && !REST_HEAD.test(hd) && ACTIVITY_HEAD.test(hd);
+  }
   function customLabel(l) { return CUSTOM_RX.test(String(l || "")) ? String(l) : "\u26A0\uFE0F CUSTOM WORKOUT · not part of " + CO.poss(CO.title) + " plan"; }
   var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
   function dayOpenMap() {
@@ -1000,7 +1013,7 @@
         var c1 = carryLog(key, prevKey, lines);  // last week's unsent workout (27 Dec 2026)
         if (!preview) autoUnit(p.text);
         return [head, label, when, preview ? notesSaid([lines]) : null, c1.carried ? carriedNote(one ? one.dow : -1) : null].filter(Boolean)
-          .concat(exerciseList(lines, c1.key, one ? one.name : "", { hideTitle: !!(one && one.keep) }));
+          .concat(exerciseList(lines, c1.key, one ? one.name : "", { hideTitle: !!(one && one.keep), sub: one ? one.sub || "" : "" }));
       }
       var today = new Date().getDay(), numOpen = false;  // D4: the first "Day N" not done yet starts open
       if (!preview) autoUnit(p.text);
@@ -1012,7 +1025,7 @@
         var badge = dayBadge(st), sentLine = h("p", { class: "tp-sent", hidden: true }), summary;
         var box = h("details", { class: "tp-day" + (st.st === "done" ? " is-done" : "") }, [summary = h("summary", { onclick: function () { if (dk) rememberDay(dk, !box.open); } }, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null,
             badge, d.sub ? h("span", { class: "tp-focus", text: d.sub }) : null]),
-          d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null, cl.carried && st.st !== "done" && st.st !== "sending" ? carriedNote(d.dow) : null, sentLine].concat(exerciseList(d.lines, k, d.dow >= 0 || d.num ? d.name : "")));
+          d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null, cl.carried && st.st !== "done" && st.st !== "sending" ? carriedNote(d.dow) : null, sentLine].concat(exerciseList(d.lines, k, d.dow >= 0 || d.num ? d.name : "", { sub: d.sub || "" })));
         // The badge and the "Report sent" line follow ticks, saves and the videos without a redraw (25 Dec 2026).
         function refresh() {
           var x = status(), nb = dayBadge(x);
@@ -1417,10 +1430,9 @@
       items = [].concat.apply([], items);
       tally();
       var list = h("ol", { class: "tp-list" }, items);
-      // R1-16: a day of notes only (a greeting in "Before the week") has nothing to log or report: just the notes.
-      // R2-1 (27 Dec 2026): only that box (no day name). A named day with no exercise cards ("Sunday: Long run") keeps its
-      // check-in and Send, so it can be reported (Tom's week view counts it as a planned day).
-      if (!fb || (!nEx && !day)) return [count, list];
+      // R3-1: daySends() decides (exercise cards, or a named day whose heading is an activity, never a rest heading);
+      // otherwise just the notes.
+      if (!fb || !daySends(nEx, day, lo && lo.sub)) return [count, list];
       fin = finish(fb, key, names, done, day);
       return [checkIn(fb, key), count, list, fin];
     }
@@ -3275,8 +3287,8 @@
         if (days.length < 2) {
           var lines = planLines(p.text), one = lines.length > 1 ? dayLine(lines[0]) : null;
           var loose = !one && lines.length > 1 && typeof looseDay === "function" ? looseDay(lines[0]) : null, nm = one ? one.name : loose ? loose.name : "";  // F3
-          list = [{ name: nm, day: nm, lines: one ? brkCat(one.lines, lines, 1) : lines, sfx: "" }];
-        } else list = days.map(function (d, i) { return { name: d.name, day: d.dow >= 0 || d.num ? d.name : "", lines: d.lines, sfx: i + ":" }; });  // D4: "Day 2" too
+          list = [{ name: nm, day: nm, sub: one ? one.sub || "" : "", lines: one ? brkCat(one.lines, lines, 1) : lines, sfx: "" }];
+        } else list = days.map(function (d, i) { return { name: d.name, day: d.dow >= 0 || d.num ? d.name : "", sub: d.sub || "", lines: d.lines, sfx: i + ":" }; });  // D4: "Day 2" too
         mons.forEach(function (mon, w) { list.forEach(function (d) {
           var k = "hmf-tp:" + p.sent_at + ":w" + mon + ":" + d.sfx;
           if (seen[k] || dayState(k) !== "going" || (!w && reportedThisWeek(d.lines))) return;
@@ -3293,7 +3305,7 @@
         h("p", { class: "note", style: "margin:0 0 10px", text: "A new plan came before this workout's report went. What you logged is still here" +
           (isNaN(from) ? "" : ", from " + CO.poss(CO.title) + " plan of " + from.toLocaleDateString([], { day: "numeric", month: "long" })) + ". Send it so " + CO.title + " sees it." }),
         btns = h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
-          h("button", { type: "button", class: "btn solid", text: "Open and send", onclick: function () { btns.style.display = "none"; body.hidden = false; body.replaceChildren.apply(body, exerciseList(d.lines, k, d.day)); } }),
+          h("button", { type: "button", class: "btn solid", text: "Open and send", onclick: function () { btns.style.display = "none"; body.hidden = false; body.replaceChildren.apply(body, exerciseList(d.lines, k, d.day, { sub: d.sub })); } }),
           h("button", { type: "button", class: "btn", text: "Not now", onclick: function () { try { localStorage.setItem(k + "nx", "1"); } catch (e) {} card.remove(); } })]),
         body]);
       return card;
