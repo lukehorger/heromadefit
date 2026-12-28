@@ -3129,19 +3129,27 @@
       // 10"), a count before the second name ("3x10 push ups and 3x10 squats") and, after one with Tom's numbers, a second
       // that is an exercise's name with none ("curls 3x12 and pushdowns"); labSets: the rounds the heading gave, which
       // lets a kit-word name take its reps alone ("band pushdowns 15 reps").
+      // R8-45 (27 Dec 2026): a kit word after "with" is how the first one is done (R7-34), and the search goes on to the next
+      // "and" / "with": "lunges 3x10 with dumbbells in each hand and push ups 3x15" is lunges (with dumbbells) and push ups.
       function ssWith(t, labSets) {
-        var m = /^(.*?\d.*?)\s+(?:with|and)\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|rest|resting|break|breaks|then)\b)[a-z\d].*)$/i.exec(String(t));
-        if (!m || ssRestOnly(m[2]) || ssCue(m[2])) return [t];
-        var a = planOf(m[1]), b = planOf(m[2]);
-        if (/^\d/.test(m[2]) && !(b.sets && /[a-z]{3}/i.test(m[2]))) return [t];  // a count first: only with its sets
-        if (/^(?:bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?)\b/i.test(m[2]) &&
-          !((ssOwnSets(m[2]) || labSets > 0 && b.plan) && m[2].split(/\s*\d/)[0].trim().split(/\s+/).length >= 2 &&
-            !/\b(?:in|at|on|held|holding|each|both|your|per|to|from|by|over|under|against|across|around)\b/i.test(m[2].split(/\s*\d/)[0]))) return [t];  // R7-34: "with dumbbells in each hand 3 sets", "with kettlebell held at your chest 3 sets": how, not a partner
-        function bare(x) { var n = /^(.*?[a-z]{3}.*?)\s+\d+(?:\s*[-\u2013]\s*\d+)?(?:\s*reps?)?\s*$/i.exec(String(x).trim()); return !!n && ssExName(n[1]); }
-        var aOk = !!(a.sets || a.plan) || bare(m[1]), bOk = !!(b.sets || b.plan) || bare(m[2]);
-        if (aOk && !bOk && !/\d/.test(m[2]) && (a.sets || a.plan) && ssExName(m[2])) bOk = true;
-        return aOk && bOk ? [m[1], m[2]] : [t];
+        t = String(t);
+        var re = /\s+(?:with|and)\s+(?=(?!(?:a|an|the|your|my|one|two|some|light|heavy|rest|resting|break|breaks|then)\b)[a-z\d])/gi, mm;
+        while ((mm = re.exec(t))) {
+          var m = [t, t.slice(0, mm.index), t.slice(mm.index + mm[0].length)];
+          if (!/\d/.test(m[1])) continue;
+          if (ssRestOnly(m[2]) || ssCue(m[2])) return [t];
+          var a = planOf(m[1]), b = planOf(m[2]);
+          if (/^\d/.test(m[2]) && !(b.sets && /[a-z]{3}/i.test(m[2]))) return [t];  // a count first: only with its sets
+          if (/^(?:bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?)\b/i.test(m[2]) &&
+            !((ssOwnSets(m[2]) || labSets > 0 && b.plan) && m[2].split(/\s*\d/)[0].trim().split(/\s+/).length >= 2 &&
+              !/\b(?:in|at|on|held|holding|each|both|your|per|to|from|by|over|under|against|across|around)\b/i.test(m[2].split(/\s*\d/)[0]))) continue;  // R7-34: "with dumbbells in each hand 3 sets", "with kettlebell held at your chest 3 sets": how, not a partner
+          var aOk = !!(a.sets || a.plan) || bare(m[1]), bOk = !!(b.sets || b.plan) || bare(m[2]);
+          if (aOk && !bOk && !/\d/.test(m[2]) && (a.sets || a.plan) && ssExName(m[2])) bOk = true;
+          return aOk && bOk ? [m[1], m[2]] : [t];
+        }
+        return [t];
       }
+      function bare(x) { var n = /^(.*?[a-z]{3}.*?)\s+\d+(?:\s*[-\u2013]\s*\d+)?(?:\s*reps?)?\s*$/i.exec(String(x).trim()); return !!n && ssExName(n[1]); }
       // R5-4 (27 Dec 2026): a cue after "and" / "with" is how to do the first exercise, not a partner: "squats 3x10 and hold
       // the bottom for 5 seconds", "pull ups 3x8 with wide grip for 3 sets", "and slow negatives for 3 sets", "and stretch
       // your lats for 30 seconds". ("Hold a plank for 30 seconds" and "wide grip pull ups 3x8" are still exercises.)
