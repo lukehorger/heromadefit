@@ -1641,7 +1641,9 @@
       var did = field(fb, key, ["ex", i, "did"], "Notes (optional)", 300, 1);  // grows as you type (Luke, 22 Dec 2026)
       // "2 sets of chair dips to failure": 2 rows, no reps hint
       var nSets = pl.rows, repsHint = pl.plan;
-      var secs = pl.kind === "sec" ? "SEC" : "REPS", timed = secs === "SEC", sides = pl.sides;
+      // R6-12 (27 Dec 2026): an AMRAP circuit with a time cap is logged and reported as rounds (amrapRounds).
+      var secs = pl.kind === "sec" ? "SEC" : amrapRounds(line, pl) ? "ROUNDS" : "REPS", timed = secs === "SEC", sides = pl.sides;
+      if (secs === "ROUNDS") ex.rounds = 1; else delete ex.rounds;
       ex.kind = timed ? (sides ? "each" : "sec") : "";
       if (!timed && sides) ex.side = 1; else delete ex.side;  // reps each side (F19): the report says so
       ex.plan = pl.plan;  // Tom's reps or seconds ("6-8"), for the "above plan" flag
@@ -2113,6 +2115,13 @@
     // Returns "all" (every set: no flag for the exercise), "last" (the last planned set), "extra" (only sets after the
     // planned ones, already left out) or "" (none).
     var AMRAP_RE = /AMRAP\b|\b\d+\s*(?:sets?\s*)?[x×]\s*(?:max|failure)\b|\bmax(?:imum)?\s+(?:set|reps?|effort)\b|\bmax\s+out\b|\b(?:to|till|til|until|will)\s+(?:complete\s+|total\s+|full\s+)?failure\b|\bas\s+many\s+(?:reps\s+)?as\s+(?:possible|you\s+can)\b/i;
+    // R6-12 (27 Dec 2026): an AMRAP circuit with a time cap and no sets of its own ("Finish with an AMRAP in 10 minutes: 5
+    // push ups, 10 air squats, 15 sit ups", "12 minute AMRAP: …"): the number they log is rounds, and Tom's report says
+    // "4 rounds", not "4 reps". ("Push ups 3xAMRAP" is still sets of reps.)
+    function amrapRounds(line, pl) {
+      var s = String(line || ""); pl = pl || planOf(s);
+      return /\bAMRAP\b/i.test(s) && /\d+\s*-?\s*(?:minutes?|mins?)\b/i.test(s) && !pl.sets && !pl.plan;
+    }
     function amrapOf(line, planEnd) {
       var s = String(line || ""), m = AMRAP_RE.exec(s);
       if (!m) return "";
@@ -2204,7 +2213,7 @@
         var did = done[i] || (ex.sets || []).some(function (r) { return r && (r.done || String(r.r || "").trim()); }) || !!ex.ivDone;  // R5-11: the rule exDid() gives the day's "N of M done"
         // An EMOM's timer (F18): "12 of 15 rounds · 15 min".
         var ivd = ex.ivDone ? ex.ivDone.rounds + " of " + ex.ivDone.of + " rounds · " + ex.ivDone.mins + " min" : "";
-        parts.push(did ? setsText(ex.sets, ex.kind || (ex.side ? "side" : "")) || ivd || "done" : "not done");
+        parts.push(did ? setsText(ex.sets, ex.kind || (ex.side ? "side" : ex.rounds ? "rounds" : "")) || ivd || "done" : "not done");  // R6-12: rounds
         if (did && ex.effort) parts.push(ex.effort);
         if (clean(ex.did, 300)) parts.push("📝 " + clean(ex.did, 300));  // their note on its own (Luke, 22 Dec 2026)
         var fl = did ? rangeFlags(ex) : {};
@@ -2585,7 +2594,7 @@
       var nums = plainNums(t);
       if (!nums.length) return null;
       var v = Math.max.apply(null, nums);
-      return { kind: /\bsec/.test(t) ? "sec" : /\bmin/.test(t) ? "min" : "reps", v: v, score: v };
+      return { kind: /\bsec/.test(t) ? "sec" : /\bmin/.test(t) ? "min" : /\brounds\b/.test(t) ? "rounds" : "reps", v: v, score: v };  // R6-12: an AMRAP's rounds
     }
     var MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
     // When a report's workout was done (27 Dec 2026): the day in its header when that's an earlier day than it was sent
@@ -2680,7 +2689,7 @@
         var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
         var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain || x.notePain; }).length; }, 0);
         var series = allSeries(ws, msgs), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
-        var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : "reps"; };
+        var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : x.kind === "rounds" ? "rounds" : "reps"; };
         var val = function (x, v) { return x.kind === "w" ? conv(v) : v; };
         var bestTxt = function (x) {
           var b = x.best; if (!b) return x.sessions === 1 ? "Done once" : "Done " + x.sessions + " times";
@@ -2708,7 +2717,7 @@
                 h("span", { class: "pg-chev", "aria-hidden": "true", text: x.pts.length ? "›" : "" })]);
               var item = h("div", { class: "pg-item" + (isOpen ? " open" : "") }, [row]);
               if (isOpen) item.appendChild(h("div", { class: "pg-more", id: id }, [
-                h("p", { class: "pg-h", text: (x.kind === "w" ? "Top set (" + u + ")" : x.kind === "sec" ? "Best hold (sec)" : x.kind === "min" ? "Minutes" : "Best set (reps)") + " · last " + Math.min(8, x.pts.length) + (x.pts.length === 1 ? " session" : " sessions") }),
+                h("p", { class: "pg-h", text: (x.kind === "w" ? "Top set (" + u + ")" : x.kind === "sec" ? "Best hold (sec)" : x.kind === "min" ? "Minutes" : x.kind === "rounds" ? "Most rounds" : "Best set (reps)") + " · last " + Math.min(8, x.pts.length) + (x.pts.length === 1 ? " session" : " sessions") }),
                 lineChart(x.pts.slice(-8).map(function (p) { return { v: val(x, p.v), label: md(p.at), short: md(p.at) }; }), unitOf(x)),
                 h("p", { class: "pg-hl", text: "Best: " + bestTxt(x) + (x.best ? " (" + md(x.best.at) + ")" : "") + " · " + x.sessions + (x.sessions === 1 ? " session" : " sessions") })]));
               return item;
@@ -3252,7 +3261,7 @@
       if (!list.length) return "";
       var reps = list.map(function (r) { return r.r || "✓"; }), ws = list.map(function (r) { return r.w; });
       var same = ws.every(function (w) { return w === ws[0]; }), out;
-      var what = kind === "each" ? " sec each side" : kind === "sec" ? " sec" : kind === "side" ? " reps each side" : " reps";
+      var what = kind === "each" ? " sec each side" : kind === "sec" ? " sec" : kind === "side" ? " reps each side" : kind === "rounds" ? " rounds" : " reps";
       // R5-10 (27 Dec 2026): sets only ticked (a circuit with no rep count): "✓, ✓, ✓ done", never "✓, ✓, ✓ reps".
       if (same && !ws[0] && reps.every(function (r) { return r === "✓"; })) out = reps.join(", ") + " done";
       else if (same && !ws[0]) out = reps.join(", ") + what;
