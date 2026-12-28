@@ -1545,8 +1545,11 @@
         while ((m = tm.exec(s))) {
           var before = s.slice(0, m.index), clause = before.slice(Math.max(before.lastIndexOf(","), before.lastIndexOf(";"), before.search(/\.\s[^.]*$/)) + 1);
           var v = parseFloat(m[1]) * (/^m/i.test(m[2]) ? 60 : 1);
+          // R4-9 (27 Dec 2026): a time followed by a rest with its own number ("Plank 3 sets 30 sec rest 60 sec") is the hold;
+          // "30 sec rest" alone (or "rest between") is still the rest.
+          var after = s.slice(m.index + m[0].length);
           if (/[\d.:]$/.test(before) || v < 3 || v > 300 || /\b(?:rest|resting|break|between|spend|under|within|take|takes|every|pause|catch)\b/i.test(clause) ||
-            /^\s*(?:of\b|rest|break|off\b|on\b|between|each\s+rep)/i.test(s.slice(m.index + m[0].length))) continue;
+            (/^\s*(?:of\b|rest|break|off\b|on\b|between|each\s+rep)/i.test(after) && !/^\s*(?:rest(?:ing)?|breaks?)\s+(?:of\s+|for\s+)?\d/i.test(after))) continue;
           reps = m[1]; unit = m[2]; end = m.index + m[0].length; if (at < 0) at = m.index;
           break;
         }
