@@ -41,11 +41,15 @@
       return { say: rl ? "a rest line: " + (rl > 1 ? Math.floor(rl / 60) + ":" + ("0" + rl % 60).slice(-2) + " rest for the exercise above it" : "the rest for the exercise above it") : "a line to tick", warn: [] };
     }
     var hd = [].map.call(log.querySelectorAll(".st-grid .hd"), txt), what = hd[2] || "REPS", timed = /SEC/.test(what);
+    // R9-24 (27 Dec 2026): a timed AMRAP circuit's card logs ROUNDS (plancards.js amrapRounds, R6-12), so it isn't "reps
+    // not set" and its rounds are counted.
+    var byRounds = /^ROUNDS/.test(what);
     var rows = log.querySelectorAll(".st-grid .sn").length || 1;
     var inputs = log.querySelectorAll(".st-grid input"), hint = inputs[1] ? String(inputs[1].getAttribute("placeholder") || "") : "";
     if (hint === "–") hint = "";
     var say = rows + (rows === 1 ? " set" : " sets");
     if (timed) say = (hint ? rows + " × " + hint + " sec countdown" : rows + (rows === 1 ? " timed set" : " timed sets") + ", seconds not set") + (/SIDE/.test(what) ? ", each side" : "");
+    else if (byRounds) say = (rows === 1 ? "" : rows + " sets: ") + "rounds done (AMRAP)";
     else say += hint ? " × " + hint + " reps" : ", reps not set";
     var rest = "";
     if (restBtn) {
@@ -58,10 +62,10 @@
       rest = /straight into/.test(tt) ? tt.replace(/^→\s*/, "") : /(\d+:\d\d)/.test(tt) ? "rest " + /(\d+:\d\d)/.exec(tt)[1] : "";
     } else rest = "no rest timer";
     var n = parseInt(hint, 10);
-    if (!timed && n > 30) warn.push(n + " reads as reps");
+    if (!timed && !byRounds && n > 30) warn.push(n + " reads as reps");
     if (/\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:kg|kgs|lb|lbs|pounds?)\b/i.test(line)) warn.push("the number after × is read as reps, not weight");
     if (!timed && hint && /\d\s*(?:sec|secs|seconds?)\b/i.test(line.replace(/\b(?:rest|break)\b[^.;,]*|\d+\s*(?:sec|secs|seconds?)\s+(?:of\s+)?(?:rest|break)\b/gi, ""))) warn.push("seconds are written but it logs reps (write \"" + rows + " sets of " + hint + " sec\" for a countdown)");
-    if (/\brounds?\b/i.test(line)) warn.push("rounds aren't counted, only sets");
+    if (/\brounds?\b/i.test(line) && !byRounds) warn.push("rounds aren't counted, only sets");
     return { say: say + (rest ? " · " + rest : ""), warn: warn };
   }
   // look: the preview box Tom sees (its cards as drawn); text: his plan as typed.
