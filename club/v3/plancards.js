@@ -1688,7 +1688,17 @@
       } else if (!reps && (m = new RegExp("^\\s*(?:(?:then|next|now|lastly|finally|and)\\s*,?\\s+)?(?:an?\\s+)?" + N + "\\s+(?:" + PLAN_WT + "\\s+)?" + NOT_MOVE, "i").exec(s))) {
         reps = m[1]; end = m[0].length; at = 0;                                                                          // a superset partner: "6 superman towel pull ups"
       } else if (!reps && gSets != null && (m = /^(\s*[a-z][a-z\s'\u2019-]*?[a-z]\s+)(\d+(?:\s*[-\u2013]\s*\d+)?)\s*$/i.exec(s))) {
-        reps = m[2]; at = m[1].length; end = s.length;                                                                   // R7-2: "Curls 12" (a name and its reps, split off "curls 12 and pushdowns 15")
+        // R7-2: "Curls 12" (a name and its reps, split off "curls 12 and pushdowns 15"). R8-4 (27 Dec 2026): not on a hold,
+        // a carry or cardio, where the count isn't reps: a hold's is its seconds ("Plank 45", "Wall sit 45", "Dead hang 30",
+        // "Hollow hold 20"; 3-300); a carry's or a run's, row's, ride's or swim's ("Farmer carry 40", "Run 400", "Row 500",
+        // "Bike 15") is a distance or calories, unread; so is a count of 100 or more. "Bent over row 12", "Rows 12", "Plank
+        // jacks 20" and "Hanging leg raises 10" are still reps.
+        var nm = m[1].trim(), nv = parseFloat(m[2]);
+        if (/\b(?:(?:side\s+)?plank(?!\s+(?:jacks?|taps?|walks?|ups?|to)\b)|(?:dead\s+)?hang(?:s)?|hollow(?:\s+(?:body|hold|position))?|l[\s-]?sits?|wall\s+sits?|horse\s+stance|holds?|isometric)\s*$/i.test(nm)) {
+          if (nv >= 3 && nv <= 300 && !/[-\u2013]/.test(m[2])) { reps = m[2]; unit = "s"; at = m[1].length; end = s.length; }
+        } else if (!(nv >= 100) && !/^(?:(?:easy|steady|light|hard|fast)\s+)?(?:run|running|jog|jogging|sprints?|row|rowing|rower|erg|bike|biking|cycle|cycling|ride|swim|swimming|ski(?:\s*erg)?|walk|walking|sled(?:\s+\w+)?|(?:\w+\s+)?(?:carry|carries)|(?:farmer'?s?|suitcase|waiter'?s?)\s+walks?|assault\s+bike|air\s+bike|echo\s+bike)$/i.test(nm)) {
+          reps = m[2]; at = m[1].length; end = s.length;
+        }
       }
       if (!reps) {  // a hold by its time alone: "Hollow hold 30 seconds", "45 second hollow hold" (not a rest, a run, an EMOM)
         var tm = new RegExp("(\\d+(?:\\s*[-–]\\s*\\d+)?)\\s*-?\\s*" + PLAN_TU, "ig");
