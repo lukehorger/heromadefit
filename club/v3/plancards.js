@@ -1624,9 +1624,17 @@
       // R11-8: "Finish with A, 25 B, and 15 C" keeps every movement, each by its name ("Rolling the wrist roller, banded flies,
       // and shrugs"; the flies and shrugs were lost).
       var lst = rest && /^\s*(?:(?:then|next|now|lastly|finally|and)\s*,?\s+)?(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\b/i.test(l) ? rest.replace(/[.\s]+$/, "").split(/\s*,\s*(?:and\s+)?|\s+and\s+(?=\d)/) : [];
+      // R12-16 (28 Dec 2026): only an entry whose word after the number is a movement is one; a prescription after the comma
+      // ("3 sets of 12", "3 rounds of 40m", "5 minutes easy", "1 back-off set of 12", "2 sets to failure") isn't (it gave
+      // "Hanging knee raises, and ", "Farmer carries, and m"). An empty entry is dropped, one movement left keeps the name as
+      // it was, and two join with " and ".
       if (lst.length && lst.every(function (x) { return /^\d+(?:\s*[-–]\s*\d+)?\s+[a-z]{3}/i.test(x); })) {
+        lst = lst.filter(function (x) { return /^\d+(?:\s*[-–]\s*\d+)?\s+(?!(?:sets?|rounds?|reps?|x|times?|minutes?|mins?|seconds?|secs?|hours?|m|km|kms|mi|miles?|yds?|yards?|metres?|meters?|cals?|calories|back[\s-]?offs?|drops?|extra|more|amrap|max|warm[\s-]?ups?)\b)[a-z]{3}/i.test(x); });
+      } else lst = [];
+      if (lst.length) {
         var mvs = [nm].concat(lst).map(function (x) { return x.replace(/^(?:(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\s+)?(?:an?\s+)?/i, "").replace(PRESCRIPTION, "").replace(/^\d+(?:\s*[-–]\s*\d+)?\s+/, "").replace(/\s+(?:with|using|holding|at|@)\s+.*$/i, "").replace(/\s+(?:up\s+and\s+down|each\s+(?:direction|side|way)|in\s+each\s+hand)\b.*$/i, "").trim(); });
-        nm = mvs.slice(0, -1).join(", ") + ", and " + mvs[mvs.length - 1];
+        mvs = mvs.filter(function (x) { return /[a-z]{3}/i.test(x); });
+        if (mvs.length >= 2) nm = mvs.length === 2 ? mvs[0] + " and " + mvs[1] : mvs.slice(0, -1).join(", ") + ", and " + mvs[mvs.length - 1];
       }
       // R10-39: "The first exercise will be reverse nordics" → "Reverse nordics" (Tom's real h3, h4); "5 sets will failure each
       // side Pistol squats" → "Pistol squats" (a leading prescription, as "2 sets of chair dips…"); "1 run around block" →
