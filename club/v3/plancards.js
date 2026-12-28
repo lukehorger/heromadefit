@@ -3136,19 +3136,23 @@
         var re = /\s+(?:with|and)\s+(?=(?!(?:a|an|the|your|my|one|two|some|light|heavy|rest|resting|break|breaks|then)\b)[a-z\d])/gi, mm;
         while ((mm = re.exec(t))) {
           var m = [t, t.slice(0, mm.index), t.slice(mm.index + mm[0].length)];
-          if (!/\d/.test(m[1])) continue;
+          if (!/\d/.test(m[1]) && !AMRAP_RE.test(m[1])) continue;  // R8-6: "push ups to failure and rows 12" too
           if (ssRestOnly(m[2]) || ssCue(m[2])) return [t];
           var a = planOf(m[1]), b = planOf(m[2]);
           if (/^\d/.test(m[2]) && !(b.sets && /[a-z]{3}/i.test(m[2]))) return [t];  // a count first: only with its sets
           if (/^(?:bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?)\b/i.test(m[2]) &&
-            !((ssOwnSets(m[2]) || labSets > 0 && b.plan) && m[2].split(/\s*\d/)[0].trim().split(/\s+/).length >= 2 &&
+            !((ssOwnSets(m[2]) || labSets > 0 && (b.plan || bare(m[2]))) && m[2].split(/\s*\d/)[0].trim().split(/\s+/).length >= 2 &&
               !/\b(?:in|at|on|held|holding|each|both|your|per|to|from|by|over|under|against|across|around)\b/i.test(m[2].split(/\s*\d/)[0]))) continue;  // R7-34: "with dumbbells in each hand 3 sets", "with kettlebell held at your chest 3 sets": how, not a partner
-          var aOk = !!(a.sets || a.plan) || bare(m[1]), bOk = !!(b.sets || b.plan) || bare(m[2]);
+          // R8-6 (27 Dec 2026): a member's own prescription may also be "to failure" / AMRAP, or a distance or calories, by its
+          // name ("push ups to failure and rows 12", "Row 500m and burpees 10"); a kit-word name with a bare count is one when
+          // the heading gives the rounds ("dumbbell curls 12 and band pushdowns 15").
+          var aOk = presc(m[1], a), bOk = presc(m[2], b);
           if (aOk && !bOk && !/\d/.test(m[2]) && (a.sets || a.plan) && ssExName(m[2])) bOk = true;
           return aOk && bOk ? [m[1], m[2]] : [t];
         }
         return [t];
       }
+      function presc(x, p) { return !!(p.sets || p.plan) || bare(x) || /[a-z]{3}/i.test(x) && (AMRAP_RE.test(x) || /\d\s*(?:m|metres?|meters?|km|kms|k|mi|miles?|yds?|yards?|cals?|calories)\b/i.test(x)); }
       function bare(x) { var n = /^(.*?[a-z]{3}.*?)\s+\d+(?:\s*[-\u2013]\s*\d+)?(?:\s*reps?)?\s*$/i.exec(String(x).trim()); return !!n && ssExName(n[1]); }
       // R5-4 (27 Dec 2026): a cue after "and" / "with" is how to do the first exercise, not a partner: "squats 3x10 and hold
       // the bottom for 5 seconds", "pull ups 3x8 with wide grip for 3 sets", "and slow negatives for 3 sets", "and stretch
