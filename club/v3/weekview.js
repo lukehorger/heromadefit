@@ -406,7 +406,9 @@
       if (!x.one) return afterFrom(x, a) && x.date < b;
       if (x.by) return x.by.at >= a && x.by.at < b;  // a plan without day names: the range it was done in
       if (x.plan.from >= b || (x.plan.to && x.plan.to <= a)) return false;
-      x.date = Math.max(x.date, dayStart(a)); return true;  // still open in this range
+      // Still open in this range. R5-12: a range that reaches today has it due today (not missed on its send day), so
+      // This week, Since last call and Last 4 weeks agree; a range that ended before today keeps it on its send day.
+      x.date = b > t0 ? Math.max(dayStart(a), t0) : Math.max(x.date, dayStart(a)); return true;
     });
     mine.forEach(function (x) { x.t0 = t0; });
     var due = mine.filter(pending).length;  // D23: today's, not done yet: neither planned-and-missed nor done
