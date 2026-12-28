@@ -892,18 +892,19 @@
   var NOTE_HURT = /\b(?:pain(?:ful)?|hurts?|hurting|ach(?:e|es|ed|ing|y)|tweak(?:ed|y)?|strain(?:ed)?|pinch(?:ed|ing|y)?|sharp|twinge\w*|numb(?:ness)?|tingl\w*|injur\w*|popp(?:ed|ing)|click(?:ed|ing)|throbb\w*|swollen|swelling|discomfort|uncomfortable)\b/i;
   var NOTE_BODY = /\b(?:(?:lower|upper|low|mid|my)\s+back|back\s+(?:felt|was|is|hurt|got|went|gave|locked|rounded|arched|tight)|spine|neck|shoulders?|rotator\s+cuff|elbows?|wrists?|hips?|knees?|ankles?|achilles|groin|sciatic\w*|ribs?|tendons?|ligaments?|joints?|it\s+band|tailbone|shins?)\b(?![\s-]+(?:width|wide|height|high|level|distance|apart|press(?:es)?|thrusts?|hinges?|raises?|straps?|wraps?|sleeves?|circles?|rolls?|dislocates?|taps?|bridges?)\b)/i;
   function notePain(t) { t = String(t || ""); return !!t && (NOTE_HURT.test(t) || NOTE_BODY.test(t)); }
-  // Which plan days get the check-in and "Send workout report" (R1-16 → R2-1 → R3-1, one rule): a day with exercise
-  // cards always does (a one-day plan with no name too). A day with no cards does only when it has a name (a weekday,
-  // "Day 2") and its heading names an activity to report ("Wednesday: Easy run", "Thursday: Judo class", "Saturday:
-  // Long hike"), and never when the heading says rest ("Tuesday: Rest day", "Sunday: Rest", "Day 3: Off", "Friday:
-  // Recovery"). The unnamed "Before the week" box of notes never does. nEx: the day's exercise cards; day: its name ("" for
-  // none); sub: the rest of its heading.
+  // Which plan days get the check-in and "Send workout report" (R1-16 → R2-1 → R3-1 → R4-2, one rule): a day with
+  // exercise cards always does (a one-day plan with no name too). A day with no cards does when it has a name (a weekday,
+  // "Day 2") and its heading (name and the rest of it) has no rest word: "Wednesday: Easy run", "Saturday:" + "Judo class
+  // tonight", "Friday: Same as Monday" keep Send; "Tuesday: Rest day", "Sunday: Rest", "Day 3: Off", "Friday: Recovery"
+  // don't. R4-2 (27 Dec 2026): R3-1 also wanted an activity word in the heading, so a day whose activity was in its note
+  // line lost Send; this is the reminder job's rule too (REST_HEAD anywhere in weekday + heading), so a day the
+  // reminder treats as a training day can always be reported. The unnamed "Before the week" box of notes never does.
+  // nEx: the day's exercise cards; day: its name ("" for none); sub: the rest of its heading. weekview.js counts planned
+  // days by it (R4-X4).
   var REST_HEAD = /\b(?:rest|off|recovery|recover)\b/i;
-  var ACTIVITY_HEAD = /\b(?:runs?|running|jog(?:s|ging)?|sprints?|sprinting|intervals?|hiit|tempo|fartlek|swim(?:s|ming)?|ride|rides|riding|bike|biking|cycle|cycling|spin|row|rowing|erg|walk(?:s|ing)?|hike|hikes|hiking|ruck(?:ing)?|judo|bjj|jiu[\s-]?jitsu|grappling|wrestling|boxing|kickboxing|muay\s+thai|mma|karate|taekwondo|martial\s+arts?|sparring|climb(?:s|ing)?|boulder(?:ing)?|class(?:es)?|yoga|pilates|barre|dance|cardio|conditioning|zone\s*2|metcon|crossfit|circuit|mobility|stretch(?:es|ing)?|tennis|soccer|football|basketball|volleyball|hockey|rugby|golf|surf(?:ing)?|paddle|kayak(?:ing)?|ski(?:ing)?|snowboard(?:ing)?|skate|skating|sports?|game|match|practice|race)\b/i;
   function daySends(nEx, day, sub) {
     if (nEx > 0) return true;
-    var hd = String(day || "") + " " + String(sub || "");
-    return !!day && !REST_HEAD.test(hd) && ACTIVITY_HEAD.test(hd);
+    return !!day && !REST_HEAD.test(String(day || "") + " " + String(sub || ""));
   }
   function customLabel(l) { return CUSTOM_RX.test(String(l || "")) ? String(l) : "\u26A0\uFE0F CUSTOM WORKOUT · not part of " + CO.poss(CO.title) + " plan"; }
   var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
@@ -1430,7 +1431,7 @@
       items = [].concat.apply([], items);
       tally();
       var list = h("ol", { class: "tp-list" }, items);
-      // R3-1: daySends() decides (exercise cards, or a named day whose heading is an activity, never a rest heading);
+      // R3-1, R4-2: daySends() decides (exercise cards, or a named day whose heading has no rest word);
       // otherwise just the notes.
       if (!fb || !daySends(nEx, day, lo && lo.sub)) return [count, list];
       fin = finish(fb, key, names, done, day);
