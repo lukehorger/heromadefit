@@ -1758,7 +1758,8 @@
           var after = s.slice(m.index + m[0].length);
           // R7-30 (27 Dec 2026): "Max push ups in 1 minute", "Push ups AMRAP in 2 minutes": a max set in a time window, not
           // a hold of that length (no countdown, no "below plan" against 60 sec). A hold word keeps the hold.
-          if (/\b(?:in|within)\s+(?:under\s+)?(?:an?\s+)?$/i.test(before) && /\b(?:max(?:imum)?|AMRAP|as\s+many)\b/i.test(s) && !/\b(?:holds?|hangs?|sit|plank)\b/i.test(s)) continue;
+          // R8-47: "sit ups" aren't a sit ("Max sit ups in 2 minutes" is reps; "Wall sit max hold in 2 minutes" a hold).
+          if (/\b(?:in|within)\s+(?:under\s+)?(?:an?\s+)?$/i.test(before) && /\b(?:max(?:imum)?|AMRAP|as\s+many)\b/i.test(s) && !/\b(?:holds?|hangs?|sit(?![\s-]*ups?\b)|plank)\b/i.test(s)) continue;
           if (/[\d.:]$/.test(before) || v < 3 || v > 300 || /\b(?:rest|resting|break|between|spend|under|within|take|takes|every|pause|catch)\b/i.test(clause) ||
             (/^\s*(?:of\b|rest|break|off\b|on\b|between|each\s+rep)/i.test(after) && !/^\s*(?:rest(?:ing)?|breaks?)\s+(?:of\s+|for\s+)?\d/i.test(after))) continue;
           reps = m[1]; unit = m[2]; end = m.index + m[0].length; if (at < 0) at = m.index;
