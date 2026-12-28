@@ -1496,6 +1496,10 @@
     var PLAN_TU = "(seconds?|secs?|s|minutes?|mins?)\\b";
     function planOf(line, gSets) {
       var s = String(line || ""), m, t, sets = 0, reps = "", unit = "", end = 0, at = -1, N = "(\\d+(?:\\s*[-–]\\s*\\d+)?)" + PLAN_NW;
+      // R3-2: after "N sets R", the units that make R not reps (a time, a distance, calories, one arm or leg; PLAN_NW has
+      // weights and percent). (?![\d.]) and the word ends keep "12 slow", "10 seconds" and "100m" apart; the rule also
+      // never takes the first half of a range ("10-15 seconds" is a range of seconds, not 10 reps).
+      var PLAN_NU = "(?!\\s*(?:seconds?|secs?|s|minutes?|mins?|hours?|hrs?|metres?|meters?|m|km|kms|kilometres?|kilometers?|yards?|yds?|miles?|mi|cal|cals|calories|kcals?|arms?|legs?)\\b)";
       // 27 Dec 2026: "3 sets x 45 sec" too (it logged 45 reps); "3 x 45 sec", "3 × 45 s", "3x45secs" were already timed.
       if ((m = new RegExp("(\\d+)\\s*(?:(?:sets?|rounds?)\\s*)?[x×]\\s*" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {          // 3x8, 3x6-8, 3x30 sec
         sets = +m[1]; reps = m[2]; unit = m[3] || ""; at = m.index; end = m.index + m[0].length;
@@ -1505,10 +1509,14 @@
         if ((t = new RegExp("^\\s+(?:an?\\s+)?(?:" + PLAN_WT + "\\s*)?(?:for\\s+)?" + N + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(tail))) {
           reps = t[1]; unit = t[2] || ""; end += t[0].length;
         } else if ((t = /(\d+(?:\s*[-–]\s*\d+)?)\s*reps?\b/i.exec(tail))) { reps = t[1]; end += t.index + t[0].length; }  // "of 34kg for 12 reps"
-      // R2-8 (27 Dec 2026): the number counts as reps only when the prescription ends there (reps, each side, a comma, the
-      // line's end), so "3 sets 1 arm, 12 reps" takes 12 below and "6 sets 400 metres" / "3 sets 250 cal" stay open.
-      } else if ((m = new RegExp("(\\d+)\\s+sets?\\s+" + N + "(?=\\s*(?:reps?\\b|each\\b|per\\b|on\\s+each\\b|a\\s+side\\b|[,.;:()]|$))(?:\\s*reps?\\b)?", "i").exec(s))) {
-        sets = +m[1]; reps = m[2]; at = m.index; end = m.index + m[0].length;                                          // R1-17: "3 sets 10-15", "3 sets 12": sets × reps
+      // "N sets R" (R1-17 → R2-8 → R3-2, one rule): the number straight after "N sets" is the reps (or a range: "10-15",
+      // "8 – 10", "8 to 10") unless a unit says it's something else: a time (seconds, s, minutes, min: a timed hold, read
+      // below), a distance (metres, m, km, yards, miles), calories, a weight (lb, kg) or percent, or "1 arm" / "1 leg"
+      // (then "…, 12 reps" below gives the reps). Anything else may follow: "reps", "each side", "/side", "+", a cue
+      // ("slow", "superset with…", "at 135lb", "@ 60kg", "RPE 8", "RIR 2", "then rest 2 minutes"), a comma, the line's end.
+      // The table of every line (Tom's plans, Luke's week, each round's cases): tools/tests/test-r1-plan-sets.js.
+      } else if ((m = new RegExp("(\\d+)\\s+sets?\\s+(\\d+(?:\\s*(?:[-–]|to)\\s*\\d+)?)" + PLAN_NW + PLAN_NU + "(?!\\s*(?:[-–]|to\\b)\\s*\\d)(?:\\s*reps?\\b)?", "i").exec(s))) {
+        sets = +m[1]; reps = m[2].replace(/\s*to\s*/i, "-"); at = m.index; end = m.index + m[0].length;
       } else if ((m = /(?:^|[^\w.])(\d+)\s*(?:sets?\s*)?[x×]\s*(?=AMRAP\b|max\b|(?:to\s+|till?\s+|until\s+)?failure\b)/i.exec(s))) {
         sets = +m[1]; at = m.index;                                                                                    // D7: "3xAMRAP", "3 x AMRAP", "3x max": 3 sets, no rep target
       } else if ((m = new RegExp("(?:^|[^\\w.])(\\d+)\\s*[x×](?=\\s|$)|(?:^|\\s)[x×]\\s*(\\d+)\\b" + PLAN_NW + "(?:\\s*-?\\s*" + PLAN_TU + ")?", "i").exec(s))) {  // "6x 100lb sandbag", "swing x30", "plank x 45 sec"
