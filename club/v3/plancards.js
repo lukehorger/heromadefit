@@ -707,7 +707,9 @@
       if (typeof replace === "function") replace();
     }
     function short(name) {  // "One arm straight arm planks" → "ONE ARM STRAIGHT" (names come without Tom's numbers)
-      name = String(name || "").replace(/^[A-H]\d\s+/, "").replace(PRESCRIPTION, "");
+      // R6-13 (27 Dec 2026): and without Tom's numbers after the name ("Bench press 4 sets of 6-8" → "BENCH PRESS", not
+      // "BENCH PRESS 4"; "Plank hold 3×45 seconds" → "PLANK HOLD"), which read like a set number.
+      name = String(name || "").replace(/^[A-H]\d\s+/, "").replace(PRESCRIPTION, "").replace(/\s+\d.*$/, "");
       return name ? " · " + name.split(/\s+/).slice(0, 3).join(" ").slice(0, 18).toUpperCase() : "";
     }
     function start(secs, name) { run([{ label: "REST" + short(name), secs: secs }]); }
@@ -910,7 +912,12 @@
   // reminder agree. planDays marks such a day's lines (restDay); layout() then draws them as notes, not exercise cards,
   // and daySends (rest) gives it no check-in or Send, so Tom's week view (dayPlanned) never counts it as missed.
   var REST_HEAD = /\b(?:rest|off|recovery|recover)\b/i;
-  var REST_LINE = /^(?:(?:full\s+|complete\s+|total\s+)?(?:rest|off|day\s+off|recovery|active\s+recovery|recover)|no\s+(?:training|workouts?|lifting|gym))\b/i;
+  // R6-6 (27 Dec 2026): a line that starts with a rest word but is a workout is not a rest line: one with Tom's sets, reps,
+  // rounds or a distance ("Rest-pause curls 3x12", "Off the bike: 5k easy run"), a rest word joined to the next by a
+  // hyphen ("Rest-pause curls", "Off-bench dips"; "Rest-day" still rests), or "Recovery run" / "Rest pause" (a run, ride,
+  // swim, row or rest-pause). A time alone doesn't make a workout: "Rest or a 20 min walk" and "Active recovery: 20 min
+  // bike" stay rest. One regex, remind.py's _REST word for word (tools/tests/test-r6-plan-rules.js has every case).
+  var REST_LINE = /^(?!.*\d\s*(?:[x×]\s*\d|sets?\b|reps?\b|rounds?\b|k\b|kms?\b|mi\b|miles?\b))(?:(?:full\s+|complete\s+|total\s+)?(?:rest|off|day\s+off|recovery|active\s+recovery|recover)|no\s+(?:training|workouts?|lifting|gym))\b(?!-(?!days?\b)[a-z])(?!\s+(?:pause|run|runs|running|jog|jogging|ride|riding|bike|biking|cycle|cycling|swim|swimming|row|rowing|spin)\b)/i;
   function restOnly(lines) {
     var ls = (lines || []).map(function (l) { return String(l || "").trim(); }).filter(Boolean);
     return ls.length >= 1 && ls.length <= 2 && ls.every(function (l) { return REST_LINE.test(l); });
@@ -1241,6 +1248,13 @@
         return d;
       }
       var nd = numDay(l); if (nd) return nd;  // D4
+      // R6-11 (27 Dec 2026): a weekday, a space and a session with Tom's numbers, no colon ("Saturday easy 30 minute run,
+      // conversational pace.", "Saturday long run 10k", "Saturday 30 minute run") is that day, the session its line; it was
+      // read as one more exercise of the day before. Not a sentence about the day ("Saturday is…", "Saturday morning…").
+      // remind.py's _DAY_SESSION word for word, so the reminder sees the day too.
+      var DAY_SESSION = /^(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s+(?!(?:is|was|will|we|you|i|and|or|if|then|at|to|for|of|on|in|the|this|that|it|has|had|be|morning|afternoon|evening|night)\b)(?=[^:]*\d+\s*-?\s*(?:min(?:ute)?s?|hours?|hrs?|k|km|kms|mi|miles?|m|[x×]\s*\d|sets?|reps?|rounds?)\b)([^:]+)$/i;
+      var ses = DAY_SESSION.exec(String(l || "").trim());
+      if (ses && /^[a-z\d]/.test(ses[2])) { var sdw = DAYS.indexOf(ses[1].toLowerCase()); return { name: DAYS[sdw].replace(/^./, function (c) { return c.toUpperCase(); }), dow: sdw, sub: "", lines: [ses[2].trim()] }; }
       var m = /^([a-z]+)'?s?\.?\s*(?:[:\-\u2013\u2014]\s*(.*))?$/i.exec(l);
       if (!m || !(m[2] != null || l.length <= 12)) return null;
       var w = m[1].toLowerCase(), dow = -1;
@@ -1261,7 +1275,7 @@
       all.forEach(function (l, li) {
         var d = dayLine(l) || (typeof looseDay === "function" ? looseDay(l) : null);  // + "Monday upper intensive" (F3, 27 Dec 2026)
         if (d) { out.push(cur = d); if (brk) Object.defineProperty(cur.lines, "brk", { value: {}, writable: true, configurable: true }); return; }
-        if (!cur) { cur = { name: "Before the week", dow: -1, sub: "", lines: [] }; if (brk) Object.defineProperty(cur.lines, "brk", { value: {}, writable: true, configurable: true }); out.push(cur); }
+        if (!cur) { cur = { name: "Before the week", dow: -1, sub: "", lines: [] }; if (brk) Object.defineProperty(cur.lines, "brk", { value: {}, writable: true, configurable: true }); Object.defineProperty(cur.lines, "intro", { value: true, configurable: true }); out.push(cur); }  // R6-10: the intro's lines (unseen mark)
         if (brk && brk[li]) cur.lines.brk[cur.lines.length] = 1;  // R1-1: the day keeps its own blank-line marks
         cur.lines.push(l);
       });
@@ -1627,7 +1641,9 @@
       var did = field(fb, key, ["ex", i, "did"], "Notes (optional)", 300, 1);  // grows as you type (Luke, 22 Dec 2026)
       // "2 sets of chair dips to failure": 2 rows, no reps hint
       var nSets = pl.rows, repsHint = pl.plan;
-      var secs = pl.kind === "sec" ? "SEC" : "REPS", timed = secs === "SEC", sides = pl.sides;
+      // R6-12 (27 Dec 2026): an AMRAP circuit with a time cap is logged and reported as rounds (amrapRounds).
+      var secs = pl.kind === "sec" ? "SEC" : amrapRounds(line, pl) ? "ROUNDS" : "REPS", timed = secs === "SEC", sides = pl.sides;
+      if (secs === "ROUNDS") ex.rounds = 1; else delete ex.rounds;
       ex.kind = timed ? (sides ? "each" : "sec") : "";
       if (!timed && sides) ex.side = 1; else delete ex.side;  // reps each side (F19): the report says so
       ex.plan = pl.plan;  // Tom's reps or seconds ("6-8"), for the "above plan" flag
@@ -2099,6 +2115,13 @@
     // Returns "all" (every set: no flag for the exercise), "last" (the last planned set), "extra" (only sets after the
     // planned ones, already left out) or "" (none).
     var AMRAP_RE = /AMRAP\b|\b\d+\s*(?:sets?\s*)?[x×]\s*(?:max|failure)\b|\bmax(?:imum)?\s+(?:set|reps?|effort)\b|\bmax\s+out\b|\b(?:to|till|til|until|will)\s+(?:complete\s+|total\s+|full\s+)?failure\b|\bas\s+many\s+(?:reps\s+)?as\s+(?:possible|you\s+can)\b/i;
+    // R6-12 (27 Dec 2026): an AMRAP circuit with a time cap and no sets of its own ("Finish with an AMRAP in 10 minutes: 5
+    // push ups, 10 air squats, 15 sit ups", "12 minute AMRAP: …"): the number they log is rounds, and Tom's report says
+    // "4 rounds", not "4 reps". ("Push ups 3xAMRAP" is still sets of reps.)
+    function amrapRounds(line, pl) {
+      var s = String(line || ""); pl = pl || planOf(s);
+      return /\bAMRAP\b/i.test(s) && /\d+\s*-?\s*(?:minutes?|mins?)\b/i.test(s) && !pl.sets && !pl.plan;
+    }
     function amrapOf(line, planEnd) {
       var s = String(line || ""), m = AMRAP_RE.exec(s);
       if (!m) return "";
@@ -2190,7 +2213,7 @@
         var did = done[i] || (ex.sets || []).some(function (r) { return r && (r.done || String(r.r || "").trim()); }) || !!ex.ivDone;  // R5-11: the rule exDid() gives the day's "N of M done"
         // An EMOM's timer (F18): "12 of 15 rounds · 15 min".
         var ivd = ex.ivDone ? ex.ivDone.rounds + " of " + ex.ivDone.of + " rounds · " + ex.ivDone.mins + " min" : "";
-        parts.push(did ? setsText(ex.sets, ex.kind || (ex.side ? "side" : "")) || ivd || "done" : "not done");
+        parts.push(did ? setsText(ex.sets, ex.kind || (ex.side ? "side" : ex.rounds ? "rounds" : "")) || ivd || "done" : "not done");  // R6-12: rounds
         if (did && ex.effort) parts.push(ex.effort);
         if (clean(ex.did, 300)) parts.push("📝 " + clean(ex.did, 300));  // their note on its own (Luke, 22 Dec 2026)
         var fl = did ? rangeFlags(ex) : {};
@@ -2571,7 +2594,7 @@
       var nums = plainNums(t);
       if (!nums.length) return null;
       var v = Math.max.apply(null, nums);
-      return { kind: /\bsec/.test(t) ? "sec" : /\bmin/.test(t) ? "min" : "reps", v: v, score: v };
+      return { kind: /\bsec/.test(t) ? "sec" : /\bmin/.test(t) ? "min" : /\brounds\b/.test(t) ? "rounds" : "reps", v: v, score: v };  // R6-12: an AMRAP's rounds
     }
     var MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
     // When a report's workout was done (27 Dec 2026): the day in its header when that's an earlier day than it was sent
@@ -2666,7 +2689,7 @@
         var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
         var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain || x.notePain; }).length; }, 0);
         var series = allSeries(ws, msgs), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
-        var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : "reps"; };
+        var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : x.kind === "rounds" ? "rounds" : "reps"; };
         var val = function (x, v) { return x.kind === "w" ? conv(v) : v; };
         var bestTxt = function (x) {
           var b = x.best; if (!b) return x.sessions === 1 ? "Done once" : "Done " + x.sessions + " times";
@@ -2694,7 +2717,7 @@
                 h("span", { class: "pg-chev", "aria-hidden": "true", text: x.pts.length ? "›" : "" })]);
               var item = h("div", { class: "pg-item" + (isOpen ? " open" : "") }, [row]);
               if (isOpen) item.appendChild(h("div", { class: "pg-more", id: id }, [
-                h("p", { class: "pg-h", text: (x.kind === "w" ? "Top set (" + u + ")" : x.kind === "sec" ? "Best hold (sec)" : x.kind === "min" ? "Minutes" : "Best set (reps)") + " · last " + Math.min(8, x.pts.length) + (x.pts.length === 1 ? " session" : " sessions") }),
+                h("p", { class: "pg-h", text: (x.kind === "w" ? "Top set (" + u + ")" : x.kind === "sec" ? "Best hold (sec)" : x.kind === "min" ? "Minutes" : x.kind === "rounds" ? "Most rounds" : "Best set (reps)") + " · last " + Math.min(8, x.pts.length) + (x.pts.length === 1 ? " session" : " sessions") }),
                 lineChart(x.pts.slice(-8).map(function (p) { return { v: val(x, p.v), label: md(p.at), short: md(p.at) }; }), unitOf(x)),
                 h("p", { class: "pg-hl", text: "Best: " + bestTxt(x) + (x.best ? " (" + md(x.best.at) + ")" : "") + " · " + x.sessions + (x.sessions === 1 ? " session" : " sessions") })]));
               return item;
@@ -2884,7 +2907,9 @@
     // Tom's own wording too (23 Dec 2026): "Superset tricep extension" + the next line, "Superset: dips, curls",
     // "Upright row 3x15 superset bicep curl 3x8", and common misspellings (supperset, super set, suprset).
     var SS = "s[ua]p{1,2}[ea]?r{1,2}\\s*-?\\s*s[ea]{0,2}t{1,2}";
-    var SS_HEAD = new RegExp("^\\s*(" + SS + "|tri\\s*-?\\s*set|giant\\s*set)s?\\b\\s*(?:[:\\-\u2013]\\s*)?(.*)$", "i");
+    // R6-9 (27 Dec 2026): a comma after the word too ("Tri-set, 3 rounds:", "Superset, 3 rounds:"), so the count reads as
+    // the group's label, not a ", 3 rounds:" card. (groupsV1 keeps the older reading.)
+    var SS_HEAD = new RegExp("^\\s*(" + SS + "|tri\\s*-?\\s*set|giant\\s*set)s?\\b\\s*(?:[:,\\-\u2013]\\s*)?(.*)$", "i");
     // 27 Dec 2026 (F16): "superset these / them with …" too, so the partner isn't named "These with …".
     var SS_INLINE = new RegExp("^(.+?)\\s+(?:" + SS + ")s?(?:\\s+(?:this|these|them|it))?(?:\\s+with)?\\s*[:\\-\u2013]?\\s+(.+)$", "i");
     var SS_SPLIT = new RegExp("\\s+(?:" + SS + ")s?(?:\\s+(?:this|these|them|it))?(?:\\s+with)?\\s+", "i");
@@ -2912,18 +2937,27 @@
       }
       // R4-11 (27 Dec 2026): "A <sets> and B <sets>" too, on the same terms (both halves with a prescription, B not a rest
       // clause or "a 20kg dumbbell").
+      // R6-8 (27 Dec 2026): a partner that starts with a piece of kit is one when it has its own sets and a name of two words
+      // or more ("with Dumbbell shoulder press 3x10 at 16kg", "and cable flyes 3x12"); "with dumbbells 3x10" or "with a 20kg
+      // dumbbell" is still how the first one is done.
       function ssWith(t) {
-        var m = /^(.*?\d.*?)\s+(?:with|and)\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?|rest|resting|break|breaks|then)\b)[a-z].*)$/i.exec(String(t));
+        var m = /^(.*?\d.*?)\s+(?:with|and)\s+((?!(?:a|an|the|your|my|one|two|some|light|heavy|rest|resting|break|breaks|then)\b)[a-z].*)$/i.exec(String(t));
         if (!m || ssRestOnly(m[2]) || ssCue(m[2])) return [t];
+        if (/^(?:bodyweight|body|weights?|dumbbells?|kettlebells?|barbells?|bands?|cables?)\b/i.test(m[2]) &&
+          !(ssOwnSets(m[2]) && m[2].split(/\s*\d/)[0].trim().split(/\s+/).length >= 2)) return [t];
         var a = planOf(m[1]), b = planOf(m[2]);
         return (a.sets || a.plan) && (b.sets || b.plan) ? [m[1], m[2]] : [t];
       }
       // R5-4 (27 Dec 2026): a cue after "and" / "with" is how to do the first exercise, not a partner: "squats 3x10 and hold
       // the bottom for 5 seconds", "pull ups 3x8 with wide grip for 3 sets", "and slow negatives for 3 sets", "and stretch
       // your lats for 30 seconds". ("Hold a plank for 30 seconds" and "wide grip pull ups 3x8" are still exercises.)
+      // R6-17 (27 Dec 2026): a cue word that starts an exercise with its own sets is a partner, not a cue: "with pause squats
+      // 3x8", "tempo push ups 3x12", "squeeze press 3x12", "slow negative pull ups 3x5", "focus pads 3 rounds", "stretch band
+      // pull aparts 3x15". A count after "for" stays the cue's ("slow negatives for 3 sets", "wide grip for 3 sets").
+      function ssOwnSets(t) { var m = /(\bfor\s+)?\b\d+\s*(?:[x×]\s*\d|(?:sets?|rounds?)\b)/i.exec(String(t)); return !!m && !m[1]; }
       function ssCue(t) {
         t = String(t).trim();
-        if (/^(?:hold\s+(?:the|it|them|each|at|for|your|still)\b|keep|pause|squeeze|stay|slow(?:ly)?|stretch|focus|control(?:led)?|tempo|breathe|brace|try|make\s+sure)\b/i.test(t)) return true;
+        if (/^(?:hold\s+(?:the|it|them|each|at|for|your|still)\b|keep|pause|squeeze|stay|slow(?:ly)?|stretch|focus|control(?:led)?|tempo|breathe|brace|try|make\s+sure)\b/i.test(t)) return !ssOwnSets(t);
         return /^(?:(?:wide|narrow|close|neutral|overhand|underhand|mixed|grip|stance|negatives?|tempo|paused?|reps?|slow|controlled)\s*)+$/i.test(stripRx(t));
       }
       function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0, sets: 0 }; }
@@ -2944,16 +2978,22 @@
         if (hd && !(cur && cur.letter)) {
           var size = /^tri/i.test(hd[1]) ? 3 : /^giant/i.test(hd[1]) ? 4 : 2, body = hd[2].trim();
           var label = !body || /^[A-H1-9](?:[:.),]|\s|$)\s*(?:(?:rest|break)\b.*)?$/i.test(body) || /^(?:\(|rest\b|break\b|x\s*\d|\d+\s*(?:rounds?|sets?|x)\b|of\b|for\b|these\b|the next\b)/i.test(body);
+          // R6-9: a label with the exercises after its colon ("Superset 3 rounds: curls 12 and pushdowns 15", "Superset these:
+          // face pulls 3x15, rest 1 min") lost them; its count is the group's sets and what follows is the body.
+          var lab = label && body ? /^([^:]*):\s*(\S.*)$/.exec(body) : null, labSets = 0;
+          if (lab && /[a-z]{3}/i.test(lab[2]) && !ssRestOnly(lab[2]) && !/^(?:rest|break)\b/i.test(lab[2])) { labSets = planOf(lab[1]).sets; body = lab[2].trim(); label = false; }
           if (label) { open(restOf(l)); cur.sets = planOf(l).sets; left = size; return; }
           var parts = body.split(SS_SPLIT).join(",").split(/\s*(?:,|\+|&|\s\/\s)\s*/).filter(function (x) { return /[a-z]{3}/i.test(x); });
-          open(0);
+          open(0); cur.sets = labSets;
           // R3-18 (27 Dec 2026): a part that is only the rest ("…, 60 seconds rest.") is the superset's rest, not a card;
           // "A 3 sets of 12 with B 3 sets of 15" is two exercises.
           var rs = parts.filter(ssRestOnly);
           if (rs.length) { parts = parts.filter(function (x) { return !ssRestOnly(x); }); rs.forEach(function (x) { cur.rest = Math.max(cur.rest, restOf(x)); }); }
           // R4-11: whenever one part is left, with or without a rest clause ("Lastly, superset curls 3x12 with pushdowns
           // 3x15" was one card that pulled in the next plan line as its partner).
-          if (parts.length === 1) parts = ssWith(parts[0]);
+          // R6-1 (27 Dec 2026): and while the group has room, every part ("Tri-set: push ups 3x15 with curls 3x12 and dips
+          // 3x10", "…, curls 3x12 and dips 3x10"), so a tri-set written whole on its line doesn't pull in the next line.
+          for (var k = 0; k < parts.length && parts.length < size; ) { var two = ssWith(parts[k]); if (two.length === 2) parts.splice(k, 1, two[0], two[1]); else k++; }
           // R5-18 (27 Dec 2026): a tri-set or giant set split on its line ("Tri-set: push ups 3x15 with curls 3x12") keeps
           // its group open for the members still to come on the next lines.
           if (parts.length >= 2) { parts.forEach(add); left = Math.max(0, size - parts.length); if (!left) cur = null; return; }
@@ -2964,6 +3004,13 @@
         if (a) {
           if (!cur || !cur.letter || cur.id !== a[1]) { cur = { id: a[1], size: 0, rest: 0, letter: true }; next = Math.max(next, "ABCDEFGH".indexOf(a[1]) + 1); }
           left = 0; out.push(a[3]); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(a[3])); info.push({ g: cur, pos: cur.size }); return;
+        }
+        // R6-1: a rest line ("Rest 2 minutes", "Rest 90 seconds between rounds") is never a member of the group still open:
+        // it ends the group (its rest is the group's) and stays a rest line. A group left with one exercise is no group.
+        if (left > 0 && cur && (ssRestOnly(l) || (/^\s*(?:then\s+)?(?:rest|take)\b/i.test(l) && restOf(l) > 0 && !planOf(l).sets))) {
+          cur.rest = Math.max(cur.rest, restOf(l));
+          if (cur.size === 1 && info[out.length - 1] && info[out.length - 1].g === cur) { info[out.length - 1] = null; if ("ABCDEFGH".charAt((next - 1) % 8) === cur.id) next--; }
+          left = 0; cur = null; out.push(l); src.push(ri); info.push(null); return;
         }
         if (left > 0 && cur) { add(l); if (!--left) cur = null; return; }
         if (cur && cur.letter) cur = null;
@@ -2986,9 +3033,10 @@
     var SS_INLINE1 = new RegExp("^(.+?)\\s+(?:" + SS + ")s?(?:\\s+with)?\\s*[:\\-\u2013]?\\s+(.+)$", "i");
     var SS_SPLIT1 = new RegExp("\\s+(?:" + SS + ")s?(?:\\s+with)?\\s+", "i");
     function groupsV1(raw) {
+      var SS_HEAD1 = new RegExp("^\\s*(" + SS + "|tri\\s*-?\\s*set|giant\\s*set)s?\\b\\s*(?:[:\\-\u2013]\\s*)?(.*)$", "i");  // SS_HEAD before R6-9
       var src = [], cur = null, left = 0;
       raw.forEach(function (l, ri) {
-        var hd = SS_HEAD.exec(l), mark = function () { src.push(ri); };
+        var hd = SS_HEAD1.exec(l), mark = function () { src.push(ri); };
         if (hd && !(cur && cur.letter)) {
           var size = /^tri/i.test(hd[1]) ? 3 : /^giant/i.test(hd[1]) ? 4 : 2, body = hd[2].trim();
           var label = !body || /^[A-H1-9](?:[:.),]|\s|$)\s*(?:(?:rest|break)\b.*)?$/i.test(body) || /^(?:\(|rest\b|break\b|x\s*\d|\d+\s*(?:rounds?|sets?|x)\b|of\b|for\b|these\b|the next\b)/i.test(body);
@@ -3158,6 +3206,10 @@
         if (steps && !brk(i) && !/\d/.test(l) && !knownEx(l) && !(typeof ivOf === "function" && ivOf(l))) { kind[i] = "note"; return; }  // the steps under "The 8 steps of pull ups are"
         steps = false;
         kind[i] = noteKind(l, i === 0) || (raw.restDay ? "note" : "");  // R5-17
+        // R6-10 (27 Dec 2026): in the note before the first day, a long line of prose (more than 12 words) with no sets
+        // ("Week 1, strength base. Keep 1-2 reps in the tank on everything this week…") is a note, though it holds a range:
+        // it was a tickable "Week 1" exercise with its own Send. A line there with Tom's sets is still an exercise.
+        if (!kind[i] && raw.intro && l.split(/\s+/).length > 12 && !planOf(l).sets && !(typeof ivOf === "function" && ivOf(l))) kind[i] = "note";
         if (kind[i] === "head" && /\b(?:steps?|cues?|points?|tips?)\b/i.test(l) && !/\d+\s+(?:rounds?|sets?)/i.test(l)) steps = true;
       });
       if (blocks) {
@@ -3211,7 +3263,7 @@
       if (!list.length) return "";
       var reps = list.map(function (r) { return r.r || "✓"; }), ws = list.map(function (r) { return r.w; });
       var same = ws.every(function (w) { return w === ws[0]; }), out;
-      var what = kind === "each" ? " sec each side" : kind === "sec" ? " sec" : kind === "side" ? " reps each side" : " reps";
+      var what = kind === "each" ? " sec each side" : kind === "sec" ? " sec" : kind === "side" ? " reps each side" : kind === "rounds" ? " rounds" : " reps";
       // R5-10 (27 Dec 2026): sets only ticked (a circuit with no rep count): "✓, ✓, ✓ done", never "✓, ✓, ✓ reps".
       if (same && !ws[0] && reps.every(function (r) { return r === "✓"; })) out = reps.join(", ") + " done";
       else if (same && !ws[0]) out = reps.join(", ") + what;
