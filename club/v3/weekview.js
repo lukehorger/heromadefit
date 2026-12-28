@@ -351,7 +351,11 @@
     });
     var top = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; });
     if (!top.length) return "Workout";
-    return n[top[0]] / total >= 0.5 && (top.length < 2 || n[top[0]] > n[top[1]]) ? FOCUS[top[0]] : "Full body";
+    if (n[top[0]] / total >= 0.5 && (top.length < 2 || n[top[0]] > n[top[1]])) return FOCUS[top[0]];
+    // R17-19 (28 Dec 2026): push and pull level, no leg work, the two at least half the day: "Upper body" (Coach Tom's "Upper
+    // body hybrid strength day" read "Full body" after R13-17's split).
+    if (!n.legs && n.push && n.push === n.pull && (n.push + n.pull) / total >= 0.5) return "Upper body";
+    return "Full body";
   }
   function planFocus(r, x) { return x.focus || (x.focus = focusOf(r, x.lines)); }
   function slotLabel(r, x) { return x.one ? planFocus(r, x) : x.day + " · " + (x.sub || planFocus(r, x)); }
