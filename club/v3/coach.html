@@ -1353,6 +1353,14 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   // Needs a look (Tom, 23 Dec 2026): who to message first, from their reports. Pain first, then below plan, quiet, above.
   // Form videos (25 Dec 2026) come right after pain, and stay until he has watched them: Handled can't clear them.
+  // R6-16 (27 Dec 2026): "today" and "yesterday" by calendar day on this phone, not 24-hour blocks, so Sunday evening's
+  // report says "yesterday" on Monday morning. Midnight to midnight, so a clock change (an hour more or less) still rounds.
+  function agoWord(iso, now) {
+    var at = new Date(Date.parse(iso));
+    if (isNaN(at)) return "";
+    var d = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(at.getFullYear(), at.getMonth(), at.getDate())) / 86400000);
+    return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago";
+  }
   function needsBox() {
     if (!window.HMFPlan || !HMFPlan(h).signals) return null;
     // D8 (27 Dec 2026): their notes too ("note", after below plan); a note that reads as pain comes as pain. A form check
@@ -1377,7 +1385,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     });
     if (!rows.length) return null;
     rows.sort(function (a, b) { return order[a.sg.kind] - order[b.sg.kind] || (a.sg.at < b.sg.at ? 1 : -1); });
-    var ago = function (iso) { var d = Math.floor((Date.now() - Date.parse(iso)) / 86400000); return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; };
+    var ago = function (iso) { return agoWord(iso, new Date()); };
     return h("div", { class: "win needs" }, [h("h2", { text: "NEEDS A LOOK · " + who }),  // the number of clients
       h("p", { class: "note ph-hide", style: "margin:0 0 6px", text: "Who to reply to first, from their messages and workout reports. ✓ Handled clears a row; so does your reply to their message, or a new plan after a report. Form videos stay here until you've watched them." }),
       h("div", {}, rows.slice(0, 8).map(function (x) {
