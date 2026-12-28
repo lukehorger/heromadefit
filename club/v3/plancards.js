@@ -1335,6 +1335,7 @@
       doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags,  // + the AMRAP rule (D25)
       wtOf: wtOf,  // R11 (28 Dec 2026): the line's own weight, for draftweek.js
       emptyReport: emptyReport,  // R12-21: weekview.js's workouts
+      noWork: noWork,  // R17-5
       tidyName: tidyName,  // R12-10, R12-20: Draft next week's names, as the report names them
       warmOf: warmOf,  // R13-7 (28 Dec 2026): the warm-up sets a line declares, for draftweek.js
       warmRows: warmRows,  // R14-1 (28 Dec 2026): which logged rows are warm-ups, for draftweek.js
@@ -3520,6 +3521,15 @@
       var items = reportItems(t);
       return items.length > 0 && items.every(function (x) { return x.did === "not done" && !x.pain && !x.note; }) && !/^(?:After|Before): /m.test(t);
     }
+    // R17-5 (28 Dec 2026): a report with no exercise done that still says something (pain, a note, words after) is listed and
+    // its pain counts, but it is no workout (R13-8): the one test for Progress's month count, highlight's 7 days, weekStatus's
+    // done count and weekview.js.
+    function noWork(text) {
+      var l = String(text || "").split("\n"), t = CUSTOM_RX.test(l[0]) && l.length > 1 ? l.slice(1).join("\n") : String(text || "");
+      if (!/^📋 WORKOUT REPORT/.test(t)) return false;
+      var items = reportItems(t);
+      return items.length > 0 && items.every(function (x) { return x.did === "not done"; });
+    }
     function workouts(msgs) {
       return (msgs || []).filter(function (m) { return m && m.from === "client" && /^📋 WORKOUT REPORT/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); })
         .map(function (m) { return { at: doneAt(m), items: reportItems(m.text), stretch: !!m.stretch, custom: !!m.custom }; });  // the day it was done (27 Dec 2026)
@@ -3611,7 +3621,7 @@
       // hopts.noCount: the card's own "This week: N workouts" line (weekview.js) says it, so only the lift is left here.
       var ws = workouts(msgs), all = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); });  // R12-21
       if (!all.length) return "";
-      var wk = all.filter(function (m) { return Date.now() - Date.parse(doneAt(m)) < 7 * 86400000; }).length, ls = liftSeries(ws);
+      var wk = all.filter(function (m) { return !noWork(m.text) && Date.now() - Date.parse(doneAt(m)) < 7 * 86400000; }).length, ls = liftSeries(ws);  // R17-5
       var bits = hopts && hopts.noCount ? [] : [wk + (wk === 1 ? " workout" : " workouts") + " in 7 days"];
       if (ls) { var d = ls.pts[ls.pts.length - 1].top - ls.pts[0].top; bits.push(ls.name.replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").slice(0, 26) + " " + ls.pts[ls.pts.length - 1].top + " lb" + (d ? " (" + (d > 0 ? "+" : "") + d + ")" : "")); }
       return bits.join(" · ");
@@ -3772,7 +3782,7 @@
       var root = h("div", { class: "win pg-win" }), st = PG[title] = PG[title] || {};
       function draw() {
         var u = unit(), conv = function (lb) { return u === "kg" ? Math.round(lb * 0.45359 * 2) / 2 : Math.round(lb * 2) / 2; };
-        var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
+        var now = new Date(), month = (msgs || []).filter(function (m) { var d = new Date(m.at); return m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)) && !noWork(m.text) && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
         var pains = ws.filter(function (w) { return now - Date.parse(w.at) < 30 * 86400000; }).reduce(function (n, w) { return n + w.items.filter(function (x) { return x.pain || x.notePain; }).length; }, 0);
         var series = allSeries(ws, msgs), md = function (iso) { return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }); };
         var unitOf = function (x) { return x.kind === "w" ? u : x.kind === "sec" ? "sec" : x.kind === "min" ? "min" : x.kind === "rounds" ? "rounds" : /^(?:m|km|mi|yd|cal)$/.test(x.kind) ? x.kind : "reps"; };
@@ -3884,7 +3894,7 @@
       var days = planText ? planDays(planText).filter(function (x) { return x.dow >= 0; }) : [];
       if (days.length) days = days.filter(dayPlanned);
       var pain = mine.some(function (m) { return reportItems(m.text).some(function (x) { return x.pain || x.notePain; }); });  // D8: a note that reads as pain too
-      var reps = mine.filter(function (m) { return /^📋/.test(m.text); }), done = reps.length;
+      var reps = mine.filter(function (m) { return /^📋/.test(m.text) && !noWork(m.text); }), done = reps.length;  // R17-5: pain above still from every report
       if (days.length) {
         var used = [];
         done = days.filter(function (dd) {
@@ -5080,6 +5090,11 @@
   window.HMFPlan.lineOf = function (name, plan) {
     if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
     return flagReader && flagReader.lineOf ? flagReader.lineOf(name, plan) : "";
+  };
+  // R17-5: the one no-work test (every exercise not done, pain or a note said), for weekview.js and readers outside.
+  window.HMFPlan.noWork = function (text) {
+    if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
+    return !!(flagReader && flagReader.noWork && flagReader.noWork(text));
   };
   // R12-21: the one "empty report" test (every exercise not done, nothing said), for draftweek.js; changes nothing.
   window.HMFPlan.emptyReport = function (text) {

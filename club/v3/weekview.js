@@ -200,7 +200,7 @@
       if (kind === "report" && (r && r.emptyReport ? r.emptyReport(text) : items.length && items.every(function (x) { return x.did === "not done" && !x.pain && !x.note; }) && !/^(?:After|Before): /m.test(text))) return null;
       // R13-8 (28 Dec 2026): a report with no exercise done that still says something (pain, a note, words after: "0 of 4 done
       // · 1 pain") is listed (its card, Their messages, Needs a look) but is no workout: it fills no plan day and no count.
-      var noWork = kind === "report" && items.length > 0 && items.every(function (x) { return x.did === "not done"; });
+      var noWork = kind === "report" && (r && r.noWork ? r.noWork(text) : items.length > 0 && items.every(function (x) { return x.did === "not done"; }));  // R17-5: plancards' one test
       return { it: it, m: m, text: text, kind: kind, custom: custom, at: at, sentAt: ms(m.at), planDay: dm ? dm[1] : "", items: items, noWork: noWork };
     }).filter(Boolean).sort(function (x, y) { return x.at - y.at; });
   }
