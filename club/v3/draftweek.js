@@ -400,6 +400,7 @@
       // and gets its own suggestion, the first movement's first ("— this week: upright row: stay at 28 lb, same reps; bicep
       // curl: stay at 22.5 lb, same reps"); it was the first movement only. The first part before any ";" is the first
       // card's (plancards.js draftWeight reads its one weight); a later card's own part is for plancards.js to read.
+      // (An all-out set's weight joined with " · " then shares the first part: no target from it, Tom's line weight stays.)
       var ss = heads[k] ? null : ssParts(bare);
       if (ss) {
         var parts = ss.map(function (x) { return x.line; });
@@ -413,7 +414,9 @@
           if (r) last = r.ch;
         });
         if (!says.some(Boolean)) return line;
-        var joined = says.map(function (sy, i) { return sy || !i ? partLabel(parts[i], i) + ": " + (sy || "as written") : ""; }).filter(Boolean).join("; ");
+        // One part per card, in the cards' order, each "<movement>: <suggestion>" ("as written" for no change), split by "; "
+        // only (a suggestion's own ";" is a " · " here), so plancards.js can give each card its own part.
+        var joined = says.map(function (sy, i) { return partLabel(parts[i], i) + ": " + (sy ? sy.replace(/\s*;\s*/g, " · ") : "as written"); }).join("; ");
         return put(bare, joined, last);
       }
       var r0 = judge(k, bare, pl, fl, null, null);
