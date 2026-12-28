@@ -80,6 +80,11 @@
       if (!t) t = /(\d+)(?:\s*[-–]\s*(\d+))?\s*reps?\b/i.exec(tail);  // "3 sets of 34kg for 12 reps"
       if (!t) return null;
       sets = m[1]; lo = t[1]; hi = t[2];
+    } else if ((m = new RegExp("(\\d+)\\s*sets?\\s+(\\d+)(?:\\s*[-–]\\s*(\\d+))?" + NOT_WT, "i").exec(line))) {
+      // R13-13 (28 Dec 2026): sets written without "of" or "x" ("Incline dumbbell at 30 degrees, 3 sets 10-15", Luke's
+      // Monday), as the client's card reads them (plancards.js planOf); it was skipped with no note. A timed hold stays.
+      if (TIMED.test(line.slice(m.index + m[0].length)) || DIST.test(line.slice(m.index + m[0].length))) return null;
+      sets = m[1]; lo = m[2]; hi = m[3];
     } else return null;
     lo = parseInt(lo, 10); hi = hi ? parseInt(hi, 10) : lo;
     var out = { sets: parseInt(sets, 10), lo: Math.min(lo, hi), hi: Math.max(lo, hi) };
