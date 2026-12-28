@@ -2124,9 +2124,13 @@
     // R6-12 (27 Dec 2026): an AMRAP circuit with a time cap and no sets of its own ("Finish with an AMRAP in 10 minutes: 5
     // push ups, 10 air squats, 15 sit ups", "12 minute AMRAP: …"): the number they log is rounds, and Tom's report says
     // "4 rounds", not "4 reps". ("Push ups 3xAMRAP" is still sets of reps.)
+    // R7-29 (27 Dec 2026): the cap sits by the word AMRAP ("AMRAP in 10 minutes", "12 minute AMRAP") and a circuit follows
+    // it (":", "-", "of", or ", 5 …"), so a rest time ("Burpees AMRAP, rest 2 minutes") or one exercise in a time window
+    // ("Push ups AMRAP in 2 minutes") is reps.
     function amrapRounds(line, pl) {
       var s = String(line || ""); pl = pl || planOf(s);
-      return /\bAMRAP\b/i.test(s) && /\d+\s*-?\s*(?:minutes?|mins?)\b/i.test(s) && !pl.sets && !pl.plan;
+      var cap = /\bAMRAP\s+(?:in\s+|for\s+)?(?:under\s+)?\d+\s*-?\s*(?:minutes?|mins?)\b|\b\d+\s*-?\s*(?:minutes?|mins?)\s+AMRAP\b/i.exec(s);
+      return !!cap && /^\s*(?:[:\-\u2013]|of\b|,\s*\d)/i.test(s.slice(cap.index + cap[0].length)) && !pl.sets && !pl.plan;
     }
     function amrapOf(line, planEnd) {
       var s = String(line || ""), m = AMRAP_RE.exec(s);
