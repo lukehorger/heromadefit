@@ -1853,7 +1853,7 @@
       }
       if (!reps && !dist && !unit && PLAN_CARRY.test(s)) du = "m";
       if (!reps && !dist && !du && !unit && !circuit && PLAN_CARDIO.test(s) && !PLAN_HOLD.test(s) && (m = /(\d+(?:\.\d+)?)(\s*[-–]\s*\d+(?:\.\d+)?)?\s*-?\s*(minutes?|mins?|hours?|hrs?)\b/i.exec(s)) &&
-        !/\b(?:rest|resting|break|between|every|in|within|under|take|takes)\s+(?:an?\s+)?(?:about\s+)?$/i.test(s.slice(0, m.index))) {
+        !/\b(?:rest|resting|break|between|every|in|within|under)\s+(?:an?\s+)?(?:about\s+)?$/i.test(s.slice(0, m.index)) && !restLine(s)) {  // "Take 10 minutes on the bike" is cardio (R9-1)
         var hr = /^h/i.test(m[3]) ? 60 : 1;
         mins = String(Math.round(parseFloat(m[1]) * hr)) + (m[2] ? "-" + Math.round(parseFloat(m[2].replace(/[^\d.]/g, "")) * hr) : "");
         if (at < 0) at = m.index; end = m.index + m[0].length;
