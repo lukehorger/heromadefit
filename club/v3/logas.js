@@ -17,6 +17,21 @@
   })();
 
   function txt(el) { return el ? String(el.textContent || "").replace(/\s+/g, " ").trim() : ""; }
+  // R10-2: a rest time by a rest word: "rest 90 sec", "2 minutes rest", "a minute between sets", "60 seconds recovery".
+  var REST_T = "(?:\\d+\\s*-?\\s*(?:s|secs?|seconds?|mins?|minutes?)|(?:an?|one|two|three|four|five)\\s+(?:secs?|seconds?|mins?|minutes?))\\b";
+  var RESTED = new RegExp("\\b(?:rest|resting|break|recover(?:y)?|between)\\b[^.;]{0,30}?\\b" + REST_T + "|\\b" + REST_T + "\\s+(?:of\\s+)?(?:rest|resting|break|recovery|between)\\b", "i");
+  // R10-2: the rows past Tom's planned sets: "AMRAP" by the client page's own AMRAP rule (plancards.js planOf and amrapOf,
+  // through HMFPlan's read hook, as draftweek.js reads them), else "extra" (a back-off, drop or bonus set).
+  var RD;
+  function reader() {
+    if (RD === undefined) { RD = null; try { if (g.HMFPlan) g.HMFPlan(function () { return null; }, { read: function (x) { RD = x; } }); } catch (e) { RD = null; } }
+    return RD && typeof RD.planOf === "function" && typeof RD.amrapOf === "function" ? RD : null;
+  }
+  function xKind(line) {
+    var r = reader();
+    if (!r) return "extra";
+    try { var pl = r.planOf(line); return r.amrapOf(line, pl.end) === "extra" ? "AMRAP" : "extra"; } catch (e) { return "extra"; }
+  }
   // One card of the real logger → {say, warn}.
   function read(li) {
     var t = li.querySelector(".t"), c = t ? t.cloneNode(true) : null, log = li.querySelector(".fb-ex"), warn = [];
@@ -40,32 +55,52 @@
       var hr = g.HMFPlanRest, rl = hr && hr.line ? hr.line(line) : (/^\s*(?:rest|take)\b/i.test(line) ? 1 : 0);
       return { say: rl ? "a rest line: " + (rl > 1 ? Math.floor(rl / 60) + ":" + ("0" + rl % 60).slice(-2) + " rest for the exercise above it" : "the rest for the exercise above it") : "a line to tick", warn: [] };
     }
-    var hd = [].map.call(log.querySelectorAll(".st-grid .hd"), txt), what = hd[2] || "REPS", timed = /SEC/.test(what);
+    // R10-2 (28 Dec 2026): everything below comes from the card the client gets: the third column's header (REPS, SEC, MIN,
+    // M, KM, MI, YD, CAL or ROUNDS, with "/SIDE" when each side), and every row's own placeholder. It read only SEC and
+    // ROUNDS headers and row 1's number, so "Farmer carry 3 x 40 m" said "3 sets × 40 reps · check: 40 reads as reps", a run
+    // by minutes or km said reps, "each side" was lost on reps, and "Bench 3x8 then 2 AMRAP sets" said "5 sets × 8 reps".
+    var hd = [].map.call(log.querySelectorAll(".st-grid .hd"), txt), col = hd[2] || "REPS", what = col.replace(/\s*\/\s*SIDE$/i, "").toUpperCase();
+    var side = /\/\s*SIDE$/i.test(col), timed = what === "SEC", reps = what === "REPS";
     // R9-24 (27 Dec 2026): a timed AMRAP circuit's card logs ROUNDS (plancards.js amrapRounds, R6-12), so it isn't "reps
     // not set" and its rounds are counted.
-    var byRounds = /^ROUNDS/.test(what);
+    var byRounds = what === "ROUNDS";
     var rows = log.querySelectorAll(".st-grid .sn").length || 1;
-    var inputs = log.querySelectorAll(".st-grid input"), hint = inputs[1] ? String(inputs[1].getAttribute("placeholder") || "") : "";
-    if (hint === "–") hint = "";
-    var say = rows + (rows === 1 ? " set" : " sets");
-    if (timed) say = (hint ? rows + " × " + hint + " sec countdown" : rows + (rows === 1 ? " timed set" : " timed sets") + ", seconds not set") + (/SIDE/.test(what) ? ", each side" : "");
+    // Each row's weight box, then its count box (plancards.js exerciseLog); a row past Tom's planned sets (an AMRAP or
+    // back-off set) shows "–": no target.
+    var inputs = log.querySelectorAll(".st-grid input"), ph = [];
+    for (var j = 0; j < rows; j++) { var b = inputs[2 * j + 1], v = b ? String(b.getAttribute("placeholder") || "").trim() : ""; ph.push(v === "–" ? "" : v); }
+    var hint = ph[0] || "", planned = rows, extra = 0;
+    if (hint) { planned = 0; while (planned < rows && ph[planned]) planned++; extra = rows - planned; if (ph.slice(planned).some(Boolean)) { planned = rows; extra = 0; } }
+    var UNIT = { MIN: "min", M: "m", KM: "km", MI: "mi", YD: "yd", CAL: "cal" }, unitW = UNIT[what];
+    var sets = function (k) { return k + (k === 1 ? " set" : " sets"); }, say;
+    if (timed) say = hint ? planned + " × " + hint + " sec countdown" : rows + (rows === 1 ? " timed set" : " timed sets") + ", seconds not set";
     else if (byRounds) say = (rows === 1 ? "" : rows + " sets: ") + "rounds done (AMRAP)";
-    else say += hint ? " × " + hint + " reps" : ", reps not set";
+    else if (unitW) say = hint ? sets(planned) + " × " + hint + " " + unitW : sets(rows) + ", " + (what === "MIN" ? "minutes" : what === "CAL" ? "calories" : "distance") + " not set";
+    else say = hint ? sets(planned) + " × " + hint + (reps ? " reps" : " " + what.toLowerCase()) : sets(rows) + ", reps not set";
+    if (side) say += ", each side";
+    if (extra) say += " + " + extra + " " + xKind(line) + (extra === 1 ? " set" : " sets") + " (no target)";
     var rest = "";
     if (restBtn) {
       var rb = txt(restBtn), m = /Rest (\d+:\d\d)/.exec(rb);
       rest = m ? "rest " + m[1] + (/default/.test(rb) ? " (default)" : "") + (/after the superset/.test(rb) ? " after the superset" : "") : "";
-      var wrote = /\b(?:rest|break)\b[^.;]*?(\d+:\d\d)|(\d+:\d\d)\s*(?:of\s+)?(?:rest|break)\b/i.exec(line), wc = wrote ? wrote[1] || wrote[2] : "";
-      if ((/default/.test(rb) && /\b(?:rest|break)\b|\d:\d\d/i.test(line)) || (wc && m && wc.replace(/^0/, "") !== m[1])) warn.push("the rest written here" + (wc ? " (" + wc + ")" : "") + " wasn't read");
+      // R10-2: only a rest time Tom wrote (a clock, or a number of seconds or minutes by a rest word) can be one "not read";
+      // "rest as needed" or a run's "30 minutes" is none.
+      var wrote = /\b(?:rest|break|recover(?:y)?)\b[^.;]*?(\d+:\d\d)|(\d+:\d\d)\s*(?:of\s+)?(?:rest|break)\b/i.exec(line), wc = wrote ? wrote[1] || wrote[2] : "";
+      var wroteT = wc || RESTED.test(line);
+      if ((/default/.test(rb) && wroteT) || (wc && m && wc.replace(/^0/, "") !== m[1])) warn.push("the rest written here" + (wc ? " (" + wc + ")" : "") + " wasn't read");
     } else if (restTag) {
       var tt = txt(restTag);
       rest = /straight into/.test(tt) ? tt.replace(/^→\s*/, "") : /(\d+:\d\d)/.test(tt) ? "rest " + /(\d+:\d\d)/.exec(tt)[1] : "";
     } else rest = "no rest timer";
+    // The reps-only checks run only on a card that logs reps.
     var n = parseInt(hint, 10);
-    if (!timed && !byRounds && n > 30) warn.push(n + " reads as reps");
-    if (/\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:kg|kgs|lb|lbs|pounds?)\b/i.test(line)) warn.push("the number after × is read as reps, not weight");
-    if (!timed && hint && /\d\s*(?:sec|secs|seconds?)\b/i.test(line.replace(/\b(?:rest|break)\b[^.;,]*|\d+\s*(?:sec|secs|seconds?)\s+(?:of\s+)?(?:rest|break)\b/gi, ""))) warn.push("seconds are written but it logs reps (write \"" + rows + " sets of " + hint + " sec\" for a countdown)");
-    if (/\brounds?\b/i.test(line) && !byRounds) warn.push("rounds aren't counted, only sets");
+    if (reps && n > 30) warn.push(n + " reads as reps");
+    if (reps && /\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:kg|kgs|lb|lbs|pounds?)\b/i.test(line)) warn.push("the number after × is read as reps, not weight");
+    if (reps && hint && /\d\s*(?:sec|secs|seconds?)\b/i.test(line.replace(/\b(?:rest|break)\b[^.;,]*|\d+\s*(?:sec|secs|seconds?)\s+(?:of\s+)?(?:rest|break)\b/gi, ""))) warn.push("seconds are written but it logs reps (write \"" + planned + " sets of " + hint + " sec\" for a countdown)");
+    // R10-2: "rounds" warns only when Tom's round count isn't the card's number of set rows ("Circuit, 4 rounds of 10
+    // burpees" is 4 rows: nothing lost).
+    var rn = /(\d+)\s+rounds?\b/i.exec(line);
+    if (rn && !byRounds && +rn[1] !== rows) warn.push("rounds aren't counted, only sets");
     return { say: say + (rest ? " · " + rest : ""), warn: warn };
   }
   // look: the preview box Tom sees (its cards as drawn); text: his plan as typed.
