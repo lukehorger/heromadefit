@@ -239,6 +239,9 @@
           return;
         }
       }
+      // R4-X4 (27 Dec 2026): the client page's rule (plancards.js daySends): a day with no exercise cards whose heading
+      // says rest ("Tuesday: Rest day") is not a planned day, so it is never "not done".
+      if (r.dayPlanned) days = days.filter(function (d) { return r.dayPlanned(d); });
       days.forEach(function (d) {
         for (var t = dayStart(a); t < b; t += DAY) {
           var dd = new Date(t + DAY / 2);
