@@ -3534,6 +3534,15 @@
         }
         var sp = /^(.*\S)\s*,?\s+and\s+(\d+\s+(?:sets?|rounds?)\s+of\s+.*[a-z]{3}.*|\d+\s+(?!(?:sets?|rounds?|times|seconds?|secs?|s|minutes?|mins?|reps?|more|of|or|to|x|kgs?|lbs?|pounds?|kilos?|m|km|mi|miles?|yards?|yds?|metres?|meters?)\b)[a-z]{3,}[a-z\s'’-]*)$/i.exec(l);
         if (sp && !/^\d+\s+(?:sets?|rounds?)\s+of\b/i.test(sp[2]) && new RegExp(SS + "|tri\\s*-?\\s*set|giant\\s*set", "i").test(l)) sp = null;  // a superset's partner list stays the superset's (Tom's real h8)
+        // R11-14, R11-2 (28 Dec 2026): the bare "and N <exercise>" split only when the tail, its count taken off, reads as an
+        // exercise ("6 super man pull ups"; not "1 max set", "3 drop sets", "15 each side", "2 warm up sets before", "4 strides
+        // after"), and never under a rounds count that governs the list or a warm-up / circuit heading ("3 rounds of 10 push
+        // ups and 15 squats", "Warm up: 2 rounds of 10 band pull aparts and 10 scap push ups" are one card each).
+        if (sp && !/^\d+\s+(?:sets?|rounds?)\s+of\b/i.test(sp[2])) {
+          var spTail = sp[2].replace(/^\d+\s+/, "");
+          if (/\b\d+\s*(?:rounds?|sets?|times)\s+of\b|\brounds?\s*:/i.test(sp[1]) || /^\s*(?:warm[\s-]?up|cool[\s-]?down|circuit)\b/i.test(sp[1]) ||
+            /\b(?:sets?|reps?|rounds?|each|per|before|after|warm[\s-]?ups?|cool[\s-]?downs?)\b/i.test(spTail) || AMRAP_RE.test(spTail) || !ssExName(spTail)) sp = null;
+        }
         if (sp && !SS_HEAD.test(l) && (planOf(sp[1]).sets || planOf(sp[1]).plan) && /[a-z]{3}/i.test(sp[1].replace(PRESCRIPTION, ""))) { rw.push(sp[1].replace(/\s*,\s*$/, "")); rsrc.push(li); rw.push(sp[2]); rsrc.push(li); return; }
         rw.push(l); rsrc.push(li);
       });
