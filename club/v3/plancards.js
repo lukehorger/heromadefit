@@ -1652,6 +1652,14 @@
       // R3-2: after "N sets R", the units that make R not reps (a time, a distance, calories, one arm or leg; PLAN_NW has
       // weights and percent). (?![\d.]) and the word ends keep "12 slow", "10 seconds" and "100m" apart; the rule also
       // never takes the first half of a range ("10-15 seconds" is a range of seconds, not 10 reps).
+      // R8-21 (27 Dec 2026): a circuit on one line, its rounds before a colon and its exercises after it ("Circuit, 3 rounds: 10
+      // goblet squats, 10 walking lunges each leg, 20 sec wall sit", "3 rounds: 10 push ups, 10 squats"): the rounds are its
+      // sets, and the numbers after the colon are its exercises' own, not the line's reps or hold (the wall sit made it 3
+      // timed 20-second sets each side).
+      var circ = /^([^:]*?\b(\d+)\s+(?:rounds?|sets?)\b[^:]*?):\s*(\S.*)$/i.exec(s);
+      if (circ && !/\d\s*[x×]/.test(circ[1]) && circ[3].split(/\s*(?:[,;+&]|\band\b)\s*/).filter(function (x) {
+        return /[a-z]{3}/i.test(x.replace(/\b(?:seconds?|secs?|minutes?|mins?|reps?|each|sides?|legs?|arms?|per|on|rest(?:ing)?|break)\b/gi, ""));
+      }).length >= 2) return { rows: Math.max(1, Math.min(10, +circ[2])), sets: +circ[2], plan: "", planSets: 0, kind: "", sides: false, end: 0 };
       var PLAN_NU = "(?!\\s*(?:seconds?|secs?|s|minutes?|mins?|hours?|hrs?|metres?|meters?|m|km|kms|kilometres?|kilometers?|yards?|yds?|miles?|mi|cal|cals|calories|kcals?|arms?|legs?)\\b)";
       // 27 Dec 2026: "3 sets x 45 sec" too (it logged 45 reps); "3 x 45 sec", "3 × 45 s", "3x45secs" were already timed.
       // R8-20 (27 Dec 2026): the time first, then the sets: "Plank 45 sec x 3", "Plank 1 min x 3", "Wall sit 60 seconds x 3",
