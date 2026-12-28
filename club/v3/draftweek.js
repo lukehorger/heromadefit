@@ -489,6 +489,7 @@
       c.sort(function (a, b) { return at(a) - at(b) || words(b.name).length - words(a.name).length; });
       return c[0];
     }
+    var noted0 = {};  // R17-25: report items already given a line (at|name|did)
     var out = lines.map(function (line, k) {
       var hd = heading(line); if (hd >= 0) day = hd;
       if (k > 0 && joinNext[k - 1]) return later[k] != null ? later[k] : line;  // R12-1: judged with the card above
@@ -508,8 +509,12 @@
       // the client did report gets a note, so it doesn't look skipped. ("3 sets 10-15" is read since R13-13.)
       if (!pl && !fl) {
         if (heading(line) < 0) {
-          var me0 = { bare: bare, own: own(bare) }, hit0 = null;
-          newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text), me0); if (x) { hit0 = x; return true; } return false; });
+          var me0 = { bare: bare, own: own(bare) }, hit0 = null, at0 = "";
+          newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text), me0); if (x) { hit0 = x; at0 = String(m.at); return true; } return false; });
+          // R17-25 (28 Dec 2026): a report item gets one such note, from the first line that names it, not one from every line of
+          // prose that names it (Coach Tom's h5 listed "B1 Ring push ups" and its pain 5-7 times); nor one for an item a line
+          // above already judged.
+          if (hit0) { var nk0 = at0 + "|" + hit0.name + "|" + hit0.did; if (noted0[nk0]) hit0 = null; else noted0[nk0] = 1; }
           // (Not a block's rounds or a tick alone: "6 rounds" on an AMRAP block's first movement, "done" on the others; the
           // heading's note says the block.)
           var pn0 = hit0 ? painSaid(hit0) : "";
@@ -553,6 +558,7 @@
       var plEnd = pl ? pl.end || 0 : 0;  // where Tom's planned numbers end (pl is narrowed to the planned sets below)
       var hit = null, prev = null;
       newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
+      if (hit) noted0[String(hit.at) + "|" + hit.it.name + "|" + hit.it.did] = 1;  // R17-25
       if (!hit) { var nm = short(nameOf(bare)); changes.push({ kind: "none", ex: nm, why: "not in their reports " + (fallback ? "from the last 10 days" : "since this plan") + ", left as it is" }); return null; }
       older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { prev = x; return true; } return false; });
       // R17-4 (28 Dec 2026): above / below plan by today's rules on the line the item was matched to (as the report card and Needs a
