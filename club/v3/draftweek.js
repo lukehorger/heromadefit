@@ -317,7 +317,8 @@
   function nameOf(bare) {
     var s = String(bare || "").replace(TAG, "").replace(NUMBERING, "").replace(/^\s*[A-H]\d\s+/, ""), r = reader(), nm = null;
     if (r && typeof r.exName === "function") { try { nm = r.exName(s); } catch (e) { nm = null; } }
-    return typeof nm === "string" && nm.trim() ? nm.trim() : s.replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0].trim();
+    // R14-21: without plancards.js, a lift line's name stops at a warm-up count ("Bench press 2 warm-up sets then 3x8"), as exName.
+    return typeof nm === "string" && nm.trim() ? nm.trim() : s.replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0].replace(/\s+(?:\d|one|two|three|four|five)(?:\s*(?:[-–]|to|or)\s*(?:\d|one|two|three|four|five))?\s+warm[\s-]?up\s+sets?\b.*$/i, "").trim();
   }
   function skipLine(bare) {
     var s = String(bare || "").replace(TAG, "").replace(NUMBERING, "").replace(/^\s*[A-H]\d\s+/, "");

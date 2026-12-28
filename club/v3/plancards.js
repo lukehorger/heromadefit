@@ -1620,6 +1620,9 @@
       var ivn = /^\d+\s*[x×]\s*\d+\s*(?:s|secs?|seconds?)?\s+on\s*,?\s*\d+\s*(?:s|secs?|seconds?)?\s+off\s+([a-z].*?)[.\s]*$/i.exec(c.line);
       if (ivn) return ivn[1].charAt(0).toUpperCase() + ivn[1].slice(1) + " intervals";
       var nm = first.replace(/^(?:the|an?)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/[.\s]+$/, "") || first;  // "2 sets of chair dips…" → "Chair dips…"
+      // R14-21 (28 Dec 2026): a lift line that declares its warm-up sets with no comma ("Bench press 2 warm-up sets then 3x8 at
+      // 135 lb") is named up to the count, so it isn't read as a warm-up line by its name (noFlags): flagged and drafted.
+      nm = nm.replace(/[\s,;:–-]+(?:with\s+|do\s+)?(?:\d|one|two|three|four|five)(?:\s*(?:[-–]|to|or)\s*(?:\d|one|two|three|four|five))?\s+warm[\s-]?up\s+sets?\b.*$/i, "") || nm;
       // R11-8: a trailing clause that isn't the exercise ("3 sets of 6 pull ups and before you drop, …" → "Pull ups"; "a deadhang
       // and for 3 rounds of 30 seconds practice …" → "Deadhang").
       nm = nm.replace(/\s+and\s+(?:before|for\s+\d+\s+(?:rounds?|sets?))\b.*$/i, "") || nm;
