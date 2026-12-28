@@ -1017,6 +1017,10 @@
       var x = /^\d+\. (.*)$/.exec(l); if (!x) return;
       var p = x[1].split(" | "), pain = p.filter(function (f) { return /^⚠ Pain\b/.test(f.trim()); })[0];
       if (pain) out.push(ckey(p[0].replace(/^[A-Z]\d+\s+/, "")) + "|" + pain.trim().toLowerCase());
+      // R11-38 (28 Dec 2026): a note that reads as pain ("📝 Lower back felt arched on the last sets", notePain) too, so a
+      // guessed update that drops it never hides it (or that report's form videos) from Tom.
+      var note = p.filter(function (f) { return /^📝 /.test(f.trim()); })[0];
+      if (note && notePain(note.trim().replace(/^📝 /, ""))) out.push(ckey(p[0].replace(/^[A-Z]\d+\s+/, "")) + "|" + note.trim().toLowerCase());
     });
     return out;
   }
