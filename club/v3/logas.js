@@ -102,8 +102,13 @@
     // The reps-only checks run only on a card that logs reps.
     var n = parseInt(hint, 10);
     if (reps && n > 30) warn.push(n + " reads as reps");
-    if (reps && /\d+\s*[x×]\s*\d+(?:\s*[-–]\s*\d+)?\s*(?:kg|kgs|lb|lbs|pounds?)\b/i.test(line)) warn.push("the number after × is read as reps, not weight");
-    if (reps && hint && /\d\s*(?:sec|secs|seconds?)\b/i.test(line.replace(/\b(?:rest|break)\b[^.;,]*|\d+\s*(?:sec|secs|seconds?)\s+(?:of\s+)?(?:rest|break)\b/gi, ""))) warn.push("seconds are written but it logs reps (write \"" + planned + " sets of " + hint + " sec\" for a countdown)");
+    // R10-2: only when the card shows that number as the reps, or no reps at all ("6x 100lb sandbag" logs 6 reps at 100 lb).
+    var xw = /\d+\s*[x×]\s*(\d+(?:\s*[-–]\s*\d+)?)\s*(?:kg|kgs|lb|lbs|pounds?)\b/i.exec(line);
+    if (reps && xw && (!hint || hint === xw[1].replace(/\s+/g, ""))) warn.push("the number after × is read as reps, not weight");
+    // R10-2: a tempo cue isn't a hold ("Each rep should take about 5 seconds", Tom's real h5 and h19): a clause that
+    // names a rep is left out of the seconds check, as a rest is.
+    var noTempo = line.split(/[.;,]/).filter(function (c) { return !/\breps?\b/i.test(c); }).join(". ");
+    if (reps && hint && /\d\s*(?:sec|secs|seconds?)\b/i.test(noTempo.replace(/\b(?:rest|break)\b[^.;,]*|\d+\s*(?:sec|secs|seconds?)\s+(?:of\s+)?(?:rest|break)\b/gi, ""))) warn.push("seconds are written but it logs reps (write \"" + planned + " sets of " + hint + " sec\" for a countdown)");
     // R10-2: "rounds" warns only when Tom's round count isn't the card's number of set rows ("Circuit, 4 rounds of 10
     // burpees" is 4 rows: nothing lost).
     var rn = /(\d+)\s+rounds?\b/i.exec(line);
