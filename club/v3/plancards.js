@@ -3036,6 +3036,10 @@
       var reps = plainNums(d);
       if (!reps.length) return null;
       // R12-15 (28 Dec 2026): a line that declares warm-up sets: its warm-up rows by their weights (setList), as rangeFlags.
+      // R15-20 (28 Dec 2026): a set ticked with no reps ("45 lb × 20, ✓; 95 lb × 9") keeps its place, as the card keeps it, so
+      // the AMRAP set after the planned sets isn't read as a planned one ("Below plan: did 9, plan 20 reps").
+      var tk = /✓/.test(d.split(" · RIR")[0]) ? d.split(" · RIR")[0].replace(/\d+(?:\.\d+)?\s*(?:lb|kg)\s*×/g, " ").split(/[,;]/).map(function (t) { return t.trim(); }).filter(Boolean) : [];
+      if (tk.length && tk.every(function (t) { return /^(?:\d+(?:\.\d+)?|✓)(?:\s*(?:reps?|sec|min))?(?:\s+each\s+side)?$/.test(t); })) reps = tk.map(function (t) { return /✓/.test(t) ? "" : parseFloat(t); });
       var warm = warmOf(nm), wl = setList(d);  // R13-7: the one rule; R13-1: the card's own rows (pl.rows); R15-7: plain lines too
       var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, du: pl.du, easy: EASY_CARDIO.test(nm) ? 1 : 0, warm: warm, warmRows: pl.rows,
         sets: reps.map(function (n, j) { return { r: String(n), w: wl.length === reps.length ? String(wl[j].w || "") : "" }; }) });
