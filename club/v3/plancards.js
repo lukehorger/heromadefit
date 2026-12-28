@@ -2981,6 +2981,9 @@
           var p = planOf(x); return !!(p.sets || p.plan) || /\d/.test(x) && ssExName(x.replace(/\s+\d+(?:\s*[-–]\s*\d+)?(?:\s*reps?)?\s*$/i, "").replace(/^\d+(?:\s*[x×]\s*\d+)?\s+/i, "")) || ssExName(x);
         });
       }
+      // A rest line in a group (R6-1, R7-28, R7-36): only a rest; a "Take <a rest>" or "Rest …" line with a time and no sets;
+      // or a "Rest …" line with no numbers at all ("Rest between sets as needed"; not "Rest pause curls").
+      function ssRestLine(t) { t = String(t || ""); return ssRestOnly(t) || (/^\s*(?:then\s+)?(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|another|at\s+least|up\s+to)\s+)?(?:\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i.test(t) && restOf(t) > 0 && !planOf(t).sets) || (/^\s*(?:then\s+)?rest\b(?![-\s]*pause)/i.test(t) && !planOf(t).sets && !planOf(t).plan); }
       function open(rest) { cur = { id: "ABCDEFGH".charAt(next++ % 8), size: 0, rest: rest || 0, sets: 0 }; }
       // sets: the group's set count (the first member that gives one), for partners written without their own (F16)
       function add(t) { out.push(cap(t).replace(/\s*[,;]\s*$/, "")); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(t)); cur.sets = cur.sets || planOf(t).sets; info.push({ g: cur, pos: cur.size }); }
@@ -3020,7 +3023,7 @@
           for (var k = 0; k < parts.length && parts.length < size; ) { var two = ssWith(parts[k], labSets); if (two.length === 2) parts.splice(k, 1, two[0], two[1]); else k++; }
           // R5-18 (27 Dec 2026): a tri-set or giant set split on its line ("Tri-set: push ups 3x15 with curls 3x12") keeps
           // its group open for the members still to come on the next lines.
-          if (parts.length >= 2) { parts.forEach(add); left = Math.max(0, size - parts.length); if (!left) cur = null; return; }
+          if (parts.length >= 2) { parts.forEach(add); cur.inline = parts.length; left = Math.max(0, size - parts.length); if (!left) cur = null; return; }
           if (rs.length && parts.length === 1) body = parts[0];
           add(body); left = size - 1; if (!left) cur = null; return;
         }
@@ -3031,12 +3034,25 @@
         }
         // R6-1: a rest line ("Rest 2 minutes", "Rest 90 seconds between rounds") is never a member of the group still open:
         // it ends the group (its rest is the group's) and stays a rest line. A group left with one exercise is no group.
-        if (left > 0 && cur && (ssRestOnly(l) || (/^\s*(?:then\s+)?(?:rest\b|take\b(?=\s+(?:(?:a|an|about|around|another|at\s+least|up\s+to)\s+)?(?:\d+(?:\s*[-–]\s*\d+)?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i.test(l) && restOf(l) > 0 && !planOf(l).sets))) {
+        // R7-4, R7-36 (27 Dec 2026): a rest line with no number ("Rest between sets as needed") too; and when the members come
+        // one to a line, the group has room and the next line is an exercise, a rest line between them ("Tri-set, 3 rounds:",
+        // "Push ups 3x15", "Rest 60 seconds", "Curls 3x12", …) is no member and the group goes on (not after "between rounds"
+        // or "after the …"). A group whose heading line held two members or more still ends at a rest line.
+        if (left > 0 && cur && ssRestLine(l)) {
+          cur.rest = Math.max(cur.rest, restOf(l));
+          var nx = raw[li + 1], np = nx != null ? planOf(nx) : {};
+          if (cur.size >= 1 && !(cur.inline >= 2) && (np.sets || np.plan) && !ssRestLine(nx) && !SS_HEAD.test(nx.replace(SS_LEAD, "")) && !/^\s*[A-H][1-9]\b/.test(nx) &&
+            !/\bbetween\s+rounds\b|\bafter\s+(?:the|each|every|both|all|this|these|that)\b/i.test(l)) { out.push(l); src.push(ri); info.push(null); return; }
           cur.rest = Math.max(cur.rest, restOf(l));
           if (cur.size === 1 && info[out.length - 1] && info[out.length - 1].g === cur) { info[out.length - 1] = null; if ("ABCDEFGH".charAt((next - 1) % 8) === cur.id) next--; }
           left = 0; cur = null; out.push(l); src.push(ri); info.push(null); return;
         }
         if (left > 0 && cur) { add(l); if (!--left) cur = null; return; }
+        // R7-4: a rest line between A1 and A2 keeps their group (A2 was read as a new "A1/1").
+        if (cur && cur.letter && ssRestLine(l)) {
+          var nl = /^\s*([A-H])([1-9])\s*[.):\-\u2013]?\s+\S/.exec(raw[li + 1] || "");
+          if (nl && nl[1] === cur.id) { cur.rest = Math.max(cur.rest, restOf(l)); out.push(l); src.push(ri); info.push(null); return; }
+        }
         if (cur && cur.letter) cur = null;
         var inl = SS_INLINE.exec(l);
         if (inl && /[a-z]{3}/i.test(inl[1]) && /[a-z]{3}/i.test(inl[2]) && !/\b(?:a|as|in|the|this|these|into|do)\s*$/i.test(inl[1])) {
