@@ -1058,6 +1058,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function dropDraft(it, kind, text) {  // sent (text: what went) or discarded
     var was = boxOf(kind)[it.token];
     if (kind === "nutrition") delete r.ack[it.token];  // R6-14: the box changes, so the allergy tick goes
+    else if (r.restAsk) delete r.restAsk[it.token];  // R7-22: and a "Send without rest times?" about the old text goes too
     if (r.swapped) delete r.swapped[kind + it.token];
     if (text != null) boxOf(kind)[it.token] = text; else delete boxOf(kind)[it.token];
     delete r.base[kind + it.token];
@@ -1816,7 +1817,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }
     var box = h("textarea", { class: "plan" + (ON_PLAN_LAYOUT ? " grow" : ""), id: "training-" + t, maxlength: "10000", "aria-label": "Training plan for " + name(it),
       placeholder: "Write or paste their training plan here.", oninput: function (e) { edit(it, "training", e.target.value); btn.disabled = !canSend(); if (ON_PLAN_LAYOUT) growBox(e.target);
-        if (r.fixAsk && r.fixAsk[t]) { delete r.fixAsk[t]; var fa = document.getElementById("fixask-" + t); if (fa) fa.remove(); } } });
+        if (r.fixAsk && r.fixAsk[t]) { delete r.fixAsk[t]; var fa = document.getElementById("fixask-" + t); if (fa) fa.remove(); }
+        if (r.restAsk && r.restAsk[t]) { delete r.restAsk[t]; var ra = document.getElementById("restask-" + t); if (ra) ra.remove(); } } });  // R7-22: it was about the text before
     box.value = start;
     if (ON_PLAN_LAYOUT) setTimeout(function () { if (box.isConnected) growBox(box); }, 0);
     var btn = h("button", { type: "button", class: "btn solid", text: busy === "training" ? "Sending…" : sent ? "Send as a new plan" : "Send the training plan to " + name(it),
@@ -2260,7 +2262,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var q = r.restAsk && r.restAsk[it.token];
     if (!q) return null;
     var go = function () { delete r.restAsk[it.token]; if (q.go) q.go(); else send(it, "training", q.mode, true, q.sched); }, verb = q.verb || "Send";  // q.go: Schedule this plan (C1)
-    return h("div", { class: "promise", style: "margin-top:10px" }, [
+    return h("div", { class: "promise", id: "restask-" + it.token, style: "margin-top:10px" }, [
       h("p", { style: "margin:0 0 8px", text: verb + " without rest times? " + name(it) + "'s app has a rest timer, and these have no rest written: " + q.missing.slice(0, 6).join(", ") + (q.missing.length > 6 ? " and " + (q.missing.length - 6) + " more" : "") + ". Without one, their timer uses 1:30." }),
       h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
         h("button", { type: "button", class: "btn solid", text: verb + " anyway", onclick: go }),
