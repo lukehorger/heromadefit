@@ -208,8 +208,11 @@
       nowEl.hidden = chg.hidden = pts.length === 1;  // one weigh-in: the dot below says its value and date
       if (pts.length === 1) return;
       if (sm.n === 1) { chg.replaceChildren(h("i", { text: "One weigh-in in these dates." })); return; }
-      chg.replaceChildren(document.createTextNode(signed(sm.change, unit) + " " + spanText(sm.days)),
-        sm.perWeek != null ? h("i", { text: " · " + signed(sm.perWeek, unit) + " a week on average" }) : null);
+      // R6-5 (27 Dec 2026): no weekly average (under 3 weigh-ins or a week) adds nothing; replaceChildren would print a
+      // null as the word "null".
+      var kids = [document.createTextNode(signed(sm.change, unit) + " " + spanText(sm.days))];
+      if (sm.perWeek != null) kids.push(h("i", { text: " · " + signed(sm.perWeek, unit) + " a week on average" }));
+      chg.replaceChildren.apply(chg, kids);
     }
     function showTip(i) {
       var p = shown[i], c = xy[i];
