@@ -84,7 +84,10 @@
     var UNIT = { MIN: "min", M: "m", KM: "km", MI: "mi", YD: "yd", CAL: "cal" }, unitW = UNIT[what];
     var sets = function (k) { return k + (k === 1 ? " set" : " sets"); }, say;
     if (timed) say = hint ? planned + " × " + hint + " sec countdown" : rows + (rows === 1 ? " timed set" : " timed sets") + ", seconds not set";
-    else if (byRounds) say = (rows === 1 ? "" : rows + " sets: ") + "rounds done (AMRAP)";
+    // R12-12 (28 Dec 2026): a fixed one-line circuit ("Circuit, 3 rounds: 20 walking lunges, 15 sit ups") is a ROUNDS card
+    // too, with its round count in the box (plancards.js pl.circ, R11-22: reported "3 of 3 rounds"): "rounds done, of 3",
+    // not "(AMRAP)". A timed AMRAP's rounds box has no number (R9-24): still "rounds done (AMRAP)".
+    else if (byRounds) say = (rows === 1 ? "" : rows + " sets: ") + (/^\d+$/.test(hint) ? "rounds done, of " + hint : "rounds done (AMRAP)");
     else if (unitW) say = hint ? sets(planned) + " × " + hint + " " + unitW : sets(rows) + ", " + (what === "MIN" ? "minutes" : what === "CAL" ? "calories" : "distance") + " not set";
     else say = hint ? sets(planned) + " × " + hint + (reps ? repW(hint) : " " + what.toLowerCase()) : sets(rows) + ", reps not set";  // R11-36: "1 rep"
     if (side) say += ", each side";
