@@ -1918,16 +1918,12 @@
       }
       for (var q = 0; q < ex.length; q++) {
         var ticked = false; try { ticked = localStorage.getItem(k + ex[q]) === "1"; } catch (e) {}
-<<<<<<< HEAD
-        if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: tidyName(exName(gl[ex[q]])) };  // R17-10: the card's name
-=======
         var sx = fb0.ex && fb0.ex[ex[q]] && Array.isArray(fb0.ex[ex[q]].sets) ? fb0.ex[ex[q]].sets : null;
         if (ticked && sx) {
           var dn = sx.filter(function (r) { return r && r.done; }).length;
           if (dn > 0 && dn < planned(ex[q])) ticked = false;
         }
-        if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: exName(gl[ex[q]]) };
->>>>>>> xi-resume
+        if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: tidyName(exName(gl[ex[q]])) };  // R17-10: the card's name
       }
       return null;
     }
