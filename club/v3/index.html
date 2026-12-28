@@ -1992,7 +1992,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     }, 1000);
   }
   ["keydown", "input", "compositionupdate"].forEach(function (t) { document.addEventListener(t, function () { lastKey = Date.now(); }, true); });
-  function kbClosed() { if (s.renderLater && !kbUp()) setTimeout(function () { letGo(false); }, 150); }
+  function kbClosed() { var up = kbUp(); if (s.renderLater && !up) setTimeout(function () { letGo(false); }, 150); }  // (measures each time)
+  kbUp();  // the full height, measured before any keyboard
   if (window.visualViewport && window.visualViewport.addEventListener) window.visualViewport.addEventListener("resize", kbClosed);
   if (window.addEventListener) { window.addEventListener("resize", kbClosed); window.addEventListener("pageshow", kbClosed); }
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") kbClosed(); });
