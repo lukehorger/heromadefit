@@ -230,6 +230,9 @@
   // HMFPlanRest.line), so "Take a 16kg kettlebell and do 20 swings, rest 60 seconds" stays an exercise here as on the page.
   // (The older wide rule only where plancards.js isn't loaded.)
   function restLine(l) { var hr = g.HMFPlanRest; return hr && hr.line ? !!hr.line(l) : /^\s*(?:rest|take)\b.*\d/i.test(l); }
+  // R17-13 (28 Dec 2026): a slot's exercises as the client's page counts its cards (plancards.js layout: Tom's notes and
+  // headings out, a one-line superset as its parts), for the "N exercises" label; its lines when plancards.js isn't there.
+  function exCount(r, x) { var ls = (x && x.lines) || []; return r && r.cards ? r.cards(ls) : ls.length; }
   function exLines(lines) { return (lines || []).filter(function (l) { return /[a-z]{3}/i.test(l) && !restLine(l); }); }
   // Planned sessions in [a, b): one per named day of the plan in effect that day (each weekday falls once in 7 days), or
   // one for a plan without day names (sent in the window, or still open from before it).
@@ -589,7 +592,7 @@
               h("span", { class: "note", text: " · " + (x.one ? "plan of " + dShort(x.plan.from) : x.sub || planFocus(r, x)) })]),
             h("span", {}, [h("span", { class: "wv-st wv-" + (x.by ? "done" : st), text: said }),
               h("span", { class: "note", style: "display:block", text: (mv ? mv + " · " : "") + (x.by ? x.by.items.filter(function (y) { return y.did && y.did !== "not done"; }).length + " of " + x.by.items.length + " exercises done"
-                : x.lines.length + (x.lines.length === 1 ? " exercise" : " exercises")) })])]);
+                : exCount(r, x) + (exCount(r, x) === 1 ? " exercise" : " exercises")) })])]);
         }));
       planBox = h("div", { class: "win wv-sec" }, [h("h2", { text: "YOUR PLAN AGAINST WHAT " + nm.toUpperCase() + " DID" }),
         long ? h("details", {}, [h("summary", { class: "note", style: "cursor:pointer", text: "Every plan day, one by one (" + sl.length + ")" }), planList]) : planList,
@@ -811,5 +814,5 @@
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
     counts: function () { return ON_RATE; }, rateNote: rateNote,
-    _t: { sessionCard: sessionCard, sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, planOfSes: planOfSes, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState, sentNote: sentNote } };
+    _t: { sessionCard: sessionCard, sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, planOfSes: planOfSes, exCount: exCount, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState, sentNote: sentNote } };
 })(window);

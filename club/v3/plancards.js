@@ -1342,6 +1342,7 @@
       lineOf: lineOf,  // R13-27 (28 Dec 2026): Tom's line for a report item, for weekview.js's flags
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
       dayPlanned: dayPlanned, restLine: restLine,
+      cards: function (ls) { var gp = layout(ls || []); return gp.lines.filter(function (l, j) { return !gp.kind[j] && !restLine(l); }).length; },  // R17-13: a day's exercise cards (notes, headings out; a one-line superset's parts in)
       // R9 (27 Dec 2026, for Draft next week): an AMRAP circuit's rounds, so "20 lb × 6" on one is judged as rounds.
       amrapRounds: amrapRounds,
       // R8-22 (27 Dec 2026): each exercise card's rest timer as the cards draw it (tools/tests/test-r6-plan-rules.js REST).
