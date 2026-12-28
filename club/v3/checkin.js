@@ -187,7 +187,8 @@
 
   // --- Tom's dashboard ---
   // One client's check-ins: the newest answers, a small bar trend for 1-to-5 and number questions, and recent notes.
-  function coachBox(h, o) {  // o: {checkins, name, day}
+  // Body weight (27 Dec 2026): a line chart over every weigh-in (weightchart.js) in place of its bars, when it can draw.
+  function coachBox(h, o) {  // o: {checkins, name, day, weights, key}
     var list = (o.checkins || []).slice(-8), name = o.name;
     var kids = [h("h2", { text: "WEEKLY CHECK-IN" })];
     if (!list.length) {
@@ -201,6 +202,13 @@
     // Every 1-to-5 or number question seen in these weeks, by id, in the newest check-in's order.
     var seen = {}, rows = [];
     list.slice().reverse().forEach(function (c) { (c.answers || []).forEach(function (a) { if ((a.kind === "scale" || a.kind === "number") && !seen[a.id]) { seen[a.id] = a; rows.push(a); } }); });
+    var wChart = g.HMFWeight ? g.HMFWeight.chart(h, { weights: o.weights, checkins: o.checkins, key: "box:" + (o.key || name) }) : null;
+    if (wChart) {  // the chart replaces only the weight's bars; stress and the rest keep theirs
+      var wIds = {};
+      list.forEach(function (c) { var a = g.HMFWeight.weightAnswer(c.answers); if (a) wIds[a.id] = true; });
+      rows = rows.filter(function (a) { return !wIds[a.id]; });
+      kids.push(wChart);
+    }
     var trend = h("div", { class: "ci-trend" }, rows.map(function (q) {
       var pts = list.map(function (c) { var a = (c.answers || []).filter(function (x) { return x.id === q.id; })[0]; return a ? { v: Number(a.a), at: c.at, unit: a.unit || "" } : null; });
       var vals = pts.filter(Boolean).map(function (p) { return p.v; }), lo = q.kind === "scale" ? 0 : Math.min.apply(null, vals) - 1, hi = q.kind === "scale" ? 5 : Math.max.apply(null, vals) + 1;

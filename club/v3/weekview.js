@@ -577,6 +577,11 @@
         h("dl", { class: "wv-ci" }, [].concat.apply([], (c.answers || []).filter(function (a) { return a && String(a.a == null ? "" : a.a).trim(); }).map(function (a) {
           return [h("dt", { text: a.q || a.id }), h("dd", { text: String(a.a) + (a.unit ? " " + a.unit : "") + (a.kind === "scale" ? " of 5" : "") })]; })))]);
     }))) : null;
+    // Body weight (27 Dec 2026, weightchart.js; flag checkin): the line over these dates, with All for every weigh-in.
+    var wChart = g.HMFWeight && g.HMFTom && g.HMFTom.coachOn && g.HMFTom.coachOn("checkin")
+      ? g.HMFWeight.chart(h, { weights: it.weights, checkins: it.checkins, label: false, key: "wv:" + it.token + ":" + sp.kind + ":" + sp.a + ":" + sp.b,
+        range: { a: sp.a, b: sp.b, label: sp.kind === "since" ? "Since your call" : sp.area } }) : null;
+    var weightBox = wChart ? h("div", { class: "win wv-sec" }, [h("h2", { text: "BODY WEIGHT" }), wChart]) : null;
     var msgBox = msgs.length ? h("div", { class: "win wv-sec" }, [h("h2", { text: "THEIR MESSAGES" })].concat(msgs.slice(-12).map(function (m) {
       return h("div", { class: "wv-msg" }, [m.text, h("small", { text: dShort(ms(m.at)) + ", " + clockOf(ms(m.at)) })]); }))) : null;
 
@@ -589,7 +594,7 @@
       long ? progressBox(h, r, ses) : null,
       planBox,
       h("div", { class: "win wv-sec" }, [h("h2", { text: "EVERY WORKOUT · " + ses.length })].concat(detail)),
-      ciBox, msgBox,
+      weightBox, ciBox, msgBox,
       h("p", { class: "note", style: "margin:0", text: "From " + nm + "'s workout reports, check-ins and messages. Weights are in lb." })]);
   }
   function logTitle(s) { var p = s.text.split("\n")[0].replace(/^✅\s*TRAINING LOG\s*·\s*/, "").split(" · "); return (p[1] || p[0] || "Training").slice(0, 30); }
