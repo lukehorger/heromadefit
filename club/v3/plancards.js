@@ -911,6 +911,20 @@
   function reportDone(m) {
     return String(m.text || "").split("\n").filter(function (l) { return /^\d+\. /.test(l) && String(l.split(" | ")[1] || "").trim() !== "not done"; }).length;
   }
+  // R8-9 (27 Dec 2026): nor one with a pain flag the later report hasn't got. An update resends the whole log, pain
+  // included, so a same-day report with as many done that drops an exercise's pain may be a second workout: both count
+  // until REPLACES_FROM and that pain is never hidden from Tom's Needs a look. (Pages since R3-8 say what an update
+  // replaces; this guess is only for older pages. An unchanged resend, or one with other numbers, is an update as before.)
+  function reportPains(m) {
+    var out = [];
+    String(m.text || "").split("\n").forEach(function (l) {
+      var x = /^\d+\. (.*)$/.exec(l); if (!x) return;
+      var p = x[1].split(" | "), pain = p.filter(function (f) { return /^⚠ Pain\b/.test(f.trim()); })[0];
+      if (pain) out.push(ckey(p[0].replace(/^[A-Z]\d+\s+/, "")) + "|" + pain.trim().toLowerCase());
+    });
+    return out;
+  }
+  function keepsPain(later, earlier) { var L = reportPains(later); return reportPains(earlier).every(function (k) { return L.indexOf(k) >= 0; }); }
   function replacedReports(msgs) {  // → the messages a later update replaces
     var by = {}, byId = {}, out = [];
     (msgs || []).forEach(function (m) { if (m && m.id && m.from === "client") byId[m.id] = m; });
@@ -924,7 +938,7 @@
       for (var i = 0; i + 1 < list.length; i++) {
         if (out.indexOf(list[i].m) !== -1) continue;
         for (var j = i + 1; j < list.length && list[j].t - list[i].t <= UPDATE_DAYS * 86400000; j++)
-          if (guessable(list[j].m, k, list[j].t) && sameWorkout(list[i].m, list[j].m) && reportDone(list[j].m) >= reportDone(list[i].m)) { out.push(list[i].m); break; }
+          if (guessable(list[j].m, k, list[j].t) && sameWorkout(list[i].m, list[j].m) && reportDone(list[j].m) >= reportDone(list[i].m) && keepsPain(list[j].m, list[i].m)) { out.push(list[i].m); break; }
       }
     });
     return out;
