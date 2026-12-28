@@ -443,7 +443,7 @@
     // rows of the card above (plancards.js groups(), R11-32), so that card is judged with it (planOf's extra: the planned sets
     // on their own, R10-4) and the line itself is no card of its own; it was read as "not in their reports", and the card's
     // report "185 lb × 5, 5, 5; 155 lb × 8" as four sets at 155 lb ("stay at 155 lb"). The suggestion goes at the end of the
-    // back-off line, so the page still joins the two lines and reads the suggestion as the card's.
+    // card's own line (R13-2), and the page still joins the back-off line to it.
     var joinNext = lines.map(function (l, k) {
       var nx = lines[k + 1] == null ? "" : lines[k + 1].replace(TAG, ""), b = l.replace(TAG, "");
       return !!nx && /^\s*(?:(?:\d+|one|an?)\s+)?(?:back[\s-]?off|drop)\s+sets?\b/i.test(nx) && heading(b) < 0 && !!planned(b) &&
@@ -479,8 +479,10 @@
     var out = lines.map(function (line, k) {
       var hd = heading(line); if (hd >= 0) day = hd;
       if (k > 0 && joinNext[k - 1]) return later[k] != null ? later[k] : line;  // R12-1: judged with the card above
+      // R13-2 (28 Dec 2026): the suggestion goes on the card's own line, the back-off line bare: on the back-off line the client's
+      // card kept last week's weight ("Coach Tom: 185 lb · back-off 155 lb", boxes 185/185/185/155, no "This week" note).
       if (joined[k]) { var rj = judgeLine(line, joined[k], k); if (rj === line) return line;
-        later[k + 1] = lines[k + 1].replace(TAG, "") + rj.slice(joined[k].length); return line.replace(TAG, ""); }
+        later[k + 1] = lines[k + 1].replace(TAG, ""); return line.replace(TAG, "") + rj.slice(joined[k].length); }
       return judgeLine(line, line.replace(TAG, ""), k);
     });
     // One plan line (bare: without an earlier draft's suggestion; R12-1: with its back-off line joined) → the line as drafted.
