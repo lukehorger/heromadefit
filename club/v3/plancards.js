@@ -1980,11 +1980,14 @@
           // R12-3 (28 Dec 2026): without breaking Tom's sentence. Only a weight standing alone as the target (after "at", "@" or a
           // comma, or at a clause's end) comes off; one inside the sentence ("3 sets of 34kg for 12 reps", "with a 20kg dumbbell")
           // becomes the draft's ("3 sets of 36 kg for 12 reps"; it read "3 sets of for 12 reps"); the same weight changes nothing.
-          if (tw0 && !lateW && !(dW.v === tw0.v && dW.u === tw0.u)) {
+          // R17-6: the same weight as a stand-alone target still comes off (the chip says it); inside the sentence it stays.
+          var sameW = tw0 && dW.v === tw0.v && dW.u === tw0.u;
+          if (tw0 && !lateW) {
             var WTX = /(\s*,)?(\s*(?:\bat\s+|@\s*))?\s*(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|kilos?|kilograms?|lb[sa]?|pounds?)\b/gi;
             var unW = function (t) { return String(t).replace(WTX, function (all, c, at, v, off, str) {
               if (parseFloat(v) !== tw0.v) return all;
               if (c || at || /^\s*(?:[.;,:)!]|$)/.test(str.slice(off + all.length))) return "";
+              if (sameW) return all;
               return all.replace(/\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:kgs?|kilos?|kilograms?|lb[sa]?|pounds?)\b/i, dW.text); })
               .replace(/\s{2,}/g, " ").replace(/\s+([,.;])/g, "$1").replace(/^[\s,;.]+/, "").trim(); };
             first = unW(first) || first; rest = unW(rest); if (rest) rest = rest.charAt(0).toUpperCase() + rest.slice(1);
