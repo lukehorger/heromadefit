@@ -3475,7 +3475,7 @@
       }
       out = out.concat(notes);
       if (lastRep && open(lastRep)) {
-        reportItems(lastRep.text, plans && typeof planTextAt === "function" ? planTextAt(plans, lastRep.at) : "").forEach(function (x) {
+        reportItems(lastRep.text, plans && !lastRep.custom && typeof planTextAt === "function" ? planTextAt(plans, lastRep.at) : "").forEach(function (x) {  // R17-15: a custom workout isn't judged by Tom's lines
           if (x.pain || x.notePain) return;  // shown above
           if (x.below) out.push({ kind: "below", at: lastRep.at, text: "below plan on " + exOf(x) });
           else if (x.above) out.push({ kind: "above", at: lastRep.at, text: "above plan on " + exOf(x) });
@@ -3906,7 +3906,7 @@
       var lines = String(text || "").split("\n");
       // A custom workout (25 Dec 2026): its first line becomes a banner over the usual card.
       if (CUSTOM_RX.test(lines[0]) && lines.length > 1) {
-        var inner = report(lines.slice(1).join("\n"), ctx);
+        var inner = report(lines.slice(1).join("\n"), Object.assign({}, ctx, { plans: null }));  // R17-15: not Tom's plan, so no flags by his lines
         return inner ? h("div", { class: "wr-cw" }, [h("p", { class: "wr-custom", role: "note", text: lines[0] }), inner]) : null;
       }
       if (/^✅ TRAINING LOG/.test(lines[0])) {
