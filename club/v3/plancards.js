@@ -1694,6 +1694,11 @@
     function tidyName(nm) {
       var s = String(nm || ""), prev, n = 0;
       if (/^\s*(?:AMRAP|EMOM|circuit|tabata|finisher)\b[^:]*$/i.test(s)) return s;  // a block's heading keeps its time ("AMRAP 12 min")
+      // Round 16 (28 Dec 2026, plan wording): "Warm up with 2x10 scap pull ups" → "Warm up: scap pull ups", as Luke's "Warm up,
+      // 2x10 scap pull ups" reads (Sam's card was titled with Tom's sets).
+      var wu = /^(warm[\s-]?up|cool[\s-]?down)\s+with\s+(.+)$/i.exec(s);
+      if (wu) { var wwhat = wu[2].replace(/^(?:an?|the)\s+/i, "").replace(PRESCRIPTION, "").replace(/^(?:on\s+)?(?:an?|the)\s+/i, "").trim();
+        if (/^[a-z]/i.test(wwhat) && /[a-z]{3}/i.test(wwhat)) s = wu[1].charAt(0).toUpperCase() + wu[1].slice(1).toLowerCase().replace("-", " ") + ": " + wwhat.charAt(0).toLowerCase() + wwhat.slice(1); }
       // A circuit, EMOM, AMRAP, rounds or "Repeat N times" heading: its movements without their counts (canon keys it by them).
       if (/^[^:]*\b(?:AMRAP|EMOM|circuit|\d+\s+rounds?|(?:repeat|do\s+(?:this|it|that|these))\s+\d+\s*(?:times|x))\b[^:]*:\s*\S/i.test(s))
         return noCounts(s).replace(/\s+(?:with|using)\s+(?:an?\s+|the\s+)?\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\b(?:\s+(?:kettlebells?|kbs?|dumbbells?|dbs?|barbells?|bells?|bags?|sandbags?|plates?|vests?|balls?))?/gi, "");  // "with a 24 kg kettlebell"
