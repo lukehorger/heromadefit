@@ -187,11 +187,12 @@
     var len = rows.length, past = len - own, top = 0, cut = 0, best = 0, bad = Infinity, j;
     if (!(n > 0) || !len) return 0;
     var miss = function (r) { return r.r < lo || r.r > hi; };
-    var at = function (fit) { var c = {}, w = 0; rows.forEach(function (r) { if (!fit || !miss(r)) c[r.w || 0] = (c[r.w || 0] || 0) + 1; });
+    var at = function (fit) { var c = {}, w = -1; rows.forEach(function (r) { if (!fit || !miss(r)) c[r.w || 0] = (c[r.w || 0] || 0) + 1; });
       Object.keys(c).forEach(function (k) { if (c[k] >= Math.min(n, 2) && +k > w) w = +k; }); return w; };
     for (j = 0; j < len; j++) if (rows[j].w > top) top = rows[j].w;
-    top = at(true) || at(false) || top;
-    if (plain) { for (j = 0; j < past && rows[j].w < top; j++) cut = j + 1; return cut; }
+    var wk = at(true); if (wk < 0) wk = at(false);
+    if (plain) { if (wk < 0) return 0; for (j = 0; j < past && rows[j].w < wk; j++) cut = j + 1; return cut; }
+    if (wk >= 0) top = wk;
     for (j = 0; j < len - 1 && rows[j].w < top; j++) if (j < past || miss(rows[j])) cut = j + 1;
     for (var off = 0; off <= len - cut - own; off++) {
       var b = rows.slice(cut + off, cut + off + n).filter(miss).length;
@@ -512,7 +513,7 @@
           // (Not a block's rounds or a tick alone: "6 rounds" on an AMRAP block's first movement, "done" on the others; the
           // heading's note says the block.)
           var pn0 = hit0 ? painSaid(hit0) : "";
-          if (pn0) changes.push({ kind: "pain", ex: short(hit0.name), why: pn0 + "; left as it is, check with them · last: " + (hit0.did || "not done") });
+          if (pn0) changes.push({ kind: "pain", keep: true, ex: short(hit0.name), why: pn0 + "; left as it is, check with them · last: " + (hit0.did || "not done") });
           else if (hit0 && hit0.did && hit0.did !== "not done" && hit0.did !== "done" && !/\brounds?\b/.test(hit0.did)) changes.push({ kind: "none", ex: short(hit0.name), why: (skipLine(bare) ? "a warm-up, cool-down or cardio line, left as it is" : "no rep target the draft can read; left as it is") + " · last: " + hit0.did });
         }
         return line;
@@ -557,7 +558,7 @@
       var x = hit.it, s = sets(x.did), sw = perSet(x.did, true), ex = heads[k] ? short(bare.replace(NUMBERING, "").replace(/\s*:\s*$/, "")) : short(x.name);
       if (!s) {
         var pn1 = painSaid(x);  // R14-6
-        changes.push(pn1 ? { kind: "pain", ex: ex, why: pn1 + "; left as it is, check with them · last: " + (x.did || "not done") } : { kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" });
+        changes.push(pn1 ? { kind: "pain", keep: true, ex: ex, why: pn1 + "; left as it is, check with them · last: " + (x.did || "not done") } : { kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" });
         return null;
       }
       // R9-9: a distance (or anything else the client's card logs with no rep target) isn't reps to add to or weight to raise.
@@ -733,7 +734,7 @@
       "From " + d.reports + " report" + (d.reports === 1 ? "" : "s") + " since your plan. ") + (moved.length ? "Suggested changes (only you see these notes):" : "Nothing to change from the reports.") :
       "No workout reports since your plan, so nothing changes yet. Send comes on once " + name + " sends a report; you can still put it in the plan box." }));
     if (d.reports && d.changes.length) kids.push(h("ul", { class: "dw-ch" }, d.changes.map(function (c) {
-      var lab = { up: "▲ Up", hold: "■ Hold", down: "▼ Lighter week", pain: "⚠ Go lighter", none: "Same", max: "● Beat it" }[c.kind];
+      var lab = c.keep ? "⚠ Pain noted" : { up: "▲ Up", hold: "■ Hold", down: "▼ Lighter week", pain: "⚠ Go lighter", none: "Same", max: "● Beat it" }[c.kind];  // R14-6: a line left as it is
       return h("li", { class: c.kind }, [h("b", { text: c.ex + " · " + lab }), h("small", { text: c.why })]);
     })));
     var none = !d.reports;  // nothing to go on since the last plan: Send stays off (25 Dec 2026); the plan box still works

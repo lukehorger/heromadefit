@@ -1703,7 +1703,8 @@
         prev = s;
         // R13-17 (28 Dec 2026): a trailing parenthetical isn't the name ("Plate pinch with 35lb plates (drop to 25lb if you hit
         // failure)" → "Plate pinch").
-        if (/[a-z]{3}/i.test(s.replace(/\s*\([^()]*\)\s*$/, ""))) s = s.replace(/\s*\([^()]*\)\s*$/, "");
+        // Only a note in brackets (a number, "drop", "if", "rest", "or"), never a variation ("Side plank (left side)").
+        if (/\((?=[^()]*(?:\d|\b(?:drop|if|rest|or|optional)\b))[^()]*\)\s*$/i.test(s) && /[a-z]{3}/i.test(s.replace(/\s*\([^()]*\)\s*$/, ""))) s = s.replace(/\s*\([^()]*\)\s*$/, "");
         s = s.replace(/^(?:(?:then|next|now|lastly|finally|and)\s*,?\s+)?(?:finish(?:\s+(?:off|up))?|end|begin|start|burn[\s-]*out)\s+with\s+(?=\S)/i, "")
           .replace(/^(?:go(?:\s+right)?\s+into|move\s+(?:on\s+)?to)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/^(?:the|an?)\s+(?=[a-z]{3})/i, "").replace(/^on\s+the\s+(?=[a-z]{3})/i, "")
           .replace(/^(?:single|one)[\s-]+(?:side|arm|leg)(?:d|ed)?\s+(?=\d+(?:\s*[-–]\s*\d+)?\s+reps?\s+of\b)/i, "")
@@ -1715,7 +1716,10 @@
       s = noCounts(s, true);
       // R13-17: a long name stops before how it is done ("Balancing on one foot while hooking your 8kg kettlebell with your
       // toes …" → "Balancing on one foot"); Tom's whole line is under the title.
-      if (s.split(/\s+/).length > 4 && /[a-z]{3}/i.test(s.replace(/\s+(?:while|whilst|holding|keeping|making\s+sure|with\s+your)\b.*$/i, ""))) s = s.replace(/\s+(?:while|whilst|holding|keeping|making\s+sure|with\s+your)\b.*$/i, "").replace(/(?:\s+(?:and|or|then))+\s*$/i, "");
+      // ("with your" only after a long name: "Push ups with your feet elevated" is its own exercise.)
+      var mcut = s.replace(/\s+(?:while|whilst|holding|keeping|making\s+sure)\b.*$/i, "");
+      if (mcut === s) { var wy = s.search(/\s+with\s+your\b/i); if (wy > 0 && s.slice(0, wy).split(/\s+/).length >= 5) mcut = s.slice(0, wy); }
+      if (mcut !== s && s.split(/\s+/).length > 4 && /[a-z]{3}/i.test(mcut)) s = mcut.replace(/(?:\s+(?:and|or|then))+\s*$/i, "");
       // A lap is what it is done with: "Lap with the 50lb bag and 20kg bell" stays (canon names it "Lap with the bag and bell").
       if (!/[a-z]{3}/i.test(s) || /^(?:laps?|loops?|trips?|lengths?)$/i.test(s.trim())) return String(nm || "");
       return s.charAt(0).toUpperCase() + s.slice(1);
@@ -3031,16 +3035,22 @@
       if (amrap === "all") return { above: "", below: "" };
       // R10-3, R10-21 (27 Dec 2026): rounds (an AMRAP block's, on its first movement) and a warm-up's or cool-down's time are
       // never above or below plan, on reports already sent too.
-      if (/\brounds?\s*$/.test(d.split(" · RIR")[0].trim()) || noFlags(exName(nm)) || WARMUP.test(nm)) return { above: "", below: "" };  // R11-1: by its name
+      if (/\brounds?\b/.test(d.split(" · RIR")[0]) || noFlags(exName(nm)) || WARMUP.test(nm)) return { above: "", below: "" };  // R11-1: by its name
+      if (typeof ivOf === "function" && ivOf(nm)) return { above: "", below: "" };  // R13-27: an interval card ("1 minute on 1 minute off") runs its own timer, rounds not reps
       if (!pl.plan) return null;
       var reps = plainNums(d);
       if (!reps.length) return null;
       // R12-15 (28 Dec 2026): a line that declares warm-up sets: its warm-up rows by their weights (setList), as rangeFlags.
       // R15-20 (28 Dec 2026): a set ticked with no reps ("45 lb × 20, ✓; 95 lb × 9") keeps its place, as the card keeps it, so
       // the AMRAP set after the planned sets isn't read as a planned one ("Below plan: did 9, plan 20 reps").
-      var tk = /✓/.test(d.split(" · RIR")[0]) ? d.split(" · RIR")[0].replace(/\d+(?:\.\d+)?\s*(?:lb|kg)\s*×/g, " ").split(/[,;]/).map(function (t) { return t.trim(); }).filter(Boolean) : [];
-      if (tk.length && tk.every(function (t) { return /^(?:\d+(?:\.\d+)?|✓)(?:\s*(?:reps?|sec|min))?(?:\s+each\s+side)?$/.test(t); })) reps = tk.map(function (t) { return /✓/.test(t) ? "" : parseFloat(t); });
-      var warm = warmOf(nm), wl = setList(d);  // R13-7: the one rule; R13-1: the card's own rows (pl.rows); R15-7: plain lines too
+      // Each token keeps its group's weight ("45 lb × 5; 75 lb × 5, ✓, 5"), so the warm-up rule still reads the weights.
+      var tk = [], tw = [];
+      if (/✓/.test(d.split(" · RIR")[0])) d.split(" · RIR")[0].split(/;\s*/).forEach(function (gr) {
+        var gm = /^\s*(\d+(?:\.\d+)?)\s*(?:lb|kg)\s*×\s*(.*)$/.exec(gr), body = gm ? gm[2] : gr;
+        body.split(/,/).map(function (t) { return t.trim(); }).filter(Boolean).forEach(function (t) { tk.push(t); tw.push(gm ? gm[1] : ""); }); });
+      var wl = setList(d), useTk = tk.length && tk.every(function (t) { return /^(?:\d+(?:\.\d+)?|✓)(?:\s*(?:reps?|sec|min))?(?:\s+each\s+side)?$/.test(t); });
+      if (useTk) { reps = tk.map(function (t) { return /✓/.test(t) ? "" : parseFloat(t); }); wl = tw.map(function (w) { return { w: w }; }); }
+      var warm = warmOf(nm);  // R13-7: the one rule; R13-1: the card's own rows (pl.rows); R15-7: plain lines too
       var f = rangeFlags({ plan: pl.plan, planSets: pl.planSets, amrap: amrap, kind: pl.kind, du: pl.du, easy: EASY_CARDIO.test(nm) ? 1 : 0, warm: warm, warmRows: pl.rows,
         sets: reps.map(function (n, j) { return { r: String(n), w: wl.length === reps.length ? String(wl[j].w || "") : "" }; }) });
       return { above: f.above || "", below: f.below || "" };
@@ -3159,6 +3169,9 @@
     // pull ups", "Pullups" and "Pull-ups" are one; "Begin with 2 rounds of 45 second deadhangs" and "Deadhangs" too). No
     // longer "one name inside the other", which gave Romanian deadlifts the deadlift weight and decline push-ups the
     // push-up records ("Last time" and PRs).
+    // The key of the name a report name reads as today (tidyName(exName)), kept (sameEx runs for every pair it compares).
+    var nowKeys = {}, nowN = 0;
+    function nowKey(x) { x = String(x); if (nowKeys.hasOwnProperty(x)) return nowKeys[x]; if (++nowN > 3000) { nowKeys = {}; nowN = 1; } return (nowKeys[x] = exKey(tidyName(exName(x)))); }
     function sameEx(a, b) {
       var ka = exKey(a), kb = exKey(b);
       if (!ka || !kb) return false;
@@ -3166,7 +3179,7 @@
       // R13-10, R13-17 (28 Dec 2026): a report name from before a name fix joins today's: by the name both read as now ("You’ll
       // work up to the external rotation" → "External rotation", "Balancing on one foot while hooking …" → "Balancing on one
       // foot"), and a three-movement rounds line by its first movement (it was named "Diamond push ups").
-      var ta = typeof tidyName === "function" && typeof exName === "function" ? exKey(tidyName(exName(a))) : "", tb = ta ? exKey(tidyName(exName(b))) : "";  // (a test may lift sameEx out alone)
+      var ta = typeof tidyName === "function" && typeof exName === "function" ? nowKey(a) : "", tb = ta ? nowKey(b) : "";  // (a test may lift sameEx out alone)
       if (ta && ta === tb) return true;
       var lead = function (x, y) { return /,\s.+,\s+and\s/.test(y) && exKey(String(y).split(/,\s/)[0]) === exKey(x); };
       if (lead(a, b) || lead(b, a)) return true;
@@ -3306,16 +3319,19 @@
       return best ? best.text : "";
     }
     // R13-27: Tom's line in plan (text) that a report item's name came from, or "" (none, or a part of a one-line superset).
+    // Two different lines with the name (Monday's "Back squat 5x5", Thursday's "Back squat 3x10"): "" (can't tell which).
+    // Kept per plan and name (lineMemo), as it runs for every report item on Tom's dashboard.
+    var lineMemo = { plan: null, by: {} };
     function lineOf(name, plan) {
       if (!plan || !name) return "";
-      var nm = String(name).replace(/^[A-H]\d\s+/, ""), out = "";
-      planLines(String(plan)).some(function (l) {
-        var ln = untag(String(l)).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "").trim();
-        if (!/[a-z]{3}/i.test(ln) || dayLine(ln) || restLine(ln)) return false;
-        var en = exName(ln);
-        if (sameEx(nm, tidyName(en)) || sameEx(nm, en)) { out = ln; return true; }
-        return false;
-      });
+      plan = String(plan);
+      if (lineMemo.plan !== plan) lineMemo = { plan: plan, by: {}, ls: planLines(plan).map(function (l) { return untag(String(l)).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "").trim(); })
+        .filter(function (ln) { return /[a-z]{3}/i.test(ln) && !dayLine(ln) && !restLine(ln); }).map(function (ln) { var en = exName(ln); return { ln: ln, en: en, tn: tidyName(en) }; }) };
+      var nm = String(name).replace(/^[A-H]\d\s+/, "");
+      if (lineMemo.by.hasOwnProperty(nm)) return lineMemo.by[nm];
+      var hits = lineMemo.ls.filter(function (x) { return sameEx(nm, x.tn) || sameEx(nm, x.en); }).map(function (x) { return x.ln; });
+      var out = hits.length && hits.every(function (x) { return x === hits[0]; }) ? hits[0] : "";
+      lineMemo.by[nm] = out;
       return out;
     }
     function reportItems(text, plan) {
@@ -3521,11 +3537,12 @@
       var len = rows.length, past = len - own, top = 0, cut = 0, best = 0, bad = Infinity, j;
       if (!(n > 0) || !len) return 0;
       var miss = function (r) { return r.r < lo || r.r > hi; };
-      var at = function (fit) { var c = {}, w = 0; rows.forEach(function (r) { if (!fit || !miss(r)) c[r.w || 0] = (c[r.w || 0] || 0) + 1; });
+      var at = function (fit) { var c = {}, w = -1; rows.forEach(function (r) { if (!fit || !miss(r)) c[r.w || 0] = (c[r.w || 0] || 0) + 1; });
         Object.keys(c).forEach(function (k) { if (c[k] >= Math.min(n, 2) && +k > w) w = +k; }); return w; };
       for (j = 0; j < len; j++) if (rows[j].w > top) top = rows[j].w;
-      top = at(true) || at(false) || top;
-      if (plain) { for (j = 0; j < past && rows[j].w < top; j++) cut = j + 1; return cut; }
+      var wk = at(true); if (wk < 0) wk = at(false);
+      if (plain) { if (wk < 0) return 0; for (j = 0; j < past && rows[j].w < wk; j++) cut = j + 1; return cut; }
+      if (wk >= 0) top = wk;
       for (j = 0; j < len - 1 && rows[j].w < top; j++) if (j < past || miss(rows[j])) cut = j + 1;
       for (var off = 0; off <= len - cut - own; off++) {
         var b = rows.slice(cut + off, cut + off + n).filter(miss).length;

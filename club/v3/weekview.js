@@ -485,7 +485,7 @@
   }
   // The rest of a report line: effort, note, flags, PR, pain, videos.
   // R13-27 (28 Dec 2026): plan, the plan the report was sent on (a session's slot's), so the flags are by Tom's line.
-  function planOfSes(s) { return s && s.slot && s.slot.plan && s.slot.plan.text || ""; }
+  function planOfSes(s) { return s && s.slot ? (s.slot.lines && s.slot.lines.length ? s.slot.lines.join("\n") : s.slot.plan && s.slot.plan.text || "") : ""; }  // the day's lines
   function parts(text, plan) {
     return String(text || "").split("\n").slice(1).map(function (l) { return /^(\d+)\. (.*)$/.exec(l); }).filter(Boolean).map(function (m) {
       var p = m[2].split(" | "), o = { n: parseInt(m[1], 10), name: p[0], did: p[1] || "", eff: "", note: "", above: "", below: "", pr: "", first: false, pain: "", vids: 0, other: [] };
@@ -626,7 +626,7 @@
       long ? calendar(h, sp, sl, ses, now) : null,
       long ? progressBox(h, r, ses) : null,
       planBox,
-      h("div", { class: "win wv-sec" }, [h("h2", { text: "EVERY WORKOUT · " + ses.length })].concat(detail)),
+      h("div", { class: "win wv-sec" }, [h("h2", { text: "EVERY WORKOUT · " + ses.filter(function (x) { return !x.noWork; }).length + (ses.some(function (x) { return x.noWork; }) ? " · " + ses.filter(function (x) { return x.noWork; }).length + " with nothing done" : "") })].concat(detail)),
       weightBox, ciBox, msgBox,
       h("p", { class: "note", style: "margin:0", text: "From " + nm + "'s workout reports, check-ins and messages. Weights are in lb." })]);
   }
