@@ -3343,7 +3343,10 @@
       if (!plans) return "";
       if (typeof plans === "string") return plans;
       var t = typeof at === "number" ? at : Date.parse(at), best = null;
-      (plans || []).forEach(function (p) { var pa = typeof p.at === "number" ? p.at : Date.parse(p.at); if (p && p.text && (!(pa > 0) || !(t > 0) || pa <= t) && (!best || !(best.pa > pa))) best = { text: p.text, pa: pa || 0 }; });
+      (plans || []).forEach(function (p) { var pa = typeof p.at === "number" ? p.at : Date.parse(p.at); if (p && p.text && (!(pa > 0) || !(t > 0) || pa <= t) && (!best || !(best.pa > pa))) best = { text: p.text, pa: pa || 0, fx: p.fixedAt }; });
+      // R17-3: a report sent before the plan's last Fix: "" (its stored flags stand, as they did before R13-27).
+      var fx = best && best.fx ? (typeof best.fx === "number" ? best.fx : Date.parse(best.fx)) : 0;
+      if (fx > 0 && t > 0 && t < fx) return "";
       return best ? best.text : "";
     }
     // R13-27: Tom's line in plan (text) that a report item's name came from, or "" (none, or a part of a one-line superset).
@@ -5064,7 +5067,9 @@
   // flags by Tom's line (signals, report, weekview).
   window.HMFPlan.plansOf = function (it) {
     var out = ((it && it.earlier) || []).filter(function (p) { return p && p.kind === "training" && !p.fix && p.text; }).map(function (p) { return { text: String(p.text), at: p.sent_at }; });
-    if (it && it.training && (it.training.plan || it.training.text)) out.push({ text: String(it.training.plan || it.training.text), at: it.training.sent_at });
+    // R17-3 (28 Dec 2026): fixedAt, when a Fix last changed the current plan (a Fix keeps sent_at): reports sent before it
+    // were written against the text before the Fix, which the dashboard doesn't have, so they keep their stored flags.
+    if (it && it.training && (it.training.plan || it.training.text)) out.push({ text: String(it.training.plan || it.training.text), at: it.training.sent_at, fixedAt: it.training.fixed_at || "" });
     return out;
   };
   window.HMFPlan.liveFlags = function (name, did, line) {

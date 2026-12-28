@@ -208,7 +208,7 @@
   function plans(it) {
     var list = (it.earlier || []).filter(function (p) { return p && p.kind === "training" && !p.fix && p.text; })
       .map(function (p) { return { text: String(p.text), from: ms(p.sent_at), to: ms(p.replaced_at) }; });
-    if (it.training && it.training.plan) list.push({ text: String(it.training.plan), from: ms(it.training.sent_at), to: 0, current: true });
+    if (it.training && it.training.plan) list.push({ text: String(it.training.plan), from: ms(it.training.sent_at), to: 0, current: true, fixedAt: ms(it.training.fixed_at) });  // R17-3: fixedAt
     list.sort(function (a, b) { return a.from - b.from; });
     // A plan replaced within 30 minutes (sent again with a fix, 27 Dec 2026) is the same plan: only the later one counts.
     list = list.filter(function (p, i) { var nx = list[i + 1]; return !(nx && nx.from - p.from < SAME_PLAN); });
@@ -485,7 +485,13 @@
   }
   // The rest of a report line: effort, note, flags, PR, pain, videos.
   // R13-27 (28 Dec 2026): plan, the plan the report was sent on (a session's slot's), so the flags are by Tom's line.
-  function planOfSes(s) { return s && s.slot ? (s.slot.lines && s.slot.lines.length ? s.slot.lines.join("\n") : s.slot.plan && s.slot.plan.text || "") : ""; }  // the day's lines
+  // R17-3 (28 Dec 2026): "" for a report sent before the plan's last Fix (the fixed text isn't what it was written against).
+  function planOfSes(s) {
+    if (!s || !s.slot) return "";
+    var fx = s.slot.plan && s.slot.plan.fixedAt;
+    if (fx > 0 && s.sentAt > 0 && s.sentAt < fx) return "";
+    return s.slot.lines && s.slot.lines.length ? s.slot.lines.join("\n") : s.slot.plan && s.slot.plan.text || "";  // the day's lines
+  }
   function parts(text, plan) {
     return String(text || "").split("\n").slice(1).map(function (l) { return /^(\d+)\. (.*)$/.exec(l); }).filter(Boolean).map(function (m) {
       var p = m[2].split(" | "), o = { n: parseInt(m[1], 10), name: p[0], did: p[1] || "", eff: "", note: "", above: "", below: "", pr: "", first: false, pain: "", vids: 0, other: [] };
@@ -805,5 +811,5 @@
 
   g.HMFWeek = { on: function () { return ON_WEEK; }, oneRate: function (h, it) { return !!(ON_ONE_RATE && ON_RATE && rate(h, it)); }, view: view, openBtn: openBtn, rate: rate,
     counts: function () { return ON_RATE; }, rateNote: rateNote,
-    _t: { sessionCard: sessionCard, sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState, sentNote: sentNote } };
+    _t: { sessionCard: sessionCard, sinceView: sinceView, rangeOf: rangeOf, lastCall: lastCall, weeksOf: weeksOf, progressRows: progressRows, savePick: savePick, dayCards: dayCards, focusOf: focusOf, slotLabel: slotLabel, span: span, setsOf: setsOf, slots: slots, sessions: sessions, match: match, window: window_, rateOf: rateOf, parts: parts, planOfSes: planOfSes, plans: plans, allOut: allOut, painOf: painOf, prOf: prOf, lbs: lbs, kindOf: kindOf, clientToday: clientToday, slotState: slotState, sentNote: sentNote } };
 })(window);
