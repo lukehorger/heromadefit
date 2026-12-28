@@ -2373,13 +2373,39 @@
       var xFrom = pl.rows > (pl.planSets || 0) && pl.planSets > 0 && (ex.amrap === "extra" || pl.extra > 0) ? pl.planSets : 99;  // R9-8: a back-off set too
       // R10-20 (27 Dec 2026): a back-off or drop set takes none of the working weight (only Tom's own weight for it), and its
       // own count is its target ("then 1 back-off set of 12").
+      // R15-11 (28 Dec 2026): on a line with warm-up sets (ex.warm, "2-3 warm up sets working up to a 5x5"), a row below a
+      // warm-up shows Coach Tom's planned reps and the heaviest weight above, never the warm-up's (after 45×5 and 55×3 the
+      // rows below showed 3 reps, so quick ticks logged the working sets as 3s: "Below plan" and a "hold" draft). A row
+      // above is a warm-up when it lies past the card's own rows, misses the planned reps, or is lighter than the heaviest
+      // row above. → null off such lines (the set above, as before), else {r, w}: the nearest working row's reps and weight.
+      function warmHint(j) {
+        if (!ex.warm || !(ex.planSets > 0) || j >= xFrom) return null;
+        var b = String(repsHint || "").split(/[-–]/).map(Number).filter(function (n) { return n > 0; });
+        if (!b.length) return null;
+        var lo = Math.min.apply(null, b), hi = Math.max.apply(null, b), past = rows.length - Math.max(+ex.planSets || 0, +ex.warmRows || 0);
+        var lbOf = function (r) { var v = parseFloat(String(r.w || "").trim()); return v > 0 ? (r.u === "kg" ? v * 2.2046 : v) : 0; };
+        var top = 0, topK = -1, k, any = false, out = { r: "", w: "" };
+        for (k = 0; k < j; k++) if (lbOf(rows[k]) > top) { top = lbOf(rows[k]); topK = k; }
+        for (k = j - 1; k >= 0; k--) {
+          var r = rows[k], n = parseFloat(String(r.r || "").trim()), w = lbOf(r);
+          if (!(n > 0) && !w) continue;
+          if (k < past || (n > 0 && (n < lo || n > hi)) || (w > 0 && w < top)) { any = true; continue; }
+          if (!out.r && n > 0) out.r = String(r.r).trim();
+          if (!out.w && w > 0) out.w = wShow(r);
+        }
+        if (!any) return null;
+        if (!out.w && topK >= 0) out.w = wShow(rows[topK]);
+        return out;
+      }
       function weightAbove(j) {
         if (j >= xFrom && pl.xDown && xw) return above(j, "w") && j > xFrom ? above(j, "w") : convW(xw.b);
         if (j >= xFrom && pl.xDown) return twLate ? tomWeight(j) : "";
+        var wh = warmHint(j);
+        if (wh) return wh.w || tomWeight(j) || lastWeight(j);
         return (j >= xFrom && twLate && tomWeight(j)) || above(j, "w") || tomWeight(j) || lastWeight(j);
       }
       // Like Hevy (Luke, 22 Dec 2026): each set shows the set above (weight, reps, RIR) and ticking takes it as is.
-      function repsShown(j) { return j >= xFrom ? pl.xReps || "" : above(j, "r") || repsHint; }
+      function repsShown(j) { var wh = j >= xFrom ? null : warmHint(j); return j >= xFrom ? pl.xReps || "" : wh ? wh.r || repsHint : above(j, "r") || repsHint; }
       function repsFill(shown) { var m = /^(\d+)(?:\s*[-–]\s*\d+)?$/.exec(String(shown || "").trim()); return m ? m[1] : ""; }
       // R2-6: a countdown that ends after a redraw: fill in set j's seconds on the card on screen and tick it there. With no
       // such card on screen, the log kept on the phone takes the set and the page redraws.
