@@ -87,8 +87,12 @@
       if (!did) return;
       out.any = true; out.exercises++;
       var timed = e.kind === "sec" || e.kind === "each", last = "";
+      // R10-36 (28 Dec 2026): minutes, a distance or calories (plancards.js ex.kind min / m / km / mi / yd / cal, R9-20) and an
+      // AMRAP's rounds (ex.rounds, R6-12) aren't reps: a 45-minute run counted 45 reps, and a carry's metres times its weight
+      // went into "total weight moved". They count as sets only, and the exercise list shows their unit.
+      var other = /^(?:min|m|km|mi|yd|cal)$/.test(e.kind || "") ? e.kind : e.rounds ? "rounds" : "";
       // "Show exercises" (Luke, 26 Dec 2026): each exercise done, with its sets (cooldown stretches left out).
-      var one = /\bno rest\b/i.test(n) ? null : { name: canonName(n), kind: timed ? e.kind : "", sets: 0, top: null, same: true, sameR: true, first: null };
+      var one = /\bno rest\b/i.test(n) ? null : { name: canonName(n), kind: timed ? e.kind : other, sets: 0, top: null, same: true, sameR: true, first: null };
       if (one) out.list.push(one);
       rows.forEach(function (r) {
         if (!r) return;
@@ -102,7 +106,7 @@
           if (!one.first) one.first = cur; else { if (cur.w !== one.first.w || cur.r !== one.first.r) one.same = false; if (cur.r !== one.first.r) one.sameR = false; }
           if (!one.top || cur.w > one.top.w || (cur.w === one.top.w && cur.r > one.top.r)) one.top = cur;
         }
-        if (timed || !(reps > 0)) return;
+        if (timed || other || !(reps > 0)) return;
         out.reps += reps;
         if (num(wt) > 0) out.volume += num(wt) * reps; else out.bwReps += reps;  // bodyweight moves: reps, not volume
       });
@@ -136,11 +140,12 @@
   function exText(x, weights, unit) {
     var t = x.top;
     if (!x.sets || !t || !(t.r > 0)) return "\u2713";
-    var what = x.kind === "each" ? " sec each side" : x.kind === "sec" ? " sec" : "";
+    var what = x.kind === "each" ? " sec each side" : x.kind === "sec" ? " sec" : x.kind ? " " + x.kind : "";  // R10-36: " min", " m", " rounds"
     var wt = weights && t.w > 0 ? fmt(t.w) + " " + unit : "";
-    if (x.sets === 1) return wt ? wt + " \u00D7 " + fmt(t.r) + what : fmt(t.r) + (what || " reps");
-    if (wt ? x.same : x.sameR) return x.sets + " \u00D7 " + fmt(t.r) + what + (wt ? " @ " + wt : "");
-    return x.sets + " sets \u00B7 best " + (wt ? wt + " \u00D7 " + fmt(t.r) + what : fmt(t.r) + (what || " reps"));
+    var fr = /^(?:km|mi)$/.test(x.kind || "") ? function (v) { return String(Math.round(v * 100) / 100); } : fmt;  // R10-36: "2.5 km", not "3 km"
+    if (x.sets === 1) return wt ? wt + " \u00D7 " + fr(t.r) + what : fr(t.r) + (what || " reps");
+    if (wt ? x.same : x.sameR) return x.sets + " \u00D7 " + fr(t.r) + what + (wt ? " @ " + wt : "");
+    return x.sets + " sets \u00B7 best " + (wt ? wt + " \u00D7 " + fr(t.r) + what : fr(t.r) + (what || " reps"));
   }
   function bestText(b, weights) { return weights || !b.weighted ? b.name + " " + b.text : b.name; }
 
@@ -545,5 +550,6 @@
     if (open) refresh();
   }
 
-  window.HMFWorkoutCard = { start: start, slot: slot, draw: draw, summary: summary, caption: function (sum) { return caption(sum); }, skoolCaption: skoolCaption, allowed: allowed, update: updAll };
+  window.HMFWorkoutCard = { start: start, slot: slot, draw: draw, summary: summary, caption: function (sum) { return caption(sum); }, skoolCaption: skoolCaption, allowed: allowed, update: updAll,
+    _exText: exText };  // R10-36: for tools/tests/test-r10-card-cardio.js
 })();
