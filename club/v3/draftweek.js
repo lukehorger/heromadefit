@@ -124,15 +124,25 @@
   // "extra", sets (the line's set count)} or null. "all": every set ("5 sets till failure", "2 sets of chair dips to
   // complete failure"); "last": "3x10, last set AMRAP"; "extra": a set after the planned ones ("2x20 … 1xAMRAP …").
   var AMRAP_RE = /AMRAP\b|\bmax(?:imum)?\s+(?:set|reps?|effort)\b|\bmax\s+out\b|\b(?:to|till|til|until|will)\s+(?:complete\s+|total\s+|full\s+)?failure\b|\bas\s+many\s+(?:reps\s+)?as\s+(?:possible|you\s+can)\b/i;
+  // R10-37 (28 Dec 2026): the client page's own AMRAP rule (plancards.js amrapOf, after its planOf's end, as the card
+  // reads it) where plancards.js is loaded, so the draft and the card can't read a line two ways; the copy below only
+  // without it (the rules' node test), now with "…, back-off set of AMRAP" as an extra set (one row after the planned
+  // ones, not every set all-out: "Bench 3x8, back-off set of AMRAP at 60kg" said "beat 39 total reps").
   function failure(line, pl) {
     if (!ON_FAILURE) return null;
     var s = String(line || ""), m = AMRAP_RE.exec(s), end = pl ? pl.end || 0 : 0, how = "all", n;
-    if (!m) return null;
-    if (/\b(?:last|final)\s+set\b/i.test(s)) how = "last";
-    else if (end > 0 && m.index >= end && /\bthen\b|\bplus\b|\+|(?:\b\d+|\b(?:one|a|an))\s*(?:[x×]|(?:more\s+|extra\s+|max\s+)?sets?\b)/i.test(s.slice(end, m.index + m[0].length))) how = "extra";
+    var rp = rdPlan(s), rh = rp ? rdAmrap(s, rp.end) : null;
+    if (rh != null) {
+      if (!rh) return null;
+      how = rh;
+    } else {
+      if (!m) return null;
+      if (/\b(?:last|final)\s+set\b/i.test(s)) how = "last";
+      else if (end > 0 && m.index >= end && /\bthen\b|\bplus\b|\+|(?:\b\d+|\b(?:one|a|an))\s*(?:[x×]|(?:more\s+|extra\s+|max\s+)?sets?\b)|\b(?:back[\s-]?off|drop|burnout|bonus|extra)\s+sets?\b/i.test(s.slice(end, m.index + m[0].length))) how = "extra";
+    }
     if (how !== "all") return pl ? { how: how, sets: pl.sets } : null;
     n = /(\d+)\s*(?:[x×]\s*)?(?:sets?|rounds?)\b/i.exec(s) || /\b(\d+)\s*[x×]\s*(?:amrap|max|failure)\b/i.exec(s);
-    return { how: "all", sets: n ? parseInt(n[1], 10) : pl ? pl.sets : 0 };
+    return { how: "all", sets: n ? parseInt(n[1], 10) : rp && rp.sets ? rp.sets : pl ? pl.sets : 0 };
   }
   // Each set's weight and reps from "45 lb × 20, 20; 95 lb × 9" → [{w, unit, r}], or null (timed, not done).
   function perSet(did) {
