@@ -237,12 +237,16 @@
         var nPlan = fl.how === "all" ? 0 : fl.how === "last" ? Math.max(0, fl.sets - 1) : fl.sets;
         var mx = ps.slice(nPlan), pmx = pp ? pp.slice(nPlan) : [], sum = function (a) { return a.reduce(function (t, r) { return t + r.r; }, 0); };
         var tot = sum(mx), ptot = sum(pmx), mw = mx.length ? mx[0].w : 0, mu = mx.length ? mx[0].unit : "";
-        maxTxt = mx.length ? (mx.length > 1 ? mx.map(function (r) { return r.r; }).join(", ") + " = " + tot + " reps" : tot + " reps") + (mw ? " at " + fmt(mw, mu) : "") + (ptot ? " (before " + ptot + ")" : "") : "";
-        maxSay = mx.length ? "beat " + tot + (mx.length > 1 ? " total reps" : " reps") + (mw ? " at " + fmt(mw, mu) : "") : "";
+        // R9-21 (27 Dec 2026): an AMRAP circuit with a time cap is logged as rounds ("AMRAP 12 min: 5 pull ups" → "6 rounds",
+        // plancards.js amrapRounds, R6-12): "beat 6 rounds", not "beat 6 reps". The report says "rounds" (its setsText),
+        // and a reader that offers amrapRounds is asked too (a weighted round reads "20 lb × 6", with no word).
+        var rd = reader(), byRounds = /\brounds?\b/i.test(x.did) || !!(rd && typeof rd.amrapRounds === "function" && rd.amrapRounds(bare)), what = byRounds ? "rounds" : "reps";
+        maxTxt = mx.length ? (mx.length > 1 ? mx.map(function (r) { return r.r; }).join(", ") + " = " + tot + " " + what : tot + " " + what) + (mw ? " at " + fmt(mw, mu) : "") + (ptot ? " (before " + ptot + ")" : "") : "";
+        maxSay = mx.length ? "beat " + tot + (mx.length > 1 ? " total " : " ") + what + (mw ? " at " + fmt(mw, mu) : "") : "";
         if (fl.how === "all") {
           if (!mx.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return line; }
           var fsay = x.pain ? (mw ? "go lighter (about " + fmt(round(mw * 0.9, mu), mu) + ") and stop if it hurts; tell me how it feels" : "an easier version or fewer reps, and stop if it hurts; tell me how it feels") : maxSay;
-          changes.push({ kind: x.pain ? "pain" : "max", ex: ex, why: (x.pain ? "pain flagged: " + x.pain + " · " : "sets to failure, judged by their total · ") + "last: " + maxTxt });
+          changes.push({ kind: x.pain ? "pain" : "max", ex: ex, why: (x.pain ? "pain flagged: " + x.pain + " · " : byRounds ? "AMRAP, judged by the rounds done · " : "sets to failure, judged by their total · ") + "last: " + maxTxt });
           return bare + " — this week: " + fsay;
         }
         // "last" / "extra": the planned sets by the usual rules, at their own weight; the max set apart.
