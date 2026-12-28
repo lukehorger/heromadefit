@@ -1598,6 +1598,7 @@
       // sentence after it isn't part of the name ("… with your foot on a box or step. Really sink into each rep …").
       if (cut > 70) { var stop = line.search(/\.\s/); cut = stop > 0 ? stop : -1; }
       var first = cut > 0 ? line.slice(0, cut) : line, rest = cut > 0 ? line.slice(cut + 1).trim() : "";
+      first = first.replace(/([^.])\.\s*$/, "$1");  // R11-29 (28 Dec 2026): no trailing full stop on the title
       return { line: line, first: first, rest: rest.charAt(0).toUpperCase() + rest.slice(1) };
     }
     // The exercise's short name, as its card and its report call it (also resume.js's "Workout in progress" bar).
