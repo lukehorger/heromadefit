@@ -2108,7 +2108,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             st.saidFor = added.length ? added : now;  // R1-21: the plan this note is about
             delete st.editing; dropDraft(it, kind);  // the box goes back to the current plan
           } else {
-            if (reply && reply.gone) delete st.editing;
+            // R13-4 (28 Dec 2026): a plan edited on another device whose edit still waits is named (edited): edit that one,
+            // so Schedule again replaces it (dropping the edit queued a second plan). None ("" or an older script): stop.
+            if (reply && reply.gone) { if (reply.edited) st.editing = String(reply.edited); else delete st.editing; }
             st.err = reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't schedule. Please try again.");
             if (reply && reply.allergy) load(true);  // R8-34: as Send
           }
