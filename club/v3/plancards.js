@@ -92,6 +92,8 @@
     // R10-6 (27 Dec 2026): "<time> recovery" is a rest only where the time starts its clause ("8 x 200m, 60 sec recovery",
     // "60 sec recovery") or the line has sets; "Easy jog 10 minutes recovery" and "Bike 10 min recovery" are the jog's
     // and the ride's own minutes (no 10:00 rest timer after them).
+    // R11-30 (28 Dec 2026): "Recover 2 minutes" where it starts a clause ("Bench press 4x6 @ 135 lb. Recover 2 minutes", "…,
+    // recover 2 minutes"), as recov() reads a clause start; it was only read at the start of the line.
     function recov(r) {
       if (!r) return null;
       var before = text.slice(0, r.index);
@@ -102,7 +104,7 @@
       || /(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\s+between\s+(?:sets|rounds|each)\b/i.exec(text)
       || /(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\s+(?:(?:easy|slow)\s+)?(?:(?:walk(?:ing)?|jog(?:ging)?|float)\s+(?:between|back|recovery|rest)\b|between\s+(?:reps|intervals|efforts|runs|repeats)\b)/i.exec(text)
       || recov(/(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\s+(?:(?:easy|slow)\s+)?recovery\b(?!\s+(?:pace|run|jog|ride|walk|spin|swim|row|bike))/i.exec(text))
-      || /^\s*(?:then\s+)?recover(?:y)?\s+(?:for\s+)?(?:(?:about|around|approximately|roughly)\s+)?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\b/i.exec(text)
+      || /(?:^|[,;(]|\.\s)\s*(?:then\s+)?recover(?:y)?\s+(?:for\s+)?(?:(?:about|around|approximately|roughly)\s+)?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\b/i.exec(text)
       || /^\s*(?:then\s+)?take\s+(?:(?:about|around|approximately|approx\.?|roughly|another|at\s+least|up\s+to)\s+)?(\d+(?:\.\d+)?)\s*(?:[-–]\s*\d+(?:\.\d+)?\s*)?(seconds?|secs?|s|minutes?|mins?)\b(?=\s*(?:(?:of\s+|for\s+)?(?:rest(?:ing)?|break|off|recovery)\b|between\b|before\b|after\b|then\b|and\s+(?:go|repeat|start)\b|to\s+(?:rest|recover|catch)\b|[,.;)!]|$))/i.exec(text);
     if (!m) return 0;
     var n = parseFloat(m[1]) * (/^m/i.test(m[2]) ? 60 : 1);
@@ -115,8 +117,9 @@
   // kettlebell and do 20 swings, rest 60 seconds" (an exercise). The one test wherever a rest line is told apart from an
   // exercise: dayStatus, today(), the cards' rests and last exercise, groups(), noteKind, the "no rest times" check, Tom's
   // week view (weekview.js), the workout card (workoutcard.js) and "Logs as" (logas.js, through HMFPlanRest.line), and
-  // remind.py's _TAKE_REST (word for word; tools/tests/test-r6-plan-rules.js checks).
-  var TAKE_REST = /^(?!.*?(?:[,;]|\bthen\b|\band\b)\s*(?:then\s+)?(?:(?:do|hit|go\s+into|into|perform)\s+)?(?:\d+\s*[x×]\s*\d|\d+\s+(?:sets?|rounds?)\s+of\b|\d+\s*reps?\b|\d+\s+(?!(?:s|secs?|seconds?|mins?|minutes?|m|more|times|rounds?|sets?|of|to|x|reps?)\b)[a-z]{3,}))\s*(?:then\s+)?(?:rest\b|(?:recover|break)\b(?=\s+(?:for\s+)?(?:(?:about|around|approximately|roughly)\s+)?(?:\d|(?:an?\s+(?:minute|min)|one|two|three|four|five|six|seven|eight|nine|ten)\b))|(?:\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?|one|two|three|four|five|six|seven|eight|nine|ten)\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\s+(?:of\s+)?(?:rest(?:ing)?|break|recovery)\b|\d{1,2}:[0-5]\d\s+(?:of\s+)?(?:rest(?:ing)?|break)\b|take\b(?=\s+(?:(?:a|an|about|around|approximately|approx\.?|roughly|another|at\s+least|up\s+to|the\s+same|same)\s+)?(?:(?:\d+(?:[.:]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*(?:-|–|to)\s*(?:\d+(?:[.:]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten))?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b(?=\s*(?:(?:of\s+|for\s+)?(?:rest(?:ing)?|break|off|recovery)\b|between\b|before\b|after\b|then\b|and\s+(?:go|repeat|start)\b|to\s+(?:rest|recover|catch)\b|[,.;)!]|$))|\d{1,2}:[0-5]\d\b(?=\s*(?:(?:of\s+|for\s+)?(?:rest(?:ing)?|break|off|recovery)\b|between\b|before\b|after\b|then\b|and\s+(?:go|repeat|start)\b|to\s+(?:rest|recover|catch)\b|[,.;)!]|$))|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i;
+  // remind.py's _TAKE_REST (word for word; tools/tests/test-r6-plan-rules.js checks). R11-5 (28 Dec 2026): "Recovery 2 min"
+  // too, as "Recover 2 minutes" (it was a 2-minute card with a 2:00 rest of its own).
+  var TAKE_REST = /^(?!.*?(?:[,;]|\bthen\b|\band\b)\s*(?:then\s+)?(?:(?:do|hit|go\s+into|into|perform)\s+)?(?:\d+\s*[x×]\s*\d|\d+\s+(?:sets?|rounds?)\s+of\b|\d+\s*reps?\b|\d+\s+(?!(?:s|secs?|seconds?|mins?|minutes?|m|more|times|rounds?|sets?|of|to|x|reps?)\b)[a-z]{3,}))\s*(?:then\s+)?(?:rest\b|(?:recover(?:y)?|break)\b(?=\s+(?:for\s+)?(?:(?:about|around|approximately|roughly)\s+)?(?:\d|(?:an?\s+(?:minute|min)|one|two|three|four|five|six|seven|eight|nine|ten)\b))|(?:\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?|one|two|three|four|five|six|seven|eight|nine|ten)\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\s+(?:of\s+)?(?:rest(?:ing)?|break|recovery)\b|\d{1,2}:[0-5]\d\s+(?:of\s+)?(?:rest(?:ing)?|break)\b|take\b(?=\s+(?:(?:a|an|about|around|approximately|approx\.?|roughly|another|at\s+least|up\s+to|the\s+same|same)\s+)?(?:(?:\d+(?:[.:]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten)(?:\s*(?:-|–|to)\s*(?:\d+(?:[.:]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten))?\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?)\b(?=\s*(?:(?:of\s+|for\s+)?(?:rest(?:ing)?|break|off|recovery)\b|between\b|before\b|after\b|then\b|and\s+(?:go|repeat|start)\b|to\s+(?:rest|recover|catch)\b|[,.;)!]|$))|\d{1,2}:[0-5]\d\b(?=\s*(?:(?:of\s+|for\s+)?(?:rest(?:ing)?|break|off|recovery)\b|between\b|before\b|after\b|then\b|and\s+(?:go|repeat|start)\b|to\s+(?:rest|recover|catch)\b|[,.;)!]|$))|few\b|short\b|long(?:er)?\b|quick\b|full\b|break\b|rest\b|breather\b|minute\b|moment\b|breath\b|(?:your\s+)?time\b|it\s+easy\b)))/i;
   function restLine(l) {
     l = untag(l);
     return TAKE_REST.test(l) ? restOf(l) : 0;
@@ -1247,8 +1250,11 @@
         if (lead && k < 0) return;
         while (q < lines.length && (!card(q) || warm(q))) q++;
         if (!lead && (k < 0 || /\b(?:all|every)\s+(?:the\s+|your\s+)?(?:sets?|exercises?|rounds?|movements?|lifts?)\b|\bthroughout\b|\b(?:whole|entire)\s+(?:workout|session|day)\b|\bfor\s+(?:everything|all)\b|\beach\s+(?:exercise|movement|lift)\b|\bbetween\s+(?:the\s+)?(?:exercises|movements|lifts)\b/i.test(l))) { day = r; return; }
-        if (!lead && q >= lines.length && alone.length === 1) day = r;  // R9-2: the day's one rest line, after its last exercise
         var x = grp(k);
+        // R9-2: the day's one rest line, after its last exercise. R11-28 (28 Dec 2026): not after a superset or circuit,
+        // whose rest it is ("Rest 3 minutes between rounds" after one gave an earlier card with none its 3:00, and Send's rest
+        // check then skipped that card).
+        if (!lead && !x && q >= lines.length && alone.length === 1) day = r;
         if (x) {
           if (x.g.block) return;
           for (var q2 = j + 1; q2 < lines.length; q2++) if (info[q2] && info[q2].g === x.g) return;  // between its members: groups() has it
@@ -2048,16 +2054,19 @@
       // AMRAP at 60kg", "Bench press 3x8 @ 80kg, then 1 back-off set of 12"). R10-20: the extra set's own count is its rep
       // target (xReps: "then 1 back-off set of 12"), and a back-off or drop set (xDown) takes none of the working weight.
       var extra = 0, xReps = "", xDown = false, xt = end > 0 ? s.slice(end).replace(/^\s*(?:@\s*|at\s+|with\s+)?\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\b/i, "") : "";
-      var xb = own && reps && end > 0 && /^\s*,?\s*(?:(?:then|plus|\+|and)\s+)?(?:(?:\d+|one|a|an)\s+(?:more|extra|bonus|back[\s-]?off|drop|burnout)|(?:extra|bonus|back[\s-]?off|drop|burnout))\s+sets?\b/i.test(xt);
+      // R11-32 (28 Dec 2026): also after another clause ("Back squat 3x5 at 185 lb, 2 min rest. Back-off set: 1x8 at 155 lb",
+      // a back-off line groups() joins to the card above), with its own "set: 1x8" target; xAt: where that clause starts.
+      var xbm = own && reps && end > 0 ? /(?:^|[,;.]|\bthen\b|\bplus\b|\band\b)\s*,?\s*(?:(?:then|plus|\+|and)\s+)?(?:(?:\d+|one|a|an)\s+(?:more|extra|bonus|back[\s-]?off|drop|burnout)|(?:extra|bonus|back[\s-]?off|drop|burnout))\s+sets?\b/i.exec(xt) : null;
+      var xb = !!xbm, xAt = xbm ? s.length - xt.length + xbm.index : -1;
       if (own && reps && end > 0 && (xb || amrapOf(s, end) === "extra")) {
-        var xm = /(?:\b(\d+)|\b(?:one|a|an))\s*(?:[x×]|(?:[\w-]+\s+){0,2}sets?\b)/i.exec(s.slice(end));
+        var xm = /(?:\b(\d+)|\b(?:one|a|an))\s*(?:[x×]|(?:[\w-]+\s+){0,2}sets?\b)/i.exec(xbm && xbm.index > 0 ? xt.slice(xbm.index) : s.slice(end));
         extra = xm && xm[1] ? Math.min(5, +xm[1]) || 1 : 1;
-        var xr = /\bsets?\s+(?:of\s+)?(\d+(?:\s*[-–]\s*\d+)?)(?![\d.]|\s*(?:kgs?|kilos?|lbs?|pounds?|%|sec|secs?|seconds?|mins?|minutes?)\b)/i.exec(xt);
+        var xr = /\bsets?(?:\s*:\s*\d+\s*[x×]\s*|\s+(?:of\s+)?)(\d+(?:\s*[-–]\s*\d+)?)(?![\d.]|\s*(?:kgs?|kilos?|lbs?|pounds?|%|sec|secs?|seconds?|mins?|minutes?)\b)/i.exec(xt);
         if (xr && !AMRAP_RE.test(xt.slice(0, xr.index + xr[0].length))) xReps = xr[1].replace(/\s+/g, "");
         xDown = /\b(?:back[\s-]?off|drop)\s+sets?\b/i.test(xt);
       }
       var plan = reps || dist || mins;
-      return { rows: Math.max(1, Math.min(10, (sets || 1) + extra)), sets: own, plan: plan, planSets: plan ? sets : 0, kind: timed ? "sec" : mins ? "min" : dist || du ? "dist" : "", du: du, sides: sides, end: reps ? end : 0, extra: extra, xReps: xReps, xDown: xDown };
+      return { rows: Math.max(1, Math.min(10, (sets || 1) + extra)), sets: own, plan: plan, planSets: plan ? sets : 0, kind: timed ? "sec" : mins ? "min" : dist || du ? "dist" : "", du: du, sides: sides, end: reps ? end : 0, extra: extra, xReps: xReps, xDown: xDown, xAt: extra ? xAt : -1 };
     }
     // more (27 Dec 2026): {iv (an EMOM's timer parts, F18), wt (a weight carried from a heading, F13), ivBtn (the ▶ Start
     // button maker)}.
@@ -2161,7 +2170,12 @@
       // F13 (27 Dec 2026): the weight Tom wrote is the target, set 1 on (before last time's): "with a 20kg dumbbell",
       // "@135", a heading's "put 135lb on the barbell". In the unit shown. Only when the line names one weight; an AMRAP
       // set's weight after the planned sets ("2x20 with barbell 1xAMRAP with 95lbs") is for the sets after them.
-      var tw = wtOf(line) || more.wt || null, twLate = !!(tw && tw.at >= 0 && pl.end > 0 && tw.at >= pl.end && amrapOf(line, pl.end) === "extra" && more.wt !== tw);
+      // R11-32 (28 Dec 2026): a back-off or drop set's own weight after the working one ("3x5 at 185 lb, … Back-off set: 1x8
+      // at 155 lb"): the working weight for the planned sets, the back-off weight for its rows.
+      var xw = pl.xDown && pl.xAt > 0 ? { a: wtOf(String(line).slice(0, pl.xAt)), b: wtOf(String(line).slice(pl.xAt)) } : null;
+      if (xw && !(xw.a && xw.a.n === 1 && xw.b && xw.b.n === 1)) xw = null;
+      var tw = (xw && xw.a) || wtOf(line) || more.wt || null, twLate = !!(tw && tw.at >= 0 && pl.end > 0 && tw.at >= pl.end && amrapOf(line, pl.end) === "extra" && more.wt !== tw);
+      function convW(w) { var u = unit(); return w.u === u ? String(w.v) : u === "kg" ? String(Math.round(w.v * 0.45359 * 2) / 2) : String(Math.round(w.v * 2.20462)); }
       function tomWeight(j) {
         var u = unit(), conv = function (w) { return w.u === u ? String(w.v) : u === "kg" ? String(Math.round(w.v * 0.45359 * 2) / 2) : String(Math.round(w.v * 2.20462)); };
         // R10: a draft's weight is the planned sets' target; rows after them keep the line's own late weight or none.
@@ -2175,6 +2189,7 @@
       // R10-20 (27 Dec 2026): a back-off or drop set takes none of the working weight (only Tom's own weight for it), and its
       // own count is its target ("then 1 back-off set of 12").
       function weightAbove(j) {
+        if (j >= xFrom && pl.xDown && xw) return above(j, "w") && j > xFrom ? above(j, "w") : convW(xw.b);
         if (j >= xFrom && pl.xDown) return twLate ? tomWeight(j) : "";
         return (j >= xFrom && twLate && tomWeight(j)) || above(j, "w") || tomWeight(j) || lastWeight(j);
       }
@@ -3526,6 +3541,14 @@
           !String(nx0).replace(PRESCRIPTION, " ").replace(/\b(?:at|with|rpe|rir|reps?|sets?|rounds?|of|each|side|leg|arm|per|lbs?|kgs?|pounds?|kilos?|percent)\b|[\d.@%x×,;:()\-–\s]/gi, "")) {
           rw.push(String(l).trim() + " " + String(nx0).trim()); rsrc.push(li); rw.joined = li + 1; return;
         }
+        // R11-32 (28 Dec 2026): a back-off or drop set on its own line that names no exercise ("Back-off set: 1x8 at 155 lb",
+        // "Drop sets: 2 x 10 at 60 lb") is more rows of the card right above (one with Tom's sets), as the same line reads it
+        // ("Bench 3x8, then 1 back-off set of 12"); it was a card named "Back-off set", mixed up across lifts in Progress.
+        if (li > 0 && rw.length && rsrc[rsrc.length - 1] === li - 1 && /^\s*(?:(?:\d+|one|an?)\s+)?(?:back[\s-]?off|drop)\s+sets?\b/i.test(l) &&
+          !/[a-z]{3}/i.test(String(l).replace(/\b(?:back[\s-]?off|drop|sets?|reps?|of|at|with|each|side|leg|arm|per|then|lbs?|kgs?|pounds?|kilos?|rpe|rir|amrap|max|to|failure|lighter|same|weight|one|an?|the)\b|[\d.@%x×,;:()\-–\s]/gi, "")) &&
+          planOf(rw[rw.length - 1]).sets) {
+          rw[rw.length - 1] = String(rw[rw.length - 1]).replace(/[\s.,;:]+$/, "") + ". " + String(l).trim(); return;
+        }
         // R10-39 (27 Dec 2026): "…, and 6 super man pull ups" too (Tom's real h11 "Finish with 15 shrugs with 32kg in each hand,
         // and 6 super man pull ups": the pull ups were lost); and an exercise named on its line, then "I want you to hit 3 sets
         // of 5 repetitions …" (h4) is one card.
@@ -4018,9 +4041,13 @@
     // R10-27 (27 Dec 2026): a line that only says it is a rest day ("Rest day", "Rest day today", "Off day", "Day off") is a
     // note, never an exercise card (a plan of only that, too). R10-38, R10-19: a rest with no time ("Rest the remaining
     // minute", "Use the rest of the minute to rest") and a walk or jog back as recovery ("Walk back recovery", "Jog back as
-    // recovery", "Recovery walk") are rest notes: no tick, no timer of their own. remind.py's _REST_DAY_ONLY / _REST_BARE.
+    // recovery") are rest notes: no tick, no timer of their own. remind.py's _REST_DAY_ONLY / _REST_BARE.
+    // R11-4 (28 Dec 2026): not a bare "Easy walk", "Easy jog" or "Recovery jog": that is the session itself (a card to tick).
     var REST_DAY_ONLY = /^\s*(?:(?:(?:full|complete|total|active)\s+)?(?:rest|recovery|off)[\s-]+day|day\s+off|off)(?:\s+today)?[\s.!]*$/i;
-    var REST_BARE = /^\s*(?:then\s+)?(?:use\s+the\s+rest\s+of\s+the\s+(?:minute|interval|round)\s+to\s+(?:rest|recover)|rest\s+(?:for\s+)?the\s+(?:remaining|remainder|rest)(?:\s+of)?(?:\s+the)?(?:\s+(?:minute|interval|round|time))?|(?:(?:easy|slow)\s+)?(?:walk|jog)(?:\s+back)?(?:\s+(?:as|for))?\s+recovery|(?:recovery|easy)\s+(?:walk|jog)|(?:walk|jog)\s+back(?:\s+to\s+(?:the\s+)?start)?)[\s.!]*$/i;
+    var REST_BARE = /^\s*(?:then\s+)?(?:use\s+the\s+rest\s+of\s+the\s+(?:minute|interval|round)\s+to\s+(?:rest|recover)|rest\s+(?:for\s+)?the\s+(?:remaining|remainder|rest)(?:\s+of)?(?:\s+the)?(?:\s+(?:minute|interval|round|time))?|(?:(?:easy|slow)\s+)?(?:walk|jog)(?:\s+back)?(?:\s+(?:as|for))?\s+recovery|(?:walk|jog)\s+back(?:\s+to\s+(?:the\s+)?start)?)[\s.!]*$/i;
+    // R11-4 (28 Dec 2026): a bare easy or recovery walk or jog is a rest note only right after a run's intervals or sprints
+    // (layout); anywhere else it is the session ("Monday: Run / Easy walk", "Squats 3x10 / Easy jog": a card to tick).
+    var REST_WALK = /^\s*(?:then\s+)?(?:recovery|easy|slow)\s+(?:walk|jog)[\s.!]*$/i;
     function noteKind(l, first) {
       var s = untag(l).trim(), p;
       if (!s.replace(/[^a-z0-9]/gi, "")) return "note";
@@ -4095,7 +4122,8 @@
       // R1-1: a line right after a blank line, from this list's own marks (raw.brk, by place; planLines); as before, only
       // a line drawn as Tom wrote it (not a part split off a superset line).
       var rb = (raw && raw.brk) || {}, src = gp.src || [];
-      function brk(j) { return !!rb[src[j]] && lines[j] === raw[src[j]]; }
+      // R11-3 (28 Dec 2026): compared without a draft's "— this week: …" (groups() reads lines untagged; raw keeps the tag).
+      function brk(j) { return !!rb[src[j]] && lines[j] === untag(raw[src[j]]); }
       // R5-17: a rest day's lines (planDays' restDay mark) are notes, never exercise cards.
       if (raw && raw.restDay) { kind = kind.map(function (k) { return k || "note"; }); info = info.map(function () { return undefined; }); }
       if (!notes && !blocks && !links) return { lines: lines, info: info, kind: kind, wt: wt, head: head };
@@ -4111,6 +4139,10 @@
         // R6-10 (27 Dec 2026): in the note before the first day, a long line of prose (more than 12 words) with no sets
         // ("Week 1, strength base. Keep 1-2 reps in the tank on everything this week…") is a note, though it holds a range:
         // it was a tickable "Week 1" exercise with its own Send. A line there with Tom's sets is still an exercise.
+        if (kind[i] !== "rest" && REST_WALK.test(l) && i > 0) {  // R11-4
+          var pv = i - 1; while (pv > 0 && kind[pv]) pv--;
+          if (!kind[pv] && ((typeof ivOf === "function" && ivOf(lines[pv])) || planOf(lines[pv]).sets && /\b(?:sprints?|runs?|running|jog|strides?|hills?|repeats?|intervals?|row|rowing|bike|swim)\b/i.test(lines[pv]))) kind[i] = "rest";
+        }
         if (!kind[i] && raw.intro && l.split(/\s+/).length > 12 && !planOf(l).sets && !(typeof ivOf === "function" && ivOf(l))) kind[i] = "note";
         if (kind[i] === "head" && /\b(?:steps?|cues?|points?|tips?)\b/i.test(l) && !/\d+\s+(?:rounds?|sets?)/i.test(l)) steps = true;
       });
@@ -4296,13 +4328,17 @@
           // R10-18 (27 Dec 2026): any card with set rows (planOf's rows, as the card draws them: "Dead hang 3 x max", "Plank 3
           // rounds of 45 sec"), not only a "3x8" or "3 sets" wording.
           var c0 = lineParts(noLinks(l)).line;
-          if (planOf(c0).rows > 1 && !amrapRounds(c0) && !ownRest(c0) && !cr.rest[i] && !cr.none[i]) out.push(l);
+          // R11-6 (28 Dec 2026): an interval card (ivOf) runs its own work / rest timer, as the card draws it: nothing to ask.
+          if (planOf(c0).rows > 1 && !amrapRounds(c0) && !ivOf(c0) && !ownRest(c0) && !cr.rest[i] && !cr.none[i]) out.push(l);
         });
       });
       return out.map(function (l) {
         if (/^(?:Superset|Circuit) [A-H](?: \(|$)/.test(l)) return l;
-        var line = l.replace(LEAD, ""), cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line.slice(0, 50);
-        return first.charAt(0).toUpperCase() + first.slice(1);
+        // R11-30 (28 Dec 2026): the card's own bold title (lineParts), without a trailing stop, cut at a word with "…" past 70
+        // letters (it was cut mid-word at 50: "Barbell back squat - 2x20 with barbell 1xAMRAP wit").
+        var first = lineParts(noLinks(l)).first.replace(/[\s.,;:!]+$/, "");
+        if (first.length > 70) first = first.slice(0, 71).replace(/\s+\S*$/, "").replace(/(?:[\s.,;:!-]+|\s+(?:a|an|the|of|on|in|to|with|and|or|at|your|for|from))+$/i, "") + "…";
+        return first;
       });
     }
     // Where a client's ticks, sets and videos are kept (27 Dec 2026, D1): a Fix keeps the plan's sent_at, so they stay by
