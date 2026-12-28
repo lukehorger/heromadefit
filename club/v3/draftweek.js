@@ -217,6 +217,7 @@
       var p = m[2].split(" | "), it = { name: p[0].replace(TAG, ""), did: p[1] || "", pain: "", below: "", above: "", eff: "" };
       p.slice(2).forEach(function (x) {
         if (/^⚠ Pain: /.test(x)) it.pain = x.replace(/^⚠ Pain: /, "");
+        else if (/^📝 /.test(x)) it.note = x.replace(/^📝 /, "");  // R14-6: their note on it (draftnotes.js reads it the same way)
         else if (/^⬇ Below plan: /.test(x)) it.below = x.replace(/^⬇ Below plan: /, "");
         else if (/^⬆ Above plan: /.test(x)) it.above = x.replace(/^⬆ Above plan: /, "");
         else if (/^(Easy|Normal|Hard)$/.test(x)) it.eff = x;
@@ -228,6 +229,15 @@
       if (lf) { it.above = lf.above; it.below = lf.below; }
       return it;
     });
+  }
+  // R14-6 (28 Dec 2026): pain on a line the draft can't judge (Luke's "Lateral raise" with no sets, a timed hold, not done) was
+  // left as it is with no word of it ("no rep target …" or nothing). The pain it says: a Pain box entry, or a note that reads
+  // as pain (plancards.js notePain: joints and hurt words, never training soreness, as Needs a look); "" for none.
+  function painSaid(x) {
+    if (!x) return "";
+    if (x.pain) return "pain flagged: " + x.pain;
+    var np = false; try { np = !!(x.note && g.HMFPlan && g.HMFPlan.notePain && g.HMFPlan.notePain(x.note)); } catch (e) { np = false; }
+    return np ? "their note reads as pain: " + x.note : "";
   }
   // "70 lb × 5, 5, 5 · RIR 2, 1, 1" → {w 70, unit lb, reps [5,5,5], rir [2,1,1]}; "8, 7, 6 reps" → {w 0, reps}; null for timed.
   function sets(did) {
@@ -484,7 +494,9 @@
           newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text), me0); if (x) { hit0 = x; return true; } return false; });
           // (Not a block's rounds or a tick alone: "6 rounds" on an AMRAP block's first movement, "done" on the others; the
           // heading's note says the block.)
-          if (hit0 && hit0.did && hit0.did !== "not done" && hit0.did !== "done" && !/\brounds?\b/.test(hit0.did)) changes.push({ kind: "none", ex: short(hit0.name), why: (skipLine(bare) ? "a warm-up, cool-down or cardio line, left as it is" : "no rep target the draft can read; left as it is") + " · last: " + hit0.did });
+          var pn0 = hit0 ? painSaid(hit0) : "";
+          if (pn0) changes.push({ kind: "pain", ex: short(hit0.name), why: pn0 + "; left as it is, check with them · last: " + (hit0.did || "not done") });
+          else if (hit0 && hit0.did && hit0.did !== "not done" && hit0.did !== "done" && !/\brounds?\b/.test(hit0.did)) changes.push({ kind: "none", ex: short(hit0.name), why: (skipLine(bare) ? "a warm-up, cool-down or cardio line, left as it is" : "no rep target the draft can read; left as it is") + " · last: " + hit0.did });
         }
         return line;
       }
@@ -526,7 +538,11 @@
       if (!hit) { var nm = short(nameOf(bare)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return null; }
       older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { prev = x; return true; } return false; });
       var x = hit.it, s = sets(x.did), sw = perSet(x.did, true), ex = heads[k] ? short(bare.replace(NUMBERING, "").replace(/\s*:\s*$/, "")) : short(x.name);
-      if (!s) { changes.push({ kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" }); return null; }
+      if (!s) {
+        var pn1 = painSaid(x);  // R14-6
+        changes.push(pn1 ? { kind: "pain", ex: ex, why: pn1 + "; left as it is, check with them · last: " + (x.did || "not done") } : { kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" });
+        return null;
+      }
       // R9-9: a distance (or anything else the client's card logs with no rep target) isn't reps to add to or weight to raise.
       if (pl && !x.pain && !(fl && fl.how === "all") && noTarget(bare, pl)) {
         changes.push({ kind: "none", ex: ex, why: (pl.dist ? pl.dist + " is a distance, not reps" : "no rep target on their card") + "; left as it is · last: " + x.did }); return null;
