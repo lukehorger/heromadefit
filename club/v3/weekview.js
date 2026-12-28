@@ -219,7 +219,11 @@
   function unscheduled(r, text) {
     return r.planLines(text).filter(function (l) { return SESSION_HEAD.test(l); }).length >= 2 || PER_WEEK.test(String(text || ""));
   }
-  function exLines(lines) { return (lines || []).filter(function (l) { return /[a-z]{3}/i.test(l) && !/^\s*(?:rest|take)\b.*\d/i.test(l); }); }
+  // R8-8 (27 Dec 2026): a rest line is told apart by the client page's own test (plancards.js restLine, through
+  // HMFPlanRest.line), so "Take a 16kg kettlebell and do 20 swings, rest 60 seconds" stays an exercise here as on the page.
+  // (The older wide rule only where plancards.js isn't loaded.)
+  function restLine(l) { var hr = g.HMFPlanRest; return hr && hr.line ? !!hr.line(l) : /^\s*(?:rest|take)\b.*\d/i.test(l); }
+  function exLines(lines) { return (lines || []).filter(function (l) { return /[a-z]{3}/i.test(l) && !restLine(l); }); }
   // Planned sessions in [a, b): one per named day of the plan in effect that day (each weekday falls once in 7 days), or
   // one for a plan without day names (sent in the window, or still open from before it).
   function slots(h, it, a, b, ses) {

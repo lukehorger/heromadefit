@@ -35,7 +35,10 @@
     if (!log) {
       var rs = /(\d+:\d\d)/.exec(txt(restTag));
       if (rs) return { say: "a rest line: sets the rest timer to " + rs[1], warn: [] };
-      return { say: /^\s*(?:rest|take)\b/i.test(line) ? "a rest line: every set's rest timer uses it" : "a line to tick", warn: [] };
+      // R8-8 (27 Dec 2026): the client page's own rest-line test (plancards.js restLine); since R8-22 a rest line on its own
+      // is the rest of the exercise above it (or the whole day's when it says so), not every set's.
+      var hr = g.HMFPlanRest, rl = hr && hr.line ? hr.line(line) : (/^\s*(?:rest|take)\b/i.test(line) ? 1 : 0);
+      return { say: rl ? "a rest line: " + (rl > 1 ? Math.floor(rl / 60) + ":" + ("0" + rl % 60).slice(-2) + " rest for the exercise above it" : "the rest for the exercise above it") : "a line to tick", warn: [] };
     }
     var hd = [].map.call(log.querySelectorAll(".st-grid .hd"), txt), what = hd[2] || "REPS", timed = /SEC/.test(what);
     var rows = log.querySelectorAll(".st-grid .sn").length || 1;

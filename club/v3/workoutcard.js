@@ -60,7 +60,13 @@
   }
 
   // --- What the workout was -----------------------------------------------------------------------------------------
-  function isRestLine(n) { return /^\s*(?:rest|take)\b/i.test(String(n || "")) && !/\b(?:press|row|curl|squat|pull|push)\b/i.test(String(n || "")); }
+  // R8-8 (27 Dec 2026): the client page's own rest-line test (plancards.js restLine, through HMFPlanRest.line): "Take a 16kg
+  // kettlebell and do 20 swings" is an exercise. (The older rule only where plancards.js isn't loaded.)
+  function isRestLine(n) {
+    var hr = window.HMFPlanRest, t = String(n || "").replace(/^[A-H]\d+\s+/, "");
+    if (hr && hr.line) return !!hr.line(t);
+    return /^\s*(?:rest|take)\b/i.test(t) && !/\b(?:press|row|curl|squat|pull|push)\b/i.test(t);
+  }
   function num(v) { var n = parseFloat(String(v == null ? "" : v).trim()); return isFinite(n) ? n : 0; }
   function canonName(n) {
     n = String(n || "").split(/[,.]\s/)[0];  // the name before any "work up to…" (plancards.js names are cut the same way)
