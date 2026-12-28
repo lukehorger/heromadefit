@@ -7,9 +7,10 @@
 //      Never on a later redraw, a tab switch, coming back from the background, a notification tap, a link that asks for
 //      something else (anything in the address after #t=…), or while the first-time tour is showing or about to.
 //   2. A bar just above the bottom tabs (above the rest timer when that shows): "Workout in progress", the next
-//      exercise's name and "(n of N)", and "Resume". It shows on Progress, Coach and Profile, and on Plan once that
-//      exercise is off the screen. Tapping it opens Plan the usual way (the Plan tab's own button) and puts that exercise
-//      about 90 px from the top; that tap is the only time it moves the page. Hidden while typing (body.typing), under
+//      exercise's name and "· exercise n of N" (Luke, 28 Dec 2026: "(4 of 9)" read as set 4 of 9), and "Resume". It
+//      shows on Progress, Coach and Profile, and on Plan once that exercise is off the screen. Tapping it opens Plan
+//      the usual way (the Plan tab's own button) and puts that exercise about 90 px from the top; that tap is the only
+//      time it moves the page. Hidden while typing (body.typing), under
 //      the tour, and gone once the report is sent, every exercise is ticked, or the day changes.
 // Only Tom's plan (his 1:1 clients). Free members' training logs, workout tracks and "My week" are left out.
 //
@@ -153,8 +154,8 @@
   }
   function show(x) {
     make();
-    nameEl.replaceChildren(document.createTextNode(x.name + " "), Object.assign(document.createElement("small"), { textContent: "(" + x.n + " of " + x.of + ")" }));
-    bar.setAttribute("aria-label", "Workout in progress · " + x.name + " (" + x.n + " of " + x.of + ") · Resume");
+    nameEl.replaceChildren(document.createTextNode(x.name + " "), Object.assign(document.createElement("small"), { textContent: "· exercise " + x.n + " of " + x.of }));
+    bar.setAttribute("aria-label", "Workout in progress · " + x.name + " · exercise " + x.n + " of " + x.of + " · Resume");
     bar.hidden = false;
     place();
   }
