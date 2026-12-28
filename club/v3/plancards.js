@@ -1755,8 +1755,23 @@
       if (!stamp || new Date(stamp).toDateString() !== new Date().toDateString()) return null;  // not today's workout
       var lay0 = layout(lines), gl = lay0.lines, ex = [];
       gl.forEach(function (l, j) { if (!lay0.kind[j] && !(restLine(l))) ex.push(j); });  // notes aren't exercises (F3)
+      // Resume (28 Dec 2026): a tick with some sets ticked but fewer than planned (a stray mark: Luke's incline read "done"
+      // after 1 of 3 sets and Back to the workout skipped to the decline push ups) isn't done. A tick with no set ticked is the
+      // exercise's own ✓ and stays done. Planned: the rows its card draws (exerciseLog's nSets: one for a circuit or an AMRAP
+      // block's rounds).
+      var fb0 = {}; try { fb0 = JSON.parse(localStorage.getItem(k + "fb") || "{}") || {}; } catch (e) {}
+      function planned(j) {
+        var l0 = noLinks(gl[j]), ld = restLead(l0), ln = lineParts(ld ? String(l0).slice(ld.at) : l0).line;
+        var inf = lay0.info && lay0.info[j], g = inf && (inf.g.size >= 2 || inf.g.block) ? inf.g : null, pl = planOf(ln, g ? g.sets || 0 : undefined);
+        return g && g.amrap ? 1 : pl.circ ? 1 : Math.max(1, +pl.rows || 0);
+      }
       for (var q = 0; q < ex.length; q++) {
         var ticked = false; try { ticked = localStorage.getItem(k + ex[q]) === "1"; } catch (e) {}
+        var sx = fb0.ex && fb0.ex[ex[q]] && Array.isArray(fb0.ex[ex[q]].sets) ? fb0.ex[ex[q]].sets : null;
+        if (ticked && sx) {
+          var dn = sx.filter(function (r) { return r && r.done; }).length;
+          if (dn > 0 && dn < planned(ex[q])) ticked = false;
+        }
         if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: exName(gl[ex[q]]) };
       }
       return null;
@@ -2273,6 +2288,9 @@
       var wn = warmOf(untag(line));
       if (wn) { ex.warm = wn; ex.warmRows = pl.rows; } else { delete ex.warm; delete ex.warmRows; }
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
+      // Resume (28 Dec 2026): a log with fewer rows than the planned sets (saved by another reading of the line, or moved onto
+      // this card) gets the missing rows, so ticking the rows it has never marks the exercise done before every planned set is.
+      while (rows.length < nSets) rows.push({});
       var grid = h("div", { class: "st-grid" });
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
       // R2-6 (27 Dec 2026): the log kept on the phone is read again and only this exercise (and the workout's first and last
