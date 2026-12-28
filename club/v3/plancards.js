@@ -2931,7 +2931,9 @@
           // R4-11: whenever one part is left, with or without a rest clause ("Lastly, superset curls 3x12 with pushdowns
           // 3x15" was one card that pulled in the next plan line as its partner).
           if (parts.length === 1) parts = ssWith(parts[0]);
-          if (parts.length >= 2) { parts.forEach(add); left = 0; cur = null; return; }
+          // R5-18 (27 Dec 2026): a tri-set or giant set split on its line ("Tri-set: push ups 3x15 with curls 3x12") keeps
+          // its group open for the members still to come on the next lines.
+          if (parts.length >= 2) { parts.forEach(add); left = Math.max(0, size - parts.length); if (!left) cur = null; return; }
           if (rs.length && parts.length === 1) body = parts[0];
           add(body); left = size - 1; if (!left) cur = null; return;
         }
