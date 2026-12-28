@@ -1092,7 +1092,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   function dropDraft(it, kind, text) {  // sent (text: what went) or discarded
     var was = boxOf(kind)[it.token];
     if (kind === "nutrition") delete r.ack[it.token];  // R6-14: the box changes, so the allergy tick goes
-    else if (r.restAsk) delete r.restAsk[it.token];  // R7-22: and a "Send without rest times?" about the old text goes too
+    else {  // R7-22: and a "Send without rest times?" about the old text goes too; R8-29: so does "This changes the exercises… Send as new"
+      if (r.restAsk) delete r.restAsk[it.token];
+      if (r.fixAsk) delete r.fixAsk[it.token];
+    }
     if (r.swapped) delete r.swapped[kind + it.token];
     if (text != null) boxOf(kind)[it.token] = text; else delete boxOf(kind)[it.token];
     delete r.base[kind + it.token];
