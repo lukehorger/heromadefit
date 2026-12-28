@@ -19,6 +19,13 @@
 // sections). Picking a section counts the day as done. An entry with sections is {mark, sets, minutes, sections}; only
 // such a habit sends `sections`, and only when this page wrote the day (an older page's day goes without it, and the
 // script keeps the sections it has). Progress adds how many of the last 30 days each section was done.
+// One clear save (Luke, 27 Dec 2026: the card mixed three save paths and was unclear; "Add those"). A minutes habit has
+// one minutes box (today's total: what is typed, or the saved minutes with the stopwatch's time added) and one primary
+// "Save today" button that saves the box with the picked areas and folds the card to the done line ("Mobility routine ✓
+// · 15 min · Hips, Legs · 🔥 3 days"). A typed number is a draft until then, kept on this phone (its own localStorage key,
+// today only) so a reload or a chip tap never loses it; a chip still saves the day on tap (with the box's number), so
+// nothing is lost offline, and Save today is the finish. Reopening a saved day shows the box and chips as saved, to
+// change and Save again. Every save shows a short "Saved ✓ …" line (role=status), e.g. "Saved ✓ 0:42 · today 3 hangs".
 (function (g) {
   "use strict";
   var OFF = false;  // page-side kill switch: true hides the card and sends nothing, whatever the script says
@@ -26,7 +33,8 @@
   var KINDS = ["timed", "minutes", "check"];
   var MAX_SETS = 50, MAX_SET_S = 3600, MAX_MIN = 1440, CHART_DAYS = 30;
   var MAX_SECTIONS = 8, MAX_CLOCK_S = 3 * 3600, MIN_CLOCK_S = 30;  // sections a day; a routine's stopwatch: 30 s to 3 hours
-  var KEY = "hmf-habit:", PROG_KEY = "hmf-habit-prog:", CLK_KEY = "hmf-habit-clock:";
+  var KEY = "hmf-habit:", PROG_KEY = "hmf-habit-prog:", CLK_KEY = "hmf-habit-clock:", DRAFT_KEY = "hmf-habit-draft:";
+  var FLASH_MS = 8000;  // how long "Saved ✓ …" shows after a save
 
   // --- Day and streak math (no page needed: the node harness runs these) -------------------------------------------
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -129,10 +137,24 @@
   // S.days: {"habit|day": entry}; S.dirty: {"habit|day": version} still to send; S.run: {habit, start} while timing.
   // S.clk: {habit: start} for a routine's stopwatch (clock habits), kept in its own key (CLK_KEY).
   var S = { link: "", list: [], days: {}, dirty: {}, run: null, ver: 0, post: null, redraw: null, net: true, note: "", undo: null, open: {}, prog: {}, edit: null,
-    clk: {}, hmsg: {}, typing: {}, dmin: {} };  // dmin: minutes typed but not yet added, per habit (kept across redraws)
-  // Typed minutes not yet added go into x (an entry of today) — so tapping a section or Close never loses them (Luke 27 Dec).
-  function takeDraft(id, x) { var n = Math.round(Number(S.dmin[id])); delete S.dmin[id]; if (n >= 1) { x.minutes = Math.min(MAX_MIN, (x.minutes || 0) + n); S.typing[id] = false; S.hmsg[id] = ""; return true; } return false; }
+    clk: {}, hmsg: {}, dmin: {}, flash: {} };
+  // S.dmin: {habit: {day, v}} the minutes box's number typed but not saved yet (today's total, as typed), kept across
+  // redraws and reloads (DRAFT_KEY). S.flash: {habit: {at, text}} the "Saved ✓ …" line after a save.
   function hasLS() { try { return typeof localStorage !== "undefined" && !!localStorage; } catch (e) { return false; } }
+  function draftOf(id, day) { var d = S.dmin[id]; return d && d.day === day ? d.v : null; }
+  function saveDrafts() {
+    if (!S.link || !hasLS()) return;
+    try { if (Object.keys(S.dmin).length) localStorage.setItem(DRAFT_KEY + S.link, JSON.stringify(S.dmin)); else localStorage.removeItem(DRAFT_KEY + S.link); } catch (e) {}
+  }
+  function setDraft(id, day, v) { if (v == null) delete S.dmin[id]; else S.dmin[id] = { day: day, v: String(v).slice(0, 8) }; saveDrafts(); }
+  // The box's text as whole minutes: "" is 0 (the box was emptied); -1 when it isn't 0-1440.
+  function draftMin(v) { var t = String(v == null ? "" : v).trim(); if (t === "") return 0; var n = Number(t); return n >= 0 && n <= MAX_MIN ? Math.round(n) : -1; }
+  // The typed number goes into x (an entry of that day) as its minutes — so a chip tap, the stopwatch or Done never
+  // loses it (Luke 27 Dec). True when it did.
+  function takeDraft(id, x, day) { var v = draftOf(id, day), n = draftMin(v); if (v == null || n < 0) return false; x.minutes = n; setDraft(id, day, null); return true; }
+  function flash(id, text) { S.flash[id] = { at: Date.now(), text: text }; setTimeout(redraw, FLASH_MS + 100); }
+  function flashOf(id) { var f = S.flash[id]; return f && Date.now() - f.at < FLASH_MS ? f.text : ""; }
+  function hangs(n) { return n + (n === 1 ? " hang" : " hangs"); }
   function save() {
     if (!S.link || !hasLS()) return;
     try { localStorage.setItem(KEY + S.link, JSON.stringify({ list: S.list, days: S.days, dirty: S.dirty, run: S.run, ver: S.ver })); } catch (e) {}
@@ -150,6 +172,12 @@
       var k = JSON.parse(localStorage.getItem(CLK_KEY + S.link) || "{}") || {};
       Object.keys(k).forEach(function (id) { if (Number(k[id]) > 0) S.clk[id] = Number(k[id]); });
     } catch (e) {}
+    S.dmin = {};  // typed minutes not saved yet: today's only (an older day's draft is dropped)
+    if (S.link && hasLS()) try {
+      var dr = JSON.parse(localStorage.getItem(DRAFT_KEY + S.link) || "{}") || {}, td = dayKey();
+      Object.keys(dr).forEach(function (id) { if (dr[id] && dr[id].day === td && typeof dr[id].v === "string") S.dmin[id] = { day: td, v: dr[id].v.slice(0, 8) }; });
+      saveDrafts();
+    } catch (e) {}
     if (typeof window !== "undefined" && window.addEventListener) {
       window.addEventListener("online", function () { S.net = true; flush(); });
       document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") tick(); });
@@ -158,8 +186,8 @@
     setTimeout(flush, 0);
   }
   function wipe(link) {
-    try { ["", PROG_KEY, CLK_KEY].forEach(function (p) { localStorage.removeItem((p || KEY) + String(link || S.link)); }); } catch (e) {}
-    S.list = []; S.days = {}; S.dirty = {}; S.run = null; S.clk = {};
+    try { ["", PROG_KEY, CLK_KEY, DRAFT_KEY].forEach(function (p) { localStorage.removeItem((p || KEY) + String(link || S.link)); }); } catch (e) {}
+    S.list = []; S.days = {}; S.dirty = {}; S.run = null; S.clk = {}; S.dmin = {}; S.flash = {};
   }
   function entriesOf(id) {
     var out = {};
@@ -234,7 +262,7 @@
   function maybeStopTicker() { if (!S.run && !Object.keys(S.clk).length) stopTicker(); }
   function start(id) {
     if (S.run) return;
-    S.run = { habit: id, start: Date.now() }; S.undo = null; S.msg = ""; S.edit = null; save(); startTicker(); redraw();
+    S.run = { habit: id, start: Date.now() }; S.undo = null; S.msg = ""; S.edit = null; delete S.flash[id]; save(); startTicker(); redraw();
   }
   function stop() {
     if (!S.run) return;
@@ -244,7 +272,11 @@
     if (secs < 1) S.msg = "Too short to save.";
     else if (secs > MAX_SET_S || (day !== today && day !== addDays(today, -1))) S.msg = "That was over an hour, so it wasn't saved.";
     else if (e.sets.length >= MAX_SETS) S.msg = "That's the most one day holds.";
-    else { e.sets.push(secs); put(r.habit, day, e); saved(); S.msg = ""; try { if (navigator.vibrate) navigator.vibrate(30); } catch (x) {} }
+    else {
+      e.sets.push(secs); put(r.habit, day, e); saved(); S.msg = "";
+      flash(r.habit, "Saved ✓ " + clock(secs) + " · " + (day === today ? "today " : "yesterday ") + hangs(e.sets.length));
+      try { if (navigator.vibrate) navigator.vibrate(30); } catch (x) {}
+    }
     save(); redraw();
   }
   function cancel() { S.run = null; maybeStopTicker(); save(); redraw(); }
@@ -252,19 +284,23 @@
   // on the day it started (today or yesterday). Several sessions a day add up.
   function clkStart(id) {
     if (S.clk[id]) return;
-    S.clk[id] = Date.now(); S.hmsg[id] = ""; S.typing[id] = false; save(); startTicker(); redraw();
+    S.clk[id] = Date.now(); S.hmsg[id] = ""; delete S.flash[id]; save(); startTicker(); redraw();
   }
+  // Stop saves the time at once (added to the day's minutes, with any number typed in the box first) and keeps the card
+  // open, so the areas can be picked before Save today.
   function clkStop(id) {
     var st = S.clk[id]; if (!st) return;
-    var secs = Math.round((Date.now() - st) / 1000), day = dayKey(st), today = dayKey();
+    var secs = Math.round((Date.now() - st) / 1000), day = dayKey(st), today = dayKey(), hb = habitOf(id);
     delete S.clk[id]; maybeStopTicker();
     var e = entry(id, day), add = Math.max(1, Math.round(secs / 60));
     if (secs < MIN_CLOCK_S) S.hmsg[id] = "Under 30 seconds, so no time was added.";
     else if (secs > MAX_CLOCK_S || (day !== today && day !== addDays(today, -1))) S.hmsg[id] = "That ran over 3 hours, so it wasn't saved. Type the minutes instead.";
     else if (e.minutes >= MAX_MIN) S.hmsg[id] = "That's the most one day holds.";
     else {
+      takeDraft(id, e, day);
       e.minutes = Math.min(MAX_MIN, e.minutes + add); put(id, day, e); keepOpen(id);
-      S.hmsg[id] = "Added " + add + " min" + (day !== today ? " to yesterday." : ".");
+      S.hmsg[id] = day !== today ? "Added " + add + " min to yesterday (" + e.minutes + " min)."
+        : "Added " + add + " min · today " + e.minutes + " min. " + (hb && hb.sections ? "Pick the areas you did, then press Save today." : "Press Save today to finish.");
       try { if (navigator.vibrate) navigator.vibrate(30); } catch (x) {}
     }
     save(); redraw();
@@ -289,19 +325,24 @@
       ".hb-go.stop{background:var(--warn);border-color:var(--warn);color:#fff}" +
       ".hb-go:disabled{opacity:.45;cursor:default}" +
       ".hb-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}" +
-      ".hb-btn{min-height:44px;padding:0 14px;background:none;border:1px solid var(--gold-dim);color:var(--text);font:600 15px var(--body);cursor:pointer}" +
+      ".hb-btn{min-height:48px;padding:0 14px;background:none;border:1px solid var(--gold-dim);color:var(--text);font:600 15px var(--body);cursor:pointer}" +
       ".hb-btn.wide{flex:1 1 auto}" +
-      ".hb-link{min-height:44px;padding:0 4px;background:none;border:0;color:var(--ice);font:600 14px var(--body);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}" +
+      ".hb-link{min-height:48px;padding:0 4px;background:none;border:0;color:var(--ice);font:600 14px var(--body);text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:left}" +
       ".hb-sets{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}" +
-      ".hb-set{min-height:44px;min-width:64px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:rgba(77,186,255,.08);border:1px solid var(--frame-dim);color:var(--text);font:600 15px var(--mono);cursor:pointer}" +
+      ".hb-set{min-height:48px;min-width:64px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:rgba(77,186,255,.08);border:1px solid var(--frame-dim);color:var(--text);font:600 15px var(--mono);cursor:pointer}" +
       ".hb-set i{font-style:normal;color:var(--muted);font:600 13px var(--body)}" +
       ".hb-set.top{border-color:var(--gold-dim)}" +
       ".hb-stats{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 0;font:500 13px var(--mono);color:var(--muted)}" +
       ".hb-stats b{color:var(--text);font-weight:600}" +
       ".hb-msg{margin:8px 0 0;font:600 13px var(--body);color:var(--muted)}" +
-      ".hb-min{display:flex;gap:10px;align-items:stretch}" +
-      ".hb-min input{width:6.5em;min-height:48px;background:rgba(3,5,11,.6);color:var(--text);border:1px solid var(--frame-dim);padding:0 10px;font:400 18px var(--body)}" +
-      ".hb-min .hb-btn{flex:1 1 auto;min-height:48px;border-color:var(--gold);color:var(--gold)}" +
+      ".hb-min{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 0;font:600 14px var(--body);color:var(--muted)}" +
+      ".hb-min input{width:5.5em;min-height:48px;background:rgba(3,5,11,.6);color:var(--text);border:1px solid var(--frame-dim);padding:0 10px;font:400 18px var(--body)}" +
+      ".hb-min-u{color:var(--muted)}.hb-unsaved{font:600 12px var(--body);color:var(--gold)}" +
+      ".hb-now{margin:0 0 10px;font:500 13px/1.4 var(--body);color:var(--muted)}.hb-now b{color:var(--text);font-weight:600}" +
+      ".hb-saved{margin:0 0 8px;font:700 13px/1.4 var(--body);color:var(--done)}.hb-line+.hb-saved{margin:-6px 0 6px}" +
+      ".hb-sw{display:flex;gap:12px;align-items:center}.hb-sw .hb-clock{flex:none;margin:0;min-width:3.1em;font-size:34px;text-align:left}" +
+      ".hb-sw .hb-btn{flex:1 1 auto;border-color:var(--gold);color:var(--gold)}" +
+      ".hb-go.save{margin-top:14px}" +
       ".hb-edit{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 0;padding:10px;border:1px solid var(--gold-dim);background:rgba(255,202,87,.06)}" +
       ".hb-edit-t{flex:1 0 100%;font:600 13px var(--body);color:var(--muted)}" +
       ".hb-edit label{display:inline-flex;align-items:center;gap:6px;font:500 13px var(--body);color:var(--muted)}" +
@@ -314,7 +355,7 @@
       ".hb-month{margin:8px 0 0;font:600 13px var(--body);color:var(--text)}" +
       ".hb-sep{border-top:1px solid var(--frame-dim);margin:14px 0}.hb-sep.thin{margin:0}" +
       ".win.hb-thin{padding:2px 12px}" +
-      ".hb-line{display:flex;align-items:center;gap:8px;min-height:44px}" +
+      ".hb-line{display:flex;align-items:center;gap:8px;min-height:48px}" +
       ".hb-line-t{flex:1 1 auto;min-width:0;font:500 14px/1.35 var(--body);color:var(--muted)}" +
       ".hb-line-t b{color:var(--text);font-weight:700}.hb-line-t i{font-style:normal;color:var(--done);font-weight:700}" +
       ".hb-line .hb-link{flex:none}" +
@@ -325,7 +366,7 @@
       ".hb-clock.sm{font-size:40px;margin:0 0 8px}" +
       ".hb-secs-t{margin:12px 0 6px;font:600 13px var(--body);color:var(--muted)}" +
       ".hb-chips{display:flex;flex-wrap:wrap;gap:8px}" +
-      ".hb-chip{min-height:44px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid var(--frame-dim);color:var(--text);font:600 14px var(--body);cursor:pointer;border-radius:22px}" +
+      ".hb-chip{min-height:48px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid var(--frame-dim);color:var(--text);font:600 14px var(--body);cursor:pointer;border-radius:24px}" +
       ".hb-chip[aria-pressed=true]{background:rgba(95,237,187,.14);border-color:var(--done);color:var(--done)}" +
       ".hb-chip[aria-pressed=true]::before{content:'✓';font-weight:800}" +
       ".hb-bars{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;margin:12px 0 0;font:500 13px var(--body);color:var(--text)}" +
@@ -361,7 +402,7 @@
   function sectionBars(h, hb, entries, today) {
     var rows = sectionCounts(entries, today, sectionNames(hb), CHART_DAYS);
     if (!rows.some(function (r) { return r.n > 0; })) return null;
-    var kids = [h("span", { class: "hb-bars-h", text: "Sections, last 30 days" })];
+    var kids = [h("span", { class: "hb-bars-h", text: "Areas, last 30 days" })];
     rows.forEach(function (r) {
       kids.push(h("span", { text: r.name }), h("span", { class: "hb-bar", role: "img", "aria-label": r.name + ": " + days(r.n) + " of the last 30" },
         [h("i", { style: "width:" + Math.round(r.n / CHART_DAYS * 100) + "%" })]), h("b", { text: days(r.n) }));
@@ -371,12 +412,34 @@
 
   // Compact (Luke, via Fit X review 26 Dec 2026: no tall cards to scroll past on Plan). Before today is done: name,
   // streak, stopwatch, Start and small links. Done: one line with an Open link; open stays open until the next save
-  // (a hang, Done, minutes) or Close. Running: always open. The chart and month total sit behind "See progress",
+  // (a hang, Done, Save today) or Close. Running: always open. The chart and month total sit behind "See progress",
   // closed by default and remembered on this phone.
   function saved() { S.open = {}; }
-  // A habit with sections stays open after a save (time, Done), so the sections can still be picked; Close folds it.
+  // Stays open after the routine's stopwatch or a chip, so the areas can still be picked; Save today folds it.
   function keepOpen(id) { saved(); S.open[id] = true; }
-  function afterSave(hb) { if (hb.sections) keepOpen(hb.id); else saved(); }
+  // Save today (a minutes habit): the box's number becomes the day's minutes, with the areas as picked (a chip saves on
+  // tap already); then the card folds to its done line and says "Saved ✓ …". Nothing logged: says what to do instead.
+  function saveToday(hb, today, inp) {
+    var x = entry(hb.id, today), was = JSON.stringify(x), v = inp ? inp.value : draftOf(hb.id, today);
+    if (v == null) v = x.minutes ? String(x.minutes) : "";
+    var n = draftMin(v);
+    if (n < 0) { S.hmsg[hb.id] = "Type whole minutes, from 0 to " + MAX_MIN + "."; redraw(); return; }
+    x.minutes = n; setDraft(hb.id, today, null);
+    var changed = JSON.stringify(x) !== was;
+    if (!isDone(x)) {
+      if (changed) put(hb.id, today, x);
+      S.hmsg[hb.id] = changed ? "Today's minutes are cleared. Nothing is logged for today."
+        : "Nothing to save yet. Type the minutes" + (hb.sections ? ", pick the areas you did" : "") + " or tap Done (no time).";
+      redraw(); return;
+    }
+    if (changed) put(hb.id, today, x);
+    S.hmsg[hb.id] = ""; delete S.open[hb.id];
+    // The done line names the areas; the Saved line counts them (short, and what a screen reader announces).
+    var sv = []; if (x.minutes) sv.push(x.minutes + " min"); if (x.sections.length) sv.push(x.sections.length + (x.sections.length === 1 ? " area" : " areas"));
+    flash(hb.id, "Saved ✓ " + (sv.join(" · ") || "done, no time"));
+    try { if (navigator.vibrate) navigator.vibrate(30); } catch (e) {}
+    redraw();
+  }
   function setProg(id, on) {
     S.prog[id] = on; if (!on) delete S.prog[id];
     try { localStorage.setItem(PROG_KEY + S.link, JSON.stringify(S.prog)); } catch (e) {}
@@ -413,7 +476,8 @@
       if (i >= 0 && i < x.sets.length) x.sets[i] = n;
       else if (x.sets.length >= MAX_SETS) { S.msg = "That's the most one day holds."; S.edit = null; redraw(); return; }
       else x.sets.push(n);
-      S.edit = null; S.msg = ""; put(hb.id, today, x); if (i < 0) saved(); redraw();
+      S.edit = null; S.msg = ""; put(hb.id, today, x); if (i < 0) saved();
+      flash(hb.id, "Saved ✓ " + clock(n) + (i < 0 ? " · today " + hangs(x.sets.length) : " (changed)")); redraw();
     }
     function enter(ev) { if (ev.key === "Enter") { ev.preventDefault(); keep(); } }
     mi.addEventListener("keydown", enter); se.addEventListener("keydown", enter);
@@ -433,11 +497,13 @@
       var sm = summary(hb, e, sk, nb);
       return { compact: true, kids: [h("div", { class: "hb-line" }, [h("span", { class: "hb-line-t" }, [h("b", { text: hb.name }), h("i", { text: " ✓" }),
         sm.text ? " · " + sm.text : "", sm.fire ? " · " : "", sm.fire ? h("span", { class: "hb-nw", text: sm.fire }) : null]),
-        h("button", { type: "button", class: "hb-link", text: "Open", "aria-label": "Open " + hb.name, onclick: function () { S.open[hb.id] = true; redraw(); } })])] };
+        h("button", { type: "button", class: "hb-link", text: "Open", "aria-label": "Open " + hb.name, onclick: function () { S.open[hb.id] = true; delete S.flash[hb.id]; redraw(); } })]),
+        flashOf(hb.id) ? h("p", { class: "hb-saved", role: "status", text: flashOf(hb.id) }) : null] };
     }
     kids.push(h("div", { class: "hb-h" }, [h("b", { text: hb.name + (done ? " ✓" : "") }),
       sk.n ? h("span", { class: "hb-fire", "aria-label": "Streak: " + days(sk.n) + " in a row", text: "🔥 " + days(sk.n) }) : h("span", { class: "hb-fire zero", text: "No streak yet" })]));
     if (nb) kids.push(h("div", { class: "hb-best", text: "New best: " + short(nb) }));
+    if (!running && flashOf(hb.id)) kids.push(h("p", { class: "hb-saved", role: "status", text: flashOf(hb.id) }));
 
     if (hb.kind === "timed") {
       var full = e.sets.length >= MAX_SETS;
@@ -464,54 +530,58 @@
       if (S.undo && S.undo.habit === hb.id && S.undo.day === today) kids.push(h("div", { class: "hb-row" }, [h("span", { class: "hb-msg", style: "margin:0", text: "Hang deleted." }),
         h("button", { type: "button", class: "hb-link", text: "Undo", onclick: function () { var u = S.undo, x = entry(hb.id, today); S.undo = null; x.sets.splice(Math.min(u.i, x.sets.length), 0, u.s); put(hb.id, today, x); redraw(); } })]));
     } else if (hb.kind === "minutes") {
-      if (hb.clock) {  // the routine's stopwatch: Start/Stop; the time adds to today's minutes
-        kids.push(h("span", { class: "hb-clock sm" + (running ? " on" : ""), "data-hb-clock": running ? hb.id : null, role: "timer", "aria-live": "off", text: clock(running ? clkElapsed(hb.id) : 0) }));
+      // What is saved for today, so a reopened day shows it plainly (the box and chips below are what Save today keeps).
+      var dv = draftOf(hb.id, today), boxVal = dv != null ? dv : e.minutes ? String(e.minutes) : "";
+      if (done) kids.push(h("p", { class: "hb-now" }, ["Saved today: ", h("b", { text: summary(hb, e, sk, 0).text })]));
+      if (hb.clock) {  // the routine's stopwatch: Start/Stop; Stop saves its time into today's minutes (the box)
         if (running) {
+          kids.push(h("span", { class: "hb-clock sm on", "data-hb-clock": hb.id, role: "timer", "aria-live": "off", text: clock(clkElapsed(hb.id)) }));
           kids.push(h("button", { type: "button", class: "hb-go stop", text: "Stop", "aria-label": "Stop the " + hb.name + " stopwatch", onclick: function () { clkStop(hb.id); } }));
           kids.push(h("div", { class: "hb-row" }, [h("button", { type: "button", class: "hb-link", text: "Cancel (don't save)", onclick: function () { clkCancel(hb.id); } })]));
-        } else kids.push(h("button", { type: "button", class: "hb-go", text: "Start", "aria-label": "Start the " + hb.name + " stopwatch", disabled: e.minutes >= MAX_MIN ? true : null, onclick: function () { clkStart(hb.id); } }));
-        if (S.hmsg[hb.id] && !running) kids.push(h("p", { class: "hb-msg", role: "status", text: S.hmsg[hb.id] }));
+        } else kids.push(h("div", { class: "hb-sw" }, [h("span", { class: "hb-clock sm", role: "timer", "aria-live": "off", text: clock(0) }),
+          h("button", { type: "button", class: "hb-btn", text: "Start stopwatch", "aria-label": "Start the " + hb.name + " stopwatch", disabled: e.minutes >= MAX_MIN ? true : null, onclick: function () { clkStart(hb.id); } })]));
       }
-      if (e.minutes && !running) kids.push(h("div", { class: "hb-row", style: hb.clock ? "margin:8px 0 0" : "margin:0 0 6px" }, [h("span", { class: "hb-stats", style: "margin:0" }, ["Today ", h("b", { text: e.minutes + " min" })]),
-        h("button", { type: "button", class: "hb-link", text: "Clear", "aria-label": "Clear today's minutes", onclick: function () { var x = entry(hb.id, today); x.minutes = 0; S.hmsg[hb.id] = ""; put(hb.id, today, x); redraw(); } })]));
-      if (!running && (!hb.clock || S.typing[hb.id])) {  // with a stopwatch, typing minutes sits behind "Type minutes"
-        var inp = h("input", { type: "number", inputmode: "numeric", min: "1", max: String(MAX_MIN), placeholder: "Minutes", "aria-label": "Minutes of " + hb.name, "data-hb-min": hb.id, value: S.dmin[hb.id] || "" });
-        inp.addEventListener("input", function () { if (inp.value) S.dmin[hb.id] = inp.value; else delete S.dmin[hb.id]; });
-        var addMin = function () {
-          var n = Math.round(Number(inp.value)); if (!(n >= 1)) { inp.focus(); return; }
-          delete S.dmin[hb.id]; var x = entry(hb.id, today); x.minutes = Math.min(MAX_MIN, x.minutes + n); S.typing[hb.id] = false; S.hmsg[hb.id] = ""; put(hb.id, today, x); afterSave(hb); redraw(); };
-        inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addMin(); } });
-        kids.push(h("div", { class: "hb-min", style: hb.clock ? "margin-top:10px" : null }, [inp, h("button", { type: "button", class: "hb-btn", text: "Add minutes", onclick: addMin }),
-          hb.clock ? h("button", { type: "button", class: "hb-link", text: "Cancel", onclick: function () { S.typing[hb.id] = false; delete S.dmin[hb.id]; redraw(); } }) : null]));
+      if (S.hmsg[hb.id] && !running) kids.push(h("p", { class: "hb-msg", role: "status", text: S.hmsg[hb.id] }));
+      var inp = null;
+      if (!running) {  // one box: today's minutes (typed, or the saved minutes with the stopwatch's time added)
+        inp = h("input", { type: "number", inputmode: "numeric", min: "0", max: String(MAX_MIN), placeholder: "0", "aria-label": "Minutes of " + hb.name + " today", "data-hb-min": hb.id, value: boxVal });
+        var un = h("span", { class: "hb-unsaved", text: dv != null && draftMin(dv) !== e.minutes ? "Not saved yet" : "" });
+        inp.addEventListener("input", function () {
+          var same = draftMin(inp.value) === e.minutes && (inp.value !== "" || !e.minutes);
+          setDraft(hb.id, today, same ? null : inp.value); un.textContent = same ? "" : "Not saved yet";
+        });
+        inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); saveToday(hb, today, inp); } });
+        kids.push(h("label", { class: "hb-min" }, [h("span", { text: "Minutes today" }), inp, h("span", { class: "hb-min-u", text: "min" }), un]));
       }
       var names = hb.sections ? sectionNames(hb) : [];
       e.sections.forEach(function (x) { if (names.indexOf(x) === -1) names.push(x); });  // a name renamed since stays tappable
       if (names.length) {
-        kids.push(h("p", { class: "hb-secs-t", text: "Sections done today" }));
-        kids.push(h("div", { class: "hb-chips", role: "group", "aria-label": "Sections of " + hb.name + " done today" }, names.map(function (nm) {
+        kids.push(h("p", { class: "hb-secs-t", text: "Areas done today" }));
+        // A chip saves the day on tap (with the box's number, so it's never lost) and keeps the card open for Save today.
+        kids.push(h("div", { class: "hb-chips", role: "group", "aria-label": "Areas of " + hb.name + " done today" }, names.map(function (nm) {
           var on = e.sections.indexOf(nm) !== -1;
           return h("button", { type: "button", class: "hb-chip", "aria-pressed": on ? "true" : "false", text: nm, onclick: function () {
-            var x = entry(hb.id, today), at = x.sections.indexOf(nm); takeDraft(hb.id, x);
+            var x = entry(hb.id, today), at = x.sections.indexOf(nm); takeDraft(hb.id, x, today);
             if (at !== -1) x.sections.splice(at, 1); else if (x.sections.length < MAX_SECTIONS) x.sections.push(nm);
-            put(hb.id, today, x); keepOpen(hb.id); redraw(); } });
+            S.hmsg[hb.id] = ""; put(hb.id, today, x); keepOpen(hb.id); redraw(); } });
         })));
       }
+      if (!running) kids.push(h("button", { type: "button", class: "hb-go save", text: "Save today", "aria-label": "Save today: " + hb.name, onclick: function () { saveToday(hb, today, inp); } }));
     } else if (!done) {
-      kids.push(h("button", { type: "button", class: "hb-btn hb-check", text: "Mark done today", onclick: function () { var x = entry(hb.id, today); x.mark = true; put(hb.id, today, x); saved(); redraw(); } }));
+      kids.push(h("button", { type: "button", class: "hb-btn hb-check", text: "Mark done today", onclick: function () { var x = entry(hb.id, today); x.mark = true; put(hb.id, today, x); saved(); flash(hb.id, "Saved ✓ done today"); redraw(); } }));
     }
     // Small links: a plain Done (the day counts with no time), yesterday, and the progress toggle.
     var links = [];
     if (hb.kind === "timed" && !running && !(S.edit && S.edit.habit === hb.id) && e.sets.length < MAX_SETS) links.push(h("button", { type: "button", class: "hb-link", text: "Log a time",
       onclick: function () { S.open[hb.id] = true; openEdit(hb, -1); } }));
-    if (hb.clock && !running && !S.typing[hb.id]) links.push(h("button", { type: "button", class: "hb-link", text: "Type minutes",
-      onclick: function () { S.typing[hb.id] = true; S.open[hb.id] = true; S.hmsg[hb.id] = ""; redraw();
-        setTimeout(function () { var el = typeof document !== "undefined" && document.querySelector('[data-hb-min="' + hb.id + '"]'); if (el) el.focus(); }, 0); } }));
-    if (!done && !running && hb.kind !== "check") links.push(h("button", { type: "button", class: "hb-link", text: "Done (no time)", "aria-label": "Done (no time): " + hb.name,
-      onclick: function () { var x = entry(hb.id, today); if (!takeDraft(hb.id, x)) x.mark = true; put(hb.id, today, x); afterSave(hb); redraw(); } }));
+    // Done (no time): not done yet and no minutes in the box (with minutes typed, Save today is the way).
+    if (!done && !running && hb.kind !== "check" && !(hb.kind === "minutes" && draftMin(draftOf(hb.id, today)) > 0)) links.push(h("button", { type: "button", class: "hb-link", text: "Done (no time)", "aria-label": "Done (no time): " + hb.name,
+      onclick: function () { var x = entry(hb.id, today); takeDraft(hb.id, x, today); if (!x.minutes) x.mark = true; put(hb.id, today, x); S.hmsg[hb.id] = ""; saved();
+        flash(hb.id, "Saved ✓ " + (x.minutes ? x.minutes + " min" : "done, no time")); redraw(); } }));
     if (done && e.mark && !e.sets.length && !e.minutes && !e.sections.length) links.push(h("button", { type: "button", class: "hb-link", text: "Undo done today",
       onclick: function () { var x = entry(hb.id, today); x.mark = false; put(hb.id, today, x); redraw(); } }));
     if (!running && !isDone(ye)) links.push(h("button", { type: "button", class: "hb-link", text: "Forgot yesterday? Mark it done",
-      onclick: function () { var x = entry(hb.id, yest); x.mark = true; put(hb.id, yest, x); saved(); redraw(); } }));
+      onclick: function () { var x = entry(hb.id, yest); x.mark = true; put(hb.id, yest, x); saved(); flash(hb.id, "Saved ✓ yesterday marked done"); redraw(); } }));
     else if (!running && ye.mark && !ye.sets.length && !ye.minutes && !ye.sections.length) links.push(h("button", { type: "button", class: "hb-link", text: "Undo yesterday",
       onclick: function () { var x = entry(hb.id, yest); x.mark = false; put(hb.id, yest, x); redraw(); } }));
     var ch = null, mt = 0, po = !!S.prog[hb.id], foot = [], sb = null;
@@ -519,7 +589,8 @@
       ch = chart(h, hb, entries, today); mt = monthTotal(entries, today, hb.kind); sb = hb.sections ? sectionBars(h, hb, entries, today) : null;
       if (ch || mt || sb) foot.push(h("button", { type: "button", class: "hb-link hb-prog", "aria-expanded": po ? "true" : "false", text: po ? "Hide progress ▴" : "See progress ▾", "aria-label": (po ? "Hide progress: " : "See progress: ") + hb.name,
         onclick: function () { setProg(hb.id, !po); } }));
-      if (done) foot.push(h("button", { type: "button", class: "hb-link", text: "Close", "aria-label": "Close " + hb.name, onclick: function () { var x = entry(hb.id, today); if (takeDraft(hb.id, x)) put(hb.id, today, x); delete S.open[hb.id]; redraw(); } }));
+      // Close folds a reopened hang or check (nothing to save there); a minutes habit folds with Save today instead.
+      if (done && hb.kind !== "minutes") foot.push(h("button", { type: "button", class: "hb-link", text: "Close", "aria-label": "Close " + hb.name, onclick: function () { delete S.open[hb.id]; redraw(); } }));
     }
     if (!done) { links = links.concat(foot); foot = []; }  // before it's done: one row of small links
     if (links.length) kids.push(h("div", { class: "hb-links" }, links));
