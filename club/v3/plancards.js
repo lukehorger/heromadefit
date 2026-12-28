@@ -1618,6 +1618,15 @@
       if (lead) { var ex3 = exName(String(l).slice(lead.at)); if (/[a-z]{3}/i.test(ex3)) return ex3; }
       return nm.charAt(0).toUpperCase() + nm.slice(1);
     }
+    // R11-43 (28 Dec 2026): the name the pages before round 10 gave a line (only the plain lead words off, cut at its first ", "
+    // or ". ", a leading "The" / "A" and Tom's sets off): "First movement will be the superman pull up", "Place a 45lb plate
+    // under your heels", "Take a few minutes to catch your breath". Only to find the client's earlier reports of it.
+    function oldName(l) {
+      var line = untag(l).replace(/^(?:(?:next|then|now|from there|from here|after that|lastly|finally|to finish|and)\s*,?\s*)+/i, "");
+      var cut = line.search(/[,.]\s/), first = cut > 0 && cut <= 70 ? line.slice(0, cut) : line;
+      first = first.replace(/^(?:the|an?)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/[.\s]+$/, "") || first;
+      return first.charAt(0).toUpperCase() + first.slice(1);
+    }
     // Today's workout from Coach Tom's plan, while it's under way (26 Dec 2026, resume.js; Luke-only for now): today's day
     // (or a one-day plan) whose badge says IN PROGRESS (dayStatus, plus a report sent this week as the badge counts it)
     // and that was ticked or logged today. → {key (the day's log key), i (the first exercise not ticked, its line
@@ -1708,7 +1717,7 @@
         // R9-40: an AMRAP block's rounds are logged once, on its first exercise; the others are a tick each.
         var amrapB = blk && ss.g.amrap ? (ss.pos === 1 ? 1 : 2) : 0;
         var log = fb && !isRest && amrapB !== 2 ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
-          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day, changed: function () { tally(); }, rounds: amrapB === 1, tagW: dW, tagPlan: isRest ? null : draftPlan(dSay) }) : null;
+          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day, changed: function () { tally(); }, rounds: amrapB === 1, raw: l, tagW: dW, tagPlan: isRest ? null : draftPlan(dSay) }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: iv ? "Log it ▸" : "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
@@ -2132,10 +2141,11 @@
       // R3-6 (27 Dec 2026): "last time" and the best so far leave out the reports this log has already produced (and,
       // through latestReports, the ones they replaced), so "Send an update" isn't scored against the report it replaces.
       var hist = opts.history ? (opts.history() || []).filter(function (m) { return !ownReport(m, fb, more.day || ""); }) : null;
-      var lt = hist ? lastTime(hist, name) : null;
+      var alias = (/^[A-H]\d\s+/.exec(name || "") || [""])[0] + oldName(more.raw || line);  // R11-43: Tom's line as written
+      var lt = hist ? lastTime(hist, name, null, alias) : null;
       // R10-3: a block's rounds earn no badge for its first movement. R11-15 (28 Dec 2026): nor a card that logs minutes, a
       // distance (a carry's metres too) or rounds: a longer run or carry is no "PR … reps" (no First time either).
-      var prior = hist && !more.rounds && (secs === "REPS" || timed) ? best(hist, name, timed) : null;
+      var prior = hist && !more.rounds && (secs === "REPS" || timed) ? best(hist, name, timed, alias) : null;
       var fromTest = prior && opts.assessed ? assessedBest(opts.assessed(), name, timed) : null;
       if (fromTest !== null) { prior.seen = true; prior.score = Math.max(prior.score, fromTest); if (fromTest > 0) prior.scored = true; }
       function rowScore(r) { var n = parseFloat(String(r.r || "").trim()), w = parseFloat(String(r.w || "").trim()) || 0;
@@ -2906,10 +2916,13 @@
         if (lf) { it.above = lf.above; it.below = lf.below; }
         return it; });
     }
-    function lastTime(history, name, before) {
+    // R11-43 (28 Dec 2026): alias, the name the pages before round 10 gave the same plan line (oldName), so a line Tom
+    // re-sends keeps its "Last time", PRs and First time though its name is tidier now.
+    function sameOr(a, name, alias) { return sameEx(a, name) || (!!alias && alias !== name && sameEx(a, alias)); }
+    function lastTime(history, name, before, alias) {
       var msgs = (history || []).filter(function (m) { return m && m.from === "client" && (!before || m.at < before); });
       for (var k = msgs.length - 1; k >= 0; k--) {
-        var hit = reportItems(msgs[k].text).filter(function (x) { return x.did && x.did !== "not done" && x.did !== "done" && sameEx(x.name, name); })[0];
+        var hit = reportItems(msgs[k].text).filter(function (x) { return x.did && x.did !== "not done" && x.did !== "done" && sameOr(x.name, name, alias); })[0];
         if (hit) return hit;
       }
       return null;
@@ -2917,11 +2930,11 @@
     // PRs (24 Dec 2026). A set's score: estimated one-rep max (Epley, in lb) when it has a weight, otherwise its reps or
     // seconds. best() is the top score for this exercise in earlier workout reports; seen = it was done before at all.
     function setScore(w, r, timed) { if (!(r > 0)) return 0; if (timed) return r; return w > 0 ? w * (1 + r / 30) : r; }
-    function best(history, name, timed) {
+    function best(history, name, timed, alias) {
       var out = { seen: false, score: 0 };
       (history || []).filter(function (m) { return m && m.from === "client"; }).forEach(function (m) {
         reportItems(m.text).forEach(function (x) {
-          if (!x.did || x.did === "not done" || !sameEx(x.name, name)) return;
+          if (!x.did || x.did === "not done" || !sameOr(x.name, name, alias)) return;
           out.seen = true;
           var sets = setList(x.did), kg = /\bkg\b/.test(String(x.did).split(" · RIR")[0]);
           // R11-15 (28 Dec 2026): minutes, a distance, calories or rounds are never reps to beat (as bests() reads them).
@@ -2938,8 +2951,9 @@
     function plainKey(n) { return exKey(n).replace(/\b(barbell|strict|standard|regular|bodyweight|full)\b/g, " ").replace(/\s+/g, " ").trim(); }
     function assessedBest(result, name, timed) {
       if (timed || !result || !result.stats) return null;
-      var key = plainKey(name), hit = null;
-      result.stats.forEach(function (st) { (st.parts || []).forEach(function (p) { if (!hit && plainKey(p.name) === key) hit = p; }); });
+      // R11-19 (28 Dec 2026): or the same one name (canon, as sameEx), so "Bench press 4x6-8 at 135 lb" is the assessed bench.
+      var key = plainKey(name), ck = canon(String(name || "").replace(/^[A-H]\d\s+/, "")).key, hit = null;
+      result.stats.forEach(function (st) { (st.parts || []).forEach(function (p) { if (!hit && (plainKey(p.name) === key || canon(p.name).key === ck)) hit = p; }); });
       if (!hit) return null;
       var m = String(hit.measured || ""), lift = /^(\d+(?:\.\d+)?)\s*(lb|kg)\s*×\s*(\d+)/.exec(m);
       if (lift) return setScore(parseFloat(lift[1]) * (lift[2] === "kg" ? 2.2046 : 1), parseInt(lift[3], 10), false);
