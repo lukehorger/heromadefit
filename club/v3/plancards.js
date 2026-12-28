@@ -1903,7 +1903,7 @@
       gl.forEach(function (l, j) { if (!lay0.kind[j] && !(restLine(l))) ex.push(j); });  // notes aren't exercises (F3)
       for (var q = 0; q < ex.length; q++) {
         var ticked = false; try { ticked = localStorage.getItem(k + ex[q]) === "1"; } catch (e) {}
-        if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: exName(gl[ex[q]]) };
+        if (!ticked) return { key: k, i: ex[q], n: q + 1, of: ex.length, name: tidyName(exName(gl[ex[q]])) };  // R17-10: the card's name
       }
       return null;
     }
