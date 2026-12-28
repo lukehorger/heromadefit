@@ -1257,6 +1257,7 @@
       doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags,  // + the AMRAP rule (D25)
       wtOf: wtOf,  // R11 (28 Dec 2026): the line's own weight, for draftweek.js
       emptyReport: emptyReport,  // R12-21: weekview.js's workouts
+      tidyName: tidyName,  // R12-10, R12-20: Draft next week's names, as the report names them
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
       dayPlanned: dayPlanned, restLine: restLine,
       // R9 (27 Dec 2026, for Draft next week): an AMRAP circuit's rounds, so "20 lb × 6" on one is judged as rounds.
@@ -1636,9 +1637,10 @@
     // of 8 reps", "Dumbbell pullover 3 sets of 15 with a 20kg dumbbell"). A tail is cut only when nothing but numbers and those
     // words is in it ("Incline dumbbell at 30 degrees", "… practice 4 sets of 15 second tuck L sits" stay). Its canon (stripRx)
     // is the same as the longer name's, so history and Progress still match.
-    var TIDY_TAIL = /^(?:for|of|with|using|a|an|the|reps?|sets?|rounds?|secs?|seconds?|mins?|minutes?|x|each|per|side|sides|leg|legs|arm|arms|hand|hands|in|at|kgs?|kilos?|lb[sa]?|pounds?|kbs?|kettlebells?|dumbbells?|dbs?|barbells?|plates?|bag|sandbag|bells?|slow|easy|pace|amrap|max|till|til|until|to|complete|failure|fail|and|then|more|total|weight|as|your|each|bodyweight)$/i;
+    var TIDY_TAIL = /^(?:for|of|with|using|a|an|the|reps?|sets?|rounds?|secs?|seconds?|mins?|minutes?|x|each|per|side|sides|leg|legs|arm|arms|hand|hands|in|on|at|kgs?|kilos?|lb[sa]?|pounds?|kbs?|kettlebells?|dumbbells?|dbs?|barbells?|plates?|bag|sandbag|bells?|slow|easy|pace|amrap|max|till|til|until|to|complete|failure|fail|and|then|more|total|weight|as|your|each|bodyweight)$/i;
     function tidyName(nm) {
       var s = String(nm || ""), prev, n = 0;
+      if (/^\s*(?:AMRAP|EMOM|circuit|tabata|finisher)\b[^:]*$/i.test(s)) return s;  // a block's heading keeps its time ("AMRAP 12 min")
       // A circuit, EMOM, AMRAP, rounds or "Repeat N times" heading: its movements without their counts (canon keys it by them).
       if (/^[^:]*\b(?:AMRAP|EMOM|circuit|\d+\s+rounds?|(?:repeat|do\s+(?:this|it|that|these))\s+\d+\s*(?:times|x))\b[^:]*:\s*\S/i.test(s))
         return noCounts(s).replace(/\s+(?:with|using)\s+(?:an?\s+|the\s+)?\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\b(?:\s+(?:kettlebells?|kbs?|dumbbells?|dbs?|barbells?|bells?|bags?|sandbags?|plates?|vests?|balls?))?/gi, "");  // "with a 24 kg kettlebell"
