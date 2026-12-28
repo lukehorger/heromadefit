@@ -191,6 +191,15 @@
   }
   // R10-31: a weight or a weighted implement named on Tom's line.
   var LOADED = /\b(?:barbells?|dumbbells?|dbs?|bb|kettlebells?|kbs?|sandbags?|weighted|weight\s+vest|plates?|ez[\s-]?bar|trap[\s-]?bar|hex[\s-]?bar|landmine)\b|\d\s*(?:kg|kgs|kilos?|lbs?|lba|pounds?)\b/i;
+  // R11-37 (28 Dec 2026): the sets judged, as "40 lb × 15; 34 lb × 20" when their weights differ (perSet's [{w, unit, r}]),
+  // else null. The 'last:' note said "15, 20 at 34 lb": every set at the last group's weight.
+  function byWeight(list) {
+    if (!list || list.length < 2) return null;
+    var gs = [];
+    list.forEach(function (x) { var k = x.w ? fmt(x.w, x.unit || "lb") : "", lg = gs[gs.length - 1]; if (lg && lg.k === k) lg.r.push(x.r); else gs.push({ k: k, r: [x.r] }); });
+    if (!gs.some(function (gr) { return gr.k !== gs[0].k; })) return null;
+    return gs.map(function (gr) { return (gr.k ? gr.k + " × " : "") + gr.r.join(", "); }).join("; ");
+  }
   function round(w, unit) { var step = unit === "kg" ? 2.5 : 5; return Math.max(step, Math.round(w / step) * step); }
   function fmt(w, unit) { return (Math.round(w * 10) / 10) + " " + unit; }
   // Which day a plan line or a report belongs to (27 Dec 2026, F30): day headings as the client page reads them
@@ -317,7 +326,7 @@
       newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
       if (!hit) { var nm = short(bare.replace(NUMBERING, "").replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0].trim().slice(0, 40)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return line; }
       older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text)); if (x) { prev = x; return true; } return false; });
-      var x = hit.it, s = sets(x.did), ex = heads[k] ? short(bare.replace(NUMBERING, "").replace(/\s*:\s*$/, "")) : short(x.name);
+      var x = hit.it, s = sets(x.did), sw = perSet(x.did), ex = heads[k] ? short(bare.replace(NUMBERING, "").replace(/\s*:\s*$/, "")) : short(x.name);
       if (!s) { changes.push({ kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" }); return line; }
       // R9-9: a distance (or anything else the client's card logs with no rep target) isn't reps to add to or weight to raise.
       if (pl && !x.pain && !(fl && fl.how === "all") && noTarget(bare, pl)) {
@@ -351,6 +360,7 @@
         var plan = ps.slice(0, nPlan);
         if (!plan.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return line; }
         s = { w: plan[0].w, unit: plan[0].unit || s.unit, reps: plan.map(function (r) { return r.r; }), rir: s.rir.slice(0, nPlan) };
+        sw = plan;
         pl = { sets: nPlan, lo: pl.lo, hi: pl.hi };
       }
       // R10-4: a back-off (or other extra) set after the planned ones: the planned sets judged and weighed on their own, the
@@ -360,6 +370,7 @@
         var xs = perSet(x.did) || [], xp = xs.slice(0, pl.sets), xr = xs.slice(pl.sets);
         if (xp.length && xr.length) {
           s = { w: xp[0].w, unit: xp[0].unit || s.unit, reps: xp.map(function (r) { return r.r; }), rir: s.rir.slice(0, pl.sets) };
+          sw = xp;
           xTxt = "; " + (xr.length === 1 ? "extra set " : "extra sets ") + xr.map(function (r) { return r.r; }).join(", ") + (xr[0].w ? " at " + fmt(xr[0].w, xr[0].unit) : "");
         }
       }
@@ -367,7 +378,8 @@
       // with the weight box empty, isn't bodyweight (the report leaves an empty box unlabelled, R9-38): the weight stays or
       // goes up, never "one more rep each set".
       var kit = !s.w && LOADED.test(bare);
-      var did = s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : kit ? " reps (no weight logged)" : " reps") + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
+      var grp = sw && sw.length === s.reps.length ? byWeight(sw) : null;  // R11-37
+      var did = (grp || s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : kit ? " reps (no weight logged)" : " reps")) + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
       var all = s.reps.length >= pl.sets && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; });
       var top = all && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.hi; });
       var avg = s.rir.length ? s.rir.reduce(function (a, b) { return a + b; }, 0) / s.rir.length : null;
