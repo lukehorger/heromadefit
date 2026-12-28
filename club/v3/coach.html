@@ -1090,12 +1090,19 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // D2 (27 Dec 2026): a question doesn't drop off his list once he has opened it. The client's messages (not workout
   // reports or the automatic call notes) newer than his last message and his last Handled are waiting for his reply,
   // until he replies or taps ✓ Handled. One that names pain goes with the pain rows at the top of Needs a look.
+  // R4-X5 (27 Dec 2026): a plan he sent or fixed after a question (training or nutrition) answers it too, so an old
+  // question he handled by sending the plan stops nagging him. One that names pain still waits for a reply or Handled.
   var PAIN_WORDS = /\b(?:pain|painful|hurts?|hurting|injur\w*|aches?|aching|sore|tweaked|strained|sprained|swollen|swelling|twinge|numb(?:ness)?|dizzy)\b/i;
   function awaiting(it) {
-    var lastCoach = "";
+    var lastCoach = "", lastPlan = "";
     it.messages.forEach(function (m) { if (m.from === "coach" && String(m.at || "") > lastCoach) lastCoach = String(m.at || ""); });
+    [it.sent, it.training].forEach(function (p) {
+      if (p && typeof p === "object") [p.sent_at, p.fixed_at].forEach(function (t) { if (t && String(t) > lastPlan) lastPlan = String(t); });
+    });
     var mine = it.messages.filter(function (m) {
-      return m.from === "client" && !isReport(m) && !/^📅/.test(m.text || "") && String(m.at || "") > lastCoach && (!it.handled_at || String(m.at || "") > it.handled_at);
+      var at = String(m.at || "");
+      return m.from === "client" && !isReport(m) && !/^📅/.test(m.text || "") && at > lastCoach && (!it.handled_at || at > it.handled_at) &&
+        (at > lastPlan || PAIN_WORDS.test(m.text || ""));
     });
     if (!mine.length) return null;
     var last = mine[mine.length - 1], pained = mine.filter(function (m) { return PAIN_WORDS.test(m.text || ""); }).pop();
