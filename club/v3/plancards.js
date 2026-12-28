@@ -2375,10 +2375,11 @@
         if (opts.redraw) opts.redraw();
       }
       var refs = [];
-      function hints() { refs.forEach(function (x, j) { x.w.placeholder = weightAbove(j) || "–"; x.r.placeholder = repsShown(j) || "–";
+      function hints() { refs.forEach(function (x, j) { if (!rows[j]) return; x.w.placeholder = weightAbove(j) || "–"; x.r.placeholder = repsShown(j) || "–";
         if (x.s && x.s.classList.contains("st-rir")) { x.s.options[0].text = above(j, "rir") || "–"; x.s.value = rows[j].rir || ""; x.s.classList.toggle("ph", !rows[j].rir); } }); }
       function draw() {
         var u = unit();
+        refs.length = 0;  // R15-9 (28 Dec 2026): "− Remove set" leaves a row fewer; a stale ref past it made hints() throw on every tick
         grid.replaceChildren.apply(grid, [h("div", { class: "hd", text: "SET" }),
           h("div", { class: "hd" }, [h("button", { type: "button", "aria-label": "Switch pounds and kilograms", text: u.toUpperCase() + " ⇄", onclick: function () { setUnit(u === "lb" ? "kg" : "lb"); } })]),
           h("div", { class: "hd", text: sides ? secs + "/SIDE" : secs }),
