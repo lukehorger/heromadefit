@@ -2962,7 +2962,9 @@
           if (rs.length) { parts = parts.filter(function (x) { return !ssRestOnly(x); }); rs.forEach(function (x) { cur.rest = Math.max(cur.rest, restOf(x)); }); }
           // R4-11: whenever one part is left, with or without a rest clause ("Lastly, superset curls 3x12 with pushdowns
           // 3x15" was one card that pulled in the next plan line as its partner).
-          if (parts.length === 1) parts = ssWith(parts[0]);
+          // R6-1 (27 Dec 2026): and while the group has room, every part ("Tri-set: push ups 3x15 with curls 3x12 and dips
+          // 3x10", "…, curls 3x12 and dips 3x10"), so a tri-set written whole on its line doesn't pull in the next line.
+          for (var k = 0; k < parts.length && parts.length < size; ) { var two = ssWith(parts[k]); if (two.length === 2) parts.splice(k, 1, two[0], two[1]); else k++; }
           // R5-18 (27 Dec 2026): a tri-set or giant set split on its line ("Tri-set: push ups 3x15 with curls 3x12") keeps
           // its group open for the members still to come on the next lines.
           if (parts.length >= 2) { parts.forEach(add); left = Math.max(0, size - parts.length); if (!left) cur = null; return; }
@@ -2973,6 +2975,11 @@
         if (a) {
           if (!cur || !cur.letter || cur.id !== a[1]) { cur = { id: a[1], size: 0, rest: 0, letter: true }; next = Math.max(next, "ABCDEFGH".indexOf(a[1]) + 1); }
           left = 0; out.push(a[3]); src.push(ri); cur.size++; cur.rest = Math.max(cur.rest, restOf(a[3])); info.push({ g: cur, pos: cur.size }); return;
+        }
+        // R6-1: a rest line ("Rest 2 minutes", "Rest 90 seconds between rounds") is never a member of the group still open:
+        // it ends the group (its rest is the group's) and stays a rest line.
+        if (left > 0 && cur && (ssRestOnly(l) || (/^\s*(?:then\s+)?(?:rest|take)\b/i.test(l) && restOf(l) > 0 && !planOf(l).sets))) {
+          cur.rest = Math.max(cur.rest, restOf(l)); left = 0; cur = null; out.push(l); src.push(ri); info.push(null); return;
         }
         if (left > 0 && cur) { add(l); if (!--left) cur = null; return; }
         if (cur && cur.letter) cur = null;
