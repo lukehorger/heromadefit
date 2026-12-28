@@ -904,10 +904,20 @@
   // reminder treats as a training day can always be reported. The unnamed "Before the week" box of notes never does.
   // nEx: the day's exercise cards; day: its name ("" for none); sub: the rest of its heading. weekview.js counts planned
   // days by it (R4-X4).
+  // R5-2, R5-17 (27 Dec 2026): a named day with no heading of its own whose one or two lines all start with a rest word
+  // ("Sunday" + "Rest", "Active recovery", "Off - rest and recover", "Rest or a 20 min walk", "No training today. Rest
+  // up") is a rest day too: the reminder job's rule (remind.py is_rest and its _REST, word for word), so the page and the
+  // reminder agree. planDays marks such a day's lines (restDay); layout() then draws them as notes, not exercise cards,
+  // and daySends (rest) gives it no check-in or Send, so Tom's week view (dayPlanned) never counts it as missed.
   var REST_HEAD = /\b(?:rest|off|recovery|recover)\b/i;
-  function daySends(nEx, day, sub) {
+  var REST_LINE = /^(?:(?:full\s+|complete\s+|total\s+)?(?:rest|off|day\s+off|recovery|active\s+recovery|recover)|no\s+(?:training|workouts?|lifting|gym))\b/i;
+  function restOnly(lines) {
+    var ls = (lines || []).map(function (l) { return String(l || "").trim(); }).filter(Boolean);
+    return ls.length >= 1 && ls.length <= 2 && ls.every(function (l) { return REST_LINE.test(l); });
+  }
+  function daySends(nEx, day, sub, rest) {
     if (nEx > 0) return true;
-    return !!day && !REST_HEAD.test(String(day || "") + " " + String(sub || ""));
+    return !!day && !rest && !REST_HEAD.test(String(day || "") + " " + String(sub || ""));
   }
   function customLabel(l) { return CUSTOM_RX.test(String(l || "")) ? String(l) : "\u26A0\uFE0F CUSTOM WORKOUT · not part of " + CO.poss(CO.title) + " plan"; }
   var DAY_OPEN_KEY = "hmf-day-open", dayOpenMem = null;
@@ -1004,7 +1014,7 @@
       doneAt: doneAt, sameEx: sameEx, exName: exName, amrapOf: amrapOf, planOf: planOf, liveFlags: liveFlags,  // + the AMRAP rule (D25)
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
       dayPlanned: dayPlanned });
-    function dayPlanned(d) { var gp = layout(d.lines || []); return daySends(gp.lines.filter(function (_, j) { return !gp.kind[j]; }).length, d.dow >= 0 || d.num ? d.name : "", d.sub || ""); }
+    function dayPlanned(d) { var gp = layout(d.lines || []); return daySends(gp.lines.filter(function (_, j) { return !gp.kind[j]; }).length, d.dow >= 0 || d.num ? d.name : "", d.sub || "", !!(d.lines && d.lines.restDay)); }
     function training(title, p, preview) {
       if (!p || !p.text) return [];
       var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : weekLogKey(p.sent_at || ""), prevKey = preview ? null : prevWeekKey(p.sent_at || "");
@@ -1237,6 +1247,8 @@
         if (brk && brk[li]) cur.lines.brk[cur.lines.length] = 1;  // R1-1: the day keeps its own blank-line marks
         cur.lines.push(l);
       });
+      // R5-2, R5-17: a named day with only one or two rest lines (restOnly, the reminder's rule); the mark rides unseen.
+      out.forEach(function (d) { if ((d.dow >= 0 || d.num > 0) && !d.sub && typeof restOnly === "function" && restOnly(d.lines)) Object.defineProperty(d.lines, "restDay", { value: true, configurable: true }); });
       return out.filter(function (d) { return d.dow >= 0 || d.num > 0; }).length >= 2 ? out : [];  // D4: "Day 1", "Day 2" count
     }
     // "Next go into decline push ups, elevate…" → bold "Decline push ups", then the rest; numbers in gold.
@@ -1439,7 +1451,7 @@
       var list = h("ol", { class: "tp-list" }, items);
       // R3-1, R4-2: daySends() decides (exercise cards, or a named day whose heading has no rest word);
       // otherwise just the notes.
-      if (!fb || !daySends(nEx, day, lo && lo.sub)) return [count, list];
+      if (!fb || !daySends(nEx, day, lo && lo.sub, !!(raw && raw.restDay))) return [count, list];
       fin = finish(fb, key, names, done, day);
       return [checkIn(fb, key), count, list, fin];
     }
@@ -3102,6 +3114,8 @@
       // a line drawn as Tom wrote it (not a part split off a superset line).
       var rb = (raw && raw.brk) || {}, src = gp.src || [];
       function brk(j) { return !!rb[src[j]] && lines[j] === raw[src[j]]; }
+      // R5-17: a rest day's lines (planDays' restDay mark) are notes, never exercise cards.
+      if (raw && raw.restDay) { kind = kind.map(function (k) { return k || "note"; }); info = info.map(function () { return undefined; }); }
       if (!notes && !blocks && !links) return { lines: lines, info: info, kind: kind, wt: wt, head: head };
       var steps = false;
       lines.forEach(function (l, i) {
@@ -3110,7 +3124,7 @@
         if (!notes) return;
         if (steps && !brk(i) && !/\d/.test(l) && !knownEx(l) && !(typeof ivOf === "function" && ivOf(l))) { kind[i] = "note"; return; }  // the steps under "The 8 steps of pull ups are"
         steps = false;
-        kind[i] = noteKind(l, i === 0);
+        kind[i] = noteKind(l, i === 0) || (raw.restDay ? "note" : "");  // R5-17
         if (kind[i] === "head" && /\b(?:steps?|cues?|points?|tips?)\b/i.test(l) && !/\d+\s+(?:rounds?|sets?)/i.test(l)) steps = true;
       });
       if (blocks) {
