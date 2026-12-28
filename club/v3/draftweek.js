@@ -554,6 +554,7 @@
       // R14-3: by place with the ticked sets that have no rep count ("✓") still in, then those left out.
       if (sw) {
         sw.forEach(function (r, i) { r.rir = i < s.rir.length ? s.rir[i] : null; });
+        var swT = sw;  // R15-20: with the ticked sets in their places, for the AMRAP split below
         sw = sw.filter(function (r) { return !r.tick; });
         if (s.rir.length && sw.length === s.reps.length) s = Object.assign({}, s, { rir: sw.map(function (r) { return r.rir; }) });
       }
@@ -562,7 +563,7 @@
       // rangeFlags), and every slice after this (an AMRAP or back-off set, last time) is of the sets that are left. "45 lb × 5;
       // 55 lb × 3; 75 lb × 5, 5, 5, 5, 5" was judged as "5, 3, 5, 5, 5". The weight is the heaviest set's (R13-19: "45; 55; 65 lb
       // × 2; 75 lb × 5, 5, 5, 5" said "stay at 65 lb"). A stored "Below plan" from a page before the fix is read again.
-      var wn = pl && !(fl && fl.how === "all") ? warmDecl(bare) : 0, warmed = false;
+      var wn = pl && !(fl && fl.how === "all") ? warmDecl(bare) : 0, warmed = false, tickedPlan = 0;
       var rp0 = wn ? rdPlan(bare) : null, own = wn ? (rp0 && rp0.rows > 0 ? rp0.rows : pl.sets + (pl.extra || 0) + (fl && fl.how === "extra" ? 1 : 0)) : 0;
       if (wn && sw) {
         var wc = warmCut(sw, fl && fl.how === "last" ? pl.sets - 1 : pl.sets, own, pl.lo, pl.hi);
@@ -575,6 +576,16 @@
       if (fl) {
         var ps = sw || [], pp = prev ? perSet(prev.did) : null;  // R13-12: the sets left after the warm-ups
         var nPlan = fl.how === "all" ? 0 : fl.how === "last" ? Math.max(0, fl.sets - 1) : fl.sets;
+        // R15-20 (28 Dec 2026): a set ticked with no reps ("45 lb × 20, ✓; 95 lb × 9") holds its place, so the planned and the
+        // all-out sets are split by position before the ticks go; the AMRAP set was read as the second planned set ("below plan
+        // (did 9, plan 20 reps)"). A planned set ticked with no reps is nothing to count: the weight stays (tickedPlan below).
+        if (fl.how !== "all" && !warmed && swT && swT.some(function (r) { return r.tick; })) {
+          var nP0 = nPlan;
+          tickedPlan = swT.slice(0, nP0).filter(function (r) { return r.tick; }).length;
+          ps = swT.slice(0, nP0).filter(function (r) { return !r.tick; });
+          nPlan = ps.length;
+          ps = ps.concat(swT.slice(nP0).filter(function (r) { return !r.tick; }));
+        }
         var mx = ps.slice(nPlan), pmx = pp ? pp.slice(nPlan) : [], sum = function (a) { return a.reduce(function (t, r) { return t + r.r; }, 0); };
         var tot = sum(mx), ptot = sum(pmx), mw = mx.length ? mx[0].w : 0, mu = mx.length ? mx[0].unit : "";
         // R9-21 (27 Dec 2026): an AMRAP circuit with a time cap is logged as rounds ("AMRAP 12 min: 5 pull ups" → "6 rounds",
@@ -647,6 +658,9 @@
         kind = "pain";
         say = s.w ? "go lighter (about " + fmt(round(s.w * 0.9, s.unit), s.unit) + ") and stop if it hurts; tell me how it feels" : kit ? "go lighter (about 10% less weight) and stop if it hurts; tell me how it feels" : "an easier version or fewer reps, and stop if it hurts; tell me how it feels";
         why = "pain flagged: " + x.pain;
+      } else if (tickedPlan) {  // R15-20
+        kind = "hold"; say = s.w ? "stay at " + atW + ", same reps" : kit ? "same weight, same reps" : "same again";
+        why = (tickedPlan === 1 ? "a planned set" : tickedPlan + " planned sets") + " ticked with no reps (nothing to count for it)";
       } else if (x.below || !all) {
         if (prevBelow) {
           kind = "down";
