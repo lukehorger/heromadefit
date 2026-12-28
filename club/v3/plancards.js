@@ -853,6 +853,12 @@
   }
   // The old guess may say m is an update: no "replaces", and sent before REPLACES_FROM (or a custom workout's).
   function guessable(m, k, t) { return !m.replaces && (t < REPLACES_FROM || /^custom\|/.test(k)); }
+  // R7-17 (27 Dec 2026): an update resends the same log, so it never has fewer exercises done than the report it replaces.
+  // A later report of the same day with fewer done is a second workout, not an update: the full first report (its pain,
+  // sets and flags) keeps counting on Tom's dashboard. (Exercise lines that aren't "| not done".)
+  function reportDone(m) {
+    return String(m.text || "").split("\n").filter(function (l) { return /^\d+\. /.test(l) && String(l.split(" | ")[1] || "").trim() !== "not done"; }).length;
+  }
   function replacedReports(msgs) {  // → the messages a later update replaces
     var by = {}, byId = {}, out = [];
     (msgs || []).forEach(function (m) { if (m && m.id && m.from === "client") byId[m.id] = m; });
@@ -866,7 +872,7 @@
       for (var i = 0; i + 1 < list.length; i++) {
         if (out.indexOf(list[i].m) !== -1) continue;
         for (var j = i + 1; j < list.length && list[j].t - list[i].t <= UPDATE_DAYS * 86400000; j++)
-          if (guessable(list[j].m, k, list[j].t) && sameWorkout(list[i].m, list[j].m)) { out.push(list[i].m); break; }
+          if (guessable(list[j].m, k, list[j].t) && sameWorkout(list[i].m, list[j].m) && reportDone(list[j].m) >= reportDone(list[i].m)) { out.push(list[i].m); break; }
       }
     });
     return out;
