@@ -270,7 +270,15 @@
     return m && (m[2] != null || l.length <= 12) ? dayOf(m[1]) : -1;
   }
   function reportDay(text) { var m = /^📋 WORKOUT REPORT[^\n]*?· ([A-Za-z]+)'s plan/.exec(text || ""); return m ? dayOf(m[1]) : -1; }
-  function short(n) { return String(n || "").replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").replace(/^./, function (c) { return c.toUpperCase(); }); }
+  // R12-20 (28 Dec 2026): a name as the report gives it (plancards.js tidyName: without Tom's sets and weights), cut at a word
+  // with "…" past 40 letters ("Crossbody suitcase Deadlift 2x20 each si" was cut mid-word).
+  function short(n) {
+    var s = String(n || "").trim(), r = reader(), tg = (/^[A-H]\d\s+/.exec(s) || [""])[0];
+    if (r && typeof r.tidyName === "function" && !/(?:…|\.\.\.)\s*$/.test(s)) { try { s = tg + (r.tidyName(r.exName(s.slice(tg.length))) || s.slice(tg.length)); } catch (e) {} }
+    s = s.replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "");
+    if (s.length > 40) s = s.slice(0, 41).replace(/\s+\S*$/, "").replace(/(?:[\s.,;:!\-–]+|\s+(?:a|an|the|of|on|in|to|with|and|or|at|your|for|from))+$/i, "") + "…";
+    return s.replace(/^./, function (c) { return c.toUpperCase(); });
+  }
   // R11-9 (28 Dec 2026): a warm-up, cool-down or cardio line is known by its name (the card's own: plancards.js exName,
   // through the read hook) or by a warm-up / cool-down word that starts the line, as the card judges a warm-up (R11-1);
   // never by words anywhere in the line. SKIP read the whole line, so Luke's real "Standing barbell overhead press, 2-3 warm
@@ -424,9 +432,20 @@
       // R10-16: an AMRAP heading the card logs as rounds is one all-out effort ("As many rounds as possible in 10 minutes:"
       // has no AMRAP word for the rule above).
       if (!fl && heads[k] && ON_FAILURE) fl = { how: "all", sets: 0 };
-      if (!pl && !fl) return line;
+      // R12-20 (28 Dec 2026): a line with no plan reading the draft can use ("Incline dumbbell at 30 degrees, 3 sets 10-15", a
+      // timed hold, a superset line with no sets) that the client did report gets a note, so it doesn't look skipped.
+      if (!pl && !fl) {
+        if (heading(line) < 0) {
+          var me0 = { bare: bare, own: own(bare) }, hit0 = null;
+          newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text), me0); if (x) { hit0 = x; return true; } return false; });
+          // (Not a block's rounds or a tick alone: "6 rounds" on an AMRAP block's first movement, "done" on the others; the
+          // heading's note says the block.)
+          if (hit0 && hit0.did && hit0.did !== "not done" && hit0.did !== "done" && !/\brounds?\b/.test(hit0.did)) changes.push({ kind: "none", ex: short(hit0.name), why: (skipLine(bare) ? "a warm-up, cool-down or cardio line, left as it is" : "no rep target the draft can read; left as it is") + " · last: " + hit0.did });
+        }
+        return line;
+      }
       // R11-9: a warm-up, cool-down or cardio line stays as Tom wrote it, and the notes say so (it was left out unseen).
-      if (skipLine(bare)) { changes.push({ kind: "none", ex: short(nameOf(bare).slice(0, 40)), why: "a warm-up, cool-down or cardio line, left as it is" }); return line; }
+      if (skipLine(bare)) { changes.push({ kind: "none", ex: short(nameOf(bare)), why: "a warm-up, cool-down or cardio line, left as it is" }); return line; }
       // R11-33 (28 Dec 2026): a one-line superset is two (or more) cards on the client's page, each with its own numbers and
       // report line ("Upright row 3x15-20 reps superset bicep curl 3x8-12": A1 and A2). Each movement is judged on its own
       // and gets its own suggestion, the first movement's first ("— this week: upright row: stay at 28 lb, same reps; bicep
@@ -460,7 +479,7 @@
       var plEnd = pl ? pl.end || 0 : 0;  // where Tom's planned numbers end (pl is narrowed to the planned sets below)
       var hit = null, prev = null;
       newest.some(function (m) { if (!fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { hit = { it: x, at: m.at }; return true; } return false; });
-      if (!hit) { var nm = short(bare.replace(NUMBERING, "").replace(LEAD, "").split(/[,(]|\.(?!\d)/)[0].trim().slice(0, 40)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return null; }
+      if (!hit) { var nm = short(nameOf(bare)); changes.push({ kind: "none", ex: nm, why: "not in their reports since this plan, left as it is" }); return null; }
       older.some(function (m) { if (m.at >= hit.at || !fromDay(m)) return false; var x = pick(k, items(m.text), me, sibs); if (x) { prev = x; return true; } return false; });
       var x = hit.it, s = sets(x.did), sw = perSet(x.did), ex = heads[k] ? short(bare.replace(NUMBERING, "").replace(/\s*:\s*$/, "")) : short(x.name);
       if (!s) { changes.push({ kind: "none", ex: ex, why: x.did === "not done" ? "not done last time, left as it is" : "nothing to count, left as it is" }); return null; }
