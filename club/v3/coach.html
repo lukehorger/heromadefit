@@ -1680,6 +1680,22 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }).catch(function () { dv.removing = ""; dv.err = "That didn't remove it. Check your connection and try again."; renderReal(); });
   }
 
+  // C2 (27 Dec 2026): the Mac's badge says what it checked (the AI draft); once a plan has gone, a calm line says who
+  // checked it. What's in the box is checked live (realDetail's live), and the tick (ackBox) is asked for whenever it's
+  // needed. R7 follow-up (27 Dec 2026): the Mac sends a check for every client with allergies or restrictions, an AI draft
+  // or not, so the line says their typing is checked whenever there is a list to check against, and only then.
+  function nutritionCheck(it, a) {
+    var c = it.card, terms = allergyTerms(a), checkedOn = it.sent ? day(it.sent.fixed_at || it.sent.sent_at) : "";
+    var promise = terms.length ? " Their allergy or restriction list: " + terms.join(", ") + ". What you type below is checked for common foods on it. It's a word check and can miss one, so read the plan too." : "";  // R7-19
+    if (it.sent) return h("div", { class: "check" }, [h("b", { text: "SENT PLAN" }), "Sent plan, checked by you" + (checkedOn ? " on " + checkedOn : "") + "." + promise]);
+    if (!c.nutrition_draft) return h("div", { class: "check", text: "The AI draft isn't ready for this client yet. It's tried again automatically, usually within a few minutes; refresh to check. You can write the plan yourself." + promise });
+    if (a && a.flagged) return h("div", { class: "check bad" }, [h("b", { text: "ALLERGY CHECK: FIX BEFORE SENDING" }),
+      "The AI draft names " + (a.hits.length ? a.hits.join(", ") : "something") + ", which is on their allergy or restriction list. Edit the plan, then tick the box below." + (a.note ? " " + a.note : "")]);
+    if (a) return h("div", { class: "check good" }, [h("b", { text: "AI DRAFT CHECKED" }),
+      (a.checked.length ? "AI draft checked against: " + a.checked.join(", ") + "." : "The AI draft names nothing on their allergy or restriction list.") + (a.note ? " " + a.note : "") +
+        (terms.length ? " What you type is checked for common foods on their list as you type, but a word check can miss one." : "")]);  // R7-19: only with a list
+    return null;
+  }
   function realDetail(it) {
     var c = it.card, t = it.token, a = allergy(c), busy = r.busy[t];
     var sentPlan = it.sent && it.sent.plan, start = r.plans[t] != null ? r.plans[t] : sentPlan != null ? sentPlan : (c.nutrition_draft || "");
@@ -1697,17 +1713,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var sendBtn = h("button", { type: "button", class: "btn solid", text: busy === "send" ? "Sending…" : it.sent ? "Send as a new plan" : "Send to " + name(it), onclick: function () { send(it, "nutrition", "new"); } });
     var fixBtn = it.sent ? h("button", { type: "button", class: "btn", text: busy === "fix" ? "Sending…" : "Fix the current plan instead", onclick: function () { send(it, "nutrition", "fix"); } }) : null;
 
-    // C2 (27 Dec 2026): the Mac's badge says what it checked (the AI draft); once a plan has gone, a calm line says who
-    // checked it. What's in the box is checked live (live), and the tick (ackBox) is asked for whenever it's needed.
-    var check = null, terms = allergyTerms(a), checkedOn = it.sent ? day(it.sent.fixed_at || it.sent.sent_at) : "";
-    if (it.sent) check = h("div", { class: "check" }, [h("b", { text: "SENT PLAN" }), "Sent plan, checked by you" + (checkedOn ? " on " + checkedOn : "") + "." +
-      (terms.length ? " Their allergy or restriction list: " + terms.join(", ") + ". What you type below is checked for common foods on it. It's a word check and can miss one, so read the plan too." : "")]);  // R7-19
-    else if (!c.nutrition_draft) check = h("div", { class: "check", text: "The AI draft isn't ready for this client yet. It's tried again automatically, usually within a few minutes; refresh to check. You can write the plan yourself." });
-    else if (a && a.flagged) check = h("div", { class: "check bad" }, [h("b", { text: "ALLERGY CHECK: FIX BEFORE SENDING" }),
-      "The AI draft names " + (a.hits.length ? a.hits.join(", ") : "something") + ", which is on their allergy or restriction list. Edit the plan, then tick the box below." + (a.note ? " " + a.note : "")]);
-    else if (a) check = h("div", { class: "check good" }, [h("b", { text: "AI DRAFT CHECKED" }),
-      (a.checked.length ? "AI draft checked against: " + a.checked.join(", ") + "." : "The AI draft names nothing on their allergy or restriction list.") + (a.note ? " " + a.note : "") +
-        " What you type is checked for common foods on their list as you type, but a word check can miss one."]);  // R7-19
+    var check = nutritionCheck(it, a);  // C2; R7 follow-up: its own function (tools/tests/test-r7-nodraft-check.js)
     var live = h("div"), ackBox = h("div");
     function gates(keepAck) {
       var need = ackNeed(it, boxText());
