@@ -2028,7 +2028,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     function editRow(x, sure) {
       if (!sure && hasDraft(it, kind) && boxText() !== String(x.plan || "").trim()) { st.editAsk = x.id; renderReal(); return; }  // his unsent text first
       delete st.editAsk; delete st.said; delete st.err; delete st.kept;
-      edit(it, kind, String(x.plan || "")); st.editing = x.id; st.open = true;
+      edit(it, kind, String(x.plan || "")); st.editing = x.id; delete st.other; st.open = true;
       var due = new Date(x.due_at); st.at = !isNaN(due) && due.getTime() > Date.now() + 120000 ? localInput(due) : undefined;
       renderReal(); toBox();
     }
@@ -2054,7 +2054,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           held ? h("span", { class: "note", style: "display:block", text: /^allergy:/.test(String(x.held_why || "")) ?
             "It names " + String(x.held_why).replace(/^allergy:\s*/, "") + ", on " + name(it) + "'s allergy or restriction list, and was scheduled before the food check covered it, so it didn't go out. Check it, then edit it to send or schedule it again, or cancel it." :
             name(it) + "'s plan changed after you scheduled this, so it didn't replace it. Edit it to send or schedule it again, or cancel it." }) : null,
-          st.editing === x.id ? h("span", { class: "note", style: "display:block;color:var(--gold)", text: "It's in the box above for editing. Schedule this plan below replaces this one; until then it " + (held ? "stays held." : "still goes out as it was.") }) : null,
+          st.editing === x.id ? h("span", { class: "note", style: "display:block;color:var(--gold)", text: (st.other === x.id ? "Edited on another device. Schedule this plan below replaces it with the text in your box"  // R14-15: its text isn't in the box
+            : "It's in the box above for editing. Schedule this plan below replaces this one") + "; until then it " + (held ? "stays held." : "still goes out as it was.") }) : null,
           open ? h("div", { class: "note", style: "white-space:pre-line;margin-top:6px", text: String(x.plan || "") }) : h("span", { class: "note", text: (lines[0] || "").slice(0, 80) + (lines.length > 1 ? " (+" + plural(lines.length - 1, "more line") + ")" : "") })]),
         h("div", { style: "display:flex;flex-direction:column;gap:6px" }, [
           lines.length > 1 ? h("button", { type: "button", class: "btn", style: small, text: open ? "Hide" : "Show all", "aria-expanded": open ? "true" : "false", onclick: function () { st.show[x.id] = !open; renderReal(); } }) : null,
@@ -2113,6 +2114,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             // so Schedule again replaces it (dropping the edit queued a second plan). None ("" or an older script): stop.
             if (reply && reply.gone) { if (reply.edited) st.editing = String(reply.edited); else delete st.editing; }
             st.err = reply && reply.error && reply.error !== "not allowed" ? reply.error : why(reply, "That didn't schedule. Please try again.");
+            // R14-15 (28 Dec 2026): the page is now editing that edit (the script's words, kept for older pages, say "edit or
+            // cancel that one"), so say what Schedule does now. Not in the list it sent: the script's words, as before.
+            delete st.other;
+            if (reply && reply.gone && st.editing && waitingFor(it, kind).some(function (x) { return x.id === st.editing; })) {
+              st.other = st.editing;
+              st.err = "That plan was edited on another device, and that edit is still waiting (in the list). Schedule this plan again to replace that edit with the text in your box, or read it in the list first.";
+            }
             if (reply && reply.allergy) load(true);  // R8-34: as Send
           }
           renderReal();
