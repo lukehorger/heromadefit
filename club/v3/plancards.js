@@ -393,7 +393,8 @@
   // different weights the line names), at (where it is)} or null. "no more than 25kg", "up to 20kg" are caps, not loads;
   // a plate under the heels isn't either ("place a 45lb plate under your heels" still counts as a weight named, so a
   // line with it and a 16kg bell has 2 and gets no hint, only the chip).
-  var WT_RE = /(@\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?))?\s*(kgs?|kilos?|kilograms?|lbs?|pounds?)?\b/gi;
+  // R8-35 (27 Dec 2026): "lba" too, "lbs" with the a key for the s beside it (Luke's real Tuesday: "1xAMRAP with 95lba").
+  var WT_RE = /(@\s*)?(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+(?:\.\d+)?))?\s*(kgs?|kilos?|kilograms?|lb[sa]?|pounds?)?\b/gi;
   function wtOf(line) {
     if (!ON_WEIGHT) return null;
     // D6 (27 Dec 2026): a change from last time isn't the load either: "add 5 lb next week", "drop 10 lb if form breaks",
@@ -1638,7 +1639,17 @@
         var sd = /(\w+\s+)?\b(?:(?:each|per|every|either)\s+(?:side|arm|leg)\b|both\s+sides\b)/ig;
         while ((m = sd.exec(s))) if (m.index >= at && !/[,.;]/.test(s.slice(at, m.index)) && !/^(?:from|onto|into|in|with)\s/i.test(m[1] || "")) { sides = true; break; }
       }
-      return { rows: Math.max(1, Math.min(10, sets || 1)), sets: own, plan: reps, planSets: reps ? sets : 0, kind: timed ? "sec" : "", sides: sides, end: reps ? end : 0 };
+      // R8-35 (27 Dec 2026): an extra AMRAP, max or to-failure set after Tom's planned sets is a row of its own: Luke's real
+      // "Barbell back squat - 2x20 with barbell 1xAMRAP with 95lba" is 2 sets of 20, then 1 AMRAP set at 95 lb (3 rows; he
+      // had to add the third), as are "Goblet squat 2x20, then 1 set to failure" and "Bench 3x8 plus a max set". Only the
+      // planned sets are flagged above or below plan (planSets; amrapOf "extra"), and Tom's weight after the "2x20" goes on
+      // the extra rows (exerciseLog's twLate), as before.
+      var extra = 0;
+      if (own && reps && end > 0 && amrapOf(s, end) === "extra") {
+        var xm = /(?:\b(\d+)|\b(?:one|a|an))\s*(?:[x×]|(?:more\s+|extra\s+|max\s+)?sets?\b)/i.exec(s.slice(end));
+        extra = xm && xm[1] ? Math.min(5, +xm[1]) || 1 : 1;
+      }
+      return { rows: Math.max(1, Math.min(10, (sets || 1) + extra)), sets: own, plan: reps, planSets: reps ? sets : 0, kind: timed ? "sec" : "", sides: sides, end: reps ? end : 0 };
     }
     // more (27 Dec 2026): {iv (an EMOM's timer parts, F18), wt (a weight carried from a heading, F13), ivBtn (the ▶ Start
     // button maker)}.
@@ -1727,9 +1738,12 @@
         var u = unit();
         return tw.u === u ? String(tw.v) : u === "kg" ? String(Math.round(tw.v * 0.45359 * 2) / 2) : String(Math.round(tw.v * 2.20462));
       }
-      function weightAbove(j) { return above(j, "w") || tomWeight(j) || lastWeight(j); }
+      // R8-35 (27 Dec 2026): the extra AMRAP rows after Tom's planned sets (planOf counts them in pl.rows) show his weight
+      // for them ("1xAMRAP with 95lba"), not the planned sets' weight above, and no rep target: as many as they can.
+      var xFrom = pl.rows > (pl.planSets || 0) && pl.planSets > 0 && ex.amrap === "extra" ? pl.planSets : 99;
+      function weightAbove(j) { return (j >= xFrom && twLate && tomWeight(j)) || above(j, "w") || tomWeight(j) || lastWeight(j); }
       // Like Hevy (Luke, 22 Dec 2026): each set shows the set above (weight, reps, RIR) and ticking takes it as is.
-      function repsShown(j) { return above(j, "r") || repsHint; }
+      function repsShown(j) { return j >= xFrom ? "" : above(j, "r") || repsHint; }
       function repsFill(shown) { var m = /^(\d+)(?:\s*[-–]\s*\d+)?$/.exec(String(shown || "").trim()); return m ? m[1] : ""; }
       // R2-6: a countdown that ends after a redraw: fill in set j's seconds on the card on screen and tick it there. With no
       // such card on screen, the log kept on the phone takes the set and the page redraws.
