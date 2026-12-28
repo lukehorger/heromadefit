@@ -2197,7 +2197,14 @@
         saveFb(key, cur);
         if (more.changed) more.changed();  // R5-11: the day's "N of M done"
       }
-      function above(j, f) { for (var k = j - 1; k >= 0; k--) if (String(rows[k][f] || "").trim()) return String(rows[k][f]).trim(); return ""; }
+      // R11-17 (28 Dec 2026): each set row keeps the unit its weight was typed in (r.u); it is shown in the unit in use, so the
+      // LB ⇄ KG switch converts it and never relabels it (85 lb reached Tom as "85 kg"). Rows from before keep the unit in use.
+      function wShow(r, u) {
+        var t = String(r.w || "").trim(), v = parseFloat(t); u = u || unit();
+        if (!t || !r.u || r.u === u || !(v > 0)) return t;
+        return u === "kg" ? String(Math.round(v * 0.45359 * 2) / 2) : String(Math.round(v * 2.20462));
+      }
+      function above(j, f) { for (var k = j - 1; k >= 0; k--) if (String(rows[k][f] || "").trim()) return f === "w" ? wShow(rows[k]) : String(rows[k][f]).trim(); return ""; }
       // Release B (23 Dec 2026): set 1 (and any set with nothing above it) shows last session's weight for that set, in
       // the unit now in use; ticking takes it. Weight only: reps keep Tom's current target. Skipped after a pain flag.
       // R3-6 (27 Dec 2026): "last time" and the best so far leave out the reports this log has already produced (and,
@@ -2211,7 +2218,7 @@
       var fromTest = prior && opts.assessed ? assessedBest(opts.assessed(), name, timed) : null;
       if (fromTest !== null) { prior.seen = true; prior.score = Math.max(prior.score, fromTest); if (fromTest > 0) prior.scored = true; }
       function rowScore(r) { var n = parseFloat(String(r.r || "").trim()), w = parseFloat(String(r.w || "").trim()) || 0;
-        return setScore(unit() === "kg" ? w * 2.2046 : w, n, timed); }
+        return setScore((r.u || unit()) === "kg" ? w * 2.2046 : w, n, timed); }  // R11-17: in the row's own unit
       // The one set this session that earns a badge: the best done set if it beats every earlier report ("PR"), or the
       // first done set when this exercise was never logged before ("First time"). Saved on the exercise for the report.
       function prNow() {
@@ -2229,7 +2236,7 @@
         // R10-33 (27 Dec 2026): only across units. In the unit of the best so far, any higher score is a PR (350 → 355 lb, 170 →
         // 172.5 kg: R9-39's 1.5% margin hid them). In the other unit, the best's weight is converted and rounded as the grid
         // shows it (0.5 kg, 1 lb), and today's set must beat that (100 kg shown as 221 lb: none; 225 lb: a PR).
-        var bar = prior.score, uNow = unit();
+        var bar = prior.score, uNow = bi >= 0 && rows[bi].u ? rows[bi].u : unit();  // R11-17: the best set's own unit
         if (bi >= 0 && parseFloat(rows[bi].w) > 0 && !timed && prior.u && prior.u !== uNow && prior.w > 0) {
           var shown = uNow === "kg" ? Math.round(prior.w * 0.45359 * 2) / 2 * 2.2046 : Math.round(prior.w);
           bar = Math.max(bar, setScore(shown, prior.r, false));
@@ -2312,8 +2319,8 @@
             : h("div", { class: "hd" }, ["RIR", h("button", { type: "button", class: "st-q", "aria-label": "What is RIR?", text: "?", onclick: function () { help.hidden = !help.hidden; } })]),
           h("div", { class: "hd", text: "" })].concat([].concat.apply([], rows.map(function (r, j) {
           var w = h("input", { type: "text", inputmode: "decimal", "aria-label": "Set " + (j + 1) + " weight", placeholder: weightAbove(j) || "–", maxlength: "6",
-            oninput: function (e) { r.w = e.target.value; keep(); hints(); } });
-          w.value = r.w || "";
+            oninput: function (e) { r.w = e.target.value; if (String(r.w || "").trim()) r.u = unit(); else delete r.u; keep(); hints(); } });  // R11-17
+          w.value = wShow(r, u);
           var rp = h("input", { type: "text", inputmode: "numeric", "aria-label": "Set " + (j + 1) + " " + secs.toLowerCase(), placeholder: repsShown(j) || "–", maxlength: "5",
             oninput: function (e) { r.r = e.target.value; keep(); hints(); } });
           rp.value = r.r || "";
@@ -2339,7 +2346,7 @@
             pinScroll(sd);  // Luke, 26 Dec 2026: a set tick bounced him down the page; keep this exercise where it was on screen
             var was = prNow(); r.done = !r.done;
             if (r.done) {  // like Hevy: an empty box takes what it shows (the weight above, the planned reps)
-              if (!String(r.w || "").trim() && weightAbove(j)) r.w = weightAbove(j);
+              if (!String(r.w || "").trim() && weightAbove(j)) { r.w = weightAbove(j); r.u = unit(); }  // R11-17
               // A range ("3x8-12", Luke 27 Dec 2026): a quick tick logged ✓ with no count, so Tom saw ticks and Progress
               // charted the weight as reps. It now takes the bottom of the range, shown in the box to change.
               var rangeFill = !String(r.r || "").trim() ? repsFill(repsShown(j)) : "";
@@ -2599,6 +2606,8 @@
       function anyDone() { return names.some(function (n, i) { var e = (fb.ex || {})[i]; return !!n && (exDid(done[i], e) || !!(e && (clean(e.did, 300) || clean(e.pain, 300)))); }); }
       var btn = h("button", { type: "button", class: "btn solid fb-send", text: anyDone() ? (fb.sent_at || fb.queued ? againTxt : sendTxt) : emptyTxt, onclick: function () {
         if (!anyDone()) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "Tick each exercise you did (or log a set) first, then send."; return; }
+        // R11-17: a weight sent without its unit kept (typed before rows kept one) keeps the unit it was sent in from now on.
+        var nu = unit(); Object.keys(fb.ex || {}).forEach(function (k) { (fb.ex[k].sets || []).forEach(function (r) { if (r && String(r.w || "").trim() && !r.u) r.u = nu; }); });
         var text = reportText(fb, names, done, day);
         if (text.length > MAX_REPORT) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
         btn.disabled = true; btn.textContent = tk ? "Saving…" : "Sending…";
@@ -4315,24 +4324,25 @@
     // R10-23 (27 Dec 2026): one set of one rep is "1 rep". R10-40: side (each side) on a distance or minutes card says so
     // ("30, 30 m each side").
     function setsText(rows, kind, side) {
-      var u = unit(), last = "", list = (rows || []).map(function (r) {
-        var w = String(r.w || "").trim() || last; last = w;
-        return { w: w, r: String(r.r || "").trim(), rir: r.rir || "", done: !!r.done };
+      // R11-17 (28 Dec 2026): each weight in the unit it was typed in (r.u; rows from before: the unit in use).
+      var u = unit(), last = "", lastU = "", list = (rows || []).map(function (r) {
+        var w = String(r.w || "").trim(), wu = w ? r.u || u : lastU || u; if (!w) w = last; last = w; lastU = wu;
+        return { w: w, wu: wu, r: String(r.r || "").trim(), rir: r.rir || "", done: !!r.done };
       }).filter(function (r) { return r.r || r.done; });
       if (!list.length) return "";
-      var reps = list.map(function (r) { return r.r || "✓"; }), ws = list.map(function (r) { return r.w; });
-      var same = ws.every(function (w) { return w === ws[0]; }), out;
+      var reps = list.map(function (r) { return r.r || "✓"; }), ws = list.map(function (r) { return r.w; }), wk = list.map(function (r) { return r.w ? r.w + " " + r.wu : ""; });
+      var same = wk.every(function (w) { return w === wk[0]; }), out;
       var what = kind === "each" ? " sec each side" : kind === "sec" ? " sec" : kind === "side" ? " reps each side" : kind === "rounds" ? " rounds" : /^(?:min|m|km|mi|yd|cal)$/.test(kind || "") ? " " + kind : " reps";  // R9-20: cardio minutes, a distance or calories
       // R5-10 (27 Dec 2026): sets only ticked (a circuit with no rep count): "✓, ✓, ✓ done", never "✓, ✓, ✓ reps".
       if (same && !ws[0] && reps.every(function (r) { return r === "✓"; })) out = reps.join(", ") + " done";
       else if (same && !ws[0]) out = reps.join(", ") + (what === " reps" && reps.length === 1 && reps[0] === "1" ? " rep" : what);
-      else if (same) out = ws[0] + " " + u + " × " + reps.join(", ");
+      else if (same) out = ws[0] + " " + list[0].wu + " × " + reps.join(", ");
       else {
         var groups = [];
-        list.forEach(function (r) { var g = groups[groups.length - 1]; if (g && g.w === r.w) g.reps.push(r.r || "✓"); else groups.push({ w: r.w, reps: [r.r || "✓"] }); });
+        list.forEach(function (r) { var g = groups[groups.length - 1]; if (g && g.w === r.w && (!r.w || g.u === r.wu)) g.reps.push(r.r || "✓"); else groups.push({ w: r.w, u: r.wu, reps: [r.r || "✓"] }); });
         // R9-38 (27 Dec 2026): a set with no weight entered has no label ("20, 20; 95 lb × 9"): it wasn't "bodyweight" (Tom
         // wrote "with barbell"; the empty box only means nothing was typed). The report readers take such a group as no weight.
-        out = groups.map(function (g) { return (g.w ? g.w + " " + u + " × " : "") + g.reps.join(", "); }).join("; ");
+        out = groups.map(function (g) { return (g.w ? g.w + " " + g.u + " × " : "") + g.reps.join(", "); }).join("; ");
       }
       if (kind === "side" && ws.some(Boolean)) out += " each side";  // "20 lb × 15, 15 each side" (F19)
       if ((kind === "sec" || kind === "each") && ws.some(Boolean)) out += kind === "each" ? " sec each side" : " sec";  // D27: "20 lb × 30, 30 sec", a loaded hold, not reps
