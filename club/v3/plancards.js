@@ -1085,9 +1085,14 @@
   var NOTE_KNEE = new RegExp("^[\\s-]+" + NOTE_FILL + "cav(?:e|ed|es|ing)\\b", "i");
   var NOTE_BUT = /\b(?:but|until|till|then|except|still|though|although|at\s+first|after\s+that|later|now|not|sore|tight|tender|stiff|achy|off|weird|gave\s+out|grind\w*|unstable|cranky|bruis\w*|locked|wonky|funny|iffy|unsure)\b/i;
   var NOTE_NONE = /\b(?:(?:no|zero|without)\s+(?:\w+\s+)?(?:pain|discomfort|issues?|problems?)(?:\s+(?:in|on|with|from|at)\s+(?:(?:my|the|either|both|left|right)\s+)*\w+)?|pain[\s-]*free|(?:didn'?t|did\s+not|doesn'?t|does\s+not|don'?t|wasn'?t|was\s+not)\s+hurt)\b/gi;
+  // Luke, 28 Dec 2026 ("No, only real pain"): soreness in muscles or from a workout is normal training soreness, not pain
+  // ("squat muscles too sore", "Back a little sore from the pull workout", "legs sore after leg day"). A joint or other
+  // body word still counts on its own ("shoulder sore from bench", "knee still sore", "Elbow is sore").
+  var NOTE_DOMS = /\b(?:(?:my\s+|the\s+)?(?:(?:squat|pull|push|leg|arm|upper[\s-]body|lower[\s-]body)\s+)?(?:muscles?|glutes?|quads?|hamstrings?|hams|calves|calf|lats|pecs|chest|biceps|bis|triceps|tris|traps|delts|abs|obliques|core|legs|arms|forearms|posterior\s+chain)\b[^.!;\n]{0,25}?\bsore(?:ness)?|(?:(?:a\s+)?(?:little|bit|slightly|kinda|kind\s+of|pretty|very|too|so|really)\s+)*sore(?:ness)?\s+(?:from|after)\s+(?:the\s+|my\s+|yesterday'?s\s+|last\s+|this\s+|that\s+|today'?s\s+)?(?:[\w-]+\s+){0,2}?(?:workout|session|training|lifting|lifts?|pulls?|push(?:es)?|legs?|leg\s+day|squats?|deadlifts?|bench|day|run|class|program))\b/gi;
   function notePain(t) {
     t = String(t || "");
     if (!t) return false;
+    t = t.replace(NOTE_DOMS, " ");  // training soreness is not pain (above)
     if (!NOTE_BUT.test(t)) t = t.replace(NOTE_NONE, " ");  // R15-10: "Shoulder felt good, no pain"
     if (NOTE_HURT.test(t)) return true;
     var re = new RegExp(NOTE_BODY.source, "gi"), at = new RegExp("^(?:" + NOTE_BODY.source + ")", "i"), m;
