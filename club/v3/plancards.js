@@ -2114,10 +2114,12 @@
     // the script's id; fb.mcid, the outbox's id while it waited, and the script's id it got once it went, opts.sentId).
     // Else (sent before this, or from another device) the same first line, sent once this log began (fb.t0, 2 minutes'
     // grace for the phone's clock): a log is one plan day of one week, so a report with its first line since then is it.
+    // R4-1 (27 Dec 2026): a log that has an id goes by its id only. A cooldown pack's report has the same first line as
+    // the day's plan report ("… · Sunday's plan"), so the first-line match let a plan update replace the pack's report.
     function ownReport(m, fb, day) {
       if (!m || m.from !== "client" || !fb) return false;
       var ids = [fb.mid, fb.mcid, fb.mcid && opts.sentId ? opts.sentId(fb.mcid) : ""].filter(Boolean);
-      if (m.id && ids.indexOf(String(m.id)) !== -1) return true;
+      if (ids.length) return !!m.id && ids.indexOf(String(m.id)) !== -1;
       var t0 = +fb.t0 || 0, t = Date.parse(m.at);
       return t0 > 0 && !isNaN(t) && t >= t0 - 120000 && reportHead(m) === (opts.custom ? "custom|" : "") + reportFirst(fb, day);
     }
