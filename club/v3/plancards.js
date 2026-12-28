@@ -2297,6 +2297,9 @@
         var t = String(lt.did || "").split(" · RIR")[0], out = [], lu = (t.match(/\b(?:kg|lb)\b/g) || ["lb"]).pop();
         if (/ × /.test(t)) t.split(/;\s*/).forEach(function (g) { var m = /^(\d+(?:\.\d+)?)\s*(lb|kg)?\s*×\s*(.+)$/.exec(g.trim());
           if (m) m[3].split(/,\s*/).forEach(function () { out.push({ v: parseFloat(m[1]), u: m[2] || lu }); });
+          // R13-26 (28 Dec 2026): reports before 27 Dec 22:05 wrote an unweighted group as "bodyweight × 20, 20": no weight
+          // either, so its sets keep their places too (they took the AMRAP set's 95 lb, then a false "PR: 95 lb × 20").
+          else if ((m = /^bodyweight\s*×\s*(.+)$/.exec(g.trim()))) m[1].split(/,\s*/).forEach(function () { out.push(null); });
           else if (/^[\d✓][\d✓,\s]*(?:reps?)?$/.test(g.trim())) g.trim().replace(/\s*reps?$/, "").split(/,\s*/).forEach(function () { out.push(null); }); });
         else (t.match(/(\d+(?:\.\d+)?)\s*×\s*\d+/g) || []).forEach(function (x) { out.push({ v: parseFloat(x), u: lu }); });
         return out;
