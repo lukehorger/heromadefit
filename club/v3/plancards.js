@@ -227,7 +227,7 @@
     ".tp-rest-ed .rt { font: 800 18px var(--mono); color: var(--text); min-width: 52px; text-align: center; }",
     ".tp-rest-ed .rr { background: none; border: 1px solid var(--frame-dim); color: var(--muted); font: 600 12px var(--body); padding: 7px 10px; border-radius: 999px; cursor: pointer; }",
     ".tp-rest { display: inline-block; margin-top: 4px; font: 600 12px var(--mono); color: var(--ice); }",
-    ".rt-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #0b1224; border-top: 2px solid var(--gold); }",
+    ".rt-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: grid; grid-template-columns: 1fr auto auto auto auto; gap: 6px; align-items: center; padding: 10px calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); background: #0b1224; border-top: 2px solid var(--gold); }",
     ".rt-bar[hidden] { display: none !important; }",
     "body:has(nav.tabs) .rt-bar { bottom: var(--tabs-h); padding-bottom: 10px; }",  // above the bottom tabs (24 Dec 2026)
     // While typing, the rest bar steps aside too (Luke, 24 Dec 2026: on iPhone it sat half behind the keyboard's
@@ -235,7 +235,7 @@
     // 25 Dec 2026 (Luke: "Is it possible to see the running timer even in this view with keyboard active?"): with the
     // keyboard up (window.visualViewport), a compact one-line bar is pinned just above it instead (.kb, placed by JS).
     "body.typing .rt-bar:not(.kb) { display: none !important; }",
-    ".rt-bar.kb { bottom: auto !important; grid-template-columns: 1fr auto auto auto; padding: 6px 10px !important; border-top-width: 1px; }",
+    ".rt-bar.kb { bottom: auto !important; grid-template-columns: 1fr auto auto auto; padding: 6px calc(10px + env(safe-area-inset-right)) 6px calc(10px + env(safe-area-inset-left)) !important; border-top-width: 1px; }",
     // While typing (Luke, 26 Dec 2026): the time comes first and is never cut off; the label shortens with "…" instead.
     ".rt-bar.kb .rt-t { font-size: 26px; display: flex; align-items: baseline; gap: 8px; } .rt-bar.kb .rt-t span { order: 1; flex: none; }",
     ".rt-bar.kb .rt-t small { order: 2; display: block; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
@@ -858,7 +858,11 @@
       // R6-13 (27 Dec 2026): and without Tom's numbers after the name ("Bench press 4 sets of 6-8" → "BENCH PRESS", not
       // "BENCH PRESS 4"; "Plank hold 3×45 seconds" → "PLANK HOLD"), which read like a set number.
       name = String(name || "").replace(/^[A-H]\d\s+/, "").replace(PRESCRIPTION, "").replace(/\s+\d.*$/, "");
-      return name ? " · " + name.split(/\s+/).slice(0, 3).join(" ").slice(0, 18).toUpperCase() : "";
+      // 28 Dec 2026 (Luke: "INCLINE DUMBBELL A"): up to 3 words, cut at a whole word within 18 letters, never mid-word.
+      if (!name) return "";
+      var ws = name.split(/\s+/).slice(0, 3), lab = ws[0].slice(0, 18);
+      for (var wi = 1; wi < ws.length && (lab + " " + ws[wi]).length <= 18; wi++) lab += " " + ws[wi];
+      return " · " + lab.toUpperCase();
     }
     function start(secs, name) { run([{ label: "REST" + short(name), secs: secs }]); }
     function work(secs, name, sides, then) {
