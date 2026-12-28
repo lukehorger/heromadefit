@@ -1965,20 +1965,24 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // background, so a held redraw waited for the next tap (no new plan, no offline banner). Now it also draws when the
   // keyboard closes, when the page is back in view, and at the latest HELD_MAX_MS after it was held once nothing has been
   // typed for HELD_IDLE_MS. The box is let go first (blur: what's typed is kept, as when they leave it), and never while
-  // the keyboard is up (they're typing), a finger is down or has just lifted (so no tap is lost).
-  var HELD_MAX_MS = 15000, HELD_IDLE_MS = 6000, lastKey = 0, lastPtr = 0, heldAt = 0, watch = 0, kbFull = 0, kbWide = 0;
+  // the keyboard is up (they're typing), a finger is down or has just lifted (so no tap is lost). R10-22 (27 Dec 2026):
+  // with no on-screen keyboard seen this visit (a hardware keyboard, a desktop), a pause in typing isn't a closed
+  // keyboard, so the box is let go only after HELD_IDLE_HW_MS with nothing typed, not HELD_IDLE_MS.
+  var HELD_MAX_MS = 15000, HELD_IDLE_MS = 6000, HELD_IDLE_HW_MS = 60000, lastKey = 0, lastPtr = 0, heldAt = 0, watch = 0, kbFull = 0, kbWide = 0, kbSeen = false;
   function kbUp() {  // the on-screen keyboard is showing: the visible height is well under the page's full height
     var v = window.visualViewport, w = window.innerWidth, full = window.innerHeight, seen = v ? v.height * (v.scale || 1) : full;
     if (!(full > 0) || !(seen > 0)) return false;
     if (w !== kbWide) { kbWide = w; kbFull = 0; }  // turned: measure again
     kbFull = Math.max(kbFull, full, seen);
-    return seen < kbFull * 0.8;
+    var up = seen < kbFull * 0.8;
+    if (up) kbSeen = true;  // R10-22: an on-screen keyboard was seen this visit
+    return up;
   }
   function letGo(idleToo) {
     if (!s.renderLater || ptrDown || Date.now() - lastPtr < 600) return;
     var a = typingIn();
     if (!a) { drawHeld(); return; }
-    if (kbUp() || (idleToo && Date.now() - lastKey < HELD_IDLE_MS)) return;
+    if (kbUp() || (idleToo && Date.now() - lastKey < (kbSeen ? HELD_IDLE_MS : HELD_IDLE_HW_MS))) return;
     if (a.blur) a.blur();  // its focusout draws it
     setTimeout(drawHeld, 0);
   }
