@@ -191,6 +191,13 @@
   }
   // R10-31: a weight or a weighted implement named on Tom's line.
   var LOADED = /\b(?:barbells?|dumbbells?|dbs?|bb|kettlebells?|kbs?|sandbags?|weighted|weight\s+vest|plates?|ez[\s-]?bar|trap[\s-]?bar|hex[\s-]?bar|landmine)\b|\d\s*(?:kg|kgs|kilos?|lbs?|lba|pounds?)\b/i;
+  // R11-45 (28 Dec 2026): a barbell lift named without the word ("Conventional deadlift 2x10", "Sumo deadlift 2x10", "Back
+  // squat 3x5", "Bench press 3x8", "RDL", "Overhead press", "Hip thrust", "Good mornings", "Power clean", "Snatch") is a
+  // loaded line too: logged with the weight box empty it got "one more rep each set". A squat is loaded unless it is a
+  // bodyweight one (air, bodyweight, pistol, jump, sissy, shrimp, cossack, wall, prisoner, frog, split / Bulgarian).
+  var LIFTS = /\b(?:deadlifts?|rdls?|sldls?|bench\s+press(?:es)?|(?:overhead|military|push|strict)\s+press(?:es)?|ohp|hip\s+thrusts?|good\s*mornings?|(?:power|hang|squat|muscle)\s+cleans?|clean\s*(?:and|&)\s*(?:jerk|press)|snatch(?:es)?|(?:push|split)\s+jerks?|zerchers?)\b/i;
+  var SQUAT = /\bsquats?\b/i, BW_SQUAT = /\b(?:air|bodyweight|body[\s-]?weight|bw|pistol|jump(?:ing)?|sissy|shrimp|cossack|wall|prisoner|frog|split|bulgarian)\s+squats?\b|\bsquat\s+(?:jumps?|holds?|thrusts?)\b/i;
+  function loaded(line) { var l = String(line || ""); return LOADED.test(l) || LIFTS.test(l) || (SQUAT.test(l) && !BW_SQUAT.test(l)); }
   // R11-37 (28 Dec 2026): the sets judged, as "40 lb × 15; 34 lb × 20" when their weights differ (perSet's [{w, unit, r}]),
   // else null. The 'last:' note said "15, 20 at 34 lb": every set at the last group's weight.
   function byWeight(list) {
@@ -377,7 +384,7 @@
       // R10-31 (28 Dec 2026): a line that names a weight or a weighted implement ("with barbell", "dumbbell", "20kg"), logged
       // with the weight box empty, isn't bodyweight (the report leaves an empty box unlabelled, R9-38): the weight stays or
       // goes up, never "one more rep each set".
-      var kit = !s.w && LOADED.test(bare);
+      var kit = !s.w && loaded(bare);  // R11-45: a lift named without its implement too
       var grp = sw && sw.length === s.reps.length ? byWeight(sw) : null;  // R11-37
       var did = (grp || s.reps.join(", ") + (s.w ? " at " + fmt(s.w, s.unit) : kit ? " reps (no weight logged)" : " reps")) + (s.rir.length ? ", RIR " + s.rir.join(", ") : "") + (x.eff ? ", " + x.eff.toLowerCase() : "");
       var all = s.reps.length >= pl.sets && s.reps.slice(0, pl.sets).every(function (r) { return r >= pl.lo; });
