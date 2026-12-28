@@ -1750,6 +1750,12 @@
         // is that name and Tom's whole sentence is under it, so the card and the report name the same exercise.
         var plain0 = first.replace(/^(?:the|an?)\s+(?=\S)/i, "").replace(PRESCRIPTION, "").replace(/[.\s]+$/, "");
         if (!lead0 && nm && plain0 && nm.toLowerCase() !== plain0.toLowerCase() && nm.toLowerCase().indexOf(plain0.toLowerCase()) !== 0 && !cutL.head) { first = nm; rest = line; }
+        // R12-8 (28 Dec 2026): also when the name is the first clause without Tom's sets ("3 sets of 15 second tuck L sits" →
+        // "Tuck L sits", "2 sets of chair dips to complete failure" → "Chair dips to complete failure"), or a warm-up's name with
+        // what is done in it ("Warm up, 2x10 scap pull ups, …" → "Warm up: scap pull ups"): the bold title is the report's name,
+        // Tom's whole line under it (Luke's Monday cards were titled "3 sets of …" and a bare "Warm up").
+        else if (nm && plain0 && !cutL.head && (nm.toLowerCase() === plain0.toLowerCase() ? first.replace(/^(?:the|an?)\s+(?=\S)/i, "").toLowerCase().indexOf(nm.toLowerCase()) !== 0
+          : nm.toLowerCase().indexOf(plain0.toLowerCase() + ": ") === 0)) { first = nm; rest = line; }
         // R11-26 (28 Dec 2026): a long name cut at a word with "…", the tag included, so the report's 60 letters keep the "…"
         // (it was cut mid-word, and with a tag the report cut it again: "A1 Hanging … to your che").
         names.push((tag ? tag + " " : "") + ((tag ? tag.length + 1 : 0) + nm.length > 60 ? shortName(nm, 59 - (tag ? tag.length + 1 : 0)) : nm));
