@@ -12,8 +12,8 @@
 // no report (or warm-ups, cool-downs, runs and timed holds) stay as they are. Nothing goes to the client until he taps
 // Send (coach_send with via 'draft'); "Put it in the plan box" moves it to his normal training plan box instead.
 // Sets to failure and AMRAP sets (F34, 27 Dec 2026): judged by their own reps, never as "reps to spare" or as below a
-// rep target. "5 sets till failure perfect pull ups" → "beat 36 total reps" (last: 9, 8, 7, 6, 6 = 36 reps, before 33);
-// "2x20 with barbell 1xAMRAP with 95lbs" → the 2x20 by the usual rules at its own weight, then "max set: beat 9 reps at
+// rep target. "5 sets till failure perfect pull ups" → "beat last time's total (36)" (last: 9, 8, 7, 6, 6 = 36 reps, before 33);
+// "2x20 with barbell 1xAMRAP with 95lbs" → the 2x20 by the usual rules at its own weight, then "all-out set: beat last time's best (9) at
 // 95 lb". Tom's numbers stay as he wrote them; a lighter load only ever comes from pain or the planned sets.
 // R9-9 (27 Dec 2026): a line whose number after "x" is a distance or calories ("Farmer carry 4 x 40 m", "Sled push 4 x 20
 // yards", "Row 5 x 500 m") has no rep target on the client's card (plancards.js planOf, R8-24), so it is left as it is
@@ -160,7 +160,9 @@
     var lines = String(text || "").split("\n");
     if (!REPORT.test(lines[0])) return [];
     return lines.slice(1).map(function (l) { return /^(\d+)\. (.*)$/.exec(l); }).filter(Boolean).map(function (m) {
-      var p = m[2].split(" | "), it = { name: p[0], did: p[1] || "", pain: "", below: "", above: "", eff: "" };
+      // R10 (28 Dec 2026): a name from a plan the draft wrote carries its " — this week: …" (the client's card names it from
+      // Tom's line as sent); it's read without it, so next week's draft still finds the exercise.
+      var p = m[2].split(" | "), it = { name: p[0].replace(TAG, ""), did: p[1] || "", pain: "", below: "", above: "", eff: "" };
       p.slice(2).forEach(function (x) {
         if (/^⚠ Pain: /.test(x)) it.pain = x.replace(/^⚠ Pain: /, "");
         else if (/^⬇ Below plan: /.test(x)) it.below = x.replace(/^⬇ Below plan: /, "");
@@ -226,6 +228,27 @@
       return heading(t) >= 0 || /:\s*$/.test(t) ? "" : t;
     }
     return "";
+  }
+  // R10 (28 Dec 2026): the line with its suggestion, as the client's card will read it. The client's page reads the whole
+  // line it is sent, " — this week: …" included, so the suggestion must not change the card. Its colon can start a
+  // one-line circuit (plancards.js planOf, R8-21: "Incline press 3 sets of 10-15 — this week: stay at 30 lb and aim for …"
+  // lost its 10-15), so when the card (planOf, amrapOf, amrapRounds through the read hook) would differ, the suggestion's
+  // parts are joined with " · " instead of commas, semicolons and "and"; if it still would, the line stays as Tom wrote it
+  // and the suggestion goes in his notes. (The full fix is plancards.js reading nothing after " — this week:".)
+  function cardOf(l) {
+    var p = rdPlan(l), r = reader();
+    if (!p) return null;
+    var rounds = false; try { rounds = !!(r && typeof r.amrapRounds === "function" && r.amrapRounds(l)); } catch (e) { rounds = false; }
+    return JSON.stringify([p.rows, p.sets, p.plan, p.planSets, p.kind, p.du || "", !!p.sides, p.extra || 0, rdAmrap(l, p.end) || "", rounds]);
+  }
+  function put(bare, say, ch) {
+    var was = cardOf(bare), out = bare + " — this week: " + say;
+    if (was == null || cardOf(out) === was) return out;
+    var safe = say.replace(/\s*;\s*|\s*,\s*|\s+and\s+/g, " · ");
+    out = bare + " — this week: " + safe;
+    if (cardOf(out) === was) return out;
+    if (ch) ch.why += " · this week: " + say + " (kept out of the line: the client's card would read it differently)";
+    return bare;
   }
   // The draft: {text, changes: [{kind up|hold|down|pain|none, ex, why}], reports: n}.
   function draft(plan, msgs, planAt) {
@@ -295,14 +318,17 @@
         // and a reader that offers amrapRounds is asked too (a weighted round reads "20 lb × 6", with no word).
         var rd = reader(), byRounds = /\brounds?\b/i.test(x.did) || !!(rd && typeof rd.amrapRounds === "function" && rd.amrapRounds(bare)), what = byRounds ? "rounds" : "reps";
         maxTxt = mx.length ? (mx.length > 1 ? mx.map(function (r) { return r.r; }).join(", ") + " = " + tot + " " + what : tot + " " + what) + (mw ? " at " + fmt(mw, mu) : "") + (ptot ? " (before " + ptot + ")" : "") : "";
-        maxSay = mx.length ? "beat " + tot + (mx.length > 1 ? " total " : " ") + what + (mw ? " at " + fmt(mw, mu) : "") : "";
+        // R10 (28 Dec 2026): the suggestion is sent in the plan, and the client's page reads that whole line again: "beat 6
+        // rounds" made an AMRAP circuit 6 sets of reps, "beat 9 reps" gave a max set a target of 9. No "N rounds / reps /
+        // sets" or "AxB" in what the draft writes (tools/tests/test-r10-draft-tag-reader.js).
+        maxSay = mx.length ? (byRounds ? "more rounds than last time (" + tot + ")" : "beat last time's " + (mx.length > 1 ? "total" : "best") + " (" + tot + ")") + (mw ? " at " + fmt(mw, mu) : "") : "";
         if (fl.how === "all") {
           if (!mx.length) { changes.push({ kind: "none", ex: ex, why: "nothing to count, left as it is" }); return line; }
           var fsay = x.pain ? (mw ? "go lighter (about " + fmt(round(mw * 0.9, mu), mu) + ") and stop if it hurts; tell me how it feels" : "an easier version or fewer reps, and stop if it hurts; tell me how it feels") : maxSay;
           changes.push({ kind: x.pain ? "pain" : "max", ex: ex, why: (x.pain ? "pain flagged: " + x.pain + " · " : byRounds ? "AMRAP, judged by the rounds done · " : "sets to failure, judged by their total · ") + "last: " + maxTxt +
             (heads[k] ? " · this week: " + fsay + " (kept out of the heading, so the block under it stays a block)" : "") });
           // R10-16: a heading keeps its words and its closing colon, so the client's page still draws the block under it.
-          return heads[k] ? line : bare + " — this week: " + fsay;
+          return heads[k] ? line : put(bare, fsay, changes[changes.length - 1]);
         }
         // "last" / "extra": the planned sets by the usual rules, at their own weight; the max set apart.
         var plan = ps.slice(0, nPlan);
@@ -348,7 +374,8 @@
         }
       } else if (!top && pl.hi > pl.lo && x.eff !== "Hard" && !(avg != null && avg < 1)) {  // in a range, not at its top yet
         kind = s.w || kit ? "hold" : "up";
-        say = s.w ? "stay at " + fmt(s.w, s.unit) + " and aim for " + pl.hi + " reps each set" : kit ? "same weight, aim for " + pl.hi + " reps each set" : "aim for " + pl.hi + " reps each set";
+        var topR = "aim for the top of the range (" + pl.hi + ") each set";  // R10: not "8 reps" (read back as the target)
+        say = s.w ? "stay at " + fmt(s.w, s.unit) + " and " + topR : kit ? "same weight, " + topR : topR;
         why = "every rep in the range; the top of it next";
       } else if (room && top) {
         kind = "up";
@@ -361,10 +388,10 @@
         kind = "hold"; say = s.w ? "stay at " + fmt(s.w, s.unit) + ", same reps" : kit ? "same weight, same reps" : "same again";
         why = (avg != null && avg < 2) || x.eff === "Hard" ? "every rep done, but close to failure" : avg == null && !x.eff ? "every rep done (no RIR or effort given)" : "every rep done";
       }
-      if (maxSay) { say += "; max set: " + maxSay; did += "; max set " + maxTxt; }
+      if (maxSay) { say += "; all-out set: " + maxSay; did += "; max set " + maxTxt; }  // R10: "max set" is the page's AMRAP word
       did += xTxt;
       changes.push({ kind: kind, ex: ex, why: why + " · last: " + did });
-      return bare + " — this week: " + say;
+      return put(bare, say, changes[changes.length - 1]);
     });
     return { text: out.join("\n"), changes: changes, reports: since.length };
   }
