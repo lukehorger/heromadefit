@@ -4411,7 +4411,10 @@
         var r = src[i], say = r != null && raw ? draftTag(raw[r]) : "", mine = perSrc[r] || [];
         if (!say || tagSeen[r]) return;
         var parts = say.split(/\s*;\s*/);
-        if (mine.length >= 2 && parts.length === mine.length && parts.every(function (x) { return /^[^:]*[a-z][^:]*:\s*\S/i.test(x); })) { tagSeen[r] = 1; mine.forEach(function (j, k) { tag[j] = parts[k]; }); return; }
+        if (mine.length >= 2 && parts.length === mine.length && parts.every(function (x) { return /^[^:]*[a-z][^:]*:\s*\S/i.test(x); })) {
+          // R12-26 (28 Dec 2026): each card its part without the label (the card names the movement): "This week: first: 22.5 kg"
+          // and "This week: second: …" showed the draft's placeholder labels to the client.
+          tagSeen[r] = 1; mine.forEach(function (j, k) { tag[j] = parts[k].replace(/^[^:]*[a-z][^:]*:\s*(?=\S)/i, ""); }); return; }
         tagSeen[r] = 1; tag[i] = say;
       });
       return { lines: lines, info: info, kind: kind, wt: wt, head: head, tag: tag, src: src };
