@@ -978,7 +978,11 @@
   // R7-1 (27 Dec 2026): only the first clause's numbers count (up to a comma, ";", "." or " or "), and a distance of steps
   // or a walk is no workout: "Rest day, walk 10k steps", "Rest day - 10k steps", "Rest - easy 5k walk", "Rest, or an easy
   // 5k walk", "Rest day, or 3 rounds of light mobility" rest again; "Off the bike: 5k easy run" is still a workout.
-  var REST_LINE = /^(?!(?:(?!\bor\b)[^,;.])*?\d\s*(?:[x×]\s*\d|sets?\b|reps?\b|rounds?\b|(?:k|kms?|mi|miles?)\b(?![^,;.]*\b(?:steps?|walk(?:s|ing)?|hike|hiking)\b)))(?:(?:full\s+|complete\s+|total\s+)?(?:rest|off|day\s+off|recovery|active\s+recovery|recover)|no\s+(?:training|workouts?|lifting|gym))\b(?!-(?!days?\b)[a-z])(?!\s+(?:pause|run|runs|running|jog|jogging|ride|riding|bike|biking|cycle|cycling|swim|swimming|row|rowing|spin)\b)/i;
+  // R8-2 (27 Dec 2026): R7-1 looked at the first clause only, so "Active recovery, 3x15 band pull aparts", "Recovery, 3 rounds:
+  // 10 push ups, 20 squats", "Rest, then 3x10 push ups before bed" lost their cards. Sets, reps, rounds and "3x15" count on
+  // the whole line again, except after " or " (optional: "Rest day, or 3 rounds of light mobility"); a distance counts in
+  // the first clause only, and never a walk's or steps' ("Off. Optional 2 mile walk", "Rest day, walk 10k steps").
+  var REST_LINE = /^(?!(?:(?!\bor\b).)*?\d\s*(?:[x×]\s*\d|sets?\b|reps?\b|rounds?\b))(?!(?:(?!\bor\b)[^,;.])*?\d\s*(?:k|kms?|mi|miles?)\b(?![^,;.]*\b(?:steps?|walk(?:s|ing)?|hike|hiking)\b))(?:(?:full\s+|complete\s+|total\s+)?(?:rest|off|day\s+off|recovery|active\s+recovery|recover)|no\s+(?:training|workouts?|lifting|gym))\b(?!-(?!days?\b)[a-z])(?!\s+(?:pause|run|runs|running|jog|jogging|ride|riding|bike|biking|cycle|cycling|swim|swimming|row|rowing|spin)\b)/i;
   function restOnly(lines) {
     var ls = (lines || []).map(function (l) { return String(l || "").trim(); }).filter(Boolean);
     return ls.length >= 1 && ls.length <= 2 && ls.every(function (l) { return REST_LINE.test(l); });
