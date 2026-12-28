@@ -1709,7 +1709,8 @@
       function tally() {
         var n = lines.filter(function (_, j) { return !kind[j] && exDid(done[j], fb && fb.ex && fb.ex[j]); }).length;
         count.textContent = n ? n + " of " + nEx + " done" : ""; count.style.display = n ? "" : "none";
-        if (fin && fin._share) fin._share._upd(); }
+        if (fin && fin._share) fin._share._upd();
+        if (fin && fin._gate) fin._gate(); }  // R11-16
       var names = [], plainNo = 0, lastEx = -1, prevT = null;
       // The day's last exercise (25 Dec 2026): its final set ends the workout, so no rest timer after it.
       lines.forEach(function (l, j) { if (!kind[j] && !(restLine(l))) lastEx = j; });
@@ -2582,7 +2583,12 @@
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
         if (tk) { msg.textContent = "Saved · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports on the Progress tab. Track workouts aren't sent to " + CO.title + "."; return; }
         msg.textContent = "Sent to " + CO.title + " · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports below; change anything and send an update."; };
-      var btn = h("button", { type: "button", class: "btn solid fb-send", text: fb.sent_at || fb.queued ? againTxt : sendTxt, onclick: function () {
+      // R11-16 (28 Dec 2026): nothing to report yet (no exercise ticked, no set, note or pain typed): the button says "Tick what
+      // you did first" and sends nothing; it was one tap from a report of all "not done" that Tom's week counted as a workout.
+      var emptyTxt = "Tick what you did first";
+      function anyDone() { return names.some(function (n, i) { var e = (fb.ex || {})[i]; return !!n && (exDid(done[i], e) || !!(e && (clean(e.did, 300) || clean(e.pain, 300)))); }); }
+      var btn = h("button", { type: "button", class: "btn solid fb-send", text: anyDone() ? (fb.sent_at || fb.queued ? againTxt : sendTxt) : emptyTxt, onclick: function () {
+        if (!anyDone()) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "Tick each exercise you did (or log a set) first, then send."; return; }
         var text = reportText(fb, names, done, day);
         if (text.length > MAX_REPORT) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
         btn.disabled = true; btn.textContent = tk ? "Saving…" : "Sending…";
@@ -2608,6 +2614,7 @@
         h("div", { style: "height:8px" }), field(fb, key, ["after"], tk ? "Anything else to remember? What felt good, what didn't" : "Anything else for " + CO.name + "? What felt good, what didn't", 300, 2),
         h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), btn, msg, shareEl]);  // Preview/Copy removed (Luke, 22 Dec 2026: confusing for clients)
       finBox._share = shareEl;
+      finBox._gate = function () { if (btn.disabled) return; var on = anyDone(); btn.textContent = on ? (fb.sent_at || fb.queued ? againTxt : sendTxt) : emptyTxt; if (on && /err/.test(msg.className) && /^Tick each/.test(msg.textContent)) msg.hidden = true; };  // R11-16
       return finBox;
     }
     // A custom workout's end (25 Dec 2026): "Send to Coach Tom" and "Save for me", which one leads set by opts.custom.primary.

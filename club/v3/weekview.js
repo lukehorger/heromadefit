@@ -193,8 +193,11 @@
       if (!kind) return null;
       var at = ms(r ? r.doneAt({ at: m.at, text: text }) : m.at) || ms(m.at);
       var head = text.split("\n")[0], dm = /·\s*([A-Za-z]+)'s plan\b/.exec(head);
-      return { it: it, m: m, text: text, kind: kind, custom: custom, at: at, sentAt: ms(m.at), planDay: dm ? dm[1] : "",
-        items: kind === "report" && r ? r.reportItems(text) : [] };
+      var items = kind === "report" && r ? r.reportItems(text) : [];
+      // R11-16 (28 Dec 2026): a report with every exercise "not done" and nothing else said (no note, pain or words after) is
+      // no workout: one tap on an empty day (Tom had sent a new plan the same day) counted as one and filled the day.
+      if (kind === "report" && items.length && items.every(function (x) { return x.did === "not done" && !x.pain && !x.note; }) && !/^(?:After|Before): /m.test(text)) return null;
+      return { it: it, m: m, text: text, kind: kind, custom: custom, at: at, sentAt: ms(m.at), planDay: dm ? dm[1] : "", items: items };
     }).filter(Boolean).sort(function (x, y) { return x.at - y.at; });
   }
   // Tom's training plans over time: {text, from, to} (to 0 = still current), oldest first. Texts a Fix replaced aren't here.
