@@ -7,6 +7,7 @@
 //   every rep in a range (6-8) but not its top, not Hard → aim for the top of the range (same weight)
 //   every rep done with reps in the tank (RIR 2+, Easy, or above plan) → up: +5 lb / +2.5 kg, or a rep more each set
 //   every rep done but close to failure (RIR 0-1, or Hard) → same weight again
+//   every rep done, no RIR and no effort given → same weight again (R9-22: said so, not "close to failure")
 // Each changed line keeps Tom's words and gets " — this week: …" added (a second draft replaces that part). Lines with
 // no report (or warm-ups, cool-downs, runs and timed holds) stay as they are. Nothing goes to the client until he taps
 // Send (coach_send with via 'draft'); "Put it in the plan box" moves it to his normal training plan box instead.
@@ -287,7 +288,10 @@
         else say = "one more rep each set";
         why = "every rep done with reps to spare";
       } else {
-        kind = "hold"; say = s.w ? "stay at " + fmt(s.w, s.unit) + ", same reps" : "same again"; why = "every rep done, but close to failure";
+        // R9-22 (27 Dec 2026): "close to failure" only when the report says so (RIR under 2, or Hard); with no RIR and no
+        // effort given, the reason says that instead.
+        kind = "hold"; say = s.w ? "stay at " + fmt(s.w, s.unit) + ", same reps" : "same again";
+        why = (avg != null && avg < 2) || x.eff === "Hard" ? "every rep done, but close to failure" : avg == null && !x.eff ? "every rep done (no RIR or effort given)" : "every rep done";
       }
       if (maxSay) { say += "; max set: " + maxSay; did += "; max set " + maxTxt; }
       changes.push({ kind: kind, ex: ex, why: why + " · last: " + did });
