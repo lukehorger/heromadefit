@@ -910,7 +910,12 @@
   // reminder agree. planDays marks such a day's lines (restDay); layout() then draws them as notes, not exercise cards,
   // and daySends (rest) gives it no check-in or Send, so Tom's week view (dayPlanned) never counts it as missed.
   var REST_HEAD = /\b(?:rest|off|recovery|recover)\b/i;
-  var REST_LINE = /^(?:(?:full\s+|complete\s+|total\s+)?(?:rest|off|day\s+off|recovery|active\s+recovery|recover)|no\s+(?:training|workouts?|lifting|gym))\b/i;
+  // R6-6 (27 Dec 2026): a line that starts with a rest word but is a workout is not a rest line: one with Tom's sets, reps,
+  // rounds or a distance ("Rest-pause curls 3x12", "Off the bike: 5k easy run"), a rest word joined to the next by a
+  // hyphen ("Rest-pause curls", "Off-bench dips"; "Rest-day" still rests), or "Recovery run" / "Rest pause" (a run, ride,
+  // swim, row or rest-pause). A time alone doesn't make a workout: "Rest or a 20 min walk" and "Active recovery: 20 min
+  // bike" stay rest. One regex, remind.py's _REST word for word (tools/tests/test-r6-plan-rules.js has every case).
+  var REST_LINE = /^(?!.*\d\s*(?:[x×]\s*\d|sets?\b|reps?\b|rounds?\b|k\b|kms?\b|mi\b|miles?\b))(?:(?:full\s+|complete\s+|total\s+)?(?:rest|off|day\s+off|recovery|active\s+recovery|recover)|no\s+(?:training|workouts?|lifting|gym))\b(?!-(?!days?\b)[a-z])(?!\s+(?:pause|run|runs|running|jog|jogging|ride|riding|bike|biking|cycle|cycling|swim|swimming|row|rowing|spin)\b)/i;
   function restOnly(lines) {
     var ls = (lines || []).map(function (l) { return String(l || "").trim(); }).filter(Boolean);
     return ls.length >= 1 && ls.length <= 2 && ls.every(function (l) { return REST_LINE.test(l); });
