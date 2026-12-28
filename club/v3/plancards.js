@@ -707,7 +707,9 @@
       if (typeof replace === "function") replace();
     }
     function short(name) {  // "One arm straight arm planks" → "ONE ARM STRAIGHT" (names come without Tom's numbers)
-      name = String(name || "").replace(/^[A-H]\d\s+/, "").replace(PRESCRIPTION, "");
+      // R6-13 (27 Dec 2026): and without Tom's numbers after the name ("Bench press 4 sets of 6-8" → "BENCH PRESS", not
+      // "BENCH PRESS 4"; "Plank hold 3×45 seconds" → "PLANK HOLD"), which read like a set number.
+      name = String(name || "").replace(/^[A-H]\d\s+/, "").replace(PRESCRIPTION, "").replace(/\s+\d.*$/, "");
       return name ? " · " + name.split(/\s+/).slice(0, 3).join(" ").slice(0, 18).toUpperCase() : "";
     }
     function start(secs, name) { run([{ label: "REST" + short(name), secs: secs }]); }
