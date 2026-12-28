@@ -508,7 +508,9 @@
   function section(h, hb, today) {
     var entries = entriesOf(hb.id), e = entry(hb.id, today), sk = streak(entries, today), yest = addDays(today, -1), ye = entry(hb.id, yest);
     // running: the hang's stopwatch on this habit, or this routine's own stopwatch.
-    var running = (S.run && S.run.habit === hb.id) || !!(hb.clock && S.clk[hb.id]), done = isDone(e), open = running || !done || !!S.open[hb.id], kids = [];
+    // R8-18: minutes typed but not saved keep the card open (folded, the done line hid them and they were never sent).
+    var dv0 = hb.kind === "minutes" ? draftOf(hb.id, today) : null, unsaved = dv0 != null && draftMin(dv0) !== e.minutes;
+    var running = (S.run && S.run.habit === hb.id) || !!(hb.clock && S.clk[hb.id]), done = isDone(e), open = running || !done || unsaved || !!S.open[hb.id], kids = [];
     var nb = hb.kind === "timed" ? newBest(entries, today) : 0;
     if (!open) {
       var sm = summary(hb, e, sk, nb);
