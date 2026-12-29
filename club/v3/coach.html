@@ -416,7 +416,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261227f40"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="plancards.js?v=20261228launch5"></script>
+<script src="plancards.js?v=20261228launch6"></script>
 <script src="tomfeat.js?v=20261225t2"></script>
 <script src="seenreply.js?v=20261228launch2"></script>
 <script src="checkin.js?v=20261227r5"></script>
@@ -1466,9 +1466,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   // 28 Dec 2026 (Tom on the call; flag pain_stays): pain stays on Needs a look until he handles it (✓ Handled, his reply
   // or a new plan), with no 7-day limit (plancards.js signals, opts.painStays; written out where it's used, so the tests
-  // that lift needsBox by name still run it). An older plancards.js ignores the option: 7 days, as before. Round 4/5:
-  // HMFPlan.painOpts (plancards.js, one helper for both places) adds painPlanAt: the later of the plan's sent_at (not for
-  // a plan he scheduled that went out on its own) and its fixed_at, as awaiting() does.
+  // that lift needsBox by name still run it). An older plancards.js ignores the option: 7 days, as before. Round 4-6:
+  // HMFPlan.painOpts (plancards.js, one helper for both places) adds painPlanAt: his own fresh send only (not a plan he
+  // scheduled that went out on its own, and never a Fix).
   // Needs a look (Tom, 23 Dec 2026): who to message first, from their reports. Pain first, then below plan, quiet, above.
   // Form videos (25 Dec 2026) come right after pain, and stay until he has watched them: Handled can't clear them.
   // R6-16 (27 Dec 2026): "today" and "yesterday" by calendar day on this phone, not 24-hour blocks, so Sunday evening's
