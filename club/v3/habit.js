@@ -26,6 +26,10 @@
 // today only) so a reload or a chip tap never loses it; a chip still saves the day on tap (with the box's number), so
 // nothing is lost offline, and Save today is the finish. Reopening a saved day shows the box and chips as saved, to
 // change and Save again. Every save shows a short "Saved ✓ …" line (role=status), e.g. "Saved ✓ 0:42 · today 3 hangs".
+// Daily goal (28 Dec 2026, Coach Tom on the call: Luke's dead hangs are 3 minutes a day in all, in sets through the day):
+// a timed habit may carry goal_s (seconds a day, from the script). The card says how far today's hangs are
+// ("Goal 3 min a day, in sets · 1 min 52 s so far", "Goal reached ✓"). It never changes what counts as done: any hang
+// keeps the streak, as before.
 (function (g) {
   "use strict";
   var OFF = false;  // page-side kill switch: true hides the card and sends nothing, whatever the script says
@@ -100,6 +104,7 @@
       var o = { id: id, name: name, kind: KINDS.indexOf(x.kind) !== -1 ? x.kind : "check" };
       if (o.kind === "minutes" && x.clock === true) o.clock = true;  // a stopwatch adds to the minutes
       if (o.kind === "minutes" && typeof x.sections === "string" && /^[a-z][a-z0-9_]{0,23}$/.test(x.sections)) o.sections = x.sections;  // a pack list in coach.js
+      if (o.kind === "timed" && typeof x.goal_s === "number" && Math.floor(x.goal_s) === x.goal_s && x.goal_s >= 10 && x.goal_s <= 3600) o.goal_s = x.goal_s;  // 28 Dec 2026
       used[id] = true; out.push(o);
     });
     return out;
@@ -349,6 +354,7 @@
       ".hb-set.top{border-color:var(--gold-dim)}" +
       ".hb-stats{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 0;font:500 13px var(--mono);color:var(--muted)}" +
       ".hb-stats b{color:var(--text);font-weight:600}" +
+      ".hb-goal{margin:0 0 8px;font:500 13px var(--mono);color:var(--muted)}" +
       ".hb-msg{margin:8px 0 0;font:600 13px var(--body);color:var(--muted)}" +
       ".hb-min{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 0;font:600 14px var(--body);color:var(--muted)}" +
       ".hb-min input{width:5.5em;min-height:48px;background:rgba(3,5,11,.6);color:var(--text);border:1px solid var(--frame-dim);padding:0 10px;font:400 18px var(--body)}" +
@@ -466,8 +472,16 @@
     if (hb.kind === "timed" && e.sets.length) p.push(e.sets.length + (e.sets.length === 1 ? " hang" : " hangs"), (nb ? "new best " : "longest ") + short(max(e.sets)));
     else if (hb.kind === "minutes" && e.minutes) p.push(e.minutes + " min");
     else if (hb.kind !== "check" && !(e.sections || []).length) p.push("done, no time");
+    if (hb.kind === "timed" && hb.goal_s && e.sets.length) p.push(goalWord(hb, e));  // 28 Dec 2026: the daily goal
     if (hb.sections && (e.sections || []).length) p.push(e.sections.join(", "));
     return { text: p.join(" · "), fire: sk.n ? "🔥 " + days(sk.n) : "" };
+  }
+  // 28 Dec 2026: today's total against the daily goal: "1 min 52 s of 3 min" or "goal reached ✓".
+  function goalWord(hb, e) { var t = sum(e.sets); return t >= hb.goal_s ? "goal reached ✓" : long(t) + " of " + long(hb.goal_s); }
+  // The open card's goal line: what the goal is, and how far today is.
+  function goalLine(hb, e) {
+    var t = sum(e.sets);
+    return "Goal " + long(hb.goal_s) + " a day, in sets through the day · " + (t >= hb.goal_s ? "reached ✓ (" + long(t) + " today)" : t ? long(t) + " so far" : "nothing yet today");
   }
   // Edit or log a hang by hand (Luke, 26 Dec 2026: "I did a dead hang for 20 seconds. By the time I let go of the bar and
   // got to my phone, it said 27"; and a plank timed on another clock). i = the hang's place today, or -1 for a new one.
@@ -526,6 +540,7 @@
 
     if (hb.kind === "timed") {
       var full = e.sets.length >= MAX_SETS;
+      if (hb.goal_s) kids.push(h("p", { class: "hb-goal", "data-hb-goal": hb.id, text: goalLine(hb, e) }));  // 28 Dec 2026
       kids.push(h("span", { class: "hb-clock" + (running ? " on" : ""), "data-hb-clock": running ? "1" : null, role: "timer", "aria-live": "off", text: clock(running ? elapsed() : 0) }));
       if (running) {
         kids.push(h("button", { type: "button", class: "hb-go stop", text: "Stop", onclick: function () { stop(); } }));
@@ -641,7 +656,7 @@
 
   var api = { init: init, take: take, card: card, flush: flush, wipe: wipe, state: S, OFF: OFF,
     math: { dayKey: dayKey, addDays: addDays, isDone: isDone, streak: streak, newBest: newBest, monthTotal: monthTotal, series: series,
-      clock: clock, short: short, long: long, fromServer: fromServer, cleanList: cleanList,
+      clock: clock, short: short, long: long, fromServer: fromServer, cleanList: cleanList, goalWord: goalWord, goalLine: goalLine,
       cleanSections: cleanSections, sectionNames: sectionNames, sectionCounts: sectionCounts } };
   g.HMFHabit = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

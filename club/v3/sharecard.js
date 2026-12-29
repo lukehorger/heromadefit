@@ -33,6 +33,14 @@
     else { ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
   }
   // Text never runs past maxW: the size steps down until it fits (a long first name, "WORLD CLASS").
+  // The card's footer words. 28 Dec 2026 (Tom said yes on the call): the rank is the app's and the assessment carries the
+  // coach's name, word for word as Tom's post card ("Hero Made Fit rank · Coach Tom's assessment", in capitals there too);
+  // a rank raised from logged workouts (the living rank) says so on a line of its own. rankLine is the page's switch
+  // (index.html RANK_LINE_ALL); without it, the old "Ranked by Coach Tom".
+  function footerLines(d) {
+    if (!d || !d.rankLine) return { head: ("Ranked by " + CO.title).toUpperCase(), sub: "" };
+    return { head: ("Hero Made Fit rank \u00b7 " + CO.title + "'s assessment").toUpperCase(), sub: d.raised ? "Updated from logged workouts" : "" };
+  }
   function fit(ctx, text, weight, size, family, maxW) {
     var px = size;
     do { ctx.font = weight + " " + px + "px " + family; } while (ctx.measureText(text).width > maxW && (px -= 2) > 12);
@@ -74,7 +82,7 @@
       ctx.fillStyle = "#03050b"; ctx.fillRect(0, 0, W, H);
 
       // Lay out from the bottom up: footer, stats (optional), rank block; the hero fills the rest.
-      var footerH = d.rankLine ? 190 : 150, statsH = stats ? d.stats.length * 84 + 20 : 0, rankH = 280;
+      var foot = footerLines(d), footerH = foot.sub ? 190 : 150, statsH = stats ? d.stats.length * 84 + 20 : 0, rankH = 280;
       var footerY = H - bottomPad - footerH, statsY = footerY - statsH, rankY = statsY - rankH, heroBottom = rankY + 170;
 
       // Hero: cover the width, keep the face (top of the art).
@@ -123,19 +131,11 @@
       ctx.strokeStyle = "rgba(255,202,87,.45)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(70, footerY + 20); ctx.lineTo(W - 70, footerY + 20); ctx.stroke();
       ctx.textAlign = "center";
-      if (d.rankLine) {
-        // Luke, 25 Dec 2026 (option 1): the rank is the app's, the assessment carries Tom's name, and a rank raised from
-        // logged workouts says so. True for free members and 1:1 clients alike (Luke-only until Tom sees it on 28 Dec).
-        ctx.fillStyle = "#ffca57"; var hm = "HERO MADE FIT RANK"; fit(ctx, hm, 900, 42, ARCHIVO, W - 140); ctx.fillText(hm, W / 2, footerY + 80);
-        var sub = CO.title + "'s assessment" + (d.raised ? " · updated from logged workouts" : "");
-        ctx.fillStyle = "#c9d6ec"; fit(ctx, sub, 500, 30, INTER, W - 140); ctx.fillText(sub, W / 2, footerY + 124);
-        var cta2 = "What's yours?  " + SITE;
-        ctx.fillStyle = "#e1edff"; fit(ctx, cta2, 600, 34, INTER, W - 140); ctx.fillText(cta2, W / 2, footerY + 172);
-      } else {
-      ctx.fillStyle = "#ffca57"; var by = ("Ranked by " + CO.title).toUpperCase(); fit(ctx, by, 900, 42, ARCHIVO, W - 140); ctx.fillText(by, W / 2, footerY + 85);
+      // 28 Dec 2026 (Tom said yes on the call): footerLines. Two lines (head, the link), or three when a living rank raised it.
+      ctx.fillStyle = "#ffca57"; fit(ctx, foot.head, 900, 42, ARCHIVO, W - 140); ctx.fillText(foot.head, W / 2, footerY + (foot.sub ? 80 : 85));
+      if (foot.sub) { ctx.fillStyle = "#c9d6ec"; fit(ctx, foot.sub, 500, 30, INTER, W - 140); ctx.fillText(foot.sub, W / 2, footerY + 124); }
       var cta = "What's yours?  " + SITE;
-      ctx.fillStyle = "#e1edff"; fit(ctx, cta, 600, 34, INTER, W - 140); ctx.fillText(cta, W / 2, footerY + 135);
-      }
+      ctx.fillStyle = "#e1edff"; fit(ctx, cta, 600, 34, INTER, W - 140); ctx.fillText(cta, W / 2, footerY + (foot.sub ? 172 : 135));
       ctx.textAlign = "left";
       return c;
     });
@@ -237,7 +237,7 @@
   function box(h, d) {
     if (!d || !d.avatar || !d.rank) return null;
     d.stats = (d.stats || []).filter(function (x) { return x && x.name && x.rank; }).slice(0, 3);
-    var dk = [d.avatar.length, d.avatar.slice(-40), d.first, d.rank, d.power, d.next, JSON.stringify(d.stats)].join("|");
+    var dk = [d.avatar.length, d.avatar.slice(-40), d.first, d.rank, d.power, d.next, JSON.stringify(d.stats), !!d.rankLine, !!d.raised].join("|");
     if (dk !== st.dataKey) {  // new art or a new rank: draw again
       st.dataKey = dk;
       Object.keys(st.cache).forEach(function (k) { var u = st.cache[k].url; if (u) setTimeout(function () { URL.revokeObjectURL(u); }, 30000); });
@@ -273,5 +273,5 @@
   }
 
   // draw() is exposed for checks in the browser (canvas sizes); the page only uses box().
-  window.HMFShare = { box: box, draw: draw };
+  window.HMFShare = { box: box, draw: draw, footerLines: footerLines };
 })();

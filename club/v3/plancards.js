@@ -45,7 +45,8 @@
 (function () {
   var CO = window.HMF_COACH;  // coach.js: the coach's name in the cards' wording (Release C part 2)
   // Default rest when Tom's line gives none (26 Dec 2026, Luke: 2:00 on his own link; everyone else 1:30 until Tom
-  // picks a default on the 28 Dec call). index.html calls HMFPlanRest.set(120) once HMFPrivate.mine says it's Luke's link.
+  // picks a default on the 28 Dec call). index.html calls HMFPlanRest.set(120) once HMFPrivate.mine says it's Luke's link,
+  // and (28 Dec 2026, Tom: 2:00 for everyone) when the script's flag rest_2min is on (restDefault there).
   var DEF_REST = 90;
   // The script takes workout reports up to 6,000 characters (Code.gs MAX_REPORT_CHARS) and any other message up to 2,000
   // (MAX_MSG_CHARS). 27 Dec 2026: the page refused reports over 2,000, so a long session of Tom's couldn't be sent.
@@ -3478,7 +3479,10 @@
     // pain never clears on its own (only Handled or a new plan, never just any message). 27 Dec 2026: pain was read from
     // the newest report only, so a normal workout sent after a pain report took the pain off the list. Now every report
     // of the last 7 days that Tom hasn't handled (and that's not older than his plan) still shows its pain, newest first.
-    function signals(msgs, planAt, handledAt, plans) {  // R13-27: plans [{text, at}] (plansOf), for the flags by Tom's line
+    // 28 Dec 2026 (Tom on the call: "pain stays on Needs a look until handled"; flag pain_stays, opts.painStays from
+    // coach.html): pain has no 7-day limit then. It goes when Tom deals with it: ✓ Handled, a new plan, or his reply (a
+    // message of his after that report). Above / below plan and notes still go after 7 days. Without opts: as before.
+    function signals(msgs, planAt, handledAt, plans, opts) {  // R13-27: plans [{text, at}] (plansOf), for the flags by Tom's line
       var now = Date.now(), reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); });  // R12-21
       // D20: a custom workout (m.custom, label line already off) is a workout: its pain shows and it ends "no workout
       // logged". Above / below plan only from Tom's plan, so from the newest report that isn't a custom one.
@@ -3486,12 +3490,14 @@
       var wr = reps.filter(function (m) { return /^📋/.test(m.text); }), planReps = wr.filter(function (m) { return !m.custom; }), lastRep = planReps[planReps.length - 1];
       var dealt = function (at) { return (handledAt && handledAt >= at) || (planAt && planAt > at); };
       var open = function (m) { return now - Date.parse(m.at) < 7 * 86400000 && !dealt(m.at); };
+      var stays = !!(opts && opts.painStays), coachAt = stays ? (msgs || []).filter(function (m) { return m && m.from === "coach" && m.at; }).map(function (m) { return m.at; }) : [];
+      var painOpen = function (m) { return stays ? !dealt(m.at) && !coachAt.some(function (a) { return a > m.at; }) : open(m); };
       var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
       // R13-17 (28 Dec 2026): only the first letter lowercased, so "Tuck L sits" reads "tuck L sits" (it read "tuck l sits").
       var exOf = function (x) { var t = x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, ""); return short(/^[A-Z](?:[a-z]|\s|$)/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t, 32); };
       var seen = {}, notes = [];
       for (var k = wr.length - 1; k >= 0; k--) {
-        if (!open(wr[k])) continue;
+        if (!painOpen(wr[k])) continue;
         reportItems(wr[k].text).forEach(function (x) {
           if (!x.pain && !x.notePain) return;
           // D8: a note that reads as pain ("Lower back felt arched") is pain here too, in their words.
@@ -5078,7 +5084,7 @@
     return { training: training, restOf: restOf, restCheck: restCheck, log: log, calendar: calendar, workout: workout, weekKey: weekKey, state: dayState, demo: demo, today: today, unsent: unsent,
       report: function (text, ctx) { return report(text, ctx && ctx.history ? Object.assign({}, ctx, { history: latestReports(ctx.history) }) : ctx); },
       // D20: custom workouts are read as reports here (unlabel), so their pain and their workouts count too.
-      signals: function (msgs, planAt, handledAt, plans) { return signals(unlabel(latestReports(msgs)), planAt, handledAt, plans); },
+      signals: function (msgs, planAt, handledAt, plans, opts) { return signals(unlabel(latestReports(msgs)), planAt, handledAt, plans, opts); },
       progress: function (msgs, title, popts) { return progress(unlabel(latestReports(msgs)), title, popts); },
       highlight: function (msgs, hopts) { return highlight(unlabel(latestReports(msgs)), hopts); },
       emptyReport: emptyReport,  // R12-21

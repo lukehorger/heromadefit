@@ -322,20 +322,20 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="coach.js?v=20261227f40"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="remind.js?v=20261227low"></script>
+<script src="remind.js?v=20261228launch"></script>
 <script src="vshrink.js?v=20261225prof"></script>
 <script src="vtrim.js?v=20261225c"></script>
 <script src="formvideo.js?v=20261226b12"></script>
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261228rel"></script>
+<script src="plancards.js?v=20261228launch"></script>
 <script src="private.js?v=20261228cw"></script>
 <script src="fitcall.js?v=20261227f40"></script>
 <script src="resume.js?v=20261228rel"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261226a"></script>
-<script src="sharecard.js?v=20261225rankline"></script>
+<script src="sharecard.js?v=20261228launch"></script>
 <script src="workoutcard.js?v=20261228r10"></script>
 <script src="tour.js?v=20261225a"></script>
 <script src="tomfeat.js?v=20261226lr"></script>
@@ -346,7 +346,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="skillq.js?v=20261225t1"></script>
 <script src="packs.js?v=20261227r5"></script>
 <script src="rankstore.js?v=20261226lr"></script>
-<script src="habit.js?v=20261227r8h"></script>
+<script src="habit.js?v=20261228launch"></script>
 <script src="egg.js?v=20261227sa"></script>
 <script>
 (function () {
@@ -1671,8 +1671,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   // "Share your hero" (24 Dec 2026, sharecard.js), right after the hero art on the Profile tab. Only these fields go to the
   // card: never health or injury answers, age, weight, last name, coaching answers or messages (Tom, 7 Dec 2026).
-  // Rank card wording (Luke, 25 Dec 2026, option 1): "Hero Made Fit rank · Coach Tom's assessment"; Luke-only until Tom sees it.
-  var RANK_LINE_ALL = false;
+  // Rank card wording (Luke, 25 Dec 2026, option 1): "Hero Made Fit rank · Coach Tom's assessment". Tom said yes on the
+  // 28 Dec call: everyone. false = Luke's devices only again.
+  var RANK_LINE_ALL = true;
   function withShare(list, r) {
     var st = (r.stats || []).filter(function (x) { return x.in_rank && x.key !== "VIT"; });
     var box = window.HMFShare && s.avatar && st.length && r.rank ? HMFShare.box(h, { avatar: s.avatar, first: (r.first_name || "").trim().split(/\s+/)[0],
@@ -2345,6 +2346,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         var lvNow = reply.levels && typeof reply.levels === "object" && !Array.isArray(reply.levels) ? reply.levels : null;  // 27 Dec 2026 (egg.js)
         if (JSON.stringify(lvNow) !== JSON.stringify(s.levels || null)) { s.levels = lvNow; changed = true; }
         if (window.HMFTom && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
+        restDefault();  // 28 Dec 2026 (flag rest_2min)
         if (window.HMFHabit && HMFHabit.take(reply)) changed = true;  // the daily habit (26 Dec 2026, habit.js; only when the reply carries habits)
         if (window.HMFFitCall && HMFFitCall.take && "fitcall_share" in reply) HMFFitCall.take(LINK_NO, reply.fitcall_share);  // if the script ever sends it
         var waiting = redrawWaiting(reply.result);
@@ -2487,7 +2489,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   if (!C || !K) { document.getElementById("main").textContent = "This page didn't load properly. Please reload it."; return; }
   // A saved copy of this link's page (23 Dec 2026): draw it now, then refresh from the script as before.
   var COPY = !preview && token ? loadCopy() : null;
-  if (window.HMFTom && !preview && token) HMFTom.load(LINK_NO);  // its own saved copy, for the flagged features (25 Dec 2026)
+  if (window.HMFTom && !preview && token) { HMFTom.load(LINK_NO); restDefault(); }  // its own saved copy, for the flagged features (25 Dec 2026)
   if (window.HMFHabit && !preview && token) HMFHabit.init(LINK_NO, post, softRender);  // the daily habit: its saved copy and unsent days (26 Dec 2026)
   // Back to the workout (resume.js, Luke 26 Dec 2026; Luke-only for now): a fresh open on Plan lands on the next exercise
   // of today's workout once, and a "Resume" bar leads back to it from the other tabs. Set up before the first draw.
@@ -2519,6 +2521,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     render();
   }, token);
   if (window.HMFMeetTom && !preview && token && !FRIEND && !TEST_PHONE) HMFMeetTom.check(token, function () { if (s.done) softRender(); });  // 26 Dec 2026
+  // Default rest 2:00 for everyone (28 Dec 2026 call, Tom: "anything 1:30-3:00 is fine"; flag rest_2min in Code.gs): from
+  // the script's answer, kept per link by tomfeat.js so it holds offline. Off: the page's own 1:30 (plancards.js DEF_REST).
+  // Tom's own rest in a line still wins.
+  function restDefault() { if (window.HMFPlanRest && window.HMFTom && HMFTom.on("rest_2min") && HMFPlanRest.get() !== 120) HMFPlanRest.set(120); }
   // Luke's default rest is 2:00 (26 Dec 2026, plancards.js HMFPlanRest); Tom's own rest in a line still wins.
   if (window.HMFPlanRest && window.HMFPrivate && HMFPrivate.mine && token && !preview) HMFPrivate.mine(token, function (yes) {
     if (yes && HMFPlanRest.get() !== 120) { HMFPlanRest.set(120); if (s.done && !document.body.classList.contains("typing")) softRender(); }

@@ -6,15 +6,30 @@
 // - adds "remind": "off" to it when the client turns the Profile switch off (default on), and sends it again at once;
 //   R1-34 (27 Dec 2026): "remind": "on" otherwise, always explicit, so the script can tell this page's "on" from an old
 //   page's sign-up that says nothing (which keeps the phone's earlier choice and time zone);
-// - draws that switch on the Profile tab (index.html calls HMFRemind.box).
+// - draws that switch on the Profile tab (index.html calls HMFRemind.box);
+// - 28 Dec 2026 (Coach Tom on the call: some clients train in the evening; flag remind_time in Code.gs, result.features):
+//   a "Remind me" time under the switch. The hour (0-23, this phone's own time; "hmf-remind-hour", '' = the morning
+//   default) rides on the sign-up as "remind_hour"; the Mac sends the reminder from that hour (remind.py). With the flag
+//   off the picker is hidden and no hour is sent, so the morning (8-11) comes back.
 // The setting is kept on this phone (localStorage "hmf-remind") and travels with its sign-up; the Mac skips a client
 // when any of their phones says off. No message text, nothing else about the client, goes anywhere.
 window.HMFRemind = (function () {
-  var KEY = "hmf-remind", ZONE_SENT = "hmf-remind-tz";
+  var KEY = "hmf-remind", ZONE_SENT = "hmf-remind-tz", HOUR_KEY = "hmf-remind-hour";
+  var HOURS = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];  // the picker's choices
   var APP_ID = "com.heromadelabs.fit";
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function on() { return get(KEY) !== "off"; }
+  // The time picker is on for this person (the script's flag remind_time, kept by tomfeat.js).
+  function timeOn() { return !!(window.HMFTom && HMFTom.on && HMFTom.on("remind_time")); }
+  // The picked hour (0-23), or null for the morning default (or while the picker is off).
+  function hour() {
+    if (!timeOn()) return null;
+    var v = get(HOUR_KEY);
+    if (v == null || !/^\d{1,2}$/.test(v)) return null;
+    var n = +v; return n >= 0 && n <= 23 ? n : null;
+  }
+  function hourWord(n) { return n === 0 ? "12 a.m." : n < 12 ? n + " a.m." : n === 12 ? "12 p.m." : (n - 12) + " p.m."; }
   function zone() {
     try {
       var z = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
@@ -29,6 +44,8 @@ window.HMFRemind = (function () {
       var z = zone();
       if (z) s.tz = z; else delete s.tz;
       s.remind = on() ? "on" : "off";
+      var hr = hour();
+      if (hr != null) s.remind_hour = hr; else delete s.remind_hour;  // 28 Dec 2026 (flag remind_time)
       return JSON.stringify(s);
     } catch (e) { return json; }
   }
@@ -57,28 +74,47 @@ window.HMFRemind = (function () {
     var coach = (window.HMF_COACH && window.HMF_COACH.title) || "your coach";
     var st = window.HMFApp && HMFApp.state ? HMFApp.state() : "";
     var msg = h("p", { class: "note", role: "status", style: "margin:8px 0 0", hidden: true });
-    var input = h("input", { type: "checkbox", checked: on(), "aria-describedby": "remind-what", onchange: function () {
-      set(KEY, input.checked ? "on" : "off");
+    // Sends this phone's sign-up again with the new choice; done(true) once the script has it.
+    function send(savedText, offText) {
       msg.hidden = false; msg.textContent = "Saving…";
       current().then(function (json) {
-        if (!json) { msg.textContent = input.checked ? "On. Turn on notifications on the Coach tab to get them." : "Off."; return; }
+        if (!json) { msg.textContent = on() ? "On. Turn on notifications on the Coach tab to get them." : "Off."; return; }
         return save(json).then(function (reply) {
           if (!reply || !reply.ok) throw new Error("not saved");
           set("hmf-push-at", String(Date.now())); set("hmf-npush-at", String(Date.now()));
-          msg.textContent = input.checked ? "On. Saved." : "Off. Saved: no training-day reminders.";
+          msg.textContent = on() ? savedText : offText;
         });
       }).catch(function () {
         set("hmf-push-at", "0"); set("hmf-npush-at", "0");  // sent again the next time the app opens
         msg.textContent = "Couldn't save just now. It will try again the next time you open the app.";
       });
+    }
+    var timed = timeOn(), hr = hour(), pick = null;
+    var input = h("input", { type: "checkbox", checked: on(), "aria-describedby": "remind-what", onchange: function () {
+      set(KEY, input.checked ? "on" : "off");
+      if (pick) pick.disabled = !input.checked;
+      send("On. Saved.", "Off. Saved: no training-day reminders.");
     } });
     var kids = [h("h2", { text: "REMINDERS" }),
-      h("label", { class: "toggle" }, ["Training-day reminders", input]),
-      h("p", { id: "remind-what", class: "note", style: "margin:8px 0 0", text: "One notification on the morning of a day with a workout in " + coach + "'s plan, unless you've already logged it. Never on rest days." })];
+      h("label", { class: "toggle" }, ["Training-day reminders", input])];
+    if (timed) {
+      // 28 Dec 2026 (flag remind_time): the hour they want it. '' is the morning default.
+      pick = h("select", { id: "remind-hour", class: "fb-in", style: "max-width:220px", disabled: !on() ? true : null, onchange: function () {
+        var v = pick.value;
+        set(HOUR_KEY, v);
+        send(v === "" ? "Saved: in the morning (8 to 11 a.m.)." : "Saved: around " + hourWord(+v) + ".", "Off.");
+      } }, [h("option", { value: "", text: "In the morning (8 to 11 a.m.)", selected: hr == null ? true : null })].concat(HOURS.map(function (n) {
+        return h("option", { value: String(n), text: "At " + hourWord(n), selected: hr === n ? true : null });
+      })));
+      kids.push(h("div", { style: "display:flex;align-items:center;gap:10px;margin:10px 0 0;flex-wrap:wrap" }, [h("label", { for: "remind-hour", text: "Remind me" }), pick]));
+    }
+    kids.push(h("p", { id: "remind-what", class: "note", style: "margin:8px 0 0", text: timed
+      ? "One notification on a day with a workout in " + coach + "'s plan, at the time you pick (your phone's time), unless you've already logged it. Never on rest days."
+      : "One notification on the morning of a day with a workout in " + coach + "'s plan, unless you've already logged it. Never on rest days." }));
     if (!canNotify) kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "This phone can't show notifications from here yet." }));
     else if (st && st !== "on") kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "Notifications are off on this phone. Turn them on on the Coach tab to get reminders." }));
     kids.push(msg);
     return h("div", { class: "win" }, kids);
   }
-  return { tag: tag, on: on, zone: zone, current: current, box: box };
+  return { tag: tag, on: on, zone: zone, current: current, box: box, hour: hour, hourWord: hourWord };
 })();
