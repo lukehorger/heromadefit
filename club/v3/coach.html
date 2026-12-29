@@ -416,7 +416,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261227f40"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="plancards.js?v=20261229lrw5"></script>
+<script src="plancards.js?v=20261229lrw5p20261229lr17fpaid"></script>
+<script src="paidsplit.js?v=20261228paid"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
 <script src="tomfeat.js?v=20261228lr3"></script>
 <script src="seenreply.js?v=20261228launch2"></script>
 <script src="checkin.js?v=20261227r5"></script>
@@ -728,6 +729,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (window.HMFTom) HMFTom.coachTake(reply);  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
       // 28 Dec 2026 (flag rest_2min): his preview of a client's cards uses the same default rest their timer will.
       if (window.HMFPlanRest && window.HMFTom) HMFPlanRest.set(HMFTom.coachOn("rest_2min") ? 120 : 90);
+      if (window.HMFPaid) HMFPaid.coachTake(reply);  // v65 paid split: his tick and the free-members fold
       r.checkin = reply.checkin && Array.isArray(reply.checkin.questions) ? reply.checkin : null;  // Tom's check-in questions (flag checkin)
       r.ideas = Array.isArray(reply.ideas) ? reply.ideas : [];  // ideas from clients (flag ideas)
       r.shares = Array.isArray(reply.fitcall_shares) ? reply.fitcall_shares : [];  // fit-call shares (flag fitcall_share)
@@ -758,6 +760,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           released: Array.isArray(it.released) ? it.released : [],  // scheduled plans that went out lately (27 Dec 2026, D44)
           levels: it.levels && typeof it.levels === "object" ? it.levels : null,  // 27 Dec 2026, egg.js
           paid: typeof it.paid === "boolean" ? it.paid : undefined,  // 28 Dec 2026: a paid 1:1 client (undefined: an older script, tools show as before)
+          paid_by: String(it.paid_by || ""), paid_tick: String(it.paid_tick || ""),  // v65: why they're paid, and his tick (paidsplit.js)
           owner: !!it.owner, checkins: Array.isArray(it.checkins) ? it.checkins : [],  // owner: Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
           weights: Array.isArray(it.weights) ? it.weights : null } : null;  // every weigh-in, for the weight chart (27 Dec 2026, weightchart.js; null: an older script)
       }).filter(Boolean).map(function (o) { return had[o.token] ? Object.assign(had[o.token], o) : o; })  // R1-18
@@ -1264,6 +1267,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (hasDraft(it)) return ["UNSENT DRAFT", " hold"];  // 27 Dec 2026; D47: gold, red is for pain, injury and allergy
     if (String(r.drafts[it.token] || "").trim()) return ["UNSENT MESSAGE", " hold"];  // D13 (gold like UNSENT DRAFT, D47)
     if (it.sent && it.training) return ["PLANS SENT", " sent"];
+    if (it.paid === false && !it.sent && !it.training) return ["FREE MEMBER", ""];  // v65 paid split: no plan to write for a free member
     // C4 (27 Dec 2026): a nutrition draft that hasn't gone shows even after the training plan has, and a draft that failed
     // the allergy check always says so, so "plan sent" never hides it.
     var a = allergy(it.card);
@@ -1637,6 +1641,11 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     d.addEventListener("toggle", function () { try { localStorage.setItem("hmf-cal-open", d.open ? "1" : "0"); } catch (e) {} });
     return d;
   }
+  // v65 paid split: his "1:1 client" tick (paidsplit.js; coach_set_paid by the coach id, never a token in the page).
+  function paidTick(it) {
+    return window.HMFPaid ? HMFPaid.tick(h, it, { name: name(it), render: renderReal,
+      save: function (on, end) { return call({ action: "coach_set_paid", token: it.token, on: on ? "1" : "0", end: end ? "1" : "0" }); } }) : null;
+  }
   // "Form videos to watch before your call on Tue" on a call within 3 days (25 Dec 2026).
   function fvCallNote(it) {
     var b = it.booking, n = toWatch(it).length;
@@ -1673,7 +1682,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       .map(function (it, k) { return { it: it, k: k, g: rank(it), t: last(it) }; })
       .sort(function (a, b) { return a.g - b.g || (a.t < b.t ? 1 : a.t > b.t ? -1 : a.k - b.k); }).map(function (x) { return x.it; });
     if (q && !shown.length) out.push(h("p", { class: "note", text: "No client called \"" + r.q + "\"." }));
-    out.push(h("div", { class: "clients" }, shown.map(function (it) {
+    // v65 paid split (paidsplit.js): paid 1:1 clients first; free members fold under "Free members (N)" (open while searching).
+    var sp = window.HMFPaid ? HMFPaid.split(shown) : { paid: shown, free: [] };
+    var cardsOf = function (list) { return h("div", { class: "clients" }, list.map(function (it) {
       var st = status(it);
       var card = h("button", { type: "button", class: "client", onclick: function () { openClient(it); } }, [
         face(it),
@@ -1690,8 +1701,11 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (ON_EGG && it.levels && window.HMFEgg) card = HMFEgg.wrap(card, it.levels);
       // "Last 7 days" (27 Dec 2026, weekview.js ON_WEEK): one client's week in one view, under their card.
       var wk = window.HMFWeek ? HMFWeek.openBtn(h, name(it), function () { openWeek(it); }) : null;
-      return wk ? h("div", { class: "client-wrap" }, [card, wk]) : card;
-    })));
+      var pt = paidTick(it);  // v65: the "1:1 client" tick under the card
+      return wk || pt ? h("div", { class: "client-wrap" }, [card, pt, wk].filter(Boolean)) : card;
+    })); };
+    if (sp.paid.length || !sp.free.length) out.push(cardsOf(sp.paid));
+    if (sp.free.length) out.push(HMFPaid.freeFold(h, sp.free.length, cardsOf(sp.free), !!q || !sp.paid.length));
     // One note under the cards: what their plan line means, on screen (D53), then rank, power and the stat letters (D49, folded).
     out.push(h("div", { class: "list-note" }, [shown.length && window.HMFWeek && HMFWeek.rateNote ? HMFWeek.rateNote(h) : null, explain()]));
     out.push(tools);
@@ -1863,11 +1877,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("div", {}, [h("div", { class: "area", text: "Client" }), h("h1", { text: name(it) }),
         h("p", { class: "sub", text: line(it) })]),
       flagTags(c),
+      paidTick(it),  // v65 paid split: the same tick on his client page
       window.HMFWeek ? HMFWeek.openBtn(h, name(it), function () { openWeek(it); }, true) : null,  // 27 Dec 2026, weekview.js
       // Release B (23 Dec 2026, app review): this week's work first (reports, messages, the plan box), then progress and
       // nutrition; the profile (app code, AI summary, stats, hero, answers, Delete) folds away below.
       h("div", { style: "display:grid;gap:18px" }, [
           reportsBox(it),
+          window.HMFPaid ? HMFPaid.coachNote(h, it) : null,  // v65: a free member can't reply in the app
           messageBox(it),
           ciOn(it) ? HMFCheckin.coachBox(h, { checkins: it.checkins, weights: it.weights, key: it.token, name: name(it), day: r.checkin.day }) : null,  // weekly check-in (25 Dec 2026, flag)
           dwOn(it) ? dwBox(it) : null,  // Draft next week (25 Dec 2026, flag)
@@ -2443,6 +2459,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         var done = { plan: text, sent_at: (reply.sent && reply.sent.sent_at) || reply.sent_at || new Date().toISOString(), fixed_at: (reply.sent && reply.sent.fixed_at) || "" };
         if (training) it.training = done; else it.sent = done;
         if (training) it.paid = true;  // 28 Dec 2026: his training plan makes them a paid client (as the script counts it)
+        if (training) { if (it.paid_tick === "end") it.paid = false; else if (!it.paid_by) it.paid_by = "plan"; }  // v65: not after his "End 1:1"
         dropDraft(it, kind, text);
         if (Array.isArray(reply.earlier)) it.earlier = reply.earlier;
         // F5: Undo for a minute; R9-12: after a retry (repeat), for what's left of the minute since it went (age_s).

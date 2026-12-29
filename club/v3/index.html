@@ -329,10 +329,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229cdjump1p20261229lr17fp20261229auto1p20261229auto2p20261229auto3p20261229auto4p20261229auto5p20261229lrw1p20261229lrw3p20261229lrw4p20261229lrw5"></script>
+<script src="plancards.js?v=20261229cdjump1p20261229lr17fp20261229auto1p20261229auto2p20261229auto3p20261229auto4p20261229auto5p20261229lrw1p20261229lrw3p20261229lrw4p20261229lrw5p20261229lrw5p20261229lr17fpaid"></script>
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
 <script src="private.js?v=20261229lrw5"></script>
-<script src="fitcall.js?v=20261227f40"></script>
+<script src="fitcall.js?v=20261228paid"></script>
+<script src="paidsplit.js?v=20261228paid"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261228xifree3"></script>
@@ -1410,6 +1411,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       send: function (text, vids, replaces) { return sendOrQueue(text, "report", vids, replaces); },  // offline: kept and sent later (23 Dec 2026); form videos (25 Dec 2026); R3-8 replaces
       sentId: sentId,  // R3-8: the script's id for a report that waited in the outbox
       logKey: logKey(),  // XI-FREE (review 13): the training log per link
+      free: paidLock("reports"),  // v65 paid split: a free member's log stays in their own app ("Log it")
       video: formVideos(),  // form-check videos: only for Tom's 1:1 clients (the script's form_videos), else null
       redraw: function () { softRender(); },  // a video added after the page redrew mid-pick shows on the page on screen (25 Dec 2026)
       sent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
@@ -1436,6 +1438,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     // XI-FREE (review 9 L3): while the account is being deleted, no plan cards (drawing them writes their logs again).
     var plans = s.deleting ? [] : (plan.unsent ? plan.unsent(s.earlier, r.training) : []).concat(training("TRAINING PLAN", r.training), older("training"), part("NUTRITION PLAN", r.plan), older("nutrition"));
     var planWin = h("div", { class: "win" }, [h("h2", { text: CO.poss(CO.title).toUpperCase() + " PLAN" })].concat(plans.length ? plans :
+      !s.deleting && paidLock("plan") ? [HMFPaid.planLock(h, { CO: CO, button: lockButton(r, "locked-plan") })] :  // v65 paid split: plans are 1:1
       [h("p", { class: "promise", style: "margin:0", text: s.deleting ? "Your account is being deleted, so your plan isn't shown here any more." : CO.title + " is reading your answers. Your plan, with your nutrition, shows here once " + CO.he + " sends it." })],
       s.deleting ? [] : [plan.log && plan.log()].filter(Boolean)));  // judo, runs, anything outside the plan (22 Dec 2026)
     if (!(!preview && token && r.v3 === true)) {  // the prototype and older links: one long page, as before
@@ -1447,7 +1450,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     // Tabs (Luke, 23 Dec 2026: "it starts to get a bit annoying when I have to scroll past [my hero] every day to get to
     // my workout plan"): Plan, Progress, Coach, Me. Plan opens first once Tom has sent one; until then, Me (their result).
     // Progress v2 (25 Dec 2026): under the tour's example the first exercise starts open, so step 4 lights a chart.
-    var pg = HMFPlan(h).progress && HMFPlan(h).progress(progressMsgs(), "YOUR PROGRESS", { openFirst: !!s.ex }), rb = reportsBox();
+    var pg = HMFPlan(h).progress && HMFPlan(h).progress(paidRecent(progressMsgs()), "YOUR PROGRESS", { openFirst: !!s.ex }), rb = reportsBox();  // v65: free members, the last 4 weeks
     // Workout tracks (LUKE-ONLY UNTIL TOM AGREES, private.js): only on Luke's own devices; null for everyone else. With no
     // plan from Tom yet the tracks come first (the free-member view); after Tom's plan otherwise.
     var hasPlan = !!(r.training && r.training.text), tkCtx = { history: allMsgs, assessed: function () { return s.result; }, render: render, hasPlan: hasPlan,
@@ -1472,9 +1475,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var fc = fitCall(r, hasPlan);  // free call with Coach Tom (fitcall.js): free members only; Luke-only until Tom confirms
     var groups = {
       plan: tracksWin ? (hasPlan ? [viewPick].concat(weekWin ? [weekWin, tracksWin] : [planWin, cwLine, tracksWin]) : [weekWin, tracksWin, planWin]).filter(Boolean) : [planWin],
-      progress: [pg, rb, cwReps, garminWin, trackReps].filter(Boolean),
+      progress: [pg, trendLock(r), rb, cwReps, garminWin, trackReps].filter(Boolean),  // v65: trendLock, free members' older progress
       // Notifications: on the web as before; in the app only in builds with its own push (24 Dec 2026; HMFApp.native).
-      coach: [callBox(), messageBox()].concat(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native())) ? [HMFApp.box(h, "client", pushSave, render, !s.sentHere)] : []),
+      coach: coachGroup(r).concat(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native())) ? [HMFApp.box(h, "client", pushSave, render, !s.sentHere)] : []),  // v65 paid split: coachGroup, callBox + messageBox or the locked preview
       me: withShare(heroFirst(out), r).concat([starterCard(r, hasPlan), fc.profile, fc.sharing, meetTom(r, hasPlan), remindBox(hasPlan), linkBox(), dataBox(), tourLink(r), feedbackBox()])
     };
     // Daily habit (26 Dec 2026, habit.js; flag habits): its own window at the top of Plan, apart from the day's workout.
@@ -1492,6 +1495,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         sentId: sentId });  // R5-3: an update to a report that waited in the outbox replaces it
       if (cdBox) groups.plan.push(cdBox);
     }
+    if (!groups.progress.length && paidLock("reports") && !(!hasPlan && tracksWin)) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),  // v65 paid split: a free member
+      h("p", { class: "note", style: "margin:0", text: "Log a workout and your charts show up here." })])];  // without the tracks (media-config off)
     if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
       h("p", { class: "note", style: "margin:0", text: !hasPlan && tracksWin ? "Save a workout from your week or " + CO.poss(CO.title) + " tracks: your workouts and charts show up here."  // XI-FREE (review 16): free members have no plan
         : "Finish a workout from " + CO.poss(CO.title) + " plan and tap Send: your reports and charts show up here." })])];
@@ -1531,18 +1536,45 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // Coach Tom's free first week (starter.js, 26 Dec 2026): free members; Luke-only with the free tracks.
   function starterCard(r, hasPlan) {
     if (!window.HMFStarter || preview || !token || s.ex || FRIEND || TEST_PHONE || r.friend === true || s.deleting || s.closed) return null;
-    return HMFStarter.card(h, { free: !hasPlan, hasPlan: hasPlan, render: render });
+    return HMFStarter.card(h, { free: freeMember(r), hasPlan: hasPlan, render: render });  // v65: free = not a paid 1:1 client
   }
   function meetTom(r, hasPlan) {
     if (!window.HMFMeetTom || preview || !token || s.ex || FRIEND || TEST_PHONE || r.friend === true || s.deleting || s.closed) return null;
-    return HMFMeetTom.card(h, { free: !hasPlan });
+    return HMFMeetTom.card(h, { free: freeMember(r) });  // v65
   }
   function fitCall(r, hasPlan) {
     if (!window.HMFFitCall || preview || !token || s.ex || FRIEND || TEST_PHONE || r.friend === true || s.deleting || s.closed) return {};
-    return HMFFitCall.cards(h, { free: !hasPlan, first: r.first_name, rank: (r.stats || []).some(function (x) { return x.in_rank && x.key !== "VIT"; }) ? r.rank : "",
+    return HMFFitCall.cards(h, fitCtx(r));
+  }
+  // --- v65 paid split (28 Dec 2026, paidsplit.js; Code.gs paid_ and its paid_* flags) ------------------------------------
+  // Free members (not paid 1:1 clients) keep logging, rank, hero, share cards and Coach Tom's free workouts; his plan,
+  // messages, weekly calls and progress past 4 weeks show as locked previews with the free intake-call button. With no
+  // access in the result (an older script) nothing is locked and free means "no plan from Tom", as before.
+  function freeMember(r) { return window.HMFPaid && HMFPaid.known() ? !HMFPaid.paid() : !(r.training && r.training.text); }
+  function paidLock(name) { return !!(window.HMFPaid && HMFPaid.lock(name) && !s.ex && !preview && token); }
+  function paidRecent(msgs) { return paidLock("history") ? HMFPaid.recent(msgs) : msgs; }
+  function fitCtx(r) {
+    return { free: freeMember(r), button: !!(window.HMFPaid && HMFPaid.button()), first: r.first_name, rank: (r.stats || []).some(function (x) { return x.in_rank && x.key !== "VIT"; }) ? r.rank : "",
       msgs: progressMsgs(), render: render,
       // "Share my app data with Coach Tom" (26 Dec 2026): only where the script's fitcall_share flag is on for this link.
-      link: LINK_NO, shareOn: !!(window.HMFTom && HMFTom.on("fitcall_share")), send: function (fields) { return post(fields); } });
+      link: LINK_NO, shareOn: !!(window.HMFTom && HMFTom.on("fitcall_share")), send: function (fields) { return post(fields); } };
+  }
+  function lockButton(r, where) {
+    if (!window.HMFFitCall || !HMFFitCall.button || FRIEND || TEST_PHONE || r.friend === true || s.deleting || s.closed) return null;
+    return HMFFitCall.button(h, fitCtx(r), where);
+  }
+  function trendLock(r) {
+    if (!paidLock("history") || !window.HMFPaid) return null;
+    var all = progressMsgs();
+    if (!all.some(function (m) { return isReport(m); })) return null;  // nothing logged yet: the empty Progress note says what to do
+    return HMFPaid.card(h, "trend", { CO: CO, older: HMFPaid.olderCount(all), button: lockButton(r, "locked-progress") });
+  }
+  function coachGroup(r) {
+    var mL = paidLock("messages"), bL = paidLock("booking");
+    if (!mL && !bL) return [callBox(), messageBox()];
+    var mine = (s.messages || []).some(function (m) { return !isReport(m); }) || outbox().some(function (x) { return x.kind === "message"; });
+    return [bL ? null : callBox(), mL ? null : messageBox(), HMFPaid.card(h, "coach", { CO: CO, messages: mL, call: bL, button: lockButton(r, "locked-coach") }),
+      mL && mine ? messageBox(true) : null].filter(Boolean);  // their earlier messages with Coach Tom, to read
   }
   // First-time tour (24 Dec 2026, tour.js; Luke: skippable, and it "jumps around the app to show them where things
   // are"). Two kinds: "new" until the coach sends a plan, "client" after; each shows once per device. Never on friend
@@ -1881,7 +1913,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var btn = h("button", { type: "button", class: "btn", text: f.busy ? "Sending…" : "Send feedback", onclick: sendFeedback });
     btn.disabled = !f.text.trim() || f.busy || s.offline || (kinds && !f.kind);
     setTimeout(function () { if (area.value) growBox(area); }, 0);
-    var mine = !preview && token && s.result && s.result.v3 === true && s.result.friend !== true;
+    var mine = !preview && token && s.result && s.result.v3 === true && s.result.friend !== true && !paidLock("messages");  // v65: free members don't message Tom
     return h("div", { class: "win" }, [h("h2", { text: "THIS PAGE" }),
       h("p", { class: "note", style: "margin:0 0 10px", text: kinds ? HMFIdeas.intro(CO) + (mine ? " For your training, message " + CO.title + " on Coach." : "") :
         "Have feedback about how this page could be better? Share it below. It goes to Luke, who builds this page" + (mine ? ". For your training, message " + CO.title + " above." : ".") }),
@@ -1920,20 +1952,21 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     // (HMFPlan.replacedReports, D19). One Tom already replied under stays, faded and marked, so his reply isn't lost.
     var gone = window.HMFPlan && HMFPlan.replacedReports ? HMFPlan.replacedReports(s.messages || []) : [];
     var replied = function (m) { return (s.messages || []).some(function (x) { return x && x.from === "coach" && x.re && x.re === m.id; }); };
-    var reps = (s.messages || []).filter(function (m) { return isReport(m) && (gone.indexOf(m) === -1 || replied(m)); }).slice(-30).reverse();  // newest first
+    var reps = paidRecent((s.messages || []).filter(function (m) { return isReport(m) && (gone.indexOf(m) === -1 || replied(m)); })).slice(-30).reverse();  // newest first; v65: free members, the last 4 weeks
     var waiting = s.ex ? [] : outbox().filter(function (x) { return x.kind !== "message"; }).reverse();  // the tour's example: none of theirs
     if (!reps.length && !waiting.length) return null;
-    return h("div", { class: "win" }, [h("h2", { text: "YOUR WORKOUT REPORTS" }),
-      h("p", { class: "note", style: "margin:0 0 10px", text: "What you sent " + CO.title + ", newest first. " + CO.cap(CO.he) + " sees the same cards on " + CO.his + " dashboard." }),
+    var own = paidLock("reports");  // v65 paid split: a free member's log, kept for them only
+    return h("div", { class: "win" }, [h("h2", { text: own ? "YOUR WORKOUT LOG" : "YOUR WORKOUT REPORTS" }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: own ? "Your workouts, newest first. Only you see these." : "What you sent " + CO.title + ", newest first. " + CO.cap(CO.he) + " sees the same cards on " + CO.his + " dashboard." }),
       h("div", { class: "thread reports" }, waiting.map(function (x) { return waitBubble(x, true); }).concat(reps.map(function (m) {
         var was = gone.indexOf(m) !== -1;
         return h("div", { class: "bubble me report", style: was ? "opacity:.6" : null }, [was ? h("p", { class: "note", style: "margin:0 0 6px", text: "Replaced by your update above. Only the update counts." }) : null,
-          HMFPlan(h).report(m.text, { at: m.at, history: s.messages }) || m.text, h("small", { text: "Sent " + stamp(m.at) }),
+          HMFPlan(h).report(m.text, { at: m.at, history: s.messages }) || m.text, h("small", { text: (m.log ? "Logged " : "Sent ") + stamp(m.at) }),  // v65: m.log, kept for them only
           seenOn() ? HMFSeen.clientUnder(h, m, s.messages, CO) : null]);  // seen mark + Tom's replies (25 Dec 2026, flag)
       })))]);
   }
   // --- Messages with Coach Tommy (18 Nov 2026) ---------------------------------------------------------
-  function messageBox() {
+  function messageBox(readOnly) {  // v65 paid split: readOnly, a free member's earlier messages with Coach Tom (no box to write)
     var msgs = s.messages || [];
     var area = h("textarea", { class: "msg", maxlength: "2000", "aria-label": "Message to " + CO.title, placeholder: "Write to " + CO.title + "…",
       oninput: function (e) { growBox(e.target); s.msgDraft = e.target.value; btn.disabled = !e.target.value.trim() || !!s.msgBusy; },
@@ -1949,6 +1982,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       return h("div", { class: "bubble" + (m.from === "client" ? " me" : "") }, [seenOn() ? HMFSeen.tag(h, m, s.messages) : null].concat(said, [h("small", { text: (m.from === "client" ? "You" : CO.title) + " · " + stamp(m.at) })]));
     }).concat(waiting.map(function (x) { return waitBubble(x, false); })) : [h("p", { class: "note", style: "margin:0", text: "Questions about your plan? Write to " + CO.title + " here. " + CO.cap(CO.his) + " replies show up on this page." })]);
     setTimeout(function () { list.scrollTop = list.scrollHeight; if (area.value) growBox(area); }, 0);
+    if (readOnly) return h("div", { class: "win" }, [h("h2", { text: "YOUR EARLIER MESSAGES" }), list,
+      h("p", { class: "note", style: "margin:8px 0 0", text: "Messages with " + CO.title + " are for " + CO.his + " 1:1 clients." })]);  // v65
     return h("div", { class: "win" }, [h("h2", { text: "MESSAGES · " + CO.title.toUpperCase() }), list, area,
       s.msgError ? h("div", { class: "err", style: "margin-top:8px", text: s.msgError }) : null, h("div", { style: "margin-top:8px" }, [btn])]);
   }
@@ -2088,7 +2123,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (ok) s.savedAt = c.saved_at;
   }
   function loadCopy() { var c = lsGet(SAVE_KEY, null); return c && c.tok === token && c.result ? c : null; }
-  function forgetLink() { var no = String((typeof token !== "undefined" && token) || "").split(".")[0] || LINK_NO;  /* XI-FREE (review 3 L2): the link number now, not at page load (a sign-up in this session) */ var tp = []; try { tp = planLogsWipe(no); } catch (e) {} /* review 8 (a): before the saved copy goes */ try { orphansWipe(no); } catch (e) {} /* review 10 */ try { leftoversWipe(no); } catch (e) {} /* review 13 L5 */ lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); lsDel(SENT_ID_KEY);  /* R4-3 */ if (window.HMFVideo && HMFVideo.wipe) { HMFVideo.wipe(no); if (no !== LINK_NO) HMFVideo.wipe(LINK_NO); /* review 4: videos queued under the page-load number */ } if (window.HMFHabit) HMFHabit.wipe(no); if (window.HMFPrivate && HMFPrivate.wipe) HMFPrivate.wipe(no, tp); /* XI-FREE: tracks, My week, set logs; tp: its plan send times (review 9) */ if (window.HMFLiving && HMFLiving.wipe) { HMFLiving.wipe(no); if (no !== LINK_NO) HMFLiving.wipe(LINK_NO); } lsDel("hmf-tom:" + no); if (no !== LINK_NO) lsDel("hmf-tom:" + LINK_NO); /* the living rank's slots, and the copy of Tom's features and the living rank (tomfeat.js) */ try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} /* review 6: the deleted link leaves the address */ }
+  function forgetLink() { var no = String((typeof token !== "undefined" && token) || "").split(".")[0] || LINK_NO;  /* XI-FREE (review 3 L2): the link number now, not at page load (a sign-up in this session) */ var tp = []; try { tp = planLogsWipe(no); } catch (e) {} /* review 8 (a): before the saved copy goes */ try { orphansWipe(no); } catch (e) {} /* review 10 */ try { leftoversWipe(no); } catch (e) {} /* review 13 L5 */ lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); lsDel(SENT_ID_KEY);  /* R4-3 */ if (window.HMFVideo && HMFVideo.wipe) { HMFVideo.wipe(no); if (no !== LINK_NO) HMFVideo.wipe(LINK_NO); /* review 4: videos queued under the page-load number */ } if (window.HMFHabit) HMFHabit.wipe(no); if (window.HMFPrivate && HMFPrivate.wipe) HMFPrivate.wipe(no, tp); /* XI-FREE: tracks, My week, set logs; tp: its plan send times (review 9) */ if (window.HMFLiving && HMFLiving.wipe) { HMFLiving.wipe(no); if (no !== LINK_NO) HMFLiving.wipe(LINK_NO); } lsDel("hmf-tom:" + no); if (no !== LINK_NO) lsDel("hmf-tom:" + LINK_NO); /* the living rank's slots, and the copy of Tom's features and the living rank (tomfeat.js) */ if (window.HMFPaid && HMFPaid.wipe) { HMFPaid.wipe(no); if (no !== LINK_NO) HMFPaid.wipe(LINK_NO); } /* v65 paid split: its copy of result.access */ try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} /* review 6: the deleted link leaves the address */ }
   // XI-FREE (review 8 (a)): Coach Tom's plan logs on this phone (hmf-tp:<sent_at>:…, set logs and notes, and hmf-tp-moved:<sent_at>)
   // aren't keyed by link, but by the time each plan was sent, which belongs to one link: the plans this link has (its result and
   // earlier plans, in memory or in its saved copy). With none known, they go only when this is the phone's only link.
@@ -2501,6 +2536,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (JSON.stringify(lvNow) !== JSON.stringify(s.levels || null)) { s.levels = lvNow; changed = true; }
         if (window.HMFTom && !s.deleting && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js); not while deleting (review 17)
         restDefault();  // 28 Dec 2026 (flag rest_2min)
+        if (window.HMFPaid && HMFPaid.take(reply)) changed = true;  // v65 paid split (paidsplit.js): result.access
         if (window.HMFRemind && HMFRemind.take && !s.deleting && HMFRemind.take(reply, LINK_NO, remindSeq)) changed = true;  // not while deleting (review 17)  // the client's reminder hour (round 3: one per client, from the script)
         if (window.HMFHabit && HMFHabit.take(reply)) changed = true;  // the daily habit (26 Dec 2026, habit.js; only when the reply carries habits)
         if (window.HMFFitCall && HMFFitCall.take && "fitcall_share" in reply) HMFFitCall.take(LINK_NO, reply.fitcall_share);  // if the script ever sends it
@@ -2662,6 +2698,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   var COPY = !preview && token ? loadCopy() : null;
   if (window.HMFTom && !preview && token) { HMFTom.load(LINK_NO); restDefault(); if (window.HMFRemind && HMFRemind.load) HMFRemind.load(LINK_NO); }  // its own saved copy, for the flagged features (25 Dec 2026)
   if (window.HMFHabit && !preview && token) HMFHabit.init(LINK_NO, post, softRender);  // the daily habit: its saved copy and unsent days (26 Dec 2026)
+  if (window.HMFPaid && !preview && token) HMFPaid.load(LINK_NO);  // v65 paid split: its saved copy, so the gates hold offline
   // Back to the workout (resume.js, Luke 26 Dec 2026; Luke-only for now): a fresh open on Plan lands on the next exercise
   // of today's workout once, and a "Resume" bar leads back to it from the other tabs. Set up before the first draw.
   if (window.HMFResume && !preview && token && !FRIEND && !TEST_PHONE) {

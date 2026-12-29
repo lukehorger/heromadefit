@@ -5047,7 +5047,9 @@
         oninput: function (e) { fb.date = e.target.value; saveFb(key, fb); } });
       pick.value = fb.date || ""; pick.hidden = fb.day !== "Earlier";
       var msg = h("div", { class: "fb-msg", hidden: true });
-      var sentText = function (l) { return "Logged: " + l + ". " + CO.title + " sees it in your messages below."; };
+      // v65 (paid split, 28 Dec 2026): opts.free, a free member's log stays in their own app (Code.gs paid_reports).
+      var logBtn = opts.free ? "Log it" : "Log it and tell " + CO.title;
+      var sentText = function (l) { return "Logged: " + l + ". " + (opts.free ? "It's in your workout log on the Progress tab." : CO.title + " sees it in your messages below."); };
       if (fb.last && fb.last.cid && opts.queued) {  // logged offline (23 Dec 2026): waiting, sent, or cancelled
         var q = opts.queued(fb.last.cid);
         if (q !== "waiting") { if (q) fb.last = { at: q, line: sentText(fb.last.what) }; else delete fb.last; saveFb(key, fb); }
@@ -5058,13 +5060,13 @@
         if (fb.day === "Earlier" && /^\d{4}-\d{2}-\d{2}$/.test(fb.date || "")) { var p = fb.date.split("-"); return new Date(+p[0], p[1] - 1, +p[2]); }
         return fb.day === "Earlier" ? null : new Date();
       }
-      var btn = h("button", { type: "button", class: "btn solid fb-send", text: "Log it and tell " + CO.title, onclick: function () {
+      var btn = h("button", { type: "button", class: "btn solid fb-send", text: logBtn, onclick: function () {
         var d = day(), type = fb.type === "Other" ? clean(fb.what, 30).replace(/·/g, "-") || "Other" : fb.type, m = parseInt(mins.value, 10);
         var err = !fb.type ? "Pick what you did first." : !d ? "Pick the day." : d > new Date() ? "That day hasn't happened yet." : "";
         if (err) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = err; return; }
         var text = ["✅ TRAINING LOG · " + shortDate(d), [type].concat(m > 0 && m <= 600 ? [m + " min"] : [], fb.effort ? [fb.effort] : []).join(" · ")];
         if (clean(fb.note, 300)) text.push("\"" + clean(fb.note, 300) + "\"");
-        btn.disabled = true; btn.textContent = "Sending…";
+        btn.disabled = true; btn.textContent = opts.free ? "Saving…" : "Sending…";  // v65
         opts.send(text.join("\n")).then(function (reply) {
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
           var said = type + ", " + shortDate(d);
@@ -5073,7 +5075,7 @@
           fb.note = ""; fb.effort = ""; fb.day = "Today"; fb.date = ""; saveFb(key, fb);
           if (opts.sent) opts.sent(reply);
         }).catch(function (e) {
-          btn.disabled = false; btn.textContent = "Log it and tell " + CO.title;
+          btn.disabled = false; btn.textContent = logBtn;
           msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't send. Check your connection and try again.";
         });
       } });
@@ -5086,7 +5088,7 @@
           pick.hidden = fb.day !== "Earlier"; })]), pick,
         h("div", { class: "fb-row" }, ["Minutes", mins]),
         h("div", { class: "fb-row" }, ["Effort", seg(fb, key, ["effort"], ["Easy", "Normal", "Hard"], "How hard was it")]),
-        field(fb, key, ["note"], "Anything " + CO.name + " should know? e.g. lots of randori, knee felt fine", 300, 2),
+        field(fb, key, ["note"], opts.free ? "Anything to remember? e.g. lots of randori, knee felt fine" : "Anything " + CO.name + " should know? e.g. lots of randori, knee felt fine", 300, 2),  // v65: a free member's own log
         h("div", { style: "height:8px" }), btn, msg]);
     }
     // Tom's preview (F3, 27 Dec 2026): how many of his lines show as notes. days: each day's lines. → a line or null.

@@ -12,7 +12,11 @@
 // Never on friend links, Google's test phones, the prototype (?preview=1), the tour's example or a closed account
 // (index.html checks those before it asks).
 //
-// FLAG (until Coach Tom confirms on the 28 Dec call): ALL = false shows it on Luke's own link only (private.js
+// v65 (paid split, 28 Dec 2026): the script decides now. Its flag fitcall_button (Code.gs, default 'all') comes as
+// result.access.fitcall_button (paidsplit.js), and index.html passes it as ctx.button: true shows the cards to that free
+// member. ctx.free is "not a paid 1:1 client" (access.paid; an older script: no plan from Tom). Paid clients never see it.
+// HMFFitCall.button(h, ctx, where) is the same button on its own, under the locked previews (paidsplit.js): no "Not now".
+// Until v65: ALL = false showed it on Luke's own link only (private.js
 // HMFPrivate.mine, the same SHA-256 check as the Luke-only tracks; no request, works offline). Set ALL = true for every
 // free member. Luke's account has Tom's plan, so on his link ?preview=free shows it as a free member would see it
 // (both cards at once, the Plan one without waiting for a workout). ?preview=free does nothing on anyone else's link.
@@ -44,7 +48,7 @@
   var WEEK = 7 * 864e5, MONTH = 30 * 864e5, STAY = 3 * 36e5, FRESH = 2 * 36e5;
   var SKEY = "hmf-fitcall-share:";  // + link number: {shared_at, until} while a share runs (this device's copy)
   var REPORT = /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/;
-  var F = window.HMFFitCall = { check: check, cards: cards, url: url, take: take, payload: payload, luke: false };
+  var F = window.HMFFitCall = { check: check, cards: cards, button: button, url: url, take: take, payload: payload, luke: false };
   var CO = window.HMF_COACH || { id: "tom", name: "Tom", title: "Coach Tom", his: "his" };
   var CALLS = {}; if (CO.introCall) CALLS[CO.id] = CO.introCall;
   var previewFree = /[?&]preview=free(&|$)/.test(location.search);
@@ -54,7 +58,7 @@
 
   function load() { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } }
   function save(st) { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
-  function open() { return !!CALLS[CO.id] && (ALL || F.luke); }
+  function open(ctx) { return !!CALLS[CO.id] && (ALL || F.luke || !!(ctx && ctx.button === true)); }  // v65: ctx.button, the script's flag
 
   // --- Share my app data ---
   function shareOn(ctx) { return SHARE && ctx.shareOn === true && typeof ctx.send === "function" && !!ctx.link; }
@@ -163,9 +167,18 @@
         text: "Not now", onclick: gone })]);
   }
 
+  // v65: the button alone, for a locked preview ("Coach Tom's 1:1 clients see this"). Free members only; null otherwise.
+  function button(h, ctx, where) {
+    if (!open(ctx) || !(ctx.free || (previewFree && F.luke))) return null;
+    var a = h("a", { class: "cta alt", href: url(ctx, where), target: "_blank", rel: "noopener", text: "See if it's a fit · free call",
+      onclick: function () { var st = load(); st.tap = Date.now(); st.until = 0; save(st); } });
+    return h("div", { "data-fitcall": where, style: "margin-top:12px" }, [a,
+      h("p", { class: "note", style: "margin:8px 0 0;text-align:center", text: "1:1 coaching with " + CO.title + " · opens " + (CO.poss ? CO.poss(CO.title) : CO.title + "'s") + " calendar on Calendly." })]);
+  }
+
   function cards(h, ctx) {
     var line = sharingLine(h, ctx);  // while a share runs, whatever else shows (it can only start from the card)
-    if (!open()) return line ? { sharing: line } : {};
+    if (!open(ctx)) return line ? { sharing: line } : {};
     var demo = previewFree && F.luke;
     if (!ctx.free && !demo) return line ? { sharing: line } : {};
     var st = load(), now = Date.now(), out = line ? { sharing: line } : {};
