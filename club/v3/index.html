@@ -329,12 +329,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229cdjump1p20261229lr17fp20261229auto1p20261229auto2p20261229auto3p20261229auto4p20261229auto5p20261229lrw1p20261229lrw3p20261229lrw4p20261229lrw5p20261229lrw5p20261229lr17fpaidp20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5p20261229lr17fpaid6p20261229lrw5paid1"></script>
+<script src="plancards.js?v=20261229cdjump1p20261229lr17fp20261229auto1p20261229auto2p20261229auto3p20261229auto4p20261229auto5p20261229lrw1p20261229lrw3p20261229lrw4p20261229lrw5p20261229lrw5p20261229lr17fpaidp20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5p20261229lr17fpaid6p20261229lrw5paid1p20261229lrw5paid2"></script>
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
 <script src="private.js?v=20261229lrw5"></script>
 <script src="fitcall.js?v=20261228paid"></script>
 <script src="paidsplit.js?v=20261229paid11"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
+<script src="daystart.js?v=20261229start1"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261228xifree3"></script>
 <script src="sharecard.js?v=20261228lr3"></script>
@@ -2200,6 +2201,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     });
     if (keys.indexOf("hmf-sec-open") >= 0) lsDel("hmf-sec-open");  // XI-WARM review L6: which of Luke's sections were open
     keys.forEach(function (k) { if (k && no && k.indexOf("hmf-sec-note:" + no + ":") === 0) lsDel(k); });  // XI-WARM: his Uchikomi focus
+    if (no) lsDel("hmf-day-started:" + no);  // 29 Dec 2026: the day of the first tick (daystart.js)
     return mine;  // this link's own send times, for the deletion marker (private.js wipe → purgeWiped on every load)
   }
 
@@ -2732,6 +2734,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       planButton: function () { return document.querySelector('nav.tabs [data-tab="plan"]'); } });
     HMFResume.gate(token);
   }
+  // 29 Dec 2026: the first tick of the client's day tells the script once (daystart.js), so the Mac skips that day's reminder.
+  if (window.HMFDayStart && !preview && token && !FRIEND && !TEST_PHONE) HMFDayStart.setup(post, LINK_NO);
   if (COPY) {
     s.result = COPY.result; s.messages = COPY.messages || []; s.earlier = COPY.earlier || []; s.avatar = COPY.avatar || null;
     s.deleting = !!COPY.deleting; s.done = true; s.checking = false; s.savedAt = COPY.saved_at; s.code = COPY.code || "";
