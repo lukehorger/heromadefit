@@ -533,8 +533,8 @@
         var far = pend.slice().sort(function (a, b) { return beats(k, a.v, b.v) ? -1 : beats(k, b.v, a.v) ? 1 : 0; });
         var level = function (n) { if (far.length < n) return null; var x = far[n - 1]; return beats(k, o.v, x.v) ? x : o; };
         var two = level(1), three = level(2);
-        if (two && ratio(k, two.v, best) < UNIT_SLIP) pick = { v: two.v, at: o.at, src: o.src, set: two.set };
-        else if (three) pick = { v: three.v, at: o.at, src: o.src, set: three.set };
+        if (two && ratio(k, two.v, best) < UNIT_SLIP) pick = { v: two.v, at: o.at, src: o.src, set: two.set, disp: two.disp };
+        else if (three) pick = { v: three.v, at: o.at, src: o.src, set: three.set, disp: three.disp };
         pend.push(o);
         // Or a plausible value from the same session (a slip in one set, the real number in another), the best of them.
         vals.slice(1).forEach(function (x) { if (beats(k, x.v, best) && within(k, best, x.v) && (!pick || beats(k, x.v, pick.v))) pick = x; });
@@ -542,6 +542,7 @@
       if (!pick || !beats(k, pick.v, best)) return;
       var sc = score(pick.v);
       hit = { v: pick.v, at: pick.at, src: pick.src, set: pick.set };
+      if (pick.disp != null) hit.disp = pick.disp;  // auto-count review 5 (L2): the lift as it was lifted (a heavier check-in)
       if (sc > start + SESSION_RISE) hit.sc = start + SESSION_RISE;
       best = pick.v; cap = hit.sc != null ? hit.sc : null;
     });
@@ -1082,15 +1083,17 @@
     for (var i = 0; i < STRICT.length; i++) {
       if (STRICT[i][0] !== k) continue;
       var nm = STRICT[i][1].source.replace(/^\^/, "").replace(/\$$/, "");
-      if (new RegExp("^" + nm + "(?:[\\s,:\\-\\u2013]+" + PRESC + LOAD + "?)?$").test(n)) return true;
+      if (new RegExp("^" + nm + "(?:[\\s,:\\-\\u2013]+" + PRESC + LOAD + "?|" + LOAD + ")?$").test(n)) return true;
     }
     return false;
   }
+  // Review 5 (L1): the card's name may keep Tom's plain prescription or load ("Bench press 3x5 @ 135"): the same strict
+  // pattern as his whole line.
   function strictOf(name) {
-    var n = norm(name).replace(/[\s.:;,!]+$/, "");
-    for (var i = 0; i < STRICT.length; i++) if (STRICT[i][1].test(n)) return measureOf(name) === STRICT[i][0] ? STRICT[i][0] : "";
+    for (var i = 0; i < STRICT.length; i++) if (strictLine(name, STRICT[i][0])) return measureOf(name) === STRICT[i][0] ? STRICT[i][0] : "";
     return "";
   }
+
   // The guard, with this value added: does it take it whole (its own value, no 15-points-a-day cap)?
   function wouldTake(r, c) {
     var M = models(r)[0]; if (!M) return false;
@@ -1217,7 +1220,7 @@
     // The best from typed boxes only (not filled by the tick, nor Tom's or last time's numbers) must be the same value.
     var typedRows = rows.filter(function (x) { return !x.autoW && !x.autoR && x.wSrc !== "tom" && x.wSrc !== "last" && x.rSrc !== "tom" && x.rSrc !== "last"; });
     var tDid = didOf(typedRows, u0), ct = tDid ? bestOf(nm, tDid) : null;
-    var filled = rows.filter(function (x) { return /^\d+$/.test(String(x.r == null ? "" : x.r).trim()); }).length;
+    var filled = rows.filter(function (x) { return !x.autoR && /^\d+$/.test(String(x.r == null ? "" : x.r).trim()); }).length;  // review 5 (M1): reps the client typed
     var info = { src: "boxes", name: nm, line: String(line || nm).slice(0, 200), typed: !!(ct && Math.abs(ct.v - c.v) < 1e-9), one: all.length > 1 && filled === 1,
       source: extra && extra.src != null ? String(extra.src).slice(0, 300) : null, grouped: !!(extra && extra.grouped) };
     if (extra && extra.card) { c.card = String(extra.card); if (extra.src) c.line = String(extra.src); }
