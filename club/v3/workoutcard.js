@@ -3,7 +3,7 @@
 // coaches them, heromadefit.com. Another way to draw attention to the app, like the hero rank picture (sharecard.js,
 // whose look, fonts and colours this follows). Drawn on the phone (canvas); nothing is sent anywhere by this file.
 //
-// THE SWITCH (Tom hasn't approved it yet; Monday call): HMF_FLAGS.shareCard, set just below.
+// THE SWITCH: HMF_FLAGS.shareCard, set just below. Tom said yes on the 28 Dec call; on for everyone since 29 Dec 2026.
 //   "owner" → only Luke's own link (HMFPrivate.mine, private.js: the existing Luke-only check, done on the phone)
 //   true    → everyone (Tom's 1:1 clients and free members alike)
 //   false   → no one
@@ -24,7 +24,7 @@
 (function () {
   "use strict";
   var FLAGS = window.HMF_FLAGS = window.HMF_FLAGS || {};
-  if (!("shareCard" in FLAGS)) FLAGS.shareCard = "owner";  // ← after Tom says yes: true
+  if (!("shareCard" in FLAGS)) FLAGS.shareCard = true;  // Luke, 29 Dec 2026: on for everyone ("owner" = Luke only, false = off)
 
   var CO = window.HMF_COACH || { title: "Coach Tom", fullName: "Tom Ashman", poss: function (n) { return n + "'s"; } };
   var SITE = "heromadefit.com";
