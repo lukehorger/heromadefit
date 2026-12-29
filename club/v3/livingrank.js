@@ -1009,7 +1009,7 @@
     var a = asking; if (!a) return false;
     asking = null;
     if (a.box && a.box.remove) try { a.box.remove(); } catch (e) {}
-    var v = visitOf(a.r); v.later.push(a.c.id); if (!v.at) v.at = Date.now(); saveVisit(a.r, v);
+    var v = visitOf(a.r); if (!v.at) v.at = Date.now(); saveVisit(a.r, v);  // review 20: put off until the next report, not the visit
     var po = putOff(a.r); if (po.indexOf(a.c.id) === -1) po.push(a.c.id); setSlot(LATER_KEY, sigOf(a.r), po.slice(-30));  // until the next report is sent
     refocus(a);
     return true;
@@ -1066,7 +1066,7 @@
     var did = loaded.concat(bw.length ? [bw.join(", ")] : []).join("; "), c = bestOf(String(name || "").slice(0, 60), did);
     if (!c) return;
     c.day = ymd(t); c.src = "set"; c.id = candId(c); c.mid = "set:" + c.day; c.at = new Date().toISOString();
-    if (askable(last.r, c)) ask(last.h, last.r, c);
+    if (putOff(last.r).indexOf(c.id) === -1 && askable(last.r, c)) ask(last.h, last.r, c);  // review 20: "Not now" holds here too
   }
   // YOUR RANK's "Log a new best": f = {k, reps, w, u ("lb" | "kg"), dist, du ("km" | "mi")} → the same question. Review 15:
   // nonsense says what to fix (f.error); a number not above the best known says so ("Not above your best (…)").
