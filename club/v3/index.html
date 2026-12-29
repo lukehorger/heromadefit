@@ -322,7 +322,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="coach.js?v=20261227f40"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="remind.js?v=20261228launch2"></script>
+<script src="remind.js?v=20261228launch3"></script>
 <script src="vshrink.js?v=20261225prof"></script>
 <script src="vtrim.js?v=20261225c"></script>
 <script src="formvideo.js?v=20261226b12"></script>
@@ -2278,7 +2278,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // Profile › Training-day reminders (F55, 27 Dec 2026; remind.js): only for a real client link with Coach Tom's plan.
   function remindBox(hasPlan) {
     if (!window.HMFRemind || !token || preview || FRIEND || TEST_PHONE || s.ex || s.deleting || !hasPlan) return null;
-    return HMFRemind.box(h, pushSave, !!(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native()))));
+    return HMFRemind.box(h, pushSave, !!(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native()))), post);  // post: remind_set (round 3)
   }
   function post(fields, waitMs, stop) {  // waitMs: a form-video piece may take longer than 45 s on a weak signal (25 Dec 2026)
     // stop: a signal the caller may abort (formvideo.js resends a piece that was on its way while the phone slept); that
@@ -2348,8 +2348,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (JSON.stringify(lvNow) !== JSON.stringify(s.levels || null)) { s.levels = lvNow; changed = true; }
         if (window.HMFTom && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
         restDefault();  // 28 Dec 2026 (flag rest_2min)
-        if (window.HMFRemind && HMFRemind.take) HMFRemind.take(reply);  // the client's saved reminder hour, for the picker (round 2)
-        if (window.HMFRemind && HMFRemind.sync && window.HMFApp && token && !preview) HMFRemind.sync(function () { HMFApp.refresh(pushSave); });  // flag remind_time flipped: send the sign-up again
+        if (window.HMFRemind && HMFRemind.take && HMFRemind.take(reply, LINK_NO)) changed = true;  // the client's reminder hour (round 3: one per client, from the script)
         if (window.HMFHabit && HMFHabit.take(reply)) changed = true;  // the daily habit (26 Dec 2026, habit.js; only when the reply carries habits)
         if (window.HMFFitCall && HMFFitCall.take && "fitcall_share" in reply) HMFFitCall.take(LINK_NO, reply.fitcall_share);  // if the script ever sends it
         var waiting = redrawWaiting(reply.result);
@@ -2492,7 +2491,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   if (!C || !K) { document.getElementById("main").textContent = "This page didn't load properly. Please reload it."; return; }
   // A saved copy of this link's page (23 Dec 2026): draw it now, then refresh from the script as before.
   var COPY = !preview && token ? loadCopy() : null;
-  if (window.HMFTom && !preview && token) { HMFTom.load(LINK_NO); restDefault(); }  // its own saved copy, for the flagged features (25 Dec 2026)
+  if (window.HMFTom && !preview && token) { HMFTom.load(LINK_NO); restDefault(); if (window.HMFRemind && HMFRemind.load) HMFRemind.load(LINK_NO); }  // its own saved copy, for the flagged features (25 Dec 2026)
   if (window.HMFHabit && !preview && token) HMFHabit.init(LINK_NO, post, softRender);  // the daily habit: its saved copy and unsent days (26 Dec 2026)
   // Back to the workout (resume.js, Luke 26 Dec 2026; Luke-only for now): a fresh open on Plan lands on the next exercise
   // of today's workout once, and a "Resume" bar leads back to it from the other tabs. Set up before the first draw.

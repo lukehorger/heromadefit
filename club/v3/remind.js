@@ -8,14 +8,15 @@
 //   page's sign-up that says nothing (which keeps the phone's earlier choice and time zone);
 // - draws that switch on the Profile tab (index.html calls HMFRemind.box);
 // - 28 Dec 2026 (Coach Tom on the call: some clients train in the evening; flag remind_time in Code.gs, result.features):
-//   a "Remind me" time under the switch. The hour (0-23, this phone's own time; "hmf-remind-hour", '' = the morning
-//   default, sent as null) rides on the sign-up as "remind_hour"; the Mac sends the reminder from that hour (remind.py).
-//   With the flag off the picker is hidden and no hour is sent, so the morning (8-11) comes back; a flip either way
-//   sends the sign-up again at once (sync).
+//   a "Remind me" time under the switch. Round 3: ONE hour per client, kept by the script ("Reminder times"), not per
+//   phone and not on the sign-up: a pick posts remind_set {hour, or '' for "In the morning"}; result.remind_hour gives it
+//   back (take), so every phone shows the same choice; the Mac reads it from events_since. This phone keeps a copy per
+//   link ("hmf-remind-hour:<link>") only to draw the picker offline. No time zone on this phone: a short note instead of
+//   the picker (the hour is in the phone's own time, so it can't be set without one).
 // The setting is kept on this phone (localStorage "hmf-remind") and travels with its sign-up; the Mac skips a client
 // when any of their phones says off. No message text, nothing else about the client, goes anywhere.
 window.HMFRemind = (function () {
-  var KEY = "hmf-remind", ZONE_SENT = "hmf-remind-tz", HOUR_KEY = "hmf-remind-hour";
+  var KEY = "hmf-remind", ZONE_SENT = "hmf-remind-tz", HOUR_KEY = "hmf-remind-hour:";  // + the link number (round 3)
   var HOURS = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];  // the picker's choices
   var APP_ID = "com.heromadelabs.fit";
   function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -23,30 +24,22 @@ window.HMFRemind = (function () {
   function on() { return get(KEY) !== "off"; }
   // The time picker is on for this person (the script's flag remind_time, kept by tomfeat.js).
   function timeOn() { var T = window.HMFTom; return !!(T && T.on && T.on("remind_time")); }
-  // The picked hour (0-23), or null for the morning default (or while the picker is off).
-  function hour() {
-    if (!timeOn()) return null;
-    var v = get(HOUR_KEY);
-    if (v == null || !/^\d{1,2}$/.test(v)) return null;
-    var n = +v; return n >= 0 && n <= 23 ? n : null;
-  }
-  // Round 2 (28 Dec 2026): has someone picked on this phone? Until then its sign-up says nothing about an hour, so it never
-  // overrides a choice made on the client's other phone (the Mac reads the newest sign-up that has one).
-  function picked() { return timeOn() && get(HOUR_KEY) != null; }
-  // What the picker shows: this phone's pick, else the client's saved choice from the script (result.remind_hour, take).
-  var SAVED_KEY = "hmf-remind-saved";
-  function shown() {
-    if (!timeOn()) return null;
-    if (get(HOUR_KEY) != null) return hour();
-    var v = get(SAVED_KEY);
-    if (v == null || !/^\d{1,2}$/.test(v)) return null;
-    var n = +v; return n >= 0 && n <= 23 ? n : null;
-  }
-  // The script's answer to "result": the client's saved choice (a number, or null for the morning), or none yet.
-  function take(reply) {
-    if (!reply || !reply.ok) return;
-    if ("remind_hour" in reply) set(SAVED_KEY, reply.remind_hour == null ? "" : String(reply.remind_hour));
-    else { try { localStorage.removeItem(SAVED_KEY); } catch (e) {} }
+  // Round 3: the client's hour as the script last said (or as just saved here), per link: null = the morning.
+  var S = { link: "" };
+  function cell(v) { if (v == null || !/^\d{1,2}$/.test(String(v))) return null; var n = +v; return n >= 0 && n <= 23 ? n : null; }
+  function hour() { return timeOn() && S.link ? cell(get(HOUR_KEY + S.link)) : null; }
+  function keep(h) { if (S.link) set(HOUR_KEY + S.link, h == null ? "" : String(h)); }
+  // Which link this page is (index.html, on opening, so the picker draws offline from the kept copy).
+  function load(link) { S.link = String(link || ""); }
+  // The script's answer to "result": its remind_hour (a number, or null for the morning; left out while the flag is off).
+  // Returns true when it changed what the picker shows, so the page redraws.
+  function take(reply, link) {
+    if (link != null) S.link = String(link);
+    if (!reply || !reply.ok || !S.link || !("remind_hour" in reply)) return false;
+    var was = get(HOUR_KEY + S.link), now = cell(reply.remind_hour) == null ? "" : String(cell(reply.remind_hour));
+    if (was === now) return false;
+    set(HOUR_KEY + S.link, now);
+    return true;
   }
   function hourWord(n) { return n === 0 ? "12 a.m." : n < 12 ? n + " a.m." : n === 12 ? "12 p.m." : (n - 12) + " p.m."; }
   function zone() {
@@ -63,9 +56,7 @@ window.HMFRemind = (function () {
       var z = zone();
       if (z) s.tz = z; else delete s.tz;
       s.remind = on() ? "on" : "off";
-      // 28 Dec 2026 (flag remind_time): the picked hour, or null for "In the morning" said out loud, so this phone's newer
-      // morning choice replaces an hour an older sign-up still has. With the flag off: nothing (the script keeps none).
-      if (picked()) s.remind_hour = hour(); else delete s.remind_hour;  // round 2: only once someone picked on this phone
+      delete s.remind_hour;  // round 3: the hour is the client's (remind_set), never on a sign-up
       return JSON.stringify(s);
     } catch (e) { return json; }
   }
@@ -75,19 +66,6 @@ window.HMFRemind = (function () {
     var z = zone();
     if (z && get(ZONE_SENT) !== z) { set("hmf-push-at", "0"); set("hmf-npush-at", "0"); set(ZONE_SENT, z); }
   })();
-  // 28 Dec 2026: when remind_time turns on or off for this person (the script's answer, kept by tomfeat.js), the
-  // sign-up goes again now (refresh: index.html's HMFApp.refresh(pushSave)), so the hour the picker shows and the one the
-  // script keeps agree. The first look with the flag off changes nothing. Returns true when it asked for a re-send.
-  var TIME_SENT = "hmf-remind-timeon";
-  function sync(refresh) {
-    var now = timeOn() ? "1" : "0", was = get(TIME_SENT);
-    if (was === now) return false;
-    set(TIME_SENT, now);
-    if (was == null && now === "0") return false;
-    set("hmf-push-at", "0"); set("hmf-npush-at", "0");
-    if (refresh) try { refresh(); } catch (e) {}
-    return true;
-  }
   // This phone's current sign-up JSON, or null when it isn't signed up. Same shapes as app.js sends (nativeSub there).
   function current() {
     var C = window.Capacitor, plat = C && C.isNativePlatform && C.isNativePlatform() && C.getPlatform ? C.getPlatform() : "";
@@ -103,7 +81,8 @@ window.HMFRemind = (function () {
   }
   // The Profile box. save(json) posts a sign-up (index.html's pushSave, which tags it); canNotify: this phone can get
   // notifications at all (the same test as the Coach tab's NOTIFICATIONS box).
-  function box(h, save, canNotify) {
+  // post (round 3): the page's post, for remind_set.
+  function box(h, save, canNotify, post) {
     var coach = (window.HMF_COACH && window.HMF_COACH.title) || "your coach";
     var st = window.HMFApp && HMFApp.state ? HMFApp.state() : "";
     var msg = h("p", { class: "note", role: "status", style: "margin:8px 0 0", hidden: true });
@@ -122,7 +101,7 @@ window.HMFRemind = (function () {
         msg.textContent = "Couldn't save just now. It will try again the next time you open the app.";
       });
     }
-    var timed = timeOn(), hr = shown(), pick = null;
+    var timed = timeOn() && !!post && !!S.link, tzOk = !!zone(), hr = hour(), pick = null;
     var input = h("input", { type: "checkbox", checked: on(), "aria-describedby": "remind-what", onchange: function () {
       set(KEY, input.checked ? "on" : "off");
       if (pick) pick.disabled = !input.checked;
@@ -130,18 +109,26 @@ window.HMFRemind = (function () {
     } });
     var kids = [h("h2", { text: "REMINDERS" }),
       h("label", { class: "toggle" }, ["Training-day reminders", input])];
-    if (timed) {
-      // 28 Dec 2026 (flag remind_time): the hour they want it. '' is the morning default.
+    if (timed && !tzOk) kids.push(h("p", { class: "note", style: "margin:10px 0 0", text: "This phone doesn't share its time zone, so a reminder time can't be set here. Reminders come in the morning." }));
+    else if (timed) {
+      // 28 Dec 2026 (flag remind_time): the hour they want it, for all their phones. '' is the morning default.
       pick = h("select", { id: "remind-hour", class: "fb-in", style: "max-width:220px", disabled: !on() ? true : null, onchange: function () {
-        var v = pick.value;
-        set(HOUR_KEY, v);
-        send(v === "" ? "Saved: in the morning (8 to 11 a.m.)." : "Saved: around " + hourWord(+v) + ".", "Off.");
+        var v = pick.value, before = hour();
+        msg.hidden = false; msg.textContent = "Saving…"; pick.disabled = true;
+        Promise.resolve().then(function () { return post({ action: "remind_set", hour: v }); }).then(function (reply) {
+          if (!reply || !reply.ok) throw new Error("not saved");
+          keep(cell(reply.remind_hour));
+          msg.textContent = reply.remind_hour == null ? "Saved: in the morning (8 to 11 a.m.), on all your phones." : "Saved: around " + hourWord(cell(reply.remind_hour)) + ", on all your phones.";
+        }).catch(function () {
+          pick.value = before == null ? "" : String(before);  // back to what is saved
+          msg.textContent = "Couldn't save just now. Check your connection and try again.";
+        }).then(function () { pick.disabled = !on(); });
       } }, [h("option", { value: "", text: "In the morning (8 to 11 a.m.)", selected: hr == null ? true : null })].concat(HOURS.map(function (n) {
         return h("option", { value: String(n), text: "At " + hourWord(n), selected: hr === n ? true : null });
       })));
       kids.push(h("div", { style: "display:flex;align-items:center;gap:10px;margin:10px 0 0;flex-wrap:wrap" }, [h("label", { for: "remind-hour", text: "Remind me" }), pick]));
     }
-    kids.push(h("p", { id: "remind-what", class: "note", style: "margin:8px 0 0", text: timed
+    kids.push(h("p", { id: "remind-what", class: "note", style: "margin:8px 0 0", text: timed && tzOk
       ? "One notification on a day with a workout in " + coach + "'s plan, at the time you pick (your phone's time), unless you've already logged it. Never on rest days."
       : "One notification on the morning of a day with a workout in " + coach + "'s plan, unless you've already logged it. Never on rest days." }));
     if (!canNotify) kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "This phone can't show notifications from here yet." }));
@@ -149,5 +136,5 @@ window.HMFRemind = (function () {
     kids.push(msg);
     return h("div", { class: "win" }, kids);
   }
-  return { tag: tag, on: on, zone: zone, current: current, box: box, hour: hour, hourWord: hourWord, sync: sync, take: take, shown: shown };
+  return { tag: tag, on: on, zone: zone, current: current, box: box, hour: hour, hourWord: hourWord, take: take, load: load };
 })();
