@@ -3495,7 +3495,11 @@
       var open = function (m) { return now - Date.parse(m.at) < 7 * 86400000 && !dealt(m.at); };
       var stays = !!(opts && opts.painStays), reps0 = stays ? (msgs || []).filter(function (m) { return m && m.from === "coach" && m.re && m.at; }) : [];
       var repliedUnder = function (m) { return reps0.some(function (x) { var re = String(x.re); return (re === String(m.id || "") || (m.replaces && re === String(m.replaces))) && x.at >= m.at; }); };
-      var painOpen = function (m) { return stays ? !dealt(m.at) && !repliedUnder(m) : open(m); };
+      // Round 4 (28 Dec 2026): opts.painPlanAt, when given, is the plan time that deals with pain: coach.html leaves out a
+      // plan he scheduled that went out on its own (it was written before the report), as awaiting() does.
+      var painPlan = opts && "painPlanAt" in opts ? opts.painPlanAt : planAt;
+      var painDealt = function (at) { return (handledAt && handledAt >= at) || (painPlan && painPlan > at); };
+      var painOpen = function (m) { return stays ? !painDealt(m.at) && !repliedUnder(m) : open(m); };
       var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
       // R13-17 (28 Dec 2026): only the first letter lowercased, so "Tuck L sits" reads "tuck L sits" (it read "tuck l sits").
       var exOf = function (x) { var t = x.name.replace(/^(standing|seated|barbell|dumbbell)\s+/gi, ""); return short(/^[A-Z](?:[a-z]|\s|$)/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t, 32); };

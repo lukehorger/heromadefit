@@ -25,17 +25,19 @@ window.HMFRemind = (function () {
   // The time picker is on for this person (the script's flag remind_time, kept by tomfeat.js).
   function timeOn() { var T = window.HMFTom; return !!(T && T.on && T.on("remind_time")); }
   // Round 3: the client's hour as the script last said (or as just saved here), per link: null = the morning.
-  var S = { link: "" };
+  var S = { link: "", quietUntil: 0 };  // quietUntil (round 4): a save in flight, and 5 s after it, take() waits
   function cell(v) { if (v == null || !/^\d{1,2}$/.test(String(v))) return null; var n = +v; return n >= 0 && n <= 23 ? n : null; }
   function hour() { return timeOn() && S.link ? cell(get(HOUR_KEY + S.link)) : null; }
   function keep(h) { if (S.link) set(HOUR_KEY + S.link, h == null ? "" : String(h)); }
   // Which link this page is (index.html, on opening, so the picker draws offline from the kept copy).
   function load(link) { S.link = String(link || ""); }
+  var QUIET_MS = 5000;
   // The script's answer to "result": its remind_hour (a number, or null for the morning; left out while the flag is off).
   // Returns true when it changed what the picker shows, so the page redraws.
   function take(reply, link) {
     if (link != null) S.link = String(link);
     if (!reply || !reply.ok || !S.link || !("remind_hour" in reply)) return false;
+    if (Date.now() < S.quietUntil) return false;  // round 4: an answer read before this phone's own save landed can't undo it
     var was = get(HOUR_KEY + S.link), now = cell(reply.remind_hour) == null ? "" : String(cell(reply.remind_hour));
     if (was === now) return false;
     set(HOUR_KEY + S.link, now);
@@ -109,20 +111,21 @@ window.HMFRemind = (function () {
     } });
     var kids = [h("h2", { text: "REMINDERS" }),
       h("label", { class: "toggle" }, ["Training-day reminders", input])];
-    if (timed && !tzOk) kids.push(h("p", { class: "note", style: "margin:10px 0 0", text: "This phone doesn't share its time zone, so a reminder time can't be set here. Reminders come in the morning." }));
+    if (timed && !tzOk) kids.push(h("p", { class: "note", style: "margin:10px 0 0", text: "This phone doesn't share its time zone, so a reminder time can't be set here. Reminders follow the time picked on your other phone, or come in the morning." }));
     else if (timed) {
       // 28 Dec 2026 (flag remind_time): the hour they want it, for all their phones. '' is the morning default.
       pick = h("select", { id: "remind-hour", class: "fb-in", style: "max-width:220px", disabled: !on() ? true : null, onchange: function () {
         var v = pick.value, before = hour();
-        msg.hidden = false; msg.textContent = "Saving…"; pick.disabled = true;
-        Promise.resolve().then(function () { return post({ action: "remind_set", hour: v }); }).then(function (reply) {
+        msg.hidden = false; msg.textContent = "Saving…"; pick.disabled = true; S.quietUntil = Infinity;
+        // tz (round 4): the zone it's picked in, which the Mac uses when none of their sign-ups has one.
+        Promise.resolve().then(function () { return post({ action: "remind_set", hour: v, tz: zone() }); }).then(function (reply) {
           if (!reply || !reply.ok) throw new Error("not saved");
           keep(cell(reply.remind_hour));
           msg.textContent = reply.remind_hour == null ? "Saved: in the morning (8 to 11 a.m.), on all your phones." : "Saved: around " + hourWord(cell(reply.remind_hour)) + ", on all your phones.";
         }).catch(function () {
           pick.value = before == null ? "" : String(before);  // back to what is saved
           msg.textContent = "Couldn't save just now. Check your connection and try again.";
-        }).then(function () { pick.disabled = !on(); });
+        }).then(function () { pick.disabled = !on(); S.quietUntil = Date.now() + QUIET_MS; });
       } }, [h("option", { value: "", text: "In the morning (8 to 11 a.m.)", selected: hr == null ? true : null })].concat(HOURS.map(function (n) {
         return h("option", { value: String(n), text: "At " + hourWord(n), selected: hr === n ? true : null });
       })));
