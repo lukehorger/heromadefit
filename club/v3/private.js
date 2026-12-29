@@ -72,6 +72,16 @@
   var CUSTOM_SEND_DEFAULT = "send";  // Luke, 25 Dec 2026
   var CUSTOM_LINE = "\u26A0\uFE0F CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan";  // first line of every custom report
   var CUSTOM_BANNER = "CUSTOM WORKOUT · made by Luke, not part of Coach Tom's plan";
+  // A workout's own label (Luke, 28 Dec 2026: Sunday's judo HIIT is Tom's exercises with Luke's own start): custom.json
+  // "label" replaces the words after "CUSTOM WORKOUT · ", so a report never says more or less than is true. Still starts
+  // with CUSTOM WORKOUT, so every check (CUSTOM_RX) treats it the same.
+  function lineFor(cw) {
+    var w = cw && String(cw.label || "").replace(/\s+/g, " ").trim().slice(0, 140);
+    return w ? "\u26A0\uFE0F CUSTOM WORKOUT · " + w : CUSTOM_LINE;
+  }
+  function bannerFor(cw) {
+    return lineFor(cw).replace(/^\u26A0\uFE0F /, "");
+  }
   var P = window.HMFPrivate = { on: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
     weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && P.on && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
     customLine: CUSTOM_LINE, labelled: labelled };
@@ -544,9 +554,9 @@
   function customOn(d) { return ((P.custom && P.custom.workouts) || []).filter(function (cw) { return cw.day === d; }); }
   function customKey(h, cw) { return HMFPlan(h).weekKey("hmf-cw:" + cw.id + ":"); }  // its own keys, fresh each Monday
   // The label always comes first; an older or edited label line is replaced, never doubled.
-  function labelled(text) {
-    var l = String(text || "").split("\n");
-    if (l[0] !== CUSTOM_LINE) { if (/^\u26A0\uFE0F?\s*CUSTOM WORKOUT\b/.test(l[0])) l.shift(); l.unshift(CUSTOM_LINE); }
+  function labelled(text, cw) {
+    var l = String(text || "").split("\n"), line = lineFor(cw);
+    if (l[0] !== line) { if (/^\u26A0\uFE0F?\s*CUSTOM WORKOUT\b/.test(l[0])) l.shift(); l.unshift(line); }
     return l.join("\n");
   }
   function customList() { var l = stored(CUSTOM_REPORTS_KEY); return Array.isArray(l) ? l : []; }
@@ -554,14 +564,14 @@
   function saveCustom(text, cw, sent) {
     var l = customList(), at = new Date().toISOString(), was = false;
     l = l.filter(function (r) { var same = r.w === cw.id && String(r.at).slice(0, 10) === at.slice(0, 10); if (same && r.sent) was = true; return !same; });
-    l.push({ id: "cw-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: at, w: cw.id, name: cw.name, text: labelled(text), sent: !!sent || was });
+    l.push({ id: "cw-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: at, w: cw.id, name: cw.name, text: labelled(text, cw), sent: !!sent || was });
     store(CUSTOM_REPORTS_KEY, l.slice(-200));
     return { ok: true };
   }
   // R4-X3 (27 Dec 2026): an update passes on the id of the report it replaces (plancards.js replacesId), as the plan's
   // and the packs' sends do; the page posts it as "replaces".
   function sendCustom(text, cw, ctx, replaces) {
-    var t = labelled(text);
+    var t = labelled(text, cw);
     return ctx.coach(t, replaces || "").then(function (reply) { if (reply && reply.ok) saveCustom(t, cw, true); return reply; });
   }
   function customReports() {
@@ -573,7 +583,7 @@
     return history(ctx).concat(customReports()).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
   }
   function customOpts(ctx, cw) {
-    return { label: CUSTOM_LINE, name: cw.name, primary: CUSTOM_SEND_DEFAULT,
+    return { label: lineFor(cw), name: cw.name, primary: CUSTOM_SEND_DEFAULT,
       save: function (t) { return saveCustom(t, cw, false); },
       coach: ctx.coach ? function (t, replaces) { return sendCustom(t, cw, ctx, replaces); } : null,
       queued: ctx.queued, sent: function (reply) { if (ctx.coachSent) ctx.coachSent(reply); else setTimeout(ctx.render, 0); },
@@ -583,7 +593,7 @@
   function todayIso() { var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
   function customCard(h, ctx, cw, d) {
     var key = customKey(h, cw);
-    var kids = [h("p", { class: "cw-banner", role: "note", text: CUSTOM_BANNER }),
+    var kids = [h("p", { class: "cw-banner", role: "note", text: bannerFor(cw) }),
       h("div", { class: "cw-ih" }, [h("b", { text: cw.name }), h("span", { text: [cw.minutes ? "About " + cw.minutes + " min" : "", cw.activity || "", "your own workout"].filter(Boolean).join(" · ") })])];
     if (cw.about) kids.push(h("p", { class: "cw-about", text: cw.about }));
     if (cw.note) kids.push(h("p", { class: "cw-note", text: cw.note }));
@@ -689,7 +699,7 @@
       var main = [cw.name.replace(/·/g, "-")].concat(mins > 0 && mins <= 600 ? [mins + " min"] : [], fb.felt ? [fb.felt] : []).join(" · ");
       var extra = [r != null && r !== "" ? "Rounds: " + r + " of " + goal + (iv ? " (" + iv.work_min + " min " + (iv.work || "hard") + " / " + iv.rest_min + " min " + (iv.rest || "easy") + ")" : "") : "",
         dist > 0 && dist < 1000 ? "Distance: " + (Math.round(dist * 100) / 100) + " " + fb.unit : "", hr > 30 && hr < 250 ? "Avg HR: " + hr + " bpm" : ""].filter(Boolean).join(" · ");
-      var t = [CUSTOM_LINE, head, main].concat(extra ? [extra] : [], clean(fb.note, 300) ? ["\"" + clean(fb.note, 300) + "\""] : []);
+      var t = [lineFor(cw), head, main].concat(extra ? [extra] : [], clean(fb.note, 300) ? ["\"" + clean(fb.note, 300) + "\""] : []);
       return t.join("\n");
     }
     function fail(btn, e) { btn.disabled = false; line(); msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = (e && e.message) || "That didn't go through. Try again."; }
