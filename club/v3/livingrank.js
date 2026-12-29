@@ -474,7 +474,7 @@
   }
   function replacedIn(msgs) { var o = {}; (msgs || []).forEach(function (m) { if (m && m.replaces) o[String(m.replaces)] = true; }); return o; }
   function askable(r, c, S, replaced) {
-    var since = sinceOf(r); if (since && c.day && c.day < since) return false;  // review 1 (L3): a workout from before the assessment
+    var since = sinceOf(r); if (since && c.day && c.day < since && autoOn()) return false;  // review 1 (L3): a workout from before the assessment (flag off: as before)
     S = S || standing(r); var b = S ? bestIn(S, c.k) : null; if (b == null) return false;
     var v = effOf(S, c.k, c.v), cap = S.caps ? S.caps[c.k] : null;
     if (cap != null && v > cap + 1e-9) return false;  // past the top of the scale (world class): a slip, never asked
@@ -1044,7 +1044,7 @@
       id = candId({ k: c.k, day: day, v: c.v }) + ":" + Date.now();
       var item = { id: id, k: c.k, v: c.v, day: day, at: now, src: c.src || "set", set: c.set || "" };
       if (c.card) item.card = String(c.card).slice(0, 200);  // the plan card it came from (an auto best: review 2, M2)
-      if (c.re) item.re = c.re;  // a re-count of that auto best after its rows were fixed (L3)
+      if (c.line != null) item.line = String(c.line).slice(0, 300);  // its untagged source line (review 3, M4)
       Y.list.push(item);
     }
     saveYes(sig, Y);
@@ -1122,7 +1122,7 @@
     if (!within(c.k, b, v)) return "guard";
     if (!wouldTake(r, c)) return "guard";
     // Review 1 (L2): one auto-count per measure per day; any further new best that day asks.
-    if (mine.some(function (y) { return y && y.src === "auto" && y.k === c.k && y.day === c.day && !y.edited && !y.re; })) return "one a day";
+    if (mine.some(function (y) { return y && y.src === "auto" && y.k === c.k && y.day === c.day && !y.edited; })) return "one a day";
     return "";
   }
   // Counts it now: the Yes (src "auto" or "manual"), the banner with Undo, and what this phone has said moves on (a rank-up
@@ -1131,7 +1131,7 @@
     var L0 = compute(r), S0 = standing(r), from = S0 ? bestIn(S0, c.k) : null, real = !!(S0 && (S0.B[c.k] || !S0.assumed[c.k]));
     var rec = record(r, c, true), sig = sigOf(r);
     if (rec.held) { if (last.h && document.body) { css(); moment(last.h, [heldText(r, c, rec.S)], []); } setTimeout(redrawNow, 0); return rec; }
-    var L1 = compute(r), seen = slot(SEEN_KEY, sig), up = !!(L0 && L1 && rankIdx(L1.to) > rankIdx(L0.to));
+    var L1 = compute(r), seen = slot(SEEN_KEY, sig), up = !!(L1 && rankIdx(L1.to) > rankIdx(seen ? seen.rank : L0 ? L0.to : r.rank));  // review 3 (M1): against what this phone has said
     var shownFrom = !real || from == null ? null : rec.S && rec.S.f < 1 && /^(bench|squat|deadlift)$/.test(c.k) ? from / rec.S.f : from;
     var text = "New best! " + autoWords(c, shownFrom) + " " + movedText(L0, L1);
     if (up) pendingUndo = { id: rec.id, text: text };  // review 1 (M3): a rank-up celebrates (with its reasons) and offers Undo there
@@ -1220,19 +1220,19 @@
     var filled = rows.filter(function (x) { return /^\d+$/.test(String(x.r == null ? "" : x.r).trim()); }).length;
     var info = { src: "boxes", name: nm, line: String(line || nm).slice(0, 200), typed: !!(ct && Math.abs(ct.v - c.v) < 1e-9), one: all.length > 1 && filled === 1,
       source: extra && extra.src != null ? String(extra.src).slice(0, 300) : null, grouped: !!(extra && extra.grouped) };
-    if (extra && extra.card) c.card = String(extra.card);
+    if (extra && extra.card) { c.card = String(extra.card); if (extra.src) c.line = String(extra.src); }
     if (!c.u && /^(bench|squat|deadlift)$/.test(c.k)) c.u = u0;
     lastAuto = autoWhy(last.r, c, info);
     if (!lastAuto) { c.src = "auto"; countNow(last.r, c); return; }
     if (askable(last.r, c)) ask(last.h, last.r, c);
   }
   var lastAuto = "";
-  // Review 1 (M2), review 2 (M1-M2, L1-L3): plancards.js calls rowsChanged on every change to a card's rows; the check runs
-  // 1 s after the last one for that card (never per keystroke), or at once on a PR tick (onSet). It looks only at the auto
-  // best that card gave today (under a day old, so not yet claimed), and only when the card has done rows: if its typed
-  // done rows now give less, the best comes off (not the client's Undo) and the lower value counts in its place (re:, only
-  // if it may count by itself); when the rows give it again, the original comes back. It never asks. What this phone has
-  // said moves with it, so the same rank never celebrates twice.
+  // Review 1 (M2), reviews 2 and 3: plancards.js calls rowsChanged on every change to a card's rows; the check runs 1 s after
+  // the last one for that card (never per keystroke), at once on a PR tick (onSet), and before the page is hidden. It does
+  // only two things, for the auto best that card gave today (under a day old, so not yet claimed; the same card: its log
+  // key and index, its source line and its measure): (a) takes it off when the card's typed done rows no longer give it,
+  // (b) puts it back when they give it again. A new value goes through onSet on the next PR tick, with all its gates. It
+  // never asks, never adds, and leaves what this phone has said (SEEN) alone.
   var ROWS_WAIT = 1000, rowsPending = {};
   function rowsChanged(name, rows, unit, when, kind, line, extra) {
     var card = extra && extra.card; if (!card || !on() || !last.r || !Array.isArray(rows)) return false;
@@ -1242,34 +1242,30 @@
     return true;
   }
   function flushRows() { Object.keys(rowsPending).forEach(function (k) { var p = rowsPending[k]; delete rowsPending[k]; clearTimeout(p.timer); recheck.apply(null, p.args); }); }
+  try {  // review 3 (L1): a change made just before the page goes away is still looked at
+    if (g.addEventListener) g.addEventListener("pagehide", flushRows);
+    if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flushRows(); });
+  } catch (e) {}
   function recheck(name, rows, unit, when, kind, line, extra) {
     var r = last.r, card = extra && extra.card; if (!r || !card || !on() || !Array.isArray(rows)) return false;
-    var nm = String(name || "").slice(0, 60), t = when && typeof when.getTime === "function" ? when.getTime() : typeof when === "number" ? when : Date.now(), day = ymd(t);
+    var nm = String(name || "").slice(0, 60), k = strictOf(nm), t = when && typeof when.getTime === "function" ? when.getTime() : typeof when === "number" ? when : Date.now(), day = ymd(t);
+    var src = extra && extra.src ? norm(extra.src) : "";
     var sig = sigOf(r), Y = yesOf(sig), y = null;
-    Y.list.forEach(function (x) { if (x && x.src === "auto" && !x.re && x.card === card && x.day === day && (!x.undone || x.edited) && Date.now() - Date.parse(x.at) < SETTLE_MS) y = x; });
+    Y.list.forEach(function (x) {
+      if (!x || x.src !== "auto" || x.card !== card || x.day !== day || x.k !== k || (x.undone && !x.edited) || !(Date.now() - Date.parse(x.at) < SETTLE_MS)) return;
+      if (x.line != null && src && norm(x.line) !== src) return;  // review 3 (M4): another exercise now at that index: not this one
+      y = x;
+    });
     if (!y) return false;
-    var done = rows.filter(function (x) { return x && x.done && !x.autoW && !x.autoR && x.wSrc !== "tom" && x.wSrc !== "last" && x.rSrc !== "tom" && x.rSrc !== "last"; });
-    if (!done.length) return false;  // a card with nothing done: left alone
-    var did = didOf(done, unit === "kg" ? "kg" : "lb"), c = did ? bestOf(nm, did) : null, stamp = new Date().toISOString(), changed = false;
-    var off = function (x) { x.undone = stamp; x.edited = true; Y.asked = Y.asked.filter(function (a) { return !(a && a.a === "yes" && a.k === x.k && a.day === x.day && Math.abs(a.v - x.v) < 1e-9); }); changed = true; };
-    var re = Y.list.filter(function (x) { return x && x.re === y.id && !x.undone; });
-    if (c && c.v >= y.v - 1e-9) {
-      if (y.undone) { delete y.undone; delete y.edited; Y.asked.push({ k: y.k, day: y.day, v: y.v, a: "yes", mid: "set:" + y.day, at: stamp, src: "auto" }); changed = true; }  // the rows give it again
-      re.forEach(off);
-    } else {
-      if (!y.undone) off(y);
-      re.forEach(function (x) { if (!c || Math.abs(x.v - c.v) > 1e-9) off(x); });
-    }
-    var want = c && c.v < y.v - 1e-9 && !Y.list.some(function (x) { return x && x.re === y.id && !x.undone; });
-    if (!changed && !want) return false;
+    var done = rows.filter(function (x) { return x && x.done; });
+    if (!done.length) return false;  // nothing ticked on the card at all: left alone (review 3, M2)
+    var typed = done.filter(function (x) { return !x.autoW && !x.autoR && x.wSrc !== "tom" && x.wSrc !== "last" && x.rSrc !== "tom" && x.rSrc !== "last"; });
+    var did = didOf(typed, unit === "kg" ? "kg" : "lb"), c = did ? bestOf(nm, did) : null, gives = !!(c && c.v >= y.v - 1e-9), stamp = new Date().toISOString();
+    if (gives === !y.undone) return false;
+    if (gives) { delete y.undone; delete y.edited; Y.asked.push({ k: y.k, day: y.day, v: y.v, a: "yes", mid: "set:" + y.day, at: stamp, src: "auto" }); }  // (b) back
+    else { y.undone = stamp; y.edited = true; Y.asked = Y.asked.filter(function (a) { return !(a && a.a === "yes" && a.k === y.k && a.day === y.day && Math.abs(a.v - y.v) < 1e-9); }); }  // (a) off
     saveYes(sig, Y);
-    if (want) {  // the lower value in its place, when it may count by itself (the same guard; never a question)
-      c.day = day; c.src = "auto"; c.id = candId(c); c.mid = "set:" + day; c.at = stamp; c.card = card; c.re = y.id;
-      if (!c.u && /^(bench|squat|deadlift)$/.test(c.k)) c.u = unit === "kg" ? "kg" : "lb";
-      var S = standing(r), b = S ? bestIn(S, c.k) : null;
-      if (b != null && effOf(S, c.k, c.v) > b + 1e-9 && !floored(S, c.k, effOf(S, c.k, c.v)) && wouldTake(r, c)) record(r, c, true);
-    }
-    var seen = slot(SEEN_KEY, sig); if (seen) setSlot(SEEN_KEY, sig, snapshotOf(r, seen));  // L2: never the same rank twice
+    pendingUndo = null;  // review 3 (M1)
     var old = typeof document !== "undefined" && document.querySelector ? document.querySelector(".lr-auto") : null; if (old && old.remove) old.remove();
     setTimeout(redrawNow, 0);
     return true;
@@ -1415,7 +1411,7 @@
   }
   g.HMFLiving = { on: on, result: result, notice: notice, onSet: onSet, box: box, wipe: wipe, onClaim: null, redraw: null,
     logBest: logBest, answer: answer, undo: undo, later: later, back: back, reportSent: reportSent, rowsChanged: rowsChanged, autoWhy: function () { return lastAuto; }, asking: function () { return asking ? asking.c : null; },
-    _: { movedText: movedText, strictLine: strictLine, flushRows: flushRows, statLine: statLine, place: place, pyRound: pyRound, measureOf: measureOf, dayOf: dayOf, setsOf: setsOf, bestOf: bestOf, obsOf: obsOf, models: models, compute: compute, guard: guard, topLine: topLine, measureLine: measureLine, statLine: statLine, NORMS: NORMS, est: est, sigOf: sigOf,
+    _: { movedText: movedText, strictLine: strictLine, flushRows: flushRows, place: place, pyRound: pyRound, measureOf: measureOf, dayOf: dayOf, setsOf: setsOf, bestOf: bestOf, obsOf: obsOf, models: models, compute: compute, guard: guard, topLine: topLine, measureLine: measureLine, statLine: statLine, NORMS: NORMS, est: est, sigOf: sigOf,
       seed: function (r, list) { var sig = sigOf(r), Y = yesOf(sig); Y.list = Y.list.concat(list); saveYes(sig, Y); },  // tests: Yeses as if answered
       setOn: function (v) { ON = !!v; } } };
 })(window);
