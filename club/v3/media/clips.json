@@ -876,6 +876,39 @@
   "duration": 134.17
  },
  {
+  "name": "Kneeling lunge hip flexor stretch (glute squeeze)",
+  "aliases": [
+   "kneeling lunge hip flexor stretch",
+   "kneeling lunge stretch"
+  ],
+  "kind": "stretch",
+  "file": "kneeling-lunge-hip-flexor-glute-squeeze.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 71.27
+ },
+ {
+  "name": "Low lunge quad stretch (holding the back foot)",
+  "aliases": [
+   "low lunge quad stretch",
+   "kneeling lunge quad stretch"
+  ],
+  "kind": "stretch",
+  "file": "low-lunge-quad-stretch-holding-back-foot.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 62.9
+ },
+ {
+  "name": "Standing straddle into middle splits",
+  "aliases": [
+   "standing straddle into middle splits",
+   "straddle to middle splits"
+  ],
+  "kind": "stretch",
+  "file": "standing-straddle-to-middle-splits.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 65.5
+ },
+ {
   "name": "Reverse lunge hamstring stretch",
   "aliases": [
    "reverse lunge hamstring stretch",
