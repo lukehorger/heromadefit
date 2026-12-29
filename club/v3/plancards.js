@@ -2068,14 +2068,17 @@
         // The client can change the rest (Luke, 22 Dec 2026): their own time, kept per exercise, wins over Tom's.
         var restNow = function () { return (fb && fb.ex && fb.ex[i] && fb.ex[i].rest) || restS || DEF_REST; };
         var pid = key ? key + i + ":" : "";  // which player this is, for a redraw to open it again (25 Dec 2026)
-        var clip = isRest ? null : clipFor(nm), stand = !isRest && privateOn() ? standFor(nm) : null;
+        // XI-WARM (Luke, 29 Dec 2026, "Uchikomi": "I know exactly what I'm doing"): a bare line in his own section (a name, no
+        // words after it, no sets or time) has no clip or YouTube link.
+        var bareSec = !!(lo && lo.section) && !String(cutL.rest || "").trim() && !prescribes(line);
+        var clip = isRest || bareSec ? null : clipFor(nm), stand = !isRest && !bareSec && privateOn() ? standFor(nm) : null;
         // Both (25 Dec 2026, "Tactical zercher squat"): a stand-in marked also shows beside Tom's clip, each button named.
         if (clip && stand && !stand.also) stand = null;
         var both = !!(clip && stand), clipBox = clip ? clipPlayer(clip, pid && pid + "tc", both) : null;
         // Luke-only (24 Dec 2026): no clip of Tom's → a chosen YouTube stand-in, else a YouTube search link.
         var standBox = stand ? standPlayer(stand, pid && pid + "yt", both) : null;
         var demoNote = (stand && stand.note) || (clip && clip.note) || "", noteEl = demoNote ? h("p", { class: "tc-info", text: demoNote }) : null;
-        var yt = !clip && !stand && !isRest && privateOn() ? ytLink(nm) : null;
+        var yt = !clip && !stand && !isRest && !bareSec && privateOn() ? ytLink(nm) : null;
         var iv = !isRest && !(blk && ss.g.iv) ? ivOf(line) : null, tw = isRest ? null : wtOf(line) || gp.wt[i] || null;  // F18, F13
         // R10: a draft's suggestion: a note under the card, and its one weight Coach Tom's target for the planned sets (an
         // extra / AMRAP set's own weight on the line stays that set's: twLate in exerciseLog).
