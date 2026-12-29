@@ -1291,6 +1291,10 @@
   var reopening = false;  // a redraw reopening a YouTube stand-in: don't autoplay it (26 Dec 2026)
   function playerBusy() {
     if (!playing) return false;
+    // Luke, 29 Dec 2026 (live: the bottom tabs did nothing but jump to the top): a clip left open where it can't be seen (a
+    // folded warm-up or cooldown, a folded day) held every redraw for up to 3 minutes. Only a clip on the page holds them.
+    var pv = openClip && openClip.id === playing.id ? openClip.v : null;
+    if (pv && (!pv.isConnected || !pv.getClientRects().length)) { playing = null; setTimeout(freed, 0); return false; }
     if (Date.now() - playing.last > playing.idle) { playing = null; setTimeout(freed, 0); return false; }
     return true;
   }
@@ -5354,5 +5358,8 @@
   window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
   window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };
   window.HMFPlan.picking = busy;
+  // A tap on a bottom tab (index.html) is the person's own move: the open clip closes and the page redraws at once (the
+  // clip's hold is only for redraws that come by themselves). The video picker's hold stays.
+  window.HMFPlan.letGo = function () { if (tcOpen) { try { tcOpen(); } catch (e) {} } if (playing) { playing = null; openClip = null; freed(); } };
   window.HMFPlan.onPicked = window.HMFPlan.onFree;
 })();

@@ -329,7 +329,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229cdjump1paid"></script>
+<script src="plancards.js?v=20261229tabs1paid"></script>
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
 <script src="private.js?v=20261229lrw5"></script>
 <script src="fitcall.js?v=20261228paid"></script>
@@ -1509,7 +1509,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     // The living rank for everyone (livingrank.js, 28 Dec 2026): YOUR RANK first on Progress; after the redraw, what just
     // went up (a new best, a stat, a rank-up with the share card), and rank_up to the script.
     var lvOn = !!(window.HMFLiving && HMFLiving.on()) && !s.ex && !preview && !!token && r.friend !== true && !s.deleting && !FRIEND && !TEST_PHONE;  // review 16 (L10): like the other new features
-    var lvBox = lvOn ? HMFLiving.box(h, s.result, progressMsgs()) : null;
+    var lvBox = null;
+    if (lvOn) { try { lvBox = HMFLiving.box(h, s.result, progressMsgs()); } catch (e) { lvOn = false; noteError(e, "living"); } }  // 29 Dec 2026: never stops the page
     if (lvBox) groups.progress = [lvBox].concat(groups.progress);
     // Exercise demos (Luke-only, private.js, 25 Dec 2026): a button at the top of Plan and Progress; open, it is the whole tab.
     if (freeOn() && !s.ex && !gone && HMFPrivate.demosButton) {  // XI-FREE: private.js decides (Luke, or HMF_PUBLIC_LIBRARY)
@@ -1522,9 +1523,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       var rkOpen = function () { s.tab = "me"; try { localStorage.setItem("hmf-tab", "me"); } catch (e) {} render(); window.scrollTo(0, 0); };
       ["plan", "progress", "me"].forEach(function (t) { var b = HMFPrivate.rankBanner(h, r, progressMsgs(), rkOpen); if (b) groups[t] = [b].concat(groups[t]); });
     }
-    if (lvOn && !(privateOn() && HMFPrivate.demosOpen && HMFPrivate.demosOpen())) HMFLiving.notice(h, s.result, progressMsgs(), { share: !!(s.avatar && window.HMFShare), open: function (share) {
+    if (lvOn && !(privateOn() && HMFPrivate.demosOpen && HMFPrivate.demosOpen())) featSafe(function () { HMFLiving.notice(h, s.result, progressMsgs(), { share: !!(s.avatar && window.HMFShare), open: function (share) {
       s.tab = "me"; try { localStorage.setItem("hmf-tab", "me"); } catch (e) {} render(); window.scrollTo(0, 0);
-      if (share) setTimeout(function () { var w = document.querySelector(".win.share"); if (w && w.scrollIntoView) w.scrollIntoView(true); }, 60); } });
+      if (share) setTimeout(function () { var w = document.querySelector(".win.share"); if (w && w.scrollIntoView) w.scrollIntoView(true); }, 60); } }); }, null, "living");
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
     if (!s.ex) { tellDevice(); checkUpdate(); tourCheck(r); }  // never under the tour's example
@@ -1552,6 +1553,30 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // Free members (not paid 1:1 clients) keep logging, rank, hero, share cards and Coach Tom's free workouts; his plan,
   // messages, weekly calls and progress past 4 weeks show as locked previews with the free intake-call button. With no
   // access in the result (an older script) nothing is locked and free means "no plan from Tom", as before.
+  // 29 Dec 2026: a feature's error never stops the whole page drawing (the living rank's box, notice and result): that
+  // feature is left out of this draw, and the console says why.
+  function featSafe(fn, fallback, what) { try { return fn(); } catch (e) { noteError(e, what || "feature"); return fallback; } }
+  // Luke's device only (HMFPrivate.mine, as private.js checks it): the first caught feature error, or a page error, is kept
+  // (hmf-last-error) and sent once a visit through the feedback box's own path ("Something's broken"), so it reaches his
+  // daily round-up. No other person's errors are kept or sent. Console for everyone.
+  var lukeDev = false, errSent = false;
+  if (window.HMFPrivate && HMFPrivate.mine && token && !preview) { try { HMFPrivate.mine(token, function (yes) { lukeDev = yes === true; }); } catch (e) {} }
+  function noteError(e, what) {
+    try { console.error("feature left out of this draw (" + (what || "") + ")", e); } catch (e2) {}
+    if (!lukeDev || errSent) return;
+    errSent = true;
+    var today = new Date().toDateString(), sentDay = ""; try { sentDay = localStorage.getItem("hmf-last-error-sent") || ""; } catch (e5) {}
+    try {
+      var src = (document.querySelector('script[src*="livingrank.js"]') || {}).src || "", ver = (/[?&]v=([^&]+)/.exec(src) || [])[1] || "";
+      var x = { message: String((e && e.message) || e || "").slice(0, 300), stack: String((e && e.stack) || "").slice(0, 1200), at: new Date().toISOString(), version: ver, what: what || "" };
+      try { localStorage.setItem("hmf-last-error", JSON.stringify(x)); } catch (e3) {}
+      var text = ("[auto] page error (" + x.what + ") " + x.version + " · " + x.message + "\n" + x.stack).slice(0, 990);
+      if (sentDay === today) return;  // once a day at most: the script keeps 20 notes per link
+      try { localStorage.setItem("hmf-last-error-sent", today); } catch (e6) {}
+      Promise.resolve().then(function () { return post({ action: "feedback", kind: "bug", text: text }); }).catch(function () {});
+    } catch (e4) {}
+  }
+  window.addEventListener("error", function (ev) { noteError((ev && ev.error) || (ev && ev.message) || "error", "window"); });
   function freeMember(r) { return window.HMFPaid && HMFPaid.known() ? !HMFPaid.paid() : !(r.training && r.training.text); }
   function paidLock(name) { return !!(window.HMFPaid && HMFPaid.lock(name) && !s.ex && !preview && token); }
   function paidRecent(msgs) { return paidLock("history") ? HMFPaid.recent(msgs) : msgs; }
@@ -1775,6 +1800,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       return h("button", { type: "button", class: "tab" + (t[0] === tab ? " on" : ""), "data-tab": t[0], "aria-current": t[0] === tab ? "page" : null, onclick: function () {
         if (s.tab === t[0]) return;
         s.tab = t[0]; try { localStorage.setItem("hmf-tab", t[0]); } catch (e) {}
+        if (window.HMFPlan && HMFPlan.letGo) HMFPlan.letGo();  // 29 Dec 2026: an open clip no longer holds the tab switch
         render(); window.scrollTo(0, 0);
       } }, [t[1], t[0] === "coach" && n ? h("span", { class: "tab-n", text: String(n) }) : null]);
     }));
@@ -2267,11 +2293,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     return p.today ? p.today(r.training) : null;
   }
   // Living rank: the rank their logged workouts have earned (livingrank.js, everyone, 28 Dec 2026; private.js before, Luke-only).
-  function livingR(r) {
+  // 29 Dec 2026: the whole living-rank reading is guarded: if it fails, the page draws the card as the script sent it.
+  function livingR(r) { return featSafe(function () { return livingR0(r); }, r, "living"); }
+  function livingR0(r) {
     var out = privateOn() && !s.ex && !preview && !s.deleting && !s.closed && HMFPrivate.livingResult ?  /* XI-FREE (review 7) */ HMFPrivate.livingResult(r, progressMsgs()) : r;
-    if (window.HMFLiving && HMFLiving.on() && !s.ex && !preview && !s.deleting && !s.closed && !FRIEND && !TEST_PHONE) out = HMFLiving.result(r, progressMsgs());
+    if (window.HMFLiving && HMFLiving.on() && !s.ex && !preview && !s.deleting && !s.closed && !FRIEND && !TEST_PHONE) out = HMFLiving.result && featSafe(function () { return HMFLiving.result(r, progressMsgs()); }, out, "living") || out;
     // 26 Dec 2026 (rankstore.js): a rank-up claimed on another device, kept by the script, when it's higher than this one's.
-    return window.HMFRankStore && window.HMFTom && !s.ex && !preview ? HMFRankStore.apply(out, r, HMFTom.state.living) : out;
+    return window.HMFRankStore && window.HMFTom && !s.ex && !preview ? featSafe(function () { return HMFRankStore.apply(out, r, HMFTom.state.living); }, out, "living") : out;
   }
   // A rank-up (livingrank.js sends it a day after the client confirms a new best; private.js's "Rank-up ready" before) goes to the script, so every device
   // and Coach Tom's dashboard show it. The promise tells livingrank.js whether it went (offline: it tries again later).
@@ -2287,6 +2315,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   // livingrank.js: which link its slots belong to, and a redraw after the client answers "New best?" (or taps Undo).
   if (window.HMFLiving) {
+    // 29 Dec 2026: reportSent runs inside Send; an error there never stops the report going.
+    (function (f) { if (typeof f === "function") HMFLiving.reportSent = function () { var a = arguments; return featSafe(function () { return f.apply(HMFLiving, a); }, undefined, "living"); }; })(HMFLiving.reportSent);
+    (function (f) { if (typeof f === "function") HMFLiving.back = function () { var a = arguments; return featSafe(function () { return f.apply(HMFLiving, a); }, false, "living"); }; })(HMFLiving.back);
     HMFLiving.link = LINK_NO;
     HMFLiving.redraw = function () { softRender(); };
     HMFLiving.mine = livingMine;
@@ -2659,7 +2690,16 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     e.appendChild(h("button", { type: "button", class: "go", text: last ? (s.sending ? "Sending…" : "Forge my hero") : st === "release" ? "Agree and add my photo" : "Next", disabled: !canGo(),
       onclick: function () { if (last) send(); else go(1); } }));
   }
+  // 29 Dec 2026: render is never re-entered (a feature that redraws while the page is drawing, e.g. a claim answered at
+  // once); the redraw it asked for runs right after. An error in a draw is noted and never leaves the guard on.
+  var drawing = false, drawAgain = false;
   function render() {
+    if (drawing) { drawAgain = true; return; }
+    drawing = true;
+    try { render0(); } catch (e) { noteError(e, "render"); } finally { drawing = false; }
+    if (drawAgain) { drawAgain = false; setTimeout(render, 0); }
+  }
+  function render0() {
     // The video picker is open (25 Dec 2026, plancards.js): hold this redraw until it closes, so the video picked goes to
     // the page on screen (a redraw mid-pick left it going to the old one). Like the typing guard below.
     if (window.HMFPlan && HMFPlan.picking && HMFPlan.picking()) {
@@ -2725,6 +2765,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   var COPY = !preview && token ? loadCopy() : null;
   if (window.HMFTom && !preview && token) { HMFTom.load(LINK_NO); restDefault(); if (window.HMFRemind && HMFRemind.load) HMFRemind.load(LINK_NO); }  // its own saved copy, for the flagged features (25 Dec 2026)
   if (window.HMFHabit && !preview && token) HMFHabit.init(LINK_NO, post, softRender);  // the daily habit: its saved copy and unsent days (26 Dec 2026)
+  // 29 Dec 2026: the paid split's drawing parts never stop the page (a card left out of that draw; recent: the list as is).
+  if (window.HMFPaid) [["planLock", null], ["card", null], ["olderCount", 0], ["recent", -1]].forEach(function (m) {
+    var f = HMFPaid[m[0]]; if (typeof f !== "function") return;
+    HMFPaid[m[0]] = function () { var a = arguments; return featSafe(function () { return f.apply(HMFPaid, a); }, m[1] === -1 ? a[0] : m[1], "paid"); };
+  });
   if (window.HMFPaid && !preview && token) HMFPaid.load(LINK_NO);  // v65 paid split: its saved copy, so the gates hold offline
   // Back to the workout (resume.js, Luke 26 Dec 2026; Luke-only for now): a fresh open on Plan lands on the next exercise
   // of today's workout once, and a "Resume" bar leads back to it from the other tabs. Set up before the first draw.
