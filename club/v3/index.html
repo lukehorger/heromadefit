@@ -2347,6 +2347,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (JSON.stringify(lvNow) !== JSON.stringify(s.levels || null)) { s.levels = lvNow; changed = true; }
         if (window.HMFTom && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
         restDefault();  // 28 Dec 2026 (flag rest_2min)
+        if (window.HMFRemind && HMFRemind.sync && window.HMFApp && token && !preview) HMFRemind.sync(function () { HMFApp.refresh(pushSave); });  // flag remind_time flipped: send the sign-up again
         if (window.HMFHabit && HMFHabit.take(reply)) changed = true;  // the daily habit (26 Dec 2026, habit.js; only when the reply carries habits)
         if (window.HMFFitCall && HMFFitCall.take && "fitcall_share" in reply) HMFFitCall.take(LINK_NO, reply.fitcall_share);  // if the script ever sends it
         var waiting = redrawWaiting(reply.result);
@@ -2524,9 +2525,12 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // Default rest 2:00 for everyone (28 Dec 2026 call, Tom: "anything 1:30-3:00 is fine"; flag rest_2min in Code.gs): from
   // the script's answer, kept per link by tomfeat.js so it holds offline. Off: the page's own 1:30 (plancards.js DEF_REST).
   // Tom's own rest in a line still wins.
-  function restDefault() { if (window.HMFPlanRest && window.HMFTom && HMFTom.on("rest_2min") && HMFPlanRest.get() !== 120) HMFPlanRest.set(120); }
+  // Off again: back to 1:30 at once (no reload), unless Luke's own link set 2:00 below (restMine).
+  var restMine = false;
+  function restDefault() { if (!window.HMFPlanRest || !window.HMFTom) return; var want = HMFTom.on("rest_2min") || restMine ? 120 : 90; if (HMFPlanRest.get() !== want) HMFPlanRest.set(want); }
   // Luke's default rest is 2:00 (26 Dec 2026, plancards.js HMFPlanRest); Tom's own rest in a line still wins.
   if (window.HMFPlanRest && window.HMFPrivate && HMFPrivate.mine && token && !preview) HMFPrivate.mine(token, function (yes) {
+    if (yes) restMine = true;
     if (yes && HMFPlanRest.get() !== 120) { HMFPlanRest.set(120); if (s.done && !document.body.classList.contains("typing")) softRender(); }
   });
   if (window.HMFFitCall && !preview && token && !FRIEND && !TEST_PHONE) HMFFitCall.check(token, function redraw() {

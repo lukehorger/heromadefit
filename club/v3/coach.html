@@ -1500,9 +1500,18 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (!rows.length) return null;
     rows.sort(function (a, b) { return order[a.sg.kind] - order[b.sg.kind] || (a.sg.fromNote ? 1 : 0) - (b.sg.fromNote ? 1 : 0) || (a.sg.at < b.sg.at ? 1 : -1); });
     var ago = function (iso) { return agoWord(iso, new Date()); };
+    // 28 Dec 2026 (flag pain_stays): pain no longer drops off by itself, so at most 5 pain rows come first and the other
+    // kinds still get the rest of the 8; more pain rows fill any places left. Without the flag: the first 8, as before.
+    var stay = !!(window.HMFTom && HMFTom.coachOn("pain_stays")), shown = rows.slice(0, 8);
+    if (stay) {
+      var painR = rows.filter(function (x) { return x.sg.kind === "pain"; }), restR = rows.filter(function (x) { return x.sg.kind !== "pain"; });
+      shown = painR.slice(0, 5).concat(restR).slice(0, 8);
+      if (shown.length < 8) shown = shown.concat(painR.slice(5, 5 + 8 - shown.length));
+    }
+    var more = stay ? rows.length - shown.length : 0;
     return h("div", { class: "win needs" }, [h("h2", { text: "NEEDS A LOOK · " + who }),  // the number of clients
-      h("p", { class: "note ph-hide", style: "margin:0 0 6px", text: "Who to reply to first, from their messages and workout reports. ✓ Handled clears a row; so does your reply to their message, or a new plan after a report." + (window.HMFTom && HMFTom.coachOn("pain_stays") ? " Pain stays here until you've dealt with it, however long ago it was." : "") + " Form videos stay here until you've watched them." }),
-      h("div", {}, rows.slice(0, 8).map(function (x) {
+      h("p", { class: "note ph-hide", style: "margin:0 0 6px", text: "Who to reply to first, from their messages and workout reports. ✓ Handled clears a row; so does your reply to their message, or a new plan after a report." + (window.HMFTom && HMFTom.coachOn("pain_stays") ? " Pain stays here until you tap ✓ Handled, reply under that report or send a new plan, however long ago it was." : "") + " Form videos stay here until you've watched them." }),
+      h("div", {}, shown.map(function (x) {
         var t = x.it.token, hd = (r.handling = r.handling || {})[t], herr = (r.handErr = r.handErr || {})[t];
         // D16 (27 Dec 2026): ✓ Handled is its own button beside the row (not inside the one that opens the client), and it
         // waits 5 seconds with Undo before it saves, so a tap meant for the client can be taken back.
@@ -1513,7 +1522,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           ? h("button", { type: "button", class: "need-ok undo", "aria-label": "Handled. Undo", text: hd.busy ? "…" : "Handled · Undo", disabled: !!hd.busy, onclick: function () { clearTimeout(hd.timer); delete r.handling[t]; renderReal(); } })
           : h("button", { type: "button", class: "need-ok", text: herr ? "✓ Handled (try again)" : "✓ Handled", onclick: function () { handleLater(x.it); } });
         return h("div", { class: "need-line" }, [open, side]);
-      }))]);
+      })), more > 0 ? h("p", { class: "note", style: "margin:6px 0 0", text: more + " more below in your client list." }) : null]);
   }
   function handleLater(it) {
     var t = it.token, hd = r.handling[t] = { busy: false };
@@ -1837,7 +1846,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       h("div", { style: "display:grid;gap:18px" }, [
           reportsBox(it),
           messageBox(it),
-          ciOn() ? HMFCheckin.coachBox(h, { checkins: it.checkins, weights: it.weights, key: it.token, name: name(it), day: r.checkin.day }) : null,  // weekly check-in (25 Dec 2026, flag)
+          ciOn(it) ? HMFCheckin.coachBox(h, { checkins: it.checkins, weights: it.weights, key: it.token, name: name(it), day: r.checkin.day }) : null,  // weekly check-in (25 Dec 2026, flag)
           dwOn(it) ? dwBox(it) : null,  // Draft next week (25 Dec 2026, flag)
           tpOn() ? tpBox(it) : null,  // plan templates (25 Dec 2026, flag)
           trainingBox(it),
@@ -2199,8 +2208,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     // Their own notes, pain and latest check-in beside the suggestions (F37, 27 Dec 2026, draftnotes.js).
     return window.HMFDraftNotes ? HMFDraftNotes.add(h, el, { planAt: it.training.sent_at, msgs: it.messages, checkins: it.checkins, st: st }) : el;
   }
-  function ciOn() { return !!(window.HMFCheckin && window.HMFTom && HMFTom.coachOn("checkin") && r.checkin); }
-  function srOn() { return !!(window.HMFSeen && window.HMFTom && HMFTom.coachOn("seen_replies")); }
+  // it (28 Dec 2026): a client's own tools (their check-ins, the reply under a report) are for paid 1:1 clients only. The
+  // script says paid: true / false on each item; an older script says nothing (undefined), and then they show as before.
+  function ciOn(it) { return !!(window.HMFCheckin && window.HMFTom && HMFTom.coachOn("checkin") && r.checkin) && !(it && it.paid === false); }
+  function srOn(it) { return !!(window.HMFSeen && window.HMFTom && HMFTom.coachOn("seen_replies")) && !(it && it.paid === false); }
   function srMark(it) {
     if (!HMFTom.coachMay("seen_replies", it)) return;
     var ids = HMFSeen.unseen(it.messages).filter(function (id) { return !r.srReq[id]; });
@@ -2233,7 +2244,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     }).catch(function () { delete r.srBusy[k]; r.srErr[k] = "That didn't send. Check your connection and try again."; renderReal(); });
   }
   function reportsBox(it) {
-    if (srOn()) srMark(it);
+    if (srOn(it)) srMark(it);
     var reps = it.messages.filter(isReport).slice(-30).reverse(), s0 = (r.prevSeen || {})[it.token] != null ? r.prevSeen[it.token] : lastSeen(it);  // NEW = unread when he opened this client
     var old = window.HMFPlan && HMFPlan.replacedReports ? HMFPlan.replacedReports(it.messages) : [];  // D19: sent again with "Send an update"
     return h("div", { class: "win" }, [h("h2", { text: "WORKOUT REPORTS" }),
@@ -2244,7 +2255,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           HMFPlan(h).report(m.text, Object.assign({ at: m.at, history: it.messages, plans: HMFPlan.plansOf && HMFPlan.plansOf(it), onPick: function (nm, dd) { replyAbout(it, m, nm, dd); } }, fvReport(it, m))) || m.text,
           h("div", { class: "rep-foot" }, [h("small", { text: name(it) + " · " + when(m.at) }), h("button", { type: "button", class: "rep-reply", text: "Reply", onclick: function () { replyAbout(it, m); } })]),
           replyNote(it, m),
-          srOn() ? srUnder(it, m) : null]);  // seen mark, replies and the reply box under this report (25 Dec 2026, flag)
+          srOn(it) ? srUnder(it, m) : null]);  // seen mark, replies and the reply box under this report (25 Dec 2026, flag)
       })) : h("p", { class: "note", style: "margin:0", text: "No workout reports yet. When " + name(it) + " finishes a workout from your plan and taps Send, the report shows here." })]);
   }
   // Reply about a report, or one lift on it (Release B, 23 Dec 2026): starts the message with what it's about, then
@@ -2254,7 +2265,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var short = function (x) { return String(x || "").replace(/^((standing|seated|barbell|dumbbell)\s+)+/i, "").slice(0, 40); };
     var t = it.token;
     (r.replyFrom = r.replyFrom || {})[t] = m.id;  // D14: once it's sent, back to this report
-    if (srOn()) {  // 25 Dec 2026 (flag seen_replies): the reply box under this report, starting with the lift if he tapped one
+    if (srOn(it)) {  // 25 Dec 2026 (flag seen_replies): the reply box under this report, starting with the lift if he tapped one
       r.srOpen[m.id] = true; r.srFocus = m.id;
       if (nm && !(r.srDraft[m.id] || "").trim()) r.srDraft[m.id] = short(nm) + (dd && dd !== "not done" ? " (" + String(dd).split(" · RIR")[0].slice(0, 40) + ")" : "") + ": ";
       keepRender(); return;

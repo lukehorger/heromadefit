@@ -9,8 +9,9 @@
 // - draws that switch on the Profile tab (index.html calls HMFRemind.box);
 // - 28 Dec 2026 (Coach Tom on the call: some clients train in the evening; flag remind_time in Code.gs, result.features):
 //   a "Remind me" time under the switch. The hour (0-23, this phone's own time; "hmf-remind-hour", '' = the morning
-//   default) rides on the sign-up as "remind_hour"; the Mac sends the reminder from that hour (remind.py). With the flag
-//   off the picker is hidden and no hour is sent, so the morning (8-11) comes back.
+//   default, sent as null) rides on the sign-up as "remind_hour"; the Mac sends the reminder from that hour (remind.py).
+//   With the flag off the picker is hidden and no hour is sent, so the morning (8-11) comes back; a flip either way
+//   sends the sign-up again at once (sync).
 // The setting is kept on this phone (localStorage "hmf-remind") and travels with its sign-up; the Mac skips a client
 // when any of their phones says off. No message text, nothing else about the client, goes anywhere.
 window.HMFRemind = (function () {
@@ -44,8 +45,9 @@ window.HMFRemind = (function () {
       var z = zone();
       if (z) s.tz = z; else delete s.tz;
       s.remind = on() ? "on" : "off";
-      var hr = hour();
-      if (hr != null) s.remind_hour = hr; else delete s.remind_hour;  // 28 Dec 2026 (flag remind_time)
+      // 28 Dec 2026 (flag remind_time): the picked hour, or null for "In the morning" said out loud, so this phone's newer
+      // morning choice replaces an hour an older sign-up still has. With the flag off: nothing (the script keeps none).
+      if (timeOn()) s.remind_hour = hour(); else delete s.remind_hour;
       return JSON.stringify(s);
     } catch (e) { return json; }
   }
@@ -55,6 +57,19 @@ window.HMFRemind = (function () {
     var z = zone();
     if (z && get(ZONE_SENT) !== z) { set("hmf-push-at", "0"); set("hmf-npush-at", "0"); set(ZONE_SENT, z); }
   })();
+  // 28 Dec 2026: when remind_time turns on or off for this person (the script's answer, kept by tomfeat.js), the
+  // sign-up goes again now (refresh: index.html's HMFApp.refresh(pushSave)), so the hour the picker shows and the one the
+  // script keeps agree. The first look with the flag off changes nothing. Returns true when it asked for a re-send.
+  var TIME_SENT = "hmf-remind-timeon";
+  function sync(refresh) {
+    var now = timeOn() ? "1" : "0", was = get(TIME_SENT);
+    if (was === now) return false;
+    set(TIME_SENT, now);
+    if (was == null && now === "0") return false;
+    set("hmf-push-at", "0"); set("hmf-npush-at", "0");
+    if (refresh) try { refresh(); } catch (e) {}
+    return true;
+  }
   // This phone's current sign-up JSON, or null when it isn't signed up. Same shapes as app.js sends (nativeSub there).
   function current() {
     var C = window.Capacitor, plat = C && C.isNativePlatform && C.isNativePlatform() && C.getPlatform ? C.getPlatform() : "";
@@ -116,5 +131,5 @@ window.HMFRemind = (function () {
     kids.push(msg);
     return h("div", { class: "win" }, kids);
   }
-  return { tag: tag, on: on, zone: zone, current: current, box: box, hour: hour, hourWord: hourWord };
+  return { tag: tag, on: on, zone: zone, current: current, box: box, hour: hour, hourWord: hourWord, sync: sync };
 })();
