@@ -245,9 +245,11 @@
     return h("div", { class: "pd-tick", "data-paid-tick": "1", onclick: function (e) { if (e && e.stopPropagation) e.stopPropagation(); } }, kids);
   }
   function coachNote(h, it) {
-    var c = cant();
-    if (!C.flags || it.paid !== false || !c) return null;
-    return h("p", { class: "note", style: "margin:0", text: "Free member: they can't " + c + " in the app." + (C.flags.tick ? " Tick 1:1 client to open " + (c === "message you or book calls" ? "both" : "it") + "." : "") });
+    var c = cant(), rep = !!(C.flags && C.flags.gates.reports);  // review 9: the reports gate too (their workouts stay in their own log)
+    if (!C.flags || it.paid !== false || (!c && !rep)) return null;
+    var words = [c ? "they can't " + c + " in the app" : "", rep ? "the workouts they log stay in their own log" : ""].filter(Boolean).join(", and ");
+    var open = rep ? " Tick 1:1 client to change that." : " Tick 1:1 client to open " + (c === "message you or book calls" ? "both" : "it") + ".";
+    return h("p", { class: "note", style: "margin:0", text: "Free member: " + words + "." + (C.flags.tick ? open : "") });
   }
 
   g.HMFPaid = { load: load, take: take, wipe: wipe, known: known, paid: paid, lock: lock, button: button, days: days, recent: recent, olderCount: olderCount,

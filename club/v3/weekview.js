@@ -387,7 +387,7 @@
       sl.filter(function (x) { return !x.by && x.date === t0; }).forEach(function (x) {
         if (call && x.date < call) { cards.push({ kind: "planned", label: slotLabel(r, x), note: "planned · before your call", slot: x, pre: true }); return; }
         var st = slotState(x, now);
-        if (OWN && st === "skip") { cards.push({ kind: "planned", label: slotLabel(r, x), note: "planned · " + OWN_WORDS, slot: x }); return; }  // v65 review 8: never "not done"
+        if (OWN && (st === "skip" || st === "wait")) { cards.push({ kind: "planned", label: slotLabel(r, x), note: "planned · " + OWN_WORDS, slot: x }); return; }  // v65 review 8: never "not done"; review 9: nor "not logged yet"
         cards.push({ kind: st, label: slotLabel(r, x), note: st === "skip" ? "not done" : "not logged yet", slot: x });
       });
       var d = { t: t0, today: t0 === dayStart(now), future: t0 > dayStart(now), cards: cards, pre: !!call && addDays(t0, 1) <= call };
@@ -601,7 +601,7 @@
       var changed = plans(it).filter(function (p) { return p.from >= sp.a && p.from < sp.b; });
       var planList = h("ul", { class: "wv-plan" }, sl.map(function (x) {
           var st = slotState(x, now), mv = movedNote(x);
-          var said = x.by ? "✓ Done " + dShort(x.by.at) : st === "skip" ? (OWN ? "Planned · " + OWN_WORDS : "Not done") : "Today · not logged yet";  // v65 review 8
+          var said = x.by ? "✓ Done " + dShort(x.by.at) : OWN && (st === "skip" || st === "wait") ? "Planned · " + OWN_WORDS : st === "skip" ? "Not done" : "Today · not logged yet";  // v65 review 8, 9
           return h("li", {}, [h("span", {}, [h("b", { text: x.one ? planFocus(r, x) : x.day + (x.late ? "" : ", " + dayMonth(x.early ? x.planned : x.date)) }),
               h("span", { class: "note", text: " · " + (x.one ? "plan of " + dShort(x.plan.from) : x.sub || planFocus(r, x)) })]),
             h("span", {}, [h("span", { class: "wv-st wv-" + (x.by ? "done" : st), text: said }),
