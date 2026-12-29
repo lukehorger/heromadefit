@@ -21,7 +21,7 @@ window.HMFRemind = (function () {
   function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function on() { return get(KEY) !== "off"; }
   // The time picker is on for this person (the script's flag remind_time, kept by tomfeat.js).
-  function timeOn() { return !!(window.HMFTom && HMFTom.on && HMFTom.on("remind_time")); }
+  function timeOn() { var T = window.HMFTom; return !!(T && T.on && T.on("remind_time")); }
   // The picked hour (0-23), or null for the morning default (or while the picker is off).
   function hour() {
     if (!timeOn()) return null;
