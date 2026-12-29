@@ -1319,12 +1319,19 @@
   // me up to view the previous workout." The RIR picker of the card above was still focused; the finger on the next tick
   // closed it and iOS scrolled back to it before the tick's click, so pinScroll pinned the jumped place. Where the card was
   // when the finger came down (downAt) is the place to keep.
-  var downAt = null;
+  var downAt = null, movedAt = 0;
   if (typeof document !== "undefined" && document.addEventListener) ["touchstart", "mousedown"].forEach(function (t) {
     document.addEventListener(t, function (e) {
+      movedAt = Date.now();  // a new finger after the tap: his own scroll, so no pinning (pinScroll)
       var c = e && e.target && e.target.closest ? e.target.closest("li.tp-ex") : null;
       downAt = c ? { card: c, top: c.getBoundingClientRect().top, at: Date.now() } : null;
     }, { capture: true, passive: true });
+  });
+  // Luke, 29 Dec 2026 (recording 11:55): "when I was tapping the warm-ups, it kept auto-scrolling up". He ticked and
+  // flicked on to the next line straight away; pinScroll kept pulling the ticked card back for 700 ms, so the page snapped
+  // back up mid-scroll. Any finger move or wheel after the tap is his own scroll: the pin lets go.
+  if (typeof document !== "undefined" && document.addEventListener) ["touchmove", "wheel"].forEach(function (t) {
+    document.addEventListener(t, function () { movedAt = Date.now(); }, { capture: true, passive: true });
   });
   // R3-14 (27 Dec 2026): the one way a plan log is written. A plan log (key "hmf-tp:<sent_at>:w<Monday>:[day:]") keeps
   // its sets and notes in key+"fb", each card's tick in key+i and its last touch in key+"t"; every write to any of them
@@ -3650,12 +3657,12 @@
       var dk = card.getAttribute ? card.getAttribute("data-k") : null;
       // 29 Dec 2026: a tick from a card a redraw has replaced (a countdown that ended after it): the copy on the page counts.
       if (!card.isConnected && dk && document.querySelector) { var lv = document.querySelector('li.tp-ex[data-k="' + dk + '"]'); if (!lv) return; card = lv; }
-      var top0 = card.getBoundingClientRect().top, until = Date.now() + 700;
+      var top0 = card.getBoundingClientRect().top, t0 = Date.now(), until = t0 + 700;
       var same = downAt && (downAt.card === card || (dk && downAt.card.getAttribute && downAt.card.getAttribute("data-k") === dk));
       if (same && Date.now() - downAt.at < 1500) top0 = downAt.top;  // before the tap moved the page
       downAt = null;
       function fix() {
-        if (Date.now() > until) return;
+        if (Date.now() > until || movedAt > t0) return;  // his own scroll after the tap wins
         // 29 Dec 2026: a redraw meanwhile put a new copy of the card on the page: keep that one in place instead.
         var c = card.isConnected ? card : dk && document.querySelector ? document.querySelector('li.tp-ex[data-k="' + dk + '"]') : null;
         if (!c || !c.isConnected) return;
