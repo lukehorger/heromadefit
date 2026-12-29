@@ -28,7 +28,7 @@
   "use strict";
   var ALL = false;  // ← the one switch: false = Luke only, true = every client with Coach Tom's plan
   var TOP = 90;     // where the exercise lands, in px from the top of the screen
-  var R = window.HMFResume = { force: !!window.HMFResumeForce, landed: "", setup: setup, gate: gate, drawn: drawn, cancel: cancel, update: function () { refresh(true); } };
+  var R = window.HMFResume = { force: !!window.HMFResumeForce, landed: "", setup: setup, gate: gate, drawn: drawn, cancel: cancel, update: function () { refresh(true); }, want: want };
   var ctx = null, gateAsked = false, gateKnown = false, gateYes = false;
   var land = { armed: true, first: 0, moved: false };
   var st = null, bar = null, nameEl = null, padOn = false, ro = null, rtSeen = null, tick = 0, scrollT = 0;
@@ -109,6 +109,16 @@
     var r = li.getBoundingClientRect();
     return r.height > 0 && r.bottom > 70 && r.top < floor() - 48;
   }
+  // Luke, 29 Dec 2026: "Workout in progress tab flickers in and out while I scroll" (the next card kept crossing the line
+  // while he scrolled through exercise 1). Now with a gap between the two lines (hysteresis): the bar goes away only once
+  // the card's top is well inside the screen, clear of the bar; it comes back only once the card is more than half a
+  // screen out of view. In between, it stays as it is. → true (show), false (hide) or null (keep). Pure, for the tests.
+  function want(r, fl, hgt) {
+    if (!r || !(r.height > 0)) return true;
+    if (r.top >= 80 && r.top <= fl - 120) return false;
+    if (r.bottom < -hgt / 2 || r.top > fl + hgt / 2) return true;
+    return null;
+  }
 
   // --- 2. The bar ---
   var css = document.createElement("style");
@@ -117,6 +127,7 @@
     "  width: 100%; min-height: 52px; margin: 0; padding: 6px max(12px, env(safe-area-inset-right, 0px)) 6px max(12px, env(safe-area-inset-left, 0px)); text-align: left;",
     "  background: #0b1224; border: 0; border-top: 1px solid rgba(77,186,255,.35); box-shadow: 0 -6px 18px rgba(3,5,11,.55); color: var(--text, #e8eefc); font: inherit; cursor: pointer; }",
     ".rs-bar[hidden] { display: none !important; }",
+    ".rs-bar { transition: opacity .15s ease; } .rs-bar.rs-out { opacity: 0; pointer-events: none; }",  // 29 Dec 2026: a fade, not a pop
     "body.typing .rs-bar { display: none !important; }",
     ".rs-bar .rs-w { min-width: 0; }",
     ".rs-bar .rs-l { display: block; font: 600 10px/1.4 var(--mono, monospace); letter-spacing: .1em; text-transform: uppercase; color: var(--gold, #ffca57); }",
@@ -156,10 +167,30 @@
     make();
     nameEl.replaceChildren(document.createTextNode(x.name + " "), Object.assign(document.createElement("small"), { textContent: "· exercise " + x.n + " of " + x.of }));
     bar.setAttribute("aria-label", "Workout in progress · " + x.name + " · exercise " + x.n + " of " + x.of + " · Resume");
-    bar.hidden = false;
+    clearTimeout(fadeT);
+    if (bar.hidden) { bar.classList.add("rs-out"); bar.hidden = false; place(); void bar.offsetWidth; }
+    bar.classList.remove("rs-out");
     place();
   }
-  function hide() { if (bar) bar.hidden = true; }
+  function hide() {
+    if (!bar || bar.hidden || bar.classList.contains("rs-out")) return;
+    bar.classList.add("rs-out"); clearTimeout(fadeT);
+    fadeT = setTimeout(function () { if (bar.classList.contains("rs-out")) bar.hidden = true; }, 160);
+  }
+  function showing() { return !!(bar && !bar.hidden && !bar.classList.contains("rs-out")); }
+  // 29 Dec 2026 (the flicker): on Plan, nothing changes while a finger is on the screen or the page is still scrolling;
+  // after it stops, a change waits until it has held for HOLD ms (pend), then applies with the fade.
+  var HOLD = 400, STILL = 250, fadeT = 0, pend = null, pendT = 0, lastScroll = 0, touching = false, settleT = 0;
+  function moving() { return touching || Date.now() - lastScroll < STILL; }
+  function settle(v, x) {  // v: what the card's place asks for (want), x: the exercise to show
+    if (v === null || v === showing()) { pend = null; if (v && showing()) show(x); return; }
+    if (moving()) { pend = null; return; }  // decided after the scroll stops (the scroll handler calls back)
+    var now = Date.now();
+    if (!pend || pend.v !== v) { pend = { v: v, at: now }; clearTimeout(pendT); pendT = setTimeout(function () { refresh(false); }, HOLD + 20); return; }
+    if (now - pend.at < HOLD) return;
+    pend = null;
+    if (v) show(x); else hide();
+  }
 
   // fresh: work out the state again (after a draw, a tap, the clock); otherwise only check what's on screen (scrolling).
   function refresh(fresh) {
@@ -169,8 +200,10 @@
     if (!padOn) { padOn = true; document.body.classList.add("rs-pad"); }  // only ever added: see the CSS above
     if (ctx.tab() === "plan") {
       var li = find(st);
-      if (!li || (shown(li) && onScreen(li))) return hide();
+      if (!li || !shown(li)) { pend = null; return hide(); }
+      return settle(want(li.getBoundingClientRect(), floor(), window.innerHeight), st);
     }
+    pend = null;
     show(st);
   }
   function resume() {
@@ -182,13 +215,17 @@
       var d = li.closest("details");
       if (d && !d.open) { var sm = d.querySelector("summary"); if (sm) sm.click(); else d.open = true; }  // remembered as opened
       jump(li);
+      pend = null; hide();  // there now: the bar goes with the tap, not after the scroll settles
     }
     refresh(true);
   }
 
   // Ticks and set rows change the log without a redraw; scrolling changes what's on screen; the day can change.
   document.addEventListener("click", function (e) { if (bar && bar.contains(e.target)) return; setTimeout(function () { refresh(true); }, 60); });
-  window.addEventListener("scroll", function () { if (scrollT) return; scrollT = setTimeout(function () { scrollT = 0; refresh(false); }, 120); }, { passive: true });
+  // 29 Dec 2026: scrolling only marks the time; the bar is decided once the page has been still for STILL ms.
+  window.addEventListener("scroll", function () { lastScroll = Date.now(); pend = null; clearTimeout(settleT); settleT = setTimeout(function () { if (!moving()) refresh(false); }, STILL + 20); }, { passive: true });
+  window.addEventListener("touchstart", function () { touching = true; pend = null; }, { passive: true, capture: true });
+  ["touchend", "touchcancel"].forEach(function (t) { window.addEventListener(t, function () { touching = false; lastScroll = Date.now(); clearTimeout(settleT); settleT = setTimeout(function () { if (!moving()) refresh(false); }, STILL + 20); }, { passive: true, capture: true }); });
   window.addEventListener("resize", function () { refresh(false); place(); });
   document.addEventListener("visibilitychange", function () { refresh(true); });
   setInterval(function () { if (!document.hidden) refresh(true); }, 30000);
