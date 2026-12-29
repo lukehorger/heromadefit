@@ -194,6 +194,12 @@
     ".tp-sec-h:focus-visible, .tp-sec-x:focus-visible { outline: 2px solid var(--ice); outline-offset: -2px; }",
     ".tp-cd { min-height: 44px; margin-top: 6px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--gold); background: rgba(255,202,87,.1); color: var(--gold); font: 800 14px var(--body); cursor: pointer; }",
     ".tp-cd:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
+    ".tp-fnote { display: block; min-height: 44px; margin: 2px 0 0; padding: 0; background: none; border: 0; color: var(--gold); font: 600 14px/1.4 var(--body); text-align: left; cursor: pointer; }",
+    ".tp-fnote.empty { color: var(--muted); } .tp-fnote[hidden] { display: none; }",
+    ".tp-fnote-ed { display: flex; gap: 8px; align-items: center; margin-top: 6px; } .tp-fnote-ed[hidden] { display: none; }",
+    ".tp-fnote-ed .fb-in { flex: 1; min-width: 0; min-height: 44px; }",
+    ".tp-fnote-save { min-height: 44px; padding: 0 16px; border: 1px solid var(--gold); background: rgba(255,202,87,.1); color: var(--gold); font: 700 14px var(--body); cursor: pointer; }",
+    ".tp-fnote:focus-visible, .tp-fnote-save:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
     ".fb-box { margin: 10px 0; padding: 12px; border: 1px solid var(--frame-dim); background: rgba(3,5,11,.3); }",
     ".fb-h { font: 700 11px var(--mono); letter-spacing: .14em; color: var(--gold); margin: 0 0 8px; }",
     ".fb-h small { color: var(--muted); letter-spacing: .04em; font-weight: 500; }",
@@ -2141,12 +2147,37 @@
           standBox ? [restTag && restTag.tagName === "DIV" || both ? null : h("br"), standBox.btn] : [], noteEl ? [noteEl] : [],
           yt ? [restTag && restTag.tagName === "DIV" ? null : h("br"), yt] : [], urls.map(function (u) { return linkBtn(h, u); }),
           dSay ? [h("p", { class: "tp-tagnote", text: "This week: " + dSay })] : []));
+        if (bareSec) { var fnote = secNote(nm); if (fnote) t.appendChild(fnote); }  // XI-WARM: Luke's standing focus note
         prevT = t;
         [h("div", { class: "n", text: tag || String(plainNo) }), t, btn, clipBox, standBox, opener, log]
           .forEach(function (c) { if (c) li.appendChild(c); });
         if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
         return ss && ss.pos === 1 && !blk && !ss.g.headed ? [h("li", { class: "tp-ss-h", text: (ss.g.size === 3 ? "TRI-SET " : ss.g.size > 3 ? "GIANT SET " : "SUPERSET ") + ss.g.id + " · back to back, then rest" }), li] : [li];
       });
+      // XI-WARM (Luke, 29 Dec 2026: "for Uchikomi … write down the movements that I'm currently focusing on practicing"): a
+      // standing note on a bare section line, one per line name and link (hmf-sec-note:<link>:<name>), the same on every day
+      // until he changes it. Never a tick, a fold, a log or a report. Delete my data clears it (index.html planLogsWipe).
+      function secNote(nm) {
+        var P = window.HMFPrivate, slug = String(nm || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+        if (!slug || !P || !P.on) return null;
+        var nk = (typeof P.linkKey === "function" ? P.linkKey("hmf-sec-note") : "hmf-sec-note") + ":" + slug;
+        function get() { try { return localStorage.getItem(nk) || ""; } catch (e) { return ""; } }
+        var show = h("button", { type: "button", class: "tp-fnote", "aria-expanded": "false", onclick: function () { edit(true); } });
+        var box = h("input", { class: "fb-in", maxlength: "120", placeholder: "e.g. osoto-gari, ouchi-gari", "aria-label": nm + " focus",
+          onkeydown: function (e) { if (e && e.key === "Enter") { if (e.preventDefault) e.preventDefault(); save.click(); } } });
+        var save = h("button", { type: "button", class: "tp-fnote-save", text: "Save", onclick: function () {
+          var v = String(box.value || "").replace(/\s+/g, " ").trim().slice(0, 120);
+          try { if (v) localStorage.setItem(nk, v); else localStorage.removeItem(nk); } catch (e) {}
+          edit(false); } });
+        var ed = h("div", { class: "tp-fnote-ed", hidden: true }, [box, save]);
+        function label() { var v = get(); show.textContent = v ? "Focus: " + v : "+ Add focus"; show.classList.toggle("empty", !v); }
+        function edit(o) {
+          ed.hidden = !o; show.hidden = o; show.setAttribute("aria-expanded", o ? "true" : "false");
+          if (o) { box.value = get(); try { box.focus(); } catch (e) {} } else { label(); try { show.focus(); } catch (e) {} }
+        }
+        label();
+        return h("div", { class: "tp-fnote-w" }, [show, ed]);
+      }
       function secTimer(line, nm, then) {  // XI-WARM: a section line's countdown, or null when it isn't timed
         var pl = planOf(line), n = parseInt(pl.plan, 10), on = false;
         if (pl.kind !== "sec" || !(n > 0 && n <= 900)) return null;
