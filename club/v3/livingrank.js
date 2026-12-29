@@ -474,6 +474,7 @@
   }
   function replacedIn(msgs) { var o = {}; (msgs || []).forEach(function (m) { if (m && m.replaces) o[String(m.replaces)] = true; }); return o; }
   function askable(r, c, S, replaced) {
+    var since = sinceOf(r); if (since && c.day && c.day < since) return false;  // review 1 (L3): a workout from before the assessment
     S = S || standing(r); var b = S ? bestIn(S, c.k) : null; if (b == null) return false;
     var v = effOf(S, c.k, c.v), cap = S.caps ? S.caps[c.k] : null;
     if (cap != null && v > cap + 1e-9) return false;  // past the top of the scale (world class): a slip, never asked
@@ -894,6 +895,9 @@
     var why = lines.concat(statMoves.map(function (m) { return statLine(m.key, m.from, m.to); })).slice(0, 5);
     var btns = [h("button", { type: "button", class: "btn lr-go", text: opts.share ? "Share your new rank" : "See your hero card", onclick: function () { close(); if (opts.open) opts.open(!!opts.share); } }),
       h("button", { type: "button", class: "btn", text: "Close", onclick: close })];
+    // An auto-counted best that ranked up (review 1, M3): Undo here too (and under YOUR RANK for a day).
+    var pu = pendingUndo; pendingUndo = null;
+    if (pu) btns.push(h("button", { type: "button", class: "btn lr-undo-b", text: "Undo", "aria-label": "Undo: " + pu.text, onclick: function () { close(); undo(pu.id); } }));
     var box = h("div", { class: "lr-cele", role: "dialog", "aria-modal": "true", "aria-label": "Rank up",
       onkeydown: function (e) { if (e && (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27)) { if (e.preventDefault) e.preventDefault(); close(); } } }, [h("div", { class: "lr-card" }, [
       h("p", { class: "lr-kick", text: "RANK UP" }),
@@ -1061,6 +1065,21 @@
     ["squat", /^(?:barbell |bb )?back squats?$/],
     ["deadlift", /^(?:barbell |bb |conventional )?deadlifts?$/]
   ];
+  // Review 1 (H1): Coach Tom's whole line (plancards.js passes it): without its A1 label it must be exactly the strict name,
+  // optionally followed by a plain prescription ("3x8", "3 x max", "3 sets of 8", "@ 225", "at 60 kg"). Anything more (a
+  // band "if needed", a cue, another bar) and it asks.
+  var PRESC = "(?:\\d+\\s*[x\\u00d7]\\s*(?:\\d+(?:\\s*-\\s*\\d+)?|max|amrap)(?:\\s*reps?)?|\\d+\\s+sets?\\s+of\\s+(?:\\d+(?:\\s*-\\s*\\d+)?|max)(?:\\s*reps?)?)";
+  var LOAD = "(?:\\s*(?:@|at)\\s*\\d+(?:\\.\\d+)?\\s*(?:lbs?|kgs?)?)";
+  function strictLine(line, k) {
+    var n = norm(line).replace(/[\s.]+$/, "");
+    if (!n || VARIANT.test(n)) return false;
+    for (var i = 0; i < STRICT.length; i++) {
+      if (STRICT[i][0] !== k) continue;
+      var nm = STRICT[i][1].source.replace(/^\^/, "").replace(/\$$/, "");
+      if (new RegExp("^" + nm + "(?:[\\s,:\\-\\u2013]+" + PRESC + LOAD + "?)?$").test(n)) return true;
+    }
+    return false;
+  }
   function strictOf(name) {
     var n = norm(name).replace(/[\s.:;,!]+$/, "");
     for (var i = 0; i < STRICT.length; i++) if (STRICT[i][1].test(n)) return measureOf(name) === STRICT[i][0] ? STRICT[i][0] : "";
@@ -1077,41 +1096,64 @@
   // → "" when it may count at once, else why not (for the tests).
   function autoWhy(r, c, info) {
     if (!autoOn()) return "flag";
+    var since = sinceOf(r); if (since && c.day < since) return "before the assessment";  // review 1 (L3)
     if (!info || info.src !== "boxes") return "source";
     if (!info.typed) return "not typed";
-    if (strictOf(info.name) !== c.k) return "variant";
+    if (strictOf(info.name) !== c.k || !strictLine(info.line || info.name, c.k)) return "variant";
     if ((c.k === "pushups" || c.k === "pullups") && c.set) return "weighted";
     if (/^(bench|squat|deadlift)$/.test(c.k) && !/^(lb|kg)$/.test(c.u || "")) return "unit";
     if (info.one) return "one";
     if (!(c.v > 0)) return "blank";
     var S = standing(r), b = S ? bestIn(S, c.k) : null; if (b == null) return "not scored";
     if (!askable(r, c, S)) return "not askable";
-    if (yesOf(sigOf(r)).list.some(function (y) { return y && y.undone && y.src === "auto" && y.k === c.k && y.v >= c.v - 1e-9; })) return "undone before";
+    var mine = yesOf(sigOf(r)).list;
+    if (mine.some(function (y) { return y && y.undone && !y.edited && y.src === "auto" && y.k === c.k && y.v >= c.v - 1e-9; })) return "undone before";
     var v = effOf(S, c.k, c.v);
     if (c.k === "pushups" || c.k === "pullups" ? v - b > AUTO_REPS + 1e-9 : (v - b) / b > AUTO_PCT + 1e-9) return "step";
     if (!within(c.k, b, v)) return "guard";
     if (!wouldTake(r, c)) return "guard";
+    // Review 1 (L2): one auto-count per measure per day; any further new best that day asks.
+    if (mine.some(function (y) { return y && y.src === "auto" && y.k === c.k && y.day === c.day && !y.edited; })) return "one a day";
     return "";
   }
   // Counts it now: the Yes (src "auto" or "manual"), the banner with Undo, and what this phone has said moves on (a rank-up
   // still celebrates once, on the redraw).
   function countNow(r, c) {
-    var L0 = compute(r), S0 = standing(r), from = S0 ? bestIn(S0, c.k) : null, rec = record(r, c, true), sig = sigOf(r);
-    if (rec.held) { if (last.h && document.body) { css(); moment(last.h, [heldText(r, c, rec.S)], []); } redrawNow(); return rec; }
-    var L1 = compute(r), seen = slot(SEEN_KEY, sig);
-    if (L1 && seen) { var sn = snapshot(L1); sn.rank = seen.rank; setSlot(SEEN_KEY, sig, sn); }
-    var rose = !!(L0 && L1 && (L1.power > L0.power || L1.stats.some(function (x) { var o = L0.stats.filter(function (y) { return y.key === x.key; })[0]; return o && x.value > o.value; })));
-    var shownFrom = from == null ? null : rec.S && rec.S.f < 1 && /^(bench|squat|deadlift)$/.test(c.k) ? from / rec.S.f : from;
-    var text = "New best! " + autoWords(c.k, shownFrom, c.u) + " \u2192 " + autoWords(c.k, c.v, c.u, true) + ". " + (rose ? "Your rank moved up." : "It counts toward your rank.");
-    if (last.h && document.body) { css(); autoBanner(last.h, text, rec.id); }
-    redrawNow();
+    var L0 = compute(r), S0 = standing(r), from = S0 ? bestIn(S0, c.k) : null, real = !!(S0 && (S0.B[c.k] || !S0.assumed[c.k]));
+    var rec = record(r, c, true), sig = sigOf(r);
+    if (rec.held) { if (last.h && document.body) { css(); moment(last.h, [heldText(r, c, rec.S)], []); } setTimeout(redrawNow, 0); return rec; }
+    var L1 = compute(r), seen = slot(SEEN_KEY, sig), up = !!(L0 && L1 && rankIdx(L1.to) > rankIdx(L0.to));
+    var shownFrom = !real || from == null ? null : rec.S && rec.S.f < 1 && /^(bench|squat|deadlift)$/.test(c.k) ? from / rec.S.f : from;
+    var text = "New best! " + autoWords(c, shownFrom) + " " + movedText(L0, L1);
+    if (up) pendingUndo = { id: rec.id, text: text };  // review 1 (M3): a rank-up celebrates (with its reasons) and offers Undo there
+    else {
+      if (L1 && seen) { var sn = snapshot(L1); sn.rank = seen.rank; setSlot(SEEN_KEY, sig, sn); }  // the banner is the moment
+      if (last.h && document.body) { css(); autoBanner(last.h, text, rec.id); }
+    }
+    setTimeout(redrawNow, 0);  // review 1 (L1): never inside the plan card's own tick
     return rec;
   }
-  function autoWords(k, v, u, second) {
-    var name = MEASURE_WORD[k] ? MEASURE_WORD[k].charAt(0).toUpperCase() + MEASURE_WORD[k].slice(1) : "Longest " + k.slice(8);
-    if (v == null) return second ? "" : name;
-    var num = k === "pushups" || k === "pullups" ? String(Math.round(v)) : /^longest_/.test(k) ? miles(v) + " mi" : Math.round(u === "kg" ? v / 2.2046 : v) + (u === "kg" ? " kg" : " lb");
-    return second ? num : name + " " + num;
+  var pendingUndo = null;
+  // Review 1 (M1): what actually moved: the rank letter, else the power, else a stat.
+  var STAT_WORD = { STR: "Strength", END: "Endurance", AGI: "Agility", SKL: "Skill" };
+  function movedText(L0, L1) {
+    if (!L0 || !L1) return "It counts toward your rank.";
+    if (rankIdx(L1.to) > rankIdx(L0.to)) return "Your rank moved up (" + L0.to + " \u2192 " + L1.to + ").";
+    if (L1.power > L0.power) return "Your power went up (" + L0.power + " \u2192 " + L1.power + ").";
+    for (var i = 0; i < L1.stats.length; i++) {
+      var x = L1.stats[i], o = L0.stats.filter(function (y) { return y.key === x.key; })[0];
+      if (o && x.value > o.value) return (STAT_WORD[x.key] || x.key) + " went up (" + o.value + " \u2192 " + x.value + ").";
+    }
+    return "It counts toward your rank.";
+  }
+  // Review 1 (L5): "Pull-ups 8 → 10."; a lift: "Bench press: 65 kg × 5 (about 76 kg max, was about 71)."; a distance:
+  // "Longest ride: 20 mi (was 10)."; no "was" without a real starting figure (a distance never logged).
+  function autoWords(c, from) {
+    var k = c.k, kg = c.u === "kg", name = MEASURE_WORD[k] ? MEASURE_WORD[k].charAt(0).toUpperCase() + MEASURE_WORD[k].slice(1) : "Longest " + k.slice(8);
+    if (k === "pushups" || k === "pullups") return name + (from != null ? " " + Math.round(from) + " \u2192 " : " ") + Math.round(c.v) + ".";
+    if (/^longest_/.test(k)) return name + ": " + miles(c.v) + " mi" + (from != null ? " (was " + miles(from) + ")" : "") + ".";
+    var m = function (v) { return Math.round(kg ? v / 2.2046 : v); };
+    return name + ": " + c.set + " (about " + m(c.v) + (kg ? " kg" : " lb") + " max" + (from != null ? ", was about " + m(from) : "") + ").";
   }
   function autoBanner(h, text, id) {
     var old = document.querySelector(".lr-moment"); if (old && old.remove) old.remove();
@@ -1151,8 +1193,9 @@
     });
     return bw.length || loaded.length ? loaded.concat(bw.length ? [bw.join(", ")] : []).join("; ") : "";
   }
-  function onSet(name, w, unit, reps, when, kind) {
+  function onSet(name, w, unit, reps, when, kind, line) {
     if (!on() || !last.r || (kind && kind !== "REPS")) return;
+    if (Array.isArray(w) && rowsChanged(name, w, unit, when, kind, line)) return;  // the rows no longer give today's auto best: looked at afresh there
     var u0 = unit === "kg" ? "kg" : "lb", all = Array.isArray(w) ? w.filter(function (x) { return x; }) : [{ w: w, u: unit, r: reps, done: true }];
     var rows = all.filter(function (x) { return x.done; }), did = didOf(rows, u0);
     if (!did) return;
@@ -1165,13 +1208,35 @@
     var typedRows = rows.filter(function (x) { return !x.autoW && !x.autoR && x.wSrc !== "tom" && x.wSrc !== "last" && x.rSrc !== "tom" && x.rSrc !== "last"; });
     var tDid = didOf(typedRows, u0), ct = tDid ? bestOf(nm, tDid) : null;
     var filled = rows.filter(function (x) { return /^\d+$/.test(String(x.r == null ? "" : x.r).trim()); }).length;
-    var info = { src: "boxes", name: nm, typed: !!(ct && Math.abs(ct.v - c.v) < 1e-9), one: all.length > 1 && filled === 1 };
+    var info = { src: "boxes", name: nm, line: String(line || nm).slice(0, 200), typed: !!(ct && Math.abs(ct.v - c.v) < 1e-9), one: all.length > 1 && filled === 1 };
     if (!c.u && /^(bench|squat|deadlift)$/.test(c.k)) c.u = u0;
     lastAuto = autoWhy(last.r, c, info);
     if (!lastAuto) { c.src = "auto"; countNow(last.r, c); return; }
     if (askable(last.r, c)) ask(last.h, last.r, c);
   }
   var lastAuto = "";
+  // Review 1 (M2): plancards.js on every change to an exercise's rows (typed, ticked or unticked). If a best counted
+  // without the question today rests on rows that no longer give it (a box fixed, a set unticked), it comes off (not as the
+  // client's Undo: it may count again) and the rows are looked at afresh.
+  function rowsChanged(name, rows, unit, when, kind, line) {
+    if (!on() || !last.r || !Array.isArray(rows)) return false;
+    var nm = String(name || "").slice(0, 60), k = strictOf(nm); if (!k) return false;
+    var t = when && typeof when.getTime === "function" ? when.getTime() : typeof when === "number" ? when : Date.now(), day = ymd(t);
+    var sig = sigOf(last.r), Y = yesOf(sig), y = null;
+    Y.list.forEach(function (x) { if (x && x.src === "auto" && !x.undone && x.k === k && x.day === day) y = x; });
+    if (!y) return false;
+    var u0 = unit === "kg" ? "kg" : "lb", done = rows.filter(function (x) { return x && x.done && !x.autoW && !x.autoR && x.wSrc !== "tom" && x.wSrc !== "last" && x.rSrc !== "tom" && x.rSrc !== "last"; });
+    var did = didOf(done, u0), c = did ? bestOf(nm, did) : null;
+    if (c && c.v >= y.v - 1e-9) return false;
+    y.undone = new Date().toISOString(); y.edited = true;
+    Y.asked = Y.asked.filter(function (a) { return !(a && a.a === "yes" && a.k === y.k && a.day === y.day && Math.abs(a.v - y.v) < 1e-9); });
+    saveYes(sig, Y);
+    var seen = slot(SEEN_KEY, sig); if (seen) setSlot(SEEN_KEY, sig, snapshotOf(last.r, seen));
+    var old = typeof document !== "undefined" && document.querySelector ? document.querySelector(".lr-auto") : null; if (old && old.remove) old.remove();
+    if (c) onSet(name, rows, unit, null, when, kind, line);
+    setTimeout(redrawNow, 0);
+    return true;
+  }
   // YOUR RANK's "Log a new best": f = {k, reps, w, u ("lb" | "kg"), dist, du ("km" | "mi")} → the same question. Review 15:
   // nonsense says what to fix (f.error); a number not above the best known says so ("Not above your best (…)").
   function logBest(f) {
@@ -1199,7 +1264,7 @@
     // Review 16 (L5): the same value already confirmed today (a held jump): it needs another day, not another Yes.
     if (yesOf(sigOf(r)).asked.some(function (a) { return a && a.a === "yes" && a.k === c.k && a.day === c.day && Math.abs(a.v - c.v) < 1e-9; })) { f.note = "Already confirmed today. A jump this big counts once you log it again on another day."; return null; }
     // 29 Dec 2026 (living_auto): "Count it (one set, good form)" is the client's own confirmation: it counts at once.
-    if (autoOn()) { countNow(r, c); return c; }
+    if (autoOn()) { f.reps = f.w = f.dist = ""; countNow(r, c); return c; }  // review 1 (L4): the form is clear before the redraw
     return ask(last.h, r, c);
   }
   function bestWords(k, v, u) {
@@ -1312,8 +1377,8 @@
     modelCache = { key: "", list: null };
   }
   g.HMFLiving = { on: on, result: result, notice: notice, onSet: onSet, box: box, wipe: wipe, onClaim: null, redraw: null,
-    logBest: logBest, answer: answer, undo: undo, later: later, back: back, reportSent: reportSent, autoWhy: function () { return lastAuto; }, asking: function () { return asking ? asking.c : null; },
-    _: { place: place, pyRound: pyRound, measureOf: measureOf, dayOf: dayOf, setsOf: setsOf, bestOf: bestOf, obsOf: obsOf, models: models, compute: compute, guard: guard, topLine: topLine, measureLine: measureLine, statLine: statLine, NORMS: NORMS, est: est, sigOf: sigOf,
+    logBest: logBest, answer: answer, undo: undo, later: later, back: back, reportSent: reportSent, rowsChanged: rowsChanged, autoWhy: function () { return lastAuto; }, asking: function () { return asking ? asking.c : null; },
+    _: { movedText: movedText, strictLine: strictLine, place: place, pyRound: pyRound, measureOf: measureOf, dayOf: dayOf, setsOf: setsOf, bestOf: bestOf, obsOf: obsOf, models: models, compute: compute, guard: guard, topLine: topLine, measureLine: measureLine, statLine: statLine, NORMS: NORMS, est: est, sigOf: sigOf,
       seed: function (r, list) { var sig = sigOf(r), Y = yesOf(sig); Y.list = Y.list.concat(list); saveYes(sig, Y); },  // tests: Yeses as if answered
       setOn: function (v) { ON = !!v; } } };
 })(window);
