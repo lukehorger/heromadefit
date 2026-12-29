@@ -1463,8 +1463,14 @@
     // (noFlags), or a part split off a warm-up line (exerciseList's wu0). Luke's own sections never come in here.
     // 29 Dec 2026 (Luke: no daily reminder once a client has ticked a warm-up line, a set or an exercise that day): a tick in
     // Coach Tom's plan (its log keys, the sections' too) tells daystart.js, which posts day_started once a day.
-    function dayStarted(key) {
-      if (!key || !opts.send || !/^hmf-tp:/.test(key) || typeof window === "undefined" || !window.HMFDayStart) return;
+    // Launch review: never from the tour's example cards (opts.ex) or while a tour is on screen (2), and only for the card
+    // of today: this week's log (not last week's carried one) and no other weekday's name (4).
+    function dayStarted(key, day) {
+      if (!key || !opts.send || opts.ex || !/^hmf-tp:/.test(key) || typeof window === "undefined" || !window.HMFDayStart) return;
+      if (window.HMFTour && window.HMFTour.active && window.HMFTour.active()) return;
+      if (key.indexOf(":w" + ymdOf(monday(0)) + ":") < 0) return;
+      var wd = /\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/i.exec(String(day || ""));
+      if (wd && DAYS[new Date().getDay()].slice(0, 3) !== wd[1].toLowerCase()) return;
       try { window.HMFDayStart.tick(); } catch (e) {}
     }
     function exCount(raw) {
@@ -2146,7 +2152,7 @@
           "aria-label": "Mark exercise " + (tag || String(plainNo + (ss ? 0 : 1))) + " done", text: "✓", onclick: function () {  // R13-11: the number on the card (i counts Tom's note lines)
             if (lo && lo.section) pinScroll(btn);  // Luke, 29 Dec 2026: a warm-up or cooldown tick never moves the page
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
-            if (done[i]) dayStarted(key);  // 29 Dec 2026 (daystart.js); warm-up and cooldown lines too
+            if (done[i]) dayStarted(key, day);  // 29 Dec 2026 (daystart.js); warm-up and cooldown lines too
             if (done[i] && i === lastEx && !log && !(lo && lo.section)) timer.stop();  // the last exercise ticked (no set rows): the workout is over
             if (key) { logPut(key, i, done[i] ? "1" : null); touchDay(key); }
             if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
@@ -2841,7 +2847,7 @@
           var sd = h("button", { type: "button", class: "sd" + (r.done ? " on" : ""), "aria-pressed": r.done ? "true" : "false", "aria-label": "Set " + (j + 1) + " done", text: "✓", onclick: function () {
             pinScroll(sd);  // Luke, 26 Dec 2026: a set tick bounced him down the page; keep this exercise where it was on screen
             var was = prNow(), wasAll = plannedDone(); r.done = !r.done;
-            if (r.done) dayStarted(key);  // 29 Dec 2026: the first tick of the day skips the reminder (daystart.js)
+            if (r.done) dayStarted(key, more.day);  // 29 Dec 2026: the first tick of the day skips the reminder (daystart.js)
             if (r.done) {  // like Hevy: an empty box takes what it shows (the weight above, the planned reps)
               // R13-22 (28 Dec 2026): what the tick fills in is marked on the row (autoW, autoR, autoRir), so unticking can undo it.
               if (!String(r.w || "").trim() && weightAbove(j)) { r.w = weightAbove(j); r.u = unit(); r.autoW = 1; }  // R11-17

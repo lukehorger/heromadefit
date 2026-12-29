@@ -156,7 +156,7 @@
       plan: g ? g.plan === true : true, reports: g ? g.reports === true : true } } : null;  // review 5: plan ("FREE MEMBER" only while plans are 1:1); review 7: reports
   }
   // review 5: is the plan gate on (his list says FREE MEMBER instead of PLAN TO WRITE)? An older script: yes.
-  function planGate() { return !C.flags || C.flags.gates.plan !== false; }
+  function planGate() { return !!C.flags && C.flags.gates.plan !== false; }  // launch review 1: an older script has no plan gate
   // review 7: drop Needs a look's "no workout logged in N days" for this client? Yes for someone not paid while the reports
   // gate is on (their workouts go to their own log, so his list can't see them). Pain and the rest stay.
   function quietOff(it) { return !!(C.flags && C.flags.gates.reports && it && it.paid === false); }

@@ -329,11 +329,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229cdjump1p20261229lr17fp20261229auto1p20261229auto2p20261229auto3p20261229auto4p20261229auto5p20261229lrw1p20261229lrw3p20261229lrw4p20261229lrw5p20261229lrw5p20261229lr17fpaidp20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5p20261229lr17fpaid6p20261229lrw5paid1p20261229lrw5paid2"></script>
+<script src="plancards.js?v=20261229cdjump1p20261229lr17fp20261229auto1p20261229auto2p20261229auto3p20261229auto4p20261229auto5p20261229lrw1p20261229lrw3p20261229lrw4p20261229lrw5p20261229lrw5p20261229lr17fpaidp20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5p20261229lr17fpaid6p20261229lrw5paid1p20261229lrw5paid2p20261229lrw5paid3"></script>
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
 <script src="private.js?v=20261229lrw5"></script>
 <script src="fitcall.js?v=20261228paid"></script>
-<script src="paidsplit.js?v=20261229paid11"></script><!-- v65 paid split: locked previews for free members -->
+<script src="paidsplit.js?v=20261229launch1"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
 <script src="daystart.js?v=20261229start1"></script>
 <script src="meettom.js?v=20261226a"></script>
@@ -1418,6 +1418,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       sent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
       queued: queuedState,
       history: function () { return allMsgs(); },  // "last time" on each lift (23 Dec 2026)
+      ex: !!s.ex,  // launch review 2: the tour's example cards never tell the script a day started (daystart.js)
       assessed: function () { return s.ex ? null : s.result; } });  // PRs must beat the assessment answers too (24 Dec 2026); not in the tour's example
     var training = plan.training; // the cards: plancards.js (21 Dec 2026)
     // Earlier plans (18 Nov 2026): when Tom sends a new plan, the one before folds away under it. A plan he replaced
@@ -2119,6 +2120,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     SAVE_KEY = "hmf-saved:" + LINK_NO; OUT_KEY = "hmf-outbox:" + LINK_NO; SENT_KEY = "hmf-outbox-sent:" + LINK_NO; LOCK_KEY = "hmf-outbox-lock:" + LINK_NO; SENT_ID_KEY = "hmf-outbox-ids:" + LINK_NO;
     if (typeof window !== "undefined" && window.HMFLiving) window.HMFLiving.link = LINK_NO;  // the living rank's slots follow the link
     if (typeof window !== "undefined" && window.HMFPaid && token) window.HMFPaid.load(LINK_NO);  // v65 review 8 L3: the paid copy follows the link too
+    if (typeof window !== "undefined" && window.HMFDayStart && token && LINK_NO && !preview && !FRIEND && !TEST_PHONE) window.HMFDayStart.setup(post, LINK_NO);  // launch review 3: the started day follows the link
   }
 
   var AVATAR_SAVE_MAX = 1500000;  // characters of base64; a bigger picture isn't kept offline
