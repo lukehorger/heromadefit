@@ -416,8 +416,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261227f40"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="plancards.js?v=20261228launch6"></script>
-<script src="tomfeat.js?v=20261225t2"></script>
+<script src="plancards.js?v=20261229lr17"></script>
+<script src="tomfeat.js?v=20261228lr3"></script>
 <script src="seenreply.js?v=20261228launch2"></script>
 <script src="checkin.js?v=20261227r5"></script>
 <script src="weightchart.js?v=20261227r6"></script>
@@ -866,13 +866,30 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   // D49 (27 Dec 2026): coach words for the game words: "Rank C · power 41 of 100", and a short "What do these mean?"
   // where rank, power and the stat letters appear (the client list and STATS).
+  // The living rank (28 Dec 2026, the script's coach_list it.living): a rank raised by new bests the client confirmed from
+  // their logged workouts, shown in place of the assessment's with "updated from logged workouts". Only for this assessment's rank
+  // (the same test in face()).
+  // Review 16 (L8): it counts when the power is higher or a stored stat is (a stat-only rise), so power and stats agree.
+  function livingOf(it) {
+    var c = it.card, lv = it.living;
+    if (!lv || !c.rank || lv.from_rank !== c.rank || lv.from_power !== c.power) return null;
+    var up = (lv.stats || []).some(function (x) { var s = (c.stats || []).filter(function (y) { return y && y.key === x.key; })[0]; return s && x.value > s.value; });
+    return lv.power > c.power || up ? lv : null;
+  }
+  // The card's stats with the living rank's stored ones in place where higher ("was" keeps the assessment's).
+  function statsShown(it) {
+    var lv = livingOf(it), by = {};
+    ((lv && lv.stats) || []).forEach(function (x) { if (x && x.key) by[x.key] = x; });
+    return stats(it.card).map(function (x) { var s = by[x.key]; return s && s.value > x.value ? Object.assign({}, x, { value: s.value, rank: s.rank || x.rank, was: x.value }) : x; });
+  }
   function line(it) {
-    var c = it.card;
+    var c = it.card, lv = livingOf(it);
+    if (lv) return ["Rank " + lv.rank, "power " + lv.power + " of 100", "updated from logged workouts (assessment: Rank " + c.rank + ", power " + c.power + ")", "received " + day(c.received_at)].join(" · ") + rankedOn(c);
     return [c.rank ? "Rank " + c.rank : "", c.power != null ? "power " + c.power + " of 100" : "", "received " + day(c.received_at)].filter(Boolean).join(" · ") + rankedOn(c);
   }
   function explain() {
     return h("details", { class: "earlier explain", style: "margin-top:8px;border-top:0;padding-top:0" }, [h("summary", { text: "What do rank, power and STR / AGI / END mean?" }),
-      h("p", { class: "note", style: "margin:8px 0 0;white-space:normal", text: "They come from the client's assessment. Each stat is a score out of 100: STR Strength, AGI Agility, END Endurance (SKL Skill, when it's scored). Power is the average of the stats they did. Their rank is that power as a letter, like a game rank: E under 20, D from 20, C from 40, B from 60, A from 75, S from 90. \"Ranked on Strength and Endurance\" means they skipped the others. The rank letter sits on each client's picture." })]);
+      h("p", { class: "note", style: "margin:8px 0 0;white-space:normal", text: "They come from the client's assessment. Each stat is a score out of 100: STR Strength, AGI Agility, END Endurance (SKL Skill, when it's scored). Power is the average of the stats they did. Their rank is that power as a letter, like a game rank: E under 20, D from 20, C from 40, B from 60, A from 75, S from 90. \"Ranked on Strength and Endurance\" means they skipped the others. The rank letter sits on each client's picture." + (window.HMFTom && HMFTom.coachOn("living_rank") ? " It goes up when the client confirms a new best from their logged workouts that beats their assessment numbers (\"updated from logged workouts\"), and never goes down." : "") })]);
   }
   // A flag is a string, or [text, kind]. Health and allergy flags are shown in red.
   function flagTags(c) {
@@ -1256,9 +1273,10 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   function face(it) {
     var c = it.card, src = r.avatars[it.token];
+    var lv = livingOf(it), rk = lv ? lv.rank : c.rank;  // the living rank (line())
     return h("div", { class: "face" }, [src ? h("img", { src: src, alt: name(it) + "'s hero", width: "64", height: "64" })
       : h("div", { class: "mini big64", "aria-hidden": "true", text: (c.first_name || "?").charAt(0).toUpperCase() }), // no art yet: their initial
-      h("span", { class: "rk", "aria-label": "Rank " + (c.rank || "unknown"), text: c.rank || "?" })]);
+      h("span", { class: "rk", "aria-label": "Rank " + (rk || "unknown"), text: rk || "?" })]);
   }
 
   // The sheet: one row per client with every column the Mac put in card.csv (no photo, health or food details).
@@ -1869,7 +1887,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             c.summary ? h("div", { class: "summary", text: c.summary }) : h("p", { class: "note", style: "margin:0", text: "The AI summary isn't ready yet. It's tried again automatically, usually within a few minutes; refresh to check." }),
             c.summary ? h("p", { class: "note", style: "margin:12px 0 0", text: "Drafted by AI from the answers, for you only." }) : null]),
           h("div", { class: "win" }, [h("h2", { text: "STATS" }),
-            h("div", { class: "statrow" }, stats(c).map(function (x) { return h("span", { title: x.key }, [(x.name || NAMES[x.key] || x.key) + " ", h("i", { text: String(x.value) + (x.rank ? " · rank " + x.rank : "") })]); })),
+            h("div", { class: "statrow" }, statsShown(it).map(function (x) { return h("span", { title: x.key }, [(x.name || NAMES[x.key] || x.key) + " ", h("i", { text: String(x.value) + (x.rank ? " · rank " + x.rank : "") + (x.was != null ? " (assessment " + x.was + ")" : "") })]); })),
             stats(c).length ? null : h("p", { class: "note", style: "margin:0", text: "No ranked stats." }), explain()]),  // no belts (Tommy, 18 Nov 2026)
           h("div", { class: "sheet" }, [h("h2", { text: "THEIR HERO" }), hero]),
           h("div", { class: "sheet" }, [h("h2", { text: "ALL ANSWERS" }), h("dl", { class: "tomrow" }, [].concat.apply([], (c.rows || []).filter(function (row) { return !/^Belt/.test(row[0] || row.label || ""); }).map(function (row) {

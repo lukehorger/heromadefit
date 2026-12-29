@@ -24,7 +24,7 @@
     var aw = reply.away && typeof reply.away === "object" && reply.away.until ? reply.away : null;  // Tom's away note (flag away)
     var lr = reply.living_rank && typeof reply.living_rank === "object" && typeof reply.living_rank.power === "number" ? reply.living_rank : null;  // rankstore.js
     var was = JSON.stringify([T.features, T.checkin, T.away, T.living]);
-    T.features = f; T.checkin = ci; T.away = aw; T.living = lr;
+    T.features = f; T.checkin = ci; T.away = aw; T.living = lr; T.fresh = true;  // fresh: the script's own answer this visit (livingrank.js waits for it)
     var now = JSON.stringify([T.features, T.checkin, T.away, T.living]);
     if (T.link) try { localStorage.setItem(KEY + T.link, JSON.stringify({ features: f, checkin: ci, away: aw, living: lr })); } catch (e) {}
     return was !== now;

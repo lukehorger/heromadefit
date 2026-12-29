@@ -38,6 +38,8 @@
   // a rank raised from logged workouts (the living rank) says so on a line of its own. rankLine is the page's switch
   // (index.html rankLineOn: the script's flag rank_line); without it, the old "Ranked by Coach Tom".
   function footerLines(d) {
+    // A rank raised from logged workouts never says "Ranked by Coach Tom" (he didn't): the app's rank, and the line.
+    if (d && !d.rankLine && d.raised) return { head: "HERO MADE FIT RANK", sub: "Updated from logged workouts" };
     if (!d || !d.rankLine) return { head: ("Ranked by " + CO.title).toUpperCase(), sub: "" };
     return { head: ("Hero Made Fit rank \u00b7 " + CO.title + "'s assessment").toUpperCase(), sub: d.raised ? "Updated from logged workouts" : "" };
   }

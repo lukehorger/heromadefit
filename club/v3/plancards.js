@@ -2847,7 +2847,9 @@
             // R8-26), for the PR as it stands then; until then the row's PR badge only. First time stays on the first set.
             if (r.done && now && (now.kind === "first" ? now.j === j && (!was || was.j !== j || was.kind !== now.kind)
               : plannedDone() && (!wasAll || !was || was.j !== now.j || was.kind !== now.kind || was.text !== now.text)))
-              toast(now.kind === "first" ? "🆕 First time logged · " + shortName(name, 40) : "🏆 New PR · " + shortName(name, 40) + " · " + now.text);  // R11-26
+              { toast(now.kind === "first" ? "🆕 First time logged · " + shortName(name, 40) : "🏆 New PR · " + shortName(name, 40) + " · " + now.text);  // R11-26
+                // The living rank (livingrank.js): a PR may be a new best (the best of the done sets): it asks the client whether to count it.
+                if (now.kind === "pr" && window.HMFLiving && HMFLiving.onSet) try { HMFLiving.onSet(name, rows.filter(function (x) { return x && x.done; }), unit(), null, doneDay(fb), secs); } catch (e) {} }
             else if (r.done && rangeFill && rangeFill !== repsShown(j) && !rangeTold) { rangeTold = true; toast("Logged " + rangeFill + (timed ? " sec" : " reps") + " · tap the number to change it"); }
             if (r.done) {
               // Luke, 25 Dec 2026: the final set row (as it stands now) of the day's last exercise ends the workout: no

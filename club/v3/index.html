@@ -329,24 +329,25 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229cdjump1"></script>
+<script src="plancards.js?v=20261229cdjump1p20261229lr17f"></script>
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
-<script src="private.js?v=20261229xiwarm3"></script>
+<script src="private.js?v=20261229lr17f"></script>
 <script src="fitcall.js?v=20261227f40"></script>
 <script src="resume.js?v=20261229cdjump1"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261228xifree3"></script>
-<script src="sharecard.js?v=20261228launch2"></script>
+<script src="sharecard.js?v=20261228lr3"></script>
 <script src="workoutcard.js?v=20261228r10"></script>
 <script src="tour.js?v=20261225a"></script>
-<script src="tomfeat.js?v=20261226lr"></script>
+<script src="tomfeat.js?v=20261228lr3"></script>
 <script src="seenreply.js?v=20261228launch2"></script>
 <script src="checkin.js?v=20261227r5"></script>
 <script src="ideas.js?v=20261227f40"></script>
 <script src="away.js?v=20261226qa"></script>
 <script src="skillq.js?v=20261225t1"></script>
 <script src="packs.js?v=20261227r5"></script>
-<script src="rankstore.js?v=20261226lr"></script>
+<script src="rankstore.js?v=20261229lr16"></script>
+<script src="livingrank.js?v=20261229lr17"></script>
 <script src="habit.js?v=20261228launch2"></script>
 <script src="egg.js?v=20261227sa"></script>
 <script>
@@ -1367,8 +1368,8 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var top = r.rank === "National Level", sys = [h("h2", { text: "SYSTEM · STATUS" })];
     if (st.length) {
       sys.push(h("div", { class: "hex", text: top ? "W" : r.rank }), h("div", { class: "rankline", text: top ? "WORLD CLASS HERO" : r.rank + "-RANK HERO" }));
-      if (r.living && r.living.to !== r.living.from) sys.push(h("p", { class: "note", style: "text-align:center;margin:0 0 8px;color:var(--done)",  // Luke-only (private.js)
-        text: "▲ Raised from your logs: " + r.living.from + " → " + r.living.to + " (assessment " + r.living.from + ", power " + r.living.power0 + ")" }));
+      if (r.living && r.living.to !== r.living.from) sys.push(h("p", { class: "note", style: "text-align:center;margin:0 0 8px;color:var(--done)",  // the living rank (livingrank.js)
+        text: "▲ Updated from logged workouts: " + r.living.from + " → " + r.living.to + " (assessment " + r.living.from + ", power " + r.living.power0 + ")" }));
       // Tommy's "top X% of men/women aged X–X" line (18 Nov 2026), from the Mac; none below the median.
       if (r.top && r.top.line) sys.push(h("p", { class: "gold", style: "text-align:center;margin:2px 0 10px;font:700 17px var(--body)",
         text: r.top.line + (r.top.what === "overall" ? "" : " in " + r.top.what) }));
@@ -1497,6 +1498,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var rkOn = privateOn() && !s.ex && !gone && !preview && r.friend !== true && !!HMFPrivate.rankBanner;
     var rkw = rkOn && HMFPrivate.rankBox ? HMFPrivate.rankBox(h, r, progressMsgs()) : null;
     if (rkw) groups.progress = [rkw].concat(groups.progress);
+    // The living rank for everyone (livingrank.js, 28 Dec 2026): YOUR RANK first on Progress; after the redraw, what just
+    // went up (a new best, a stat, a rank-up with the share card), and rank_up to the script.
+    var lvOn = !!(window.HMFLiving && HMFLiving.on()) && !s.ex && !preview && !!token && r.friend !== true && !s.deleting && !FRIEND && !TEST_PHONE;  // review 16 (L10): like the other new features
+    var lvBox = lvOn ? HMFLiving.box(h, s.result, progressMsgs()) : null;
+    if (lvBox) groups.progress = [lvBox].concat(groups.progress);
     // Exercise demos (Luke-only, private.js, 25 Dec 2026): a button at the top of Plan and Progress; open, it is the whole tab.
     if (freeOn() && !s.ex && !gone && HMFPrivate.demosButton) {  // XI-FREE: private.js decides (Luke, or HMF_PUBLIC_LIBRARY)
       if (HMFPrivate.demosOpen()) { var dl = HMFPrivate.demosBox(h, render); if (dl) groups.plan = groups.progress = [dl]; }
@@ -1508,6 +1514,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       var rkOpen = function () { s.tab = "me"; try { localStorage.setItem("hmf-tab", "me"); } catch (e) {} render(); window.scrollTo(0, 0); };
       ["plan", "progress", "me"].forEach(function (t) { var b = HMFPrivate.rankBanner(h, r, progressMsgs(), rkOpen); if (b) groups[t] = [b].concat(groups[t]); });
     }
+    if (lvOn && !(privateOn() && HMFPrivate.demosOpen && HMFPrivate.demosOpen())) HMFLiving.notice(h, s.result, progressMsgs(), { share: !!(s.avatar && window.HMFShare), open: function (share) {
+      s.tab = "me"; try { localStorage.setItem("hmf-tab", "me"); } catch (e) {} render(); window.scrollTo(0, 0);
+      if (share) setTimeout(function () { var w = document.querySelector(".win.share"); if (w && w.scrollIntoView) w.scrollIntoView(true); }, 60); } });
     var tab = currentTab(r);
     if (tab === "coach") coachSeen();
     if (!s.ex) { tellDevice(); checkUpdate(); tourCheck(r); }  // never under the tour's example
@@ -2058,6 +2067,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function relink() {
     LINK_NO = String(token || "").split(".")[0];
     SAVE_KEY = "hmf-saved:" + LINK_NO; OUT_KEY = "hmf-outbox:" + LINK_NO; SENT_KEY = "hmf-outbox-sent:" + LINK_NO; LOCK_KEY = "hmf-outbox-lock:" + LINK_NO; SENT_ID_KEY = "hmf-outbox-ids:" + LINK_NO;
+    if (typeof window !== "undefined" && window.HMFLiving) window.HMFLiving.link = LINK_NO;  // the living rank's slots follow the link
   }
 
   var AVATAR_SAVE_MAX = 1500000;  // characters of base64; a bigger picture isn't kept offline
@@ -2077,7 +2087,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (ok) s.savedAt = c.saved_at;
   }
   function loadCopy() { var c = lsGet(SAVE_KEY, null); return c && c.tok === token && c.result ? c : null; }
-  function forgetLink() { var no = String((typeof token !== "undefined" && token) || "").split(".")[0] || LINK_NO;  /* XI-FREE (review 3 L2): the link number now, not at page load (a sign-up in this session) */ var tp = []; try { tp = planLogsWipe(no); } catch (e) {} /* review 8 (a): before the saved copy goes */ try { orphansWipe(no); } catch (e) {} /* review 10 */ try { leftoversWipe(no); } catch (e) {} /* review 13 L5 */ lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); lsDel(SENT_ID_KEY);  /* R4-3 */ if (window.HMFVideo && HMFVideo.wipe) { HMFVideo.wipe(no); if (no !== LINK_NO) HMFVideo.wipe(LINK_NO); /* review 4: videos queued under the page-load number */ } if (window.HMFHabit) HMFHabit.wipe(no); if (window.HMFPrivate && HMFPrivate.wipe) HMFPrivate.wipe(no, tp); /* XI-FREE: tracks, My week, set logs; tp: its plan send times (review 9) */ try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} /* review 6: the deleted link leaves the address */ }
+  function forgetLink() { var no = String((typeof token !== "undefined" && token) || "").split(".")[0] || LINK_NO;  /* XI-FREE (review 3 L2): the link number now, not at page load (a sign-up in this session) */ var tp = []; try { tp = planLogsWipe(no); } catch (e) {} /* review 8 (a): before the saved copy goes */ try { orphansWipe(no); } catch (e) {} /* review 10 */ try { leftoversWipe(no); } catch (e) {} /* review 13 L5 */ lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); lsDel(SENT_ID_KEY);  /* R4-3 */ if (window.HMFVideo && HMFVideo.wipe) { HMFVideo.wipe(no); if (no !== LINK_NO) HMFVideo.wipe(LINK_NO); /* review 4: videos queued under the page-load number */ } if (window.HMFHabit) HMFHabit.wipe(no); if (window.HMFPrivate && HMFPrivate.wipe) HMFPrivate.wipe(no, tp); /* XI-FREE: tracks, My week, set logs; tp: its plan send times (review 9) */ if (window.HMFLiving && HMFLiving.wipe) { HMFLiving.wipe(no); if (no !== LINK_NO) HMFLiving.wipe(LINK_NO); } lsDel("hmf-tom:" + no); if (no !== LINK_NO) lsDel("hmf-tom:" + LINK_NO); /* the living rank's slots, and the copy of Tom's features and the living rank (tomfeat.js) */ try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} /* review 6: the deleted link leaves the address */ }
   // XI-FREE (review 8 (a)): Coach Tom's plan logs on this phone (hmf-tp:<sent_at>:…, set logs and notes, and hmf-tp-moved:<sent_at>)
   // aren't keyed by link, but by the time each plan was sent, which belongs to one link: the plans this link has (its result and
   // earlier plans, in memory or in its saved copy). With none known, they go only when this is the phone's only link.
@@ -2193,18 +2203,31 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var p = HMFPlan(h, { send: function () { return Promise.reject(new Error("not here")); }, queued: queuedState, history: function () { return allMsgs(); }, video: formVideos() });
     return p.today ? p.today(r.training) : null;
   }
-  // Living rank (Luke-only, private.js, 25 Dec 2026): his result with the rank his logs have earned; everyone else's as is.
+  // Living rank: the rank their logged workouts have earned (livingrank.js, everyone, 28 Dec 2026; private.js before, Luke-only).
   function livingR(r) {
     var out = privateOn() && !s.ex && !preview && !s.deleting && !s.closed && HMFPrivate.livingResult ?  /* XI-FREE (review 7) */ HMFPrivate.livingResult(r, progressMsgs()) : r;
+    if (window.HMFLiving && HMFLiving.on() && !s.ex && !preview && !s.deleting && !s.closed && !FRIEND && !TEST_PHONE) out = HMFLiving.result(r, progressMsgs());
     // 26 Dec 2026 (rankstore.js): a rank-up claimed on another device, kept by the script, when it's higher than this one's.
     return window.HMFRankStore && window.HMFTom && !s.ex && !preview ? HMFRankStore.apply(out, r, HMFTom.state.living) : out;
   }
-  // Claiming a rank-up ("Rank-up ready" → See your hero card) sends it to the script, so every device shows it.
-  if (window.HMFPrivate && window.HMFRankStore && !preview && token) HMFPrivate.onClaim = function (L) {
-    post(HMFRankStore.claimFields(L)).then(function (reply) {
+  // A rank-up (livingrank.js sends it a day after the client confirms a new best; private.js's "Rank-up ready" before) goes to the script, so every device
+  // and Coach Tom's dashboard show it. The promise tells livingrank.js whether it went (offline: it tries again later).
+  function claimRank(L) {
+    return post(HMFRankStore.claimFields(L)).then(function (reply) {
       if (reply && reply.ok && reply.living_rank && window.HMFTom) { HMFTom.take({ ok: true, features: HMFTom.state.features, checkin: HMFTom.state.checkin, away: HMFTom.state.away, living_rank: reply.living_rank }); softRender(); }
-    }).catch(function () {});  // offline: the next claim (or rank-up) sends it; this device shows it either way
-  };
+      return reply;
+    });
+  }
+  if (window.HMFRankStore && !preview && token) {
+    if (window.HMFPrivate) HMFPrivate.onClaim = function (L) { claimRank(L).catch(function () {}); };  // this device shows it either way
+    if (window.HMFLiving) HMFLiving.onClaim = claimRank;
+  }
+  // livingrank.js: which link its slots belong to, and a redraw after the client answers "New best?" (or taps Undo).
+  if (window.HMFLiving) {
+    HMFLiving.link = LINK_NO;
+    HMFLiving.redraw = function () { softRender(); };
+    HMFLiving.mine = livingMine;
+  }
   function progressMsgs() {
     if (s.ex) return allMsgs();  // the tour's example: only its own made-up reports
     var tr = freeOn() ? HMFPrivate.reports().concat(HMFPrivate.customReports ? HMFPrivate.customReports() : []) : [];
@@ -2266,6 +2289,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // and flushOutbox swaps in the script's id once that one has gone.
   function sendOrQueue(text, kind, vids, replaces) {
     var cid = newCid();
+    if (kind !== "message" && window.HMFLiving && HMFLiving.reportSent) HMFLiving.reportSent();  // review 17 (5): its "New best?" questions come now, not mid-workout
     replaces = /^[A-Za-z0-9_-]{1,64}$/.test(String(replaces || "")) ? String(replaces) : "";
     var behind = !!replaces && outbox().some(function (x) { return x.cid === replaces; });
     // The script's per-report limit (27 Dec 2026: was a fixed 6, so videos 7-30 never reached Tom); 30 if it didn't say.
@@ -2283,7 +2307,30 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (vids && fvApi && fvApi.pending(vids)) return Promise.resolve().then(function () { var r = keep(); fvApi.kick(); setTimeout(flushOutbox, 0); return r; });
     if (behind) return Promise.resolve().then(function () { var r = keep(); setTimeout(flushOutbox, 0); return r; });  // R3-8: after the one it replaces
     var f = { action: "message", text: text, cid: cid }; if (vids) f.videos = JSON.stringify(vids); if (replaces) f.replaces = replaces;
-    return post(f).catch(function (e) { if (e && e.network) return keep(); throw e; });
+    // Review 16 (H1): a report sent straight away is recorded as sent from this phone too (the living rank asks about it here).
+    return post(f).then(function (reply) { if (reply && reply.ok) markSent(cid, reply.message && reply.message.id); return reply; })
+      .catch(function (e) { if (e && e.network) return keep(); throw e; });
+  }
+  // livingrank.js asks only about reports this phone sent (or holds): one still in the outbox, one the script took from
+  // here (SENT_ID_KEY, by the outbox or a direct send), or a track / custom report kept on this phone. Another device's
+  // reports are its own to ask about.
+  function livingMine(m) {
+    if (!m) return false;
+    if (m.pending || m.track || m.custom) return true;
+    var ids = lsGet(SENT_ID_KEY, {}), id = String(m.id || "");
+    return !!id && Object.keys(ids).some(function (c) { return String(ids[c]) === id; });
+  }
+  // What this phone sent: SENT_KEY (cid → when, the last 40) and SENT_ID_KEY (cid → the script's id, for an update that
+  // names it, and for HMFLiving.mine). Both the outbox and a direct send record it.
+  function markSent(cid, mid) {
+    var sent = lsGet(SENT_KEY, {}); sent[cid] = new Date().toISOString();
+    var keys = Object.keys(sent).sort(function (a, b) { return sent[a] < sent[b] ? -1 : 1; }); keys.slice(0, Math.max(0, keys.length - 40)).forEach(function (k) { delete sent[k]; });
+    lsSet(SENT_KEY, sent);
+    if (mid) {  // R3-8: the script's id, for an update that names this one (kept as long as SENT_KEY keeps the cid)
+      var ids = lsGet(SENT_ID_KEY, {}); ids[cid] = String(mid);
+      Object.keys(ids).forEach(function (k) { if (!(k in sent)) delete ids[k]; });
+      lsSet(SENT_ID_KEY, ids);
+    }
   }
   var flushing = false;
   function flushOutbox() {
@@ -2293,15 +2340,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     function stop() { flushing = false; s.sendingCid = ""; lsDel(LOCK_KEY); softRender(); }
     function gone(it, reply, same) {
       setOutbox(outbox().filter(function (x) { return x.cid !== it.cid; }));
-      var sent = lsGet(SENT_KEY, {}); sent[it.cid] = new Date().toISOString();
-      var keys = Object.keys(sent).sort(function (a, b) { return sent[a] < sent[b] ? -1 : 1; }); keys.slice(0, Math.max(0, keys.length - 40)).forEach(function (k) { delete sent[k]; });
-      lsSet(SENT_KEY, sent);
-      var mid = reply && reply.message && reply.message.id ? reply.message.id : same && same.id;
-      if (mid) {  // R3-8: the script's id, for an update that names this one (kept as long as SENT_KEY keeps the cid)
-        var ids = lsGet(SENT_ID_KEY, {}); ids[it.cid] = String(mid);
-        Object.keys(ids).forEach(function (k) { if (!(k in sent)) delete ids[k]; });
-        lsSet(SENT_ID_KEY, ids);
-      }
+      markSent(it.cid, reply && reply.message && reply.message.id ? reply.message.id : same && same.id);
       if (reply) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); }
     }
     (function next() {

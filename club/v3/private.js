@@ -53,6 +53,8 @@
 // each part keeps the higher of the assessment and the best kept so far (hmf-rank-best, a year). A rank above the one he
 // has seen gets "Rank-up ready: C → B" on Plan, Progress and Profile; tapping it celebrates and opens his updated card.
 //   HMFPrivate.livingResult(r, msgs)  HMFPrivate.rankBanner(h, r, msgs, open)  HMFPrivate.rankBox(h, r, msgs)
+// 28 Dec 2026: livingrank.js does this for everyone now, from bests the client confirms. While the script sends its flag,
+// these three step aside.
 //   HMFPrivate.demosButton(h, render)  the button on Plan and Progress, or null.  HMFPrivate.demosOpen() / demosBox(h, render).
 // PUBLIC MEDIA (XI-FREE, 28 Dec 2026; Tom on the 28 Dec call: his demo clips for free members AND 1:1 clients, the free
 // tracks from his courses with "Full lessons in Body Improvement Club" links, and free members building their own week).
@@ -1265,8 +1267,11 @@
     return { from: K.rank, to: rank, power0: K.power, power: power, group: K.group, stats: stats, changes: changes, next: nx ? { rank: nx[1], power: nx[0] } : null };
   }
   // The page's result with the living rank: rank, power, next rank, and each raised stat (its value, letter and parts).
+  // livingrank.js owns the living rank once the script sends its flag at all (v64: features.living_rank, true or false);
+  // before that (the script deployed first, then the page: review round 3, L7) this file's Luke-only path still works.
+  function shared() { var T = window.HMFTom && window.HMFTom.state; return !!(window.HMFLiving && T && T.features && Object.prototype.hasOwnProperty.call(T.features, "living_rank")); }
   function livingResult(r, msgs) {
-    if (!r || !r.rank) return r;
+    if (!r || !r.rank || shared()) return r;
     // 26 Dec 2026: rank.json not loaded here (first visit off the tailnet): the same inputs ride on the result (sync
     // webform.result_card, RANK_INPUTS_IN_RESULT), so this device can still work it out.
     if (LIVING_RANK && P.on && !P.rank && goodRank(r.rank_inputs)) P.rank = r.rank_inputs;
@@ -1283,6 +1288,7 @@
   }
   // "Rank-up ready: C → B" while the living rank is above the last one he saw (first visit: the assessment's).
   function rankBanner(h, r, msgs, open) {
+    if (shared()) return null;
     var L = r && (r.living || livingResult(r, msgs).living);  // r may already be the living result (Profile)
     if (!L || !P.rank) return null;
     var seen = stored(RANK_SEEN_KEY);
@@ -1314,6 +1320,7 @@
   // Progress tab: where the rank stands, which logged results count, and what only a retest can change.
   function rankBox(h, r, msgs) {
     var r0 = r && r.living ? { rank: r.living.from, power: r.living.power0 } : r;
+    if (shared()) return null;
     if (!r0 || !r0.rank || !P.rank || !LIVING_RANK || !P.on || P.rank.rank !== r0.rank || P.rank.power !== r0.power) return null;
     css();
     var L = computeRank(msgs), K = P.rank, kept = stored(RANK_BEST_KEY) || {};
