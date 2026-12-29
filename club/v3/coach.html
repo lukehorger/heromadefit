@@ -416,8 +416,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261227f40"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="plancards.js?v=20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4"></script>
-<script src="paidsplit.js?v=20261229paid5"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
+<script src="plancards.js?v=20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5"></script>
+<script src="paidsplit.js?v=20261229paid6"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
 <script src="tomfeat.js?v=20261228lr3"></script>
 <script src="seenreply.js?v=20261228launch2"></script>
 <script src="checkin.js?v=20261227r5"></script>
@@ -1267,7 +1267,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     if (hasDraft(it)) return ["UNSENT DRAFT", " hold"];  // 27 Dec 2026; D47: gold, red is for pain, injury and allergy
     if (String(r.drafts[it.token] || "").trim()) return ["UNSENT MESSAGE", " hold"];  // D13 (gold like UNSENT DRAFT, D47)
     if (it.sent && it.training) return ["PLANS SENT", " sent"];
-    if (it.paid === false && !it.sent && !it.training) return ["FREE MEMBER", ""];  // v65 paid split: no plan to write for a free member
+    if (it.paid === false && !it.sent && !it.training && (!window.HMFPaid || HMFPaid.planGate())) return ["FREE MEMBER", ""];  // v65 paid split: no plan to write for a free member (review 5: while the plan gate is on)
     // C4 (27 Dec 2026): a nutrition draft that hasn't gone shows even after the training plan has, and a draft that failed
     // the allergy check always says so, so "plan sent" never hides it.
     var a = allergy(it.card);

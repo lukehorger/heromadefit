@@ -2313,7 +2313,7 @@
       return h("div", { class: "fb-box" }, [h("p", { class: "fb-h" }, ["BEFORE YOU START ", h("small", { text: "· optional" })]),
         h("div", { class: "fb-row" }, ["Sleep last night", seg(fb, key, ["sleep"], ["Poor", "OK", "Good"], "Sleep last night")]),
         h("div", { class: "fb-row" }, ["Energy today", seg(fb, key, ["energy"], ["Low", "Normal", "High"], "Energy today")]),
-        field(fb, key, ["note"], opts.track || opts.custom ? "Anything to remember? e.g. busy weekend, sore legs" : "Anything " + CO.name + " should know? e.g. busy weekend, sore legs", 300, 2)]);
+        field(fb, key, ["note"], opts.track || opts.custom || opts.free ? "Anything to remember? e.g. busy weekend, sore legs" : "Anything " + CO.name + " should know? e.g. busy weekend, sore legs", 300, 2)]);
     }
     // line: the plan's text for this exercise. Its "2×10" becomes a one-tap fill the client can edit ("2×8").
     // "⏱ Rest 2:00 · change" → −15 / time / +15 / "Tom's 2:00" (or "Reset" to the default, 1:30 or Luke's 2:00, when Tom gave none).
@@ -3128,7 +3128,7 @@
       var shareEl = window.HMFWorkoutCard ? HMFWorkoutCard.slot(h, key, function () { return { fb: fb, names: names, done: done, unit: unit(), track: opts.track || "", day: day }; }) : null;
       var finBox = h("div", { class: "fb-box" }, [h("p", { class: "fb-h", text: "HOW DID IT GO?" }),
         seg(fb, key, ["overall"], ["Too easy", "Just right", "Too hard"], "How did the workout go"),
-        h("div", { style: "height:8px" }), field(fb, key, ["after"], tk ? "Anything else to remember? What felt good, what didn't" : "Anything else for " + CO.name + "? What felt good, what didn't", 300, 2),
+        h("div", { style: "height:8px" }), field(fb, key, ["after"], tk || opts.custom || opts.free ? "Anything else to remember? What felt good, what didn't" : "Anything else for " + CO.name + "? What felt good, what didn't", 300, 2),  // v65 review 5
         h("p", { class: "note", style: "margin:8px 0", text: "Tick each exercise you did to log it. Everything here is optional." }), btn, msg, shareEl]);  // Preview/Copy removed (Luke, 22 Dec 2026: confusing for clients)
       finBox._share = shareEl;
       finBox._gate = function () { if (btn.disabled) return; var on = anyDone(); btn.textContent = on ? (fb.sent_at || fb.queued ? againTxt : sendTxt) : emptyTxt; if (on && /err/.test(msg.className) && /^Tick each/.test(msg.textContent)) msg.hidden = true; };  // R11-16

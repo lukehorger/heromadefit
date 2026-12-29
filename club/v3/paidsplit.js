@@ -149,8 +149,11 @@
     var f = reply && reply.paid_flags && typeof reply.paid_flags === "object" ? reply.paid_flags : null, g = f && f.gates && typeof f.gates === "object" ? f.gates : null;
     // gates (review L2): which gates are on, so his page says only what free members really can't do. An older script
     // without them: the v65 defaults (messages and calls closed).
-    C.flags = f ? { tick: f.tick === true, group: f.group === true, gates: { messages: g ? g.messages === true : true, booking: g ? g.booking === true : true } } : null;
+    C.flags = f ? { tick: f.tick === true, group: f.group === true, gates: { messages: g ? g.messages === true : true, booking: g ? g.booking === true : true,
+      plan: g ? g.plan === true : true } } : null;  // review 5: plan, so "FREE MEMBER" shows only while plans are 1:1
   }
+  // review 5: is the plan gate on (his list says FREE MEMBER instead of PLAN TO WRITE)? An older script: yes.
+  function planGate() { return !C.flags || C.flags.gates.plan !== false; }
   function split(items) {
     if (!C.flags || !C.flags.group || !(items || []).some(function (it) { return it.paid === false; })) return { paid: items || [], free: [] };
     return { paid: items.filter(function (it) { return it.paid !== false; }), free: items.filter(function (it) { return it.paid === false; }) };
@@ -242,5 +245,5 @@
   }
 
   g.HMFPaid = { load: load, take: take, wipe: wipe, known: known, paid: paid, lock: lock, button: button, days: days, recent: recent, olderCount: olderCount,
-    card: card, planLock: planLock, coachTake: coachTake, split: split, freeFold: freeFold, tick: tick, coachNote: coachNote, afterSend: afterSend, afterUndo: afterUndo, sendNote: sendNote, ENDED: ENDED, RULE: RULE };
+    card: card, planLock: planLock, coachTake: coachTake, split: split, freeFold: freeFold, tick: tick, coachNote: coachNote, planGate: planGate, afterSend: afterSend, afterUndo: afterUndo, sendNote: sendNote, ENDED: ENDED, RULE: RULE };
 })(window);

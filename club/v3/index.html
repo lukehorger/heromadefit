@@ -329,11 +329,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229cdjump1p20261229lr17fp20261229auto1p20261229auto2p20261229auto3p20261229auto4p20261229auto5p20261229lrw1p20261229lrw3p20261229lrw4p20261229lrw5p20261229lrw5p20261229lr17fpaidp20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4"></script>
+<script src="plancards.js?v=20261229cdjump1p20261229lr17fp20261229auto1p20261229auto2p20261229auto3p20261229auto4p20261229auto5p20261229lrw1p20261229lrw3p20261229lrw4p20261229lrw5p20261229lrw5p20261229lr17fpaidp20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5"></script>
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
 <script src="private.js?v=20261229lrw5"></script>
 <script src="fitcall.js?v=20261228paid"></script>
-<script src="paidsplit.js?v=20261229paid5"></script><!-- v65 paid split: locked previews for free members -->
+<script src="paidsplit.js?v=20261229paid6"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261228xifree3"></script>
@@ -2354,7 +2354,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     // Videos still uploading: the report waits in the outbox (it says so) and goes by itself once they're up.
     if (vids && fvApi && fvApi.pending(vids)) return Promise.resolve().then(function () { var r = keep(); fvApi.kick(); setTimeout(flushOutbox, 0); return r; });
     if (behind) return Promise.resolve().then(function () { var r = keep(); setTimeout(flushOutbox, 0); return r; });  // R3-8: after the one it replaces
-    var f = { action: "message", text: text, cid: cid }; if (vids) f.videos = JSON.stringify(vids); if (replaces) f.replaces = replaces;
+    var f = { action: "message", text: text, cid: cid, split: "1" }; if (vids) f.videos = JSON.stringify(vids); if (replaces) f.replaces = replaces;  // split: v65 review 5, this page knows a free member's log stays theirs
     // Review 16 (H1): a report sent straight away is recorded as sent from this phone too (the living rank asks about it here).
     return post(f).then(function (reply) { if (reply && reply.ok) markSent(cid, reply.message && reply.message.id); return reply; })
       .catch(function (e) { if (e && e.network) return keep(); throw e; });
@@ -2416,7 +2416,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       if (same) { gone(it, null, same); return next(); }
       if (fvWaiting(it)) { fvApi.kick(); return stop(); }  // its form videos first (oldest first, so the rest wait too)
       s.sendingCid = it.cid; lsSet(LOCK_KEY, Date.now()); softRender();
-      var f = { action: "message", text: it.text, cid: it.cid }; if (it.videos && it.videos.length) f.videos = JSON.stringify(it.videos);
+      var f = { action: "message", text: it.text, cid: it.cid, split: "1" }; if (it.videos && it.videos.length) f.videos = JSON.stringify(it.videos);  // split: v65 review 5
       // R3-8: an update of a report that waited here too: the script's id of that one (it went first, oldest first).
       var rid = it.replaces ? (lsGet(SENT_ID_KEY, {})[it.replaces] || (/^c[a-z0-9]{8,}$/.test(it.replaces) ? "" : it.replaces)) : "";
       if (rid) f.replaces = rid;
