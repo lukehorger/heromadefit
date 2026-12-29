@@ -52,7 +52,8 @@
   // --- 1. Landing on a fresh open ---
   // Any scroll of their own before the plan draws wins (a finger, the wheel, the keyboard).
   function moved() { land.moved = true; }
-  ["touchmove", "wheel"].forEach(function (t) { window.addEventListener(t, moved, { passive: true, capture: true }); });
+  // 29 Dec 2026: the first touch counts too (a landing still on its way never moves a page the finger is on).
+  ["touchstart", "touchmove", "wheel"].forEach(function (t) { window.addEventListener(t, moved, { passive: true, capture: true }); });
   window.addEventListener("keydown", function (e) { if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(e.key)) moved(); }, true);
   function askedElse() {  // the address asks for something besides the page (#t=… only is the plain link)
     try { var q = new URLSearchParams(location.hash.slice(1)), other = false; q.forEach(function (_, k) { if (k !== "t") other = true; }); return other; } catch (e) { return false; }
@@ -89,7 +90,7 @@
   function find(x) {
     if (!x) return null;
     var els = document.querySelectorAll("li.tp-ex[data-k]"), want = x.key + x.i;
-    for (var i = 0; i < els.length; i++) if (els[i].getAttribute("data-k") === want) return els[i];
+    for (var i = 0; i < els.length; i++) if (els[i].getAttribute("data-k") === want && !(els[i].closest && els[i].closest(".tp-sec"))) return els[i];  // Coach Tom's cards only
     return null;
   }
   function shown(li) { var d = li.closest("details"); return !d || d.open; }

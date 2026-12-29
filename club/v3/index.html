@@ -333,7 +333,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
 <script src="private.js?v=20261229xiwarm3"></script>
 <script src="fitcall.js?v=20261227f40"></script>
-<script src="resume.js?v=20261229flick1"></script>
+<script src="resume.js?v=20261229land1"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261228xifree3"></script>
 <script src="sharecard.js?v=20261228launch2"></script>
@@ -2567,18 +2567,32 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // he was looking at (an exercise or a window) at the same place on screen instead of the same distance from the top.
   var ANCHOR_SEL = "li.tp-ex, .win";
   function anchorId(el) { return (el.tagName + "|" + (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 48)); }
+  // Luke, 29 Dec 2026 (live: "a weird forced bump" back to exercise 2 after a fresh open): a card inside a folded day (or
+  // a folded section) can still report a box in newer browsers while its text reads empty, so it was taken as the card on
+  // screen, and after the redraw the first other empty-text card (a folded warm-up line) was "found" in its place. Only
+  // a card that is really shown, with words, is an anchor.
+  function anchorable(el) { return !(el.closest && el.closest("details:not([open]), [hidden]")) && !!(el.innerText || "").replace(/\s+/g, ""); }
   function anchorOf(m) {
     if (!m || !(window.pageYOffset > 0)) return null;
     var els = m.querySelectorAll(ANCHOR_SEL), best = null;
     for (var i = 0; i < els.length; i++) {
+      if (!anchorable(els[i])) continue;
       var r = els[i].getBoundingClientRect();
-      if (r.height && r.bottom > 70) { best = { id: anchorId(els[i]), i: i, top: r.top }; if (els[i].tagName === "LI" || r.top > -40) break; }
+      if (r.height && r.bottom > 70) {
+        // 29 Dec 2026: a card mostly scrolled off the top (only its last bit showing) is a poor anchor when the next card
+        // starts on screen: that one is what they're looking at (a clip button added above it moved it 46 px).
+        if (best && best.part && r.top > -40 && r.top < (window.innerHeight || 800) / 2) { best = { id: anchorId(els[i]), i: i, top: r.top }; break; }
+        if (best && best.part) break;
+        best = { id: anchorId(els[i]), i: i, top: r.top, part: els[i].tagName === "LI" && r.top < -40 && r.bottom < 200 };
+        if (best.part) continue;
+        if (els[i].tagName === "LI" || r.top > -40) break;
+      }
     }
     return best;
   }
   function keepAnchor(m, a) {
     var els = m.querySelectorAll(ANCHOR_SEL), el = null;
-    for (var i = 0; i < els.length && !el; i++) if (anchorId(els[i]) === a.id) el = els[i];
+    for (var i = 0; i < els.length && !el; i++) if (anchorId(els[i]) === a.id && anchorable(els[i])) el = els[i];
     if (!el) return;  // the card is gone: the distance from the top (above) stands
     var d = el.getBoundingClientRect().top - a.top;
     if (Math.abs(d) > 1) window.scrollBy(0, d);
