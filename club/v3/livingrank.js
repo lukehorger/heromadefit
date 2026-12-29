@@ -1020,20 +1020,107 @@
     if (a.box && a.box.remove) try { a.box.remove(); } catch (e) {}
     refocus(a);
     if (a.c.src === "report" && Date.now() <= reportsUntil) reportsUntil = Date.now() + REPORT_WINDOW_MS;
-    var S0 = yes ? standing(a.r) : null;
-    var sig = sigOf(a.r), Y = yesOf(sig), c = a.c, day = c.day || ymd(Date.now());
-    Y.asked.push({ k: c.k, day: day, v: c.v, a: yes ? "yes" : "no", mid: c.mid || "", at: new Date().toISOString() });  // by measure, day and value (review 15), its report or set and when (17)
-    if (yes) Y.list.push({ id: candId({ k: c.k, day: day, v: c.v }) + ":" + Date.now(), k: c.k, v: c.v, day: day, at: new Date().toISOString(), src: c.src || "set", set: c.set || "" });
-    saveYes(sig, Y);
-    if (yes) {
-      // Review 15 (L1), 16: only when the guard really held it back (what it accepted didn't move): it counts once another
-      // day confirms it. A rise held to 15 points a day still moved, so it isn't "held".
-      var S = standing(a.r), held = S && S0 && JSON.stringify(S.B[c.k] || null) === JSON.stringify(S0.B[c.k] || null);
-      if (held && last.h && document.body) { css(); moment(last.h, [heldText(a.r, c, S)], []); }
-    }
+    var c = a.c, rec = record(a.r, c, yes);
+    // Review 15 (L1), 16: only when the guard really held it back (what it accepted didn't move): it counts once another
+    // day confirms it. A rise held to 15 points a day still moved, so it isn't "held".
+    if (rec.held && last.h && document.body) { css(); moment(last.h, [heldText(a.r, c, rec.S)], []); }
+    redrawNow();
+    return true;
+  }
+  function redrawNow() {
     if (typeof g.HMFLiving.redraw === "function") try { g.HMFLiving.redraw(); } catch (e) {}
     else if (last.r) notice(last.h, last.r, last.msgs, last.opts);
-    return true;
+  }
+  // An answer kept (by measure, day and value, review 15; its report or set and when, 17), and for a Yes the confirmed best
+  // (src: "set", "report", "manual" or "auto"). → {id, held, S}: held when the guard didn't take it (yet).
+  function record(r, c, yes) {
+    var S0 = yes ? standing(r) : null, sig = sigOf(r), Y = yesOf(sig), day = c.day || ymd(Date.now()), now = new Date().toISOString(), id = "";
+    Y.asked.push({ k: c.k, day: day, v: c.v, a: yes ? "yes" : "no", mid: c.mid || "", at: now, src: c.src || "" });
+    if (yes) { id = candId({ k: c.k, day: day, v: c.v }) + ":" + Date.now(); Y.list.push({ id: id, k: c.k, v: c.v, day: day, at: now, src: c.src || "set", set: c.set || "" }); }
+    saveYes(sig, Y);
+    var S = yes ? standing(r) : null;
+    return { id: id, S: S, held: !!(yes && S && S0 && JSON.stringify(S.B[c.k] || null) === JSON.stringify(S0.B[c.k] || null)) };
+  }
+
+  // --- Counting without the question (29 Dec 2026, approved by Luke that day; flag living_auto) ---------------------------
+  // A small new best typed in the plan card's set boxes counts at once, with a banner and Undo (within a day, as any Yes).
+  // All of these must hold, else it asks as before:
+  //   1. it comes from boxes the client typed (not filled by the tick: autoW / autoR; not Tom's or last time's numbers);
+  //   2. the card's move is exactly the plain measure (STRICT: no weighted, assisted, banded or other variant);
+  //   3. the unit is the box's own (reps, or a lift's lb / kg from the card's switch; check-in weight rules as always);
+  //   4. a small step above the best the guard accepted: at most AUTO_REPS (2) more reps for push-ups and pull-ups, at most
+  //      AUTO_PCT (10%) on a lift's estimated max (and on a distance or a time, which no set box gives today, so they ask);
+  //      within every guard limit and cap (the guard takes it whole, no 15-a-day cap), not a single filled row of a
+  //      multi-set card, not 0 or blank, not one the client undid before.
+  var AUTO = true, AUTO_REPS = 2, AUTO_PCT = 0.10;
+  function autoOn() { return AUTO && on() && !!(g.HMFTom && g.HMFTom.on && g.HMFTom.on("living_auto")); }
+  var STRICT = [
+    ["pushups", /^(?:strict |standard |regular |bodyweight )?push[- ]?ups?$/],
+    ["pullups", /^(?:strict |bodyweight )?pull[- ]?ups?$/],
+    ["bench", /^(?:barbell |bb |flat |flat barbell )?bench press(?:es)?$/],
+    ["squat", /^(?:barbell |bb )?back squats?$/],
+    ["deadlift", /^(?:barbell |bb |conventional )?deadlifts?$/]
+  ];
+  function strictOf(name) {
+    var n = norm(name).replace(/[\s.:;,!]+$/, "");
+    for (var i = 0; i < STRICT.length; i++) if (STRICT[i][1].test(n)) return measureOf(name) === STRICT[i][0] ? STRICT[i][0] : "";
+    return "";
+  }
+  // The guard, with this value added: does it take it whole (its own value, no 15-points-a-day cap)?
+  function wouldTake(r, c) {
+    var M = models(r)[0]; if (!M) return false;
+    var bs = basesOf(M), ci = checkinBw(), obs = obsOf(r, false), now = new Date().toISOString();
+    note(obs, c.k, c.day, c.v, now, "confirmed", c.set || "", "m");
+    var B = accepted(withCheckin(obs, M, ci), bs.bases, bs.scorer, bs.caps), got = B[c.k], S = standing(r);
+    return !!(got && S && Math.abs(got.v - effOf(S, c.k, c.v)) < 1e-6 && got.sc == null);
+  }
+  // → "" when it may count at once, else why not (for the tests).
+  function autoWhy(r, c, info) {
+    if (!autoOn()) return "flag";
+    if (!info || info.src !== "boxes") return "source";
+    if (!info.typed) return "not typed";
+    if (strictOf(info.name) !== c.k) return "variant";
+    if ((c.k === "pushups" || c.k === "pullups") && c.set) return "weighted";
+    if (/^(bench|squat|deadlift)$/.test(c.k) && !/^(lb|kg)$/.test(c.u || "")) return "unit";
+    if (info.one) return "one";
+    if (!(c.v > 0)) return "blank";
+    var S = standing(r), b = S ? bestIn(S, c.k) : null; if (b == null) return "not scored";
+    if (!askable(r, c, S)) return "not askable";
+    if (yesOf(sigOf(r)).list.some(function (y) { return y && y.undone && y.src === "auto" && y.k === c.k && y.v >= c.v - 1e-9; })) return "undone before";
+    var v = effOf(S, c.k, c.v);
+    if (c.k === "pushups" || c.k === "pullups" ? v - b > AUTO_REPS + 1e-9 : (v - b) / b > AUTO_PCT + 1e-9) return "step";
+    if (!within(c.k, b, v)) return "guard";
+    if (!wouldTake(r, c)) return "guard";
+    return "";
+  }
+  // Counts it now: the Yes (src "auto" or "manual"), the banner with Undo, and what this phone has said moves on (a rank-up
+  // still celebrates once, on the redraw).
+  function countNow(r, c) {
+    var L0 = compute(r), S0 = standing(r), from = S0 ? bestIn(S0, c.k) : null, rec = record(r, c, true), sig = sigOf(r);
+    if (rec.held) { if (last.h && document.body) { css(); moment(last.h, [heldText(r, c, rec.S)], []); } redrawNow(); return rec; }
+    var L1 = compute(r), seen = slot(SEEN_KEY, sig);
+    if (L1 && seen) { var sn = snapshot(L1); sn.rank = seen.rank; setSlot(SEEN_KEY, sig, sn); }
+    var rose = !!(L0 && L1 && (L1.power > L0.power || L1.stats.some(function (x) { var o = L0.stats.filter(function (y) { return y.key === x.key; })[0]; return o && x.value > o.value; })));
+    var shownFrom = from == null ? null : rec.S && rec.S.f < 1 && /^(bench|squat|deadlift)$/.test(c.k) ? from / rec.S.f : from;
+    var text = "New best! " + autoWords(c.k, shownFrom, c.u) + " \u2192 " + autoWords(c.k, c.v, c.u, true) + ". " + (rose ? "Your rank moved up." : "It counts toward your rank.");
+    if (last.h && document.body) { css(); autoBanner(last.h, text, rec.id); }
+    redrawNow();
+    return rec;
+  }
+  function autoWords(k, v, u, second) {
+    var name = MEASURE_WORD[k] ? MEASURE_WORD[k].charAt(0).toUpperCase() + MEASURE_WORD[k].slice(1) : "Longest " + k.slice(8);
+    if (v == null) return second ? "" : name;
+    var num = k === "pushups" || k === "pullups" ? String(Math.round(v)) : /^longest_/.test(k) ? miles(v) + " mi" : Math.round(u === "kg" ? v / 2.2046 : v) + (u === "kg" ? " kg" : " lb");
+    return second ? num : name + " " + num;
+  }
+  function autoBanner(h, text, id) {
+    var old = document.querySelector(".lr-moment"); if (old && old.remove) old.remove();
+    var box = h("div", { class: "lr-moment lr-auto", role: "status", "aria-live": "polite" }, [h("p", { text: text }),
+      h("button", { type: "button", class: "btn lr-undo-b", text: "Undo", "aria-label": "Undo: " + text, onclick: function () { if (box.remove) box.remove(); undo(id); } })]);
+    document.body.appendChild(box);
+    try { if (navigator.vibrate) navigator.vibrate([60, 40, 60]); } catch (e) {}
+    setTimeout(function () { try { if (box.remove) box.remove(); } catch (e) {} }, 9000);
+    return box;
   }
   // Review 17 (6): how many more days the guard needs before a held value counts (two days in all, three for a jump of 2.2×
   // or more, each reaching it), and for a distance: log the same distance again.
@@ -1048,9 +1135,10 @@
   // "SEC", "ROUNDS", "MIN" or a distance): asks if it's a new best. Only reps are asked about (review 15, L2).
   // Review 17 (4): w may be the exercise's done rows [{w, u, r}], so bestOf picks the best of them as it does for the report
   // (the same value either way); a single set's weight and reps still work.
-  function onSet(name, w, unit, reps, when, kind) {
-    if (!on() || !last.r || (kind && kind !== "REPS")) return;
-    var u0 = unit === "kg" ? "kg" : "lb", rows = Array.isArray(w) ? w : [{ w: w, u: unit, r: reps }], bw = [], loaded = [];
+  // 29 Dec 2026: the rows may be all the card's rows (plancards.js); only the done ones count, and auto-counting needs to
+  // know which were typed and how many there are (a single filled row of a multi-set card always asks).
+  function didOf(rows, u0) {
+    var bw = [], loaded = [];
     rows.slice(0, 30).forEach(function (x) {
       var wt = String(x && x.w != null ? x.w : "").trim().replace(",", "."), rp = String(x && x.r != null ? x.r : "").trim(), u = x && x.u === "kg" ? "kg" : x && x.u === "lb" ? "lb" : u0;
       if (!/^\d+$/.test(rp)) return;
@@ -1061,13 +1149,29 @@
       if (!/^\d+(\.\d+)?$/.test(wt) || !(parseFloat(wt) > 0)) return;
       loaded.push(wt + " " + u + " \u00d7 " + rp);
     });
-    if (!bw.length && !loaded.length) return;
+    return bw.length || loaded.length ? loaded.concat(bw.length ? [bw.join(", ")] : []).join("; ") : "";
+  }
+  function onSet(name, w, unit, reps, when, kind) {
+    if (!on() || !last.r || (kind && kind !== "REPS")) return;
+    var u0 = unit === "kg" ? "kg" : "lb", all = Array.isArray(w) ? w.filter(function (x) { return x; }) : [{ w: w, u: unit, r: reps, done: true }];
+    var rows = all.filter(function (x) { return x.done; }), did = didOf(rows, u0);
+    if (!did) return;
     var t = when && typeof when.getTime === "function" ? when.getTime() : typeof when === "number" ? when : Date.now();  // any realm's Date
-    var did = loaded.concat(bw.length ? [bw.join(", ")] : []).join("; "), c = bestOf(String(name || "").slice(0, 60), did);
+    var nm = String(name || "").slice(0, 60), c = bestOf(nm, did);
     if (!c) return;
     c.day = ymd(t); c.src = "set"; c.id = candId(c); c.mid = "set:" + c.day; c.at = new Date().toISOString();
-    if (putOff(last.r).indexOf(c.id) === -1 && askable(last.r, c)) ask(last.h, last.r, c);  // review 20: "Not now" holds here too
+    if (putOff(last.r).indexOf(c.id) !== -1) return;  // review 20: "Not now" holds here too
+    // The best from typed boxes only (not filled by the tick, nor Tom's or last time's numbers) must be the same value.
+    var typedRows = rows.filter(function (x) { return !x.autoW && !x.autoR && x.wSrc !== "tom" && x.wSrc !== "last" && x.rSrc !== "tom" && x.rSrc !== "last"; });
+    var tDid = didOf(typedRows, u0), ct = tDid ? bestOf(nm, tDid) : null;
+    var filled = rows.filter(function (x) { return /^\d+$/.test(String(x.r == null ? "" : x.r).trim()); }).length;
+    var info = { src: "boxes", name: nm, typed: !!(ct && Math.abs(ct.v - c.v) < 1e-9), one: all.length > 1 && filled === 1 };
+    if (!c.u && /^(bench|squat|deadlift)$/.test(c.k)) c.u = u0;
+    lastAuto = autoWhy(last.r, c, info);
+    if (!lastAuto) { c.src = "auto"; countNow(last.r, c); return; }
+    if (askable(last.r, c)) ask(last.h, last.r, c);
   }
+  var lastAuto = "";
   // YOUR RANK's "Log a new best": f = {k, reps, w, u ("lb" | "kg"), dist, du ("km" | "mi")} → the same question. Review 15:
   // nonsense says what to fix (f.error); a number not above the best known says so ("Not above your best (…)").
   function logBest(f) {
@@ -1094,6 +1198,8 @@
     if (floored(S, c.k, effOf(S, c.k, c.v))) { f.note = "Not above your best (your rank already counts more from another device)."; return null; }
     // Review 16 (L5): the same value already confirmed today (a held jump): it needs another day, not another Yes.
     if (yesOf(sigOf(r)).asked.some(function (a) { return a && a.a === "yes" && a.k === c.k && a.day === c.day && Math.abs(a.v - c.v) < 1e-9; })) { f.note = "Already confirmed today. A jump this big counts once you log it again on another day."; return null; }
+    // 29 Dec 2026 (living_auto): "Count it (one set, good form)" is the client's own confirmation: it counts at once.
+    if (autoOn()) { countNow(r, c); return c; }
     return ask(last.h, r, c);
   }
   function bestWords(k, v, u) {
@@ -1166,12 +1272,14 @@
   // file per assessment (review 15, L6), so a redraw keeps what was typed; a short line says what to fix, or that it's saved.
   var FORMS = {};
   function setText(n, t) { if (!n) return; if ("textContent" in n) n.textContent = t; if (n.attrs) n.attrs.text = t; }
+  // 29 Dec 2026 (living_auto): the button counts it at once, so it says what the client confirms (a distance isn't a set).
+  function countLabel(k) { return !autoOn() ? "Count it" : /^longest_/.test(k) ? "Count it" : "Count it (one set, good form)"; }
   function logForm(h, opts, sig) {
     var st = FORMS[sig] || (FORMS[sig] = { k: opts.length ? opts[0][0] : "", reps: "", w: "", u: "lb", dist: "", du: "mi", error: "", note: "" }), f;
     if (!opts.some(function (o) { return o[0] === st.k; })) st.k = opts.length ? opts[0][0] : "";
     var input = function (key, ph, mode) { return h("input", { type: "text", inputmode: mode || "numeric", placeholder: ph, "aria-label": ph, class: "lr-in", value: st[key] || "", oninput: function (e) { st[key] = e.target.value; } }); };
     var opt = function (v, t, cur) { return h("option", { value: v, text: t, selected: cur === v ? "selected" : null }); };
-    var msg = h("p", { class: "note lr-msg", role: "status", text: st.error || st.note || "" });
+    var msg = h("p", { class: "note lr-msg", role: "status", text: st.error || st.note || "" }), btn = null;
     var fields = h("div", { class: "lr-fields" }), draw = function () {
       var kids = /^longest_/.test(st.k) ? [input("dist", "Distance", "decimal"), h("select", { "aria-label": "Unit", onchange: function (e) { st.du = e.target.value; } }, [opt("mi", "mi", st.du), opt("km", "km", st.du)])]
         : /^(bench|squat|deadlift)$/.test(st.k) ? [input("w", "Weight", "decimal"), h("select", { "aria-label": "Unit", onchange: function (e) { st.u = e.target.value; } }, [opt("lb", "lb", st.u), opt("kg", "kg", st.u)]), input("reps", "Reps")]
@@ -1182,8 +1290,8 @@
     };
     draw();
     f = h("div", { class: "lr-log" }, [h("p", { class: "lr-kick", style: "margin:12px 0 6px", text: "LOG A NEW BEST" }),
-      h("select", { "aria-label": "Which", onchange: function (e) { st.k = e.target.value; st.reps = st.w = st.dist = ""; st.error = st.note = ""; setText(msg, ""); draw(); } }, opts.map(function (o) { return opt(o[0], o[1], st.k); })),
-      fields, h("button", { type: "button", class: "btn", text: "Count it", onclick: function () {
+      h("select", { "aria-label": "Which", onchange: function (e) { st.k = e.target.value; st.reps = st.w = st.dist = ""; st.error = st.note = ""; setText(msg, ""); draw(); setText(btn, countLabel(st.k)); } }, opts.map(function (o) { return opt(o[0], o[1], st.k); })),
+      fields, btn = h("button", { type: "button", class: "btn lr-count", text: countLabel(st.k), onclick: function () {
         var asked = logBest(st);
         setText(msg, asked ? "" : st.error || st.note || "");
         if (asked) { st.reps = st.w = st.dist = ""; st.error = st.note = ""; }
@@ -1204,7 +1312,7 @@
     modelCache = { key: "", list: null };
   }
   g.HMFLiving = { on: on, result: result, notice: notice, onSet: onSet, box: box, wipe: wipe, onClaim: null, redraw: null,
-    logBest: logBest, answer: answer, undo: undo, later: later, back: back, reportSent: reportSent, asking: function () { return asking ? asking.c : null; },
+    logBest: logBest, answer: answer, undo: undo, later: later, back: back, reportSent: reportSent, autoWhy: function () { return lastAuto; }, asking: function () { return asking ? asking.c : null; },
     _: { place: place, pyRound: pyRound, measureOf: measureOf, dayOf: dayOf, setsOf: setsOf, bestOf: bestOf, obsOf: obsOf, models: models, compute: compute, guard: guard, topLine: topLine, measureLine: measureLine, statLine: statLine, NORMS: NORMS, est: est, sigOf: sigOf,
       seed: function (r, list) { var sig = sigOf(r), Y = yesOf(sig); Y.list = Y.list.concat(list); saveYes(sig, Y); },  // tests: Yeses as if answered
       setOn: function (v) { ON = !!v; } } };
