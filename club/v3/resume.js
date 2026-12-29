@@ -151,7 +151,8 @@
     var go = document.createElement("span"); go.className = "rs-go"; go.textContent = "Resume";
     bar = document.createElement("button"); bar.type = "button"; bar.className = "rs-bar"; bar.hidden = true;
     bar.appendChild(w); bar.appendChild(go);
-    bar.addEventListener("click", resume);
+    // 29 Dec 2026: a tap aimed at the page just as the bar comes up isn't a Resume.
+    bar.addEventListener("click", function (e) { if (Date.now() - shownAt < 500) { if (e && e.preventDefault) e.preventDefault(); return; } resume(); });
     document.body.appendChild(bar);
     return bar;
   }
@@ -169,6 +170,7 @@
     nameEl.replaceChildren(document.createTextNode(x.name + " "), Object.assign(document.createElement("small"), { textContent: "· exercise " + x.n + " of " + x.of }));
     bar.setAttribute("aria-label", "Workout in progress · " + x.name + " · exercise " + x.n + " of " + x.of + " · Resume");
     clearTimeout(fadeT);
+    if (bar.hidden || bar.classList.contains("rs-out")) shownAt = Date.now();
     if (bar.hidden) { bar.classList.add("rs-out"); bar.hidden = false; place(); void bar.offsetWidth; }
     bar.classList.remove("rs-out");
     place();
@@ -178,10 +180,15 @@
     bar.classList.add("rs-out"); clearTimeout(fadeT);
     fadeT = setTimeout(function () { if (bar.classList.contains("rs-out")) bar.hidden = true; }, 160);
   }
+  function secOnScreen() {
+    var bs = document.querySelectorAll(".tp-sec-b");
+    for (var i = 0; i < bs.length; i++) { if (bs[i].hidden) continue; var r = bs[i].getBoundingClientRect(); if (r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) return true; }
+    return false;
+  }
   function showing() { return !!(bar && !bar.hidden && !bar.classList.contains("rs-out")); }
   // 29 Dec 2026 (the flicker): on Plan, nothing changes while a finger is on the screen or the page is still scrolling;
   // after it stops, a change waits until it has held for HOLD ms (pend), then applies with the fade.
-  var HOLD = 400, STILL = 250, fadeT = 0, pend = null, pendT = 0, lastScroll = 0, touching = false, settleT = 0;
+  var shownAt = 0, HOLD = 400, STILL = 250, fadeT = 0, pend = null, pendT = 0, lastScroll = 0, touching = false, settleT = 0;
   function moving() { return touching || Date.now() - lastScroll < STILL; }
   function settle(v, x) {  // v: what the card's place asks for (want), x: the exercise to show
     if (v === null || v === showing()) { pend = null; if (v && showing()) show(x); return; }
@@ -202,7 +209,9 @@
     if (ctx.tab() === "plan") {
       var li = find(st);
       if (!li || !shown(li)) { pend = null; return hide(); }
-      return settle(want(li.getBoundingClientRect(), floor(), window.innerHeight), st);
+      // 29 Dec 2026 (Luke, ticking his cooldown: "the app kept force jumping me up to the second workout"): never while one of
+      // his own warm-up or cooldown sections is open on screen, where a tap near the bottom could land on Resume.
+      return settle(secOnScreen() ? false : want(li.getBoundingClientRect(), floor(), window.innerHeight), st);
     }
     pend = null;
     show(st);

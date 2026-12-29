@@ -2130,6 +2130,7 @@
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
           "aria-label": "Mark exercise " + (tag || String(plainNo + (ss ? 0 : 1))) + " done", text: "✓", onclick: function () {  // R13-11: the number on the card (i counts Tom's note lines)
+            if (lo && lo.section) pinScroll(btn);  // Luke, 29 Dec 2026: a warm-up or cooldown tick never moves the page
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
             if (done[i] && i === lastEx && !log && !(lo && lo.section)) timer.stop();  // the last exercise ticked (no set rows): the workout is over
             if (key) { logPut(key, i, done[i] ? "1" : null); touchDay(key); }
@@ -2144,7 +2145,10 @@
         // cooldown is its words, clip or YouTube link, and one tick: no set rows, rest chip, notes or last time. A timed line
         // ("1 set of 30 seconds each side") keeps one countdown button ("maybe just include the timer"): both sides in turn
         // when it says so; tap again to stop; when it ends, the line is ticked.
-        if (lo && lo.section) restTag = isRest ? null : secTimer(line, nm, function () { if (!done[i]) btn.click(); });
+        if (lo && lo.section) restTag = isRest ? null : secTimer(line, nm, function () {
+          // The page may have been redrawn while it ran: tick the card on the page now (by its data-k), not this old one.
+          var live = !btn.isConnected && key && document.querySelector ? document.querySelector('li.tp-ex[data-k="' + key + i + '"] .tick') : null;
+          if (live) { if (live.getAttribute("aria-pressed") !== "true") live.click(); } else if (!done[i]) btn.click(); });
         else if (midSS) restTag = h("span", { class: "tp-rest", text: "→ straight into " + ss.g.id + (ss.pos + 1) });
         else if (blk && noRest && !iv) restTag = h("span", { class: "tp-rest", text: ss.g.iv ? "→ next minute: the next one" : "→ straight into the next round" });
         if (!ss) plainNo++;
@@ -3611,13 +3615,20 @@
     function pinScroll(el) {
       var card = el && el.closest ? el.closest("li.tp-ex") : null;
       if (!card) return;
+      var dk = card.getAttribute ? card.getAttribute("data-k") : null;
+      // 29 Dec 2026: a tick from a card a redraw has replaced (a countdown that ended after it): the copy on the page counts.
+      if (!card.isConnected && dk && document.querySelector) { var lv = document.querySelector('li.tp-ex[data-k="' + dk + '"]'); if (!lv) return; card = lv; }
       var top0 = card.getBoundingClientRect().top, until = Date.now() + 700;
-      if (downAt && downAt.card === card && Date.now() - downAt.at < 1500) top0 = downAt.top;  // before the tap moved the page
+      var same = downAt && (downAt.card === card || (dk && downAt.card.getAttribute && downAt.card.getAttribute("data-k") === dk));
+      if (same && Date.now() - downAt.at < 1500) top0 = downAt.top;  // before the tap moved the page
       downAt = null;
       function fix() {
-        if (!card.isConnected || Date.now() > until) return;
-        if (!card.getClientRects().length) return;  // XI-WARM review M1: folded away (a section that closed itself)
-        var d = card.getBoundingClientRect().top - top0;
+        if (Date.now() > until) return;
+        // 29 Dec 2026: a redraw meanwhile put a new copy of the card on the page: keep that one in place instead.
+        var c = card.isConnected ? card : dk && document.querySelector ? document.querySelector('li.tp-ex[data-k="' + dk + '"]') : null;
+        if (!c || !c.isConnected) return;
+        if (!c.getClientRects().length) return;  // XI-WARM review M1: folded away (a section that closed itself)
+        var d = c.getBoundingClientRect().top - top0;
         if (Math.abs(d) > 2) window.scrollBy(0, d);
       }
       fix(); setTimeout(fix, 0); requestAnimationFrame(fix); setTimeout(fix, 120); setTimeout(fix, 300); setTimeout(fix, 500); setTimeout(fix, 680);
