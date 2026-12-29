@@ -416,7 +416,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261227f40"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="plancards.js?v=20261228launch4"></script>
+<script src="plancards.js?v=20261228launch5"></script>
 <script src="tomfeat.js?v=20261225t2"></script>
 <script src="seenreply.js?v=20261228launch2"></script>
 <script src="checkin.js?v=20261227r5"></script>
@@ -1466,8 +1466,9 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   }
   // 28 Dec 2026 (Tom on the call; flag pain_stays): pain stays on Needs a look until he handles it (✓ Handled, his reply
   // or a new plan), with no 7-day limit (plancards.js signals, opts.painStays; written out where it's used, so the tests
-  // that lift needsBox by name still run it). An older plancards.js ignores the option: 7 days, as before. Round 4:
-  // painPlanAt leaves out a plan he scheduled that went out on its own (only a Fix of it counts), as awaiting() does.
+  // that lift needsBox by name still run it). An older plancards.js ignores the option: 7 days, as before. Round 4/5:
+  // HMFPlan.painOpts (plancards.js, one helper for both places) adds painPlanAt: the later of the plan's sent_at (not for
+  // a plan he scheduled that went out on its own) and its fixed_at, as awaiting() does.
   // Needs a look (Tom, 23 Dec 2026): who to message first, from their reports. Pain first, then below plan, quiet, above.
   // Form videos (25 Dec 2026) come right after pain, and stay until he has watched them: Handled can't clear them.
   // R6-16 (27 Dec 2026): "today" and "yesterday" by calendar day on this phone, not 24-hour blocks, so Sunday evening's
@@ -1490,7 +1491,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     var snip = function (t) { t = String(t).replace(/\s+/g, " ").trim(); return "“" + (t.length > 60 ? t.slice(0, 60).replace(/\s+\S*$/, "") + "…" : t) + "”"; };
     r.items.forEach(function (it) {
       // R14-5 (28 Dec 2026): a Pain box entry outranks a note that reads as pain (fromNote), for a client and across clients.
-      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at, HMFPlan.plansOf && HMFPlan.plansOf(it), { painStays: !!(window.HMFTom && HMFTom.coachOn("pain_stays")), painPlanAt: it.training ? ((it.training.released === true || (it.released || []).some(function (x) { return x && x.kind === "training" && String(x.sent_at) === String(it.training.sent_at); })) ? (it.training.fixed_at || "") : it.training.sent_at) : "" }).filter(function (x) { return x.kind in order; }).sort(function (a, b) { return order[a.kind] - order[b.kind] || (a.fromNote ? 1 : 0) - (b.fromNote ? 1 : 0); })[0];
+      var sg = HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at, HMFPlan.plansOf && HMFPlan.plansOf(it), (HMFPlan.painOpts ? HMFPlan.painOpts(it, window.HMFTom && HMFTom.coachOn("pain_stays")) : { painStays: !!(window.HMFTom && HMFTom.coachOn("pain_stays")) })).filter(function (x) { return x.kind in order; }).sort(function (a, b) { return order[a.kind] - order[b.kind] || (a.fromNote ? 1 : 0) - (b.fromNote ? 1 : 0); })[0];
       var tw = toWatch(it);
       var aw = awaiting(it);  // D2: a message waiting for his reply
       var also = null;
@@ -1644,7 +1645,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       oninput: function (e) { r.q = e.target.value; var pos = e.target.selectionStart; renderReal(); var el = document.querySelector(".csearch"); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (err) {} } } });
     if (r.items.length > 3) out.push(search);
     var last = function (it) { var m = it.messages.filter(function (x) { return x.from === "client"; }).pop(); return m ? m.at : (it.card.received_at || ""); };
-    var rank = function (it) { if (toWatch(it).length) return -1; if (unread(it) || awaiting(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at, HMFPlan.plansOf && HMFPlan.plansOf(it), { painStays: !!(window.HMFTom && HMFTom.coachOn("pain_stays")), painPlanAt: it.training ? ((it.training.released === true || (it.released || []).some(function (x) { return x && x.kind === "training" && String(x.sent_at) === String(it.training.sent_at); })) ? (it.training.fixed_at || "") : it.training.sent_at) : "" }).length ? 1 : 2; };
+    var rank = function (it) { if (toWatch(it).length) return -1; if (unread(it) || awaiting(it)) return 0; return window.HMFPlan && HMFPlan(h).signals(it.messages, it.training && it.training.sent_at, it.handled_at, HMFPlan.plansOf && HMFPlan.plansOf(it), (HMFPlan.painOpts ? HMFPlan.painOpts(it, window.HMFTom && HMFTom.coachOn("pain_stays")) : { painStays: !!(window.HMFTom && HMFTom.coachOn("pain_stays")) })).length ? 1 : 2; };
     // Form checks first (25 Dec 2026), and a chip to show only them.
     var fvN = r.items.filter(function (it) { return toWatch(it).length; }).length;
     if (!fvN) r.fvOnly = false;

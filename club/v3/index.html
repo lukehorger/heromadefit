@@ -322,14 +322,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="coach.js?v=20261227f40"></script>
 <script src="catalog.js?v=20261116-0100"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="remind.js?v=20261228launch4"></script>
+<script src="remind.js?v=20261228launch5"></script>
 <script src="vshrink.js?v=20261225prof"></script>
 <script src="vtrim.js?v=20261225c"></script>
 <script src="formvideo.js?v=20261226b12"></script>
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261228launch4"></script>
+<script src="plancards.js?v=20261228launch5"></script>
 <script src="private.js?v=20261228cw"></script>
 <script src="fitcall.js?v=20261227f40"></script>
 <script src="resume.js?v=20261228rel"></script>
@@ -2330,6 +2330,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   function poll(ms) { clearTimeout(pollTimer); pollTimer = setTimeout(checkResult, ms); }
   function checkResult() {
     if (preview || !token) return;
+    var remindSeq = window.HMFRemind && HMFRemind.seq ? HMFRemind.seq() : 0;  // round 5: saves finished when this request starts
     post({ action: "result" }).then(function (reply) { loaderDone(function () {
       if (s.ex) { checkResult(); return; }  // an answer that was already on its way when the tour's example went up: ask again once it's down (tour.js holds the request)
       var was = s.checking; s.checking = false;
@@ -2348,7 +2349,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (JSON.stringify(lvNow) !== JSON.stringify(s.levels || null)) { s.levels = lvNow; changed = true; }
         if (window.HMFTom && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
         restDefault();  // 28 Dec 2026 (flag rest_2min)
-        if (window.HMFRemind && HMFRemind.take && HMFRemind.take(reply, LINK_NO)) changed = true;  // the client's reminder hour (round 3: one per client, from the script)
+        if (window.HMFRemind && HMFRemind.take && HMFRemind.take(reply, LINK_NO, remindSeq)) changed = true;  // the client's reminder hour (round 3: one per client, from the script)
         if (window.HMFHabit && HMFHabit.take(reply)) changed = true;  // the daily habit (26 Dec 2026, habit.js; only when the reply carries habits)
         if (window.HMFFitCall && HMFFitCall.take && "fitcall_share" in reply) HMFFitCall.take(LINK_NO, reply.fitcall_share);  // if the script ever sends it
         var waiting = redrawWaiting(reply.result);

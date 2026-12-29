@@ -25,19 +25,52 @@ window.HMFRemind = (function () {
   // The time picker is on for this person (the script's flag remind_time, kept by tomfeat.js).
   function timeOn() { var T = window.HMFTom; return !!(T && T.on && T.on("remind_time")); }
   // Round 3: the client's hour as the script last said (or as just saved here), per link: null = the morning.
-  var S = { link: "", quietUntil: 0 };  // quietUntil (round 4): a save in flight, and 5 s after it, take() waits
+  // Round 5: done counts finished saves (index.html notes it when a result request starts, seq(), and passes it to take,
+  // so an answer to a request that started before the last save finished is ignored); saving / pending: a save is out
+  // and the hour it will keep (a redraw shows it, disabled); queued: a pick made while one is out, sent after it, so the
+  // script keeps the last pick. note: the status line, kept across redraws. els: the picker on screen now.
+  var S = { link: "", done: 0, saving: false, pending: null, queued: null, note: "", els: null };
   function cell(v) { if (v == null || !/^\d{1,2}$/.test(String(v))) return null; var n = +v; return n >= 0 && n <= 23 ? n : null; }
   function hour() { return timeOn() && S.link ? cell(get(HOUR_KEY + S.link)) : null; }
   function keep(h) { if (S.link) set(HOUR_KEY + S.link, h == null ? "" : String(h)); }
   // Which link this page is (index.html, on opening, so the picker draws offline from the kept copy).
   function load(link) { S.link = String(link || ""); }
-  var QUIET_MS = 5000;
+  function seq() { return S.done; }
+  // What the picker shows: the hour being saved while a save is out, else the kept one.
+  function shown() { return S.saving || S.queued != null ? cell(S.pending) : hour(); }
+  // One save at a time (round 5): a pick while one is out waits and goes after it.
+  function pick(v, post) {
+    v = v == null ? "" : String(v);
+    S.pending = v; S.note = "Saving…";
+    if (S.saving) { S.queued = v; paint(); return; }
+    S.saving = true; S.queued = null; paint();
+    Promise.resolve().then(function () { return post({ action: "remind_set", hour: v, tz: zone() }); }).then(function (reply) {
+      if (!reply || !reply.ok) throw new Error("not saved");
+      keep(cell(reply.remind_hour));
+      S.note = reply.remind_hour == null ? "Saved: in the morning (8 to 11 a.m.), on all your phones." : "Saved: around " + hourWord(cell(reply.remind_hour)) + ", on all your phones.";
+    }).catch(function () {
+      S.note = "Couldn't save just now. Check your connection and try again.";
+    }).then(function () {
+      S.done++; S.saving = false;
+      if (S.queued != null) { var q = S.queued; S.queued = null; pick(q, post); return; }
+      S.pending = null; paint();
+    });
+  }
+  // The picker on screen follows S (value, disabled, status line), whichever box() drew it.
+  function paint() {
+    var e = S.els; if (!e) return;
+    var v = shown();
+    e.pick.value = v == null ? "" : String(v);
+    e.pick.disabled = S.saving || !on();
+    if (S.note) { e.msg.hidden = false; e.msg.textContent = S.note; }
+  }
   // The script's answer to "result": its remind_hour (a number, or null for the morning; left out while the flag is off).
   // Returns true when it changed what the picker shows, so the page redraws.
-  function take(reply, link) {
+  function take(reply, link, since) {
     if (link != null) S.link = String(link);
     if (!reply || !reply.ok || !S.link || !("remind_hour" in reply)) return false;
-    if (Date.now() < S.quietUntil) return false;  // round 4: an answer read before this phone's own save landed can't undo it
+    // Round 5: never while a save is out, nor an answer to a request that started before the last save finished.
+    if (S.saving || S.queued != null || (typeof since === "number" && since < S.done)) return false;
     var was = get(HOUR_KEY + S.link), now = cell(reply.remind_hour) == null ? "" : String(cell(reply.remind_hour));
     if (was === now) return false;
     set(HOUR_KEY + S.link, now);
@@ -103,10 +136,10 @@ window.HMFRemind = (function () {
         msg.textContent = "Couldn't save just now. It will try again the next time you open the app.";
       });
     }
-    var timed = timeOn() && !!post && !!S.link, tzOk = !!zone(), hr = hour(), pick = null;
+    var timed = timeOn() && !!post && !!S.link, tzOk = !!zone(), hr = shown(), sel = null;
     var input = h("input", { type: "checkbox", checked: on(), "aria-describedby": "remind-what", onchange: function () {
       set(KEY, input.checked ? "on" : "off");
-      if (pick) pick.disabled = !input.checked;
+      if (sel) sel.disabled = !input.checked || S.saving;
       send("On. Saved.", "Off. Saved: no training-day reminders.");
     } });
     var kids = [h("h2", { text: "REMINDERS" }),
@@ -114,22 +147,14 @@ window.HMFRemind = (function () {
     if (timed && !tzOk) kids.push(h("p", { class: "note", style: "margin:10px 0 0", text: "This phone doesn't share its time zone, so a reminder time can't be set here. Reminders follow the time picked on your other phone, or come in the morning." }));
     else if (timed) {
       // 28 Dec 2026 (flag remind_time): the hour they want it, for all their phones. '' is the morning default.
-      pick = h("select", { id: "remind-hour", class: "fb-in", style: "max-width:220px", disabled: !on() ? true : null, onchange: function () {
-        var v = pick.value, before = hour();
-        msg.hidden = false; msg.textContent = "Saving…"; pick.disabled = true; S.quietUntil = Infinity;
-        // tz (round 4): the zone it's picked in, which the Mac uses when none of their sign-ups has one.
-        Promise.resolve().then(function () { return post({ action: "remind_set", hour: v, tz: zone() }); }).then(function (reply) {
-          if (!reply || !reply.ok) throw new Error("not saved");
-          keep(cell(reply.remind_hour));
-          msg.textContent = reply.remind_hour == null ? "Saved: in the morning (8 to 11 a.m.), on all your phones." : "Saved: around " + hourWord(cell(reply.remind_hour)) + ", on all your phones.";
-        }).catch(function () {
-          pick.value = before == null ? "" : String(before);  // back to what is saved
-          msg.textContent = "Couldn't save just now. Check your connection and try again.";
-        }).then(function () { pick.disabled = !on(); S.quietUntil = Date.now() + QUIET_MS; });
+      sel = h("select", { id: "remind-hour", class: "fb-in", style: "max-width:220px", disabled: !on() || S.saving ? true : null, onchange: function () {
+        pick(sel.value, post);
       } }, [h("option", { value: "", text: "In the morning (8 to 11 a.m.)", selected: hr == null ? true : null })].concat(HOURS.map(function (n) {
         return h("option", { value: String(n), text: "At " + hourWord(n), selected: hr === n ? true : null });
       })));
-      kids.push(h("div", { style: "display:flex;align-items:center;gap:10px;margin:10px 0 0;flex-wrap:wrap" }, [h("label", { for: "remind-hour", text: "Remind me" }), pick]));
+      S.els = { pick: sel, msg: msg };
+      if (S.note && S.saving) { msg.hidden = false; msg.textContent = S.note; }
+      kids.push(h("div", { style: "display:flex;align-items:center;gap:10px;margin:10px 0 0;flex-wrap:wrap" }, [h("label", { for: "remind-hour", text: "Remind me" }), sel]));
     }
     kids.push(h("p", { id: "remind-what", class: "note", style: "margin:8px 0 0", text: timed && tzOk
       ? "One notification on a day with a workout in " + coach + "'s plan, at the time you pick (your phone's time), unless you've already logged it. Never on rest days."
@@ -139,5 +164,5 @@ window.HMFRemind = (function () {
     kids.push(msg);
     return h("div", { class: "win" }, kids);
   }
-  return { tag: tag, on: on, zone: zone, current: current, box: box, hour: hour, hourWord: hourWord, take: take, load: load };
+  return { tag: tag, on: on, zone: zone, current: current, box: box, hour: hour, hourWord: hourWord, take: take, load: load, seq: seq, pick: pick, shown: shown, state: S };
 })();

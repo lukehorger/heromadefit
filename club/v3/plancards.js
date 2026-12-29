@@ -5141,6 +5141,17 @@
     if (!flagReader) window.HMFPlan(function () { return null; }, { read: function (x) { flagReader = x; } });
     return !!(flagReader && flagReader.emptyReport && flagReader.emptyReport(text));
   };
+  // Round 5 (28 Dec 2026): Needs a look's options for one client (coach.html, both places it reads signals). painPlanAt is
+  // when a plan of his last dealt with pain: the later of the training plan's sent_at (left out for a plan he scheduled
+  // that went out on its own: written before the report) and its fixed_at (a Fix is always his answer), as awaiting().
+  window.HMFPlan.painPlanAt = function (it) {
+    var p = it && it.training;
+    if (!p || typeof p !== "object") return "";
+    var rel = p.released === true || (it.released || []).some(function (x) { return x && x.kind === "training" && String(x.sent_at) === String(p.sent_at); });
+    var a = rel ? "" : String(p.sent_at || ""), b = String(p.fixed_at || "");
+    return a > b ? a : b;
+  };
+  window.HMFPlan.painOpts = function (it, painStays) { return { painStays: !!painStays, painPlanAt: window.HMFPlan.painPlanAt(it) }; };
   window.HMFPlan.isCustom = function (text) { var l = String(text || "").split("\n"); return CUSTOM_RX.test(l[0]) && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(l[1] || ""); };
   window.HMFPlan.onFree = function (fn) { if (!busy()) fn(); else pickWaiters.push(fn); };
   window.HMFPlan.picking = busy;
