@@ -830,6 +830,12 @@
     var L = compute(r);
     if (!L) return null;
     var sig = sigOf(r), seen = slot(SEEN_KEY, sig);
+    if (seen && seen.seeded) {  // review 6 (L3): kept by an auto-count before the script answered; on its answer, its rank joins
+      if (!(g.HMFTom && g.HMFTom.state && g.HMFTom.state.fresh)) return L;
+      var lr1 = g.HMFTom.state.living; delete seen.seeded;
+      if (sameAs(lr1, r) && rankIdx(lr1.rank) > rankIdx(seen.rank)) { seen.rank = lr1.rank; seen.power = Math.max(seen.power || 0, lr1.power); (lr1.stats || []).forEach(function (x) { if (x && x.key && x.value > (seen.stats[x.key] || 0)) seen.stats[x.key] = x.value; }); }
+      setSlot(SEEN_KEY, sig, seen);
+    }
     if (!seen) {
       // First time on this phone for this assessment: wait for the script's own answer (a rank claimed on another device
       // isn't celebrated again here, nor Luke's earlier banner on his link).
@@ -1064,6 +1070,7 @@
   //      within every guard limit and cap (the guard takes it whole, no 15-a-day cap), not a single filled row of a
   //      multi-set card, not 0 or blank, not one the client undid before.
   var AUTO = true, AUTO_REPS = 2, AUTO_PCT = 0.10;
+  var ALT_WORDS = /\b(?:bands?|banded|assist\w*|knees?|kneeling|if (?:needed|you need|necessary)|negatives?|eccentrics?|incline|easier|regress\w*|scale\w*|modif\w*|instead)\b/i;
   function autoOn() { return AUTO && on() && !!(g.HMFTom && g.HMFTom.on && g.HMFTom.on("living_auto")); }
   var STRICT = [
     ["pushups", /^(?:strict |standard |regular |bodyweight )?push[- ]?ups?$/],
@@ -1111,6 +1118,10 @@
     if (strictOf(info.name) !== c.k || !strictLine(info.line || info.name, c.k)) return "variant";
     // Review 2 (M3): split off a longer line of Tom's, or part of a superset or block: it asks.
     if (info.grouped) return "variant";
+    // Review 6: a draft-week tag on the card asks (M1); so does a note under it that offers an easier or other version (L1).
+    if (info.tag && String(info.tag).trim()) return "variant";
+    if (info.next && (VARIANT.test(norm(info.next)) || ALT_WORDS.test(info.next))) return "variant";
+    if (info.prev && (VARIANT.test(norm(info.prev)) || ALT_WORDS.test(info.prev))) return "variant";  // a heading above it ("Band-assisted day")
     if (info.source && norm(info.source).replace(/[\s.]+$/, "") !== norm(info.line || info.name).replace(/[\s.]+$/, "")) return "variant";
     if ((c.k === "pushups" || c.k === "pullups") && c.set) return "weighted";
     if (/^(bench|squat|deadlift)$/.test(c.k) && !/^(lb|kg)$/.test(c.u || "")) return "unit";
@@ -1137,9 +1148,12 @@
     var L1 = compute(r), seen = slot(SEEN_KEY, sig), up = !!(L1 && rankIdx(L1.to) > rankIdx(seen ? seen.rank : L0 ? L0.to : r.rank));  // review 3 (M1): against what this phone has said
     var shownFrom = !real || from == null ? null : rec.S && rec.S.f < 1 && /^(bench|squat|deadlift)$/.test(c.k) ? from / rec.S.f : from;
     var text = "New best! " + autoWords(c, shownFrom) + " " + movedText(L0, L1);
+    // Review 6 (L3): no record yet of what this phone has said (the script hasn't answered this visit): one is kept, marked
+    // seeded, so the same best isn't announced again once it answers (a rank-up still celebrates once, with its reasons).
+    if (!seen && L0) { seen = snapshot(up ? L0 : L1); seen.rank = L0.to; seen.seeded = true; setSlot(SEEN_KEY, sig, seen); }
     if (up) pendingUndo = { id: rec.id, text: text };  // review 1 (M3): a rank-up celebrates (with its reasons) and offers Undo there
     else {
-      if (L1 && seen) { var sn = snapshot(L1); sn.rank = seen.rank; setSlot(SEEN_KEY, sig, sn); }  // the banner is the moment
+      if (L1 && seen) { var sn = snapshot(L1); sn.rank = seen.rank; if (seen.seeded) sn.seeded = true; setSlot(SEEN_KEY, sig, sn); }  // the banner is the moment
       if (last.h && document.body) { css(); autoBanner(last.h, text, rec.id); }
     }
     setTimeout(redrawNow, 0);  // review 1 (L1): never inside the plan card's own tick
@@ -1218,11 +1232,12 @@
     c.day = ymd(t); c.src = "set"; c.id = candId(c); c.mid = "set:" + c.day; c.at = new Date().toISOString();
     if (putOff(last.r).indexOf(c.id) !== -1) return;  // review 20: "Not now" holds here too
     // The best from typed boxes only (not filled by the tick, nor Tom's or last time's numbers) must be the same value.
-    var typedRows = rows.filter(function (x) { return !x.autoW && !x.autoR && x.wSrc !== "tom" && x.wSrc !== "last" && x.rSrc !== "tom" && x.rSrc !== "last"; });
+    var typedRows = rows.filter(function (x) { return typedRow(x, c.k); });
     var tDid = didOf(typedRows, u0), ct = tDid ? bestOf(nm, tDid) : null;
     var filled = rows.filter(function (x) { return !x.autoR && /^\d+$/.test(String(x.r == null ? "" : x.r).trim()); }).length;  // review 5 (M1): reps the client typed
     var info = { src: "boxes", name: nm, line: String(line || nm).slice(0, 200), typed: !!(ct && Math.abs(ct.v - c.v) < 1e-9), one: all.length > 1 && filled === 1,
-      source: extra && extra.src != null ? String(extra.src).slice(0, 300) : null, grouped: !!(extra && extra.grouped) };
+      source: extra && extra.src != null ? String(extra.src).slice(0, 300) : null, grouped: !!(extra && extra.grouped),
+      tag: extra && extra.tag ? String(extra.tag).slice(0, 300) : "", next: extra && extra.next ? String(extra.next).slice(0, 300) : "", prev: extra && extra.prev ? String(extra.prev).slice(0, 300) : "" };
     if (extra && extra.card) { c.card = String(extra.card); if (extra.src) c.line = String(extra.src); }
     if (!c.u && /^(bench|squat|deadlift)$/.test(c.k)) c.u = u0;
     lastAuto = autoWhy(last.r, c, info);
@@ -1230,6 +1245,13 @@
     if (askable(last.r, c)) ask(last.h, last.r, c);
   }
   var lastAuto = "";
+  // A row the client typed: not filled by the tick (autoR, autoW), nor Tom's or last time's numbers. Review 6 (L2): for
+  // push-ups and pull-ups, a weight the tick carried down that's empty or 0 (bodyweight) doesn't count against it.
+  function typedRow(x, k) {
+    if (!x || x.autoR || x.wSrc === "tom" || x.wSrc === "last" || x.rSrc === "tom" || x.rSrc === "last") return false;
+    if (!x.autoW) return true;
+    return (k === "pushups" || k === "pullups") && /^\s*0*(?:[.,]0*)?\s*$/.test(String(x.w == null ? "" : x.w));
+  }
   // Review 1 (M2), reviews 2 and 3: plancards.js calls rowsChanged on every change to a card's rows; the check runs 1 s after
   // the last one for that card (never per keystroke), at once on a PR tick (onSet), and before the page is hidden. It does
   // only two things, for the auto best that card gave today (under a day old, so not yet claimed; the same card: its log
@@ -1261,7 +1283,7 @@
     });
     if (!y) return false;
     // Review 4 (L1): every set unticked doesn't give it either (it comes off; ticking again puts it back).
-    var typed = rows.filter(function (x) { return x && x.done; }).filter(function (x) { return !x.autoW && !x.autoR && x.wSrc !== "tom" && x.wSrc !== "last" && x.rSrc !== "tom" && x.rSrc !== "last"; });
+    var typed = rows.filter(function (x) { return x && x.done && typedRow(x, k); });
     var did = didOf(typed, unit === "kg" ? "kg" : "lb"), c = did ? bestOf(nm, did) : null, gives = !!(c && c.v >= y.v - 1e-9), stamp = new Date().toISOString();
     if (gives === !y.undone) return false;
     if (gives) { delete y.undone; delete y.edited; Y.asked.push({ k: y.k, day: y.day, v: y.v, a: "yes", mid: "set:" + y.day, at: stamp, src: "auto" }); }  // (b) back

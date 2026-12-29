@@ -2125,7 +2125,7 @@
         // R9-40: an AMRAP block's rounds are logged once, on its first exercise; the others are a tick each.
         var amrapB = blk && ss.g.amrap ? (ss.pos === 1 ? 1 : 2) : 0;
         var log = fb && !isRest && amrapB !== 2 && !(lo && lo.section) ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
-          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day, changed: function () { tally(); }, rounds: amrapB === 1, raw: l, tagW: dW, tagPlan: isRest ? null : draftPlan(dSay), noPr: !!(lo && lo.section), src: src0, grouped: !!ss }) : null;
+          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day, changed: function () { tally(); }, rounds: amrapB === 1, raw: l, tagW: dW, tagPlan: isRest ? null : draftPlan(dSay), noPr: !!(lo && lo.section), src: src0, grouped: !!ss, tag: dSay, next: lines[i + 1] != null ? untag(String(lines[i + 1])) : "", prev: i > 0 && lines[i - 1] != null ? untag(String(lines[i - 1])) : "" }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: iv ? "Log it ▸" : "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
@@ -2850,7 +2850,7 @@
               : plannedDone() && (!wasAll || !was || was.j !== now.j || was.kind !== now.kind || was.text !== now.text)))
               { toast(now.kind === "first" ? "🆕 First time logged · " + shortName(name, 40) : "🏆 New PR · " + shortName(name, 40) + " · " + now.text);  // R11-26
                 // The living rank (livingrank.js): a PR may be a new best (the best of the done sets): it asks the client, or counts a small one typed here.
-                if (now.kind === "pr" && window.HMFLiving && HMFLiving.onSet) try { HMFLiving.onSet(name, rows, unit(), null, doneDay(fb), secs, more.raw || line, { card: (key || "") + "#" + i, src: more.src, grouped: more.grouped }); } catch (e) {} }
+                if (now.kind === "pr" && window.HMFLiving && HMFLiving.onSet) try { HMFLiving.onSet(name, rows, unit(), null, doneDay(fb), secs, more.raw || line, { card: (key || "") + "#" + i, src: more.src, grouped: more.grouped, tag: more.tag, next: more.next, prev: more.prev }); } catch (e) {} }
             else if (r.done && rangeFill && rangeFill !== repsShown(j) && !rangeTold) { rangeTold = true; toast("Logged " + rangeFill + (timed ? " sec" : " reps") + " · tap the number to change it"); }
             if (r.done) {
               // Luke, 25 Dec 2026: the final set row (as it stands now) of the day's last exercise ends the workout: no
