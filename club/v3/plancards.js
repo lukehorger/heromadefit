@@ -1311,6 +1311,17 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) pickBack(); });
   // Each plan day's badge refresher (by its log key), from the latest page drawn (25 Dec 2026).
   var dayRefresh = {}, secN = 0;  // secN: XI-WARM section ids
+  // Luke, 29 Dec 2026 (live): "When I marked complete first set of walking dumbbell lunges after marking 0 RIR, it bounced
+  // me up to view the previous workout." The RIR picker of the card above was still focused; the finger on the next tick
+  // closed it and iOS scrolled back to it before the tick's click, so pinScroll pinned the jumped place. Where the card was
+  // when the finger came down (downAt) is the place to keep.
+  var downAt = null;
+  if (typeof document !== "undefined" && document.addEventListener) ["touchstart", "mousedown"].forEach(function (t) {
+    document.addEventListener(t, function (e) {
+      var c = e && e.target && e.target.closest ? e.target.closest("li.tp-ex") : null;
+      downAt = c ? { card: c, top: c.getBoundingClientRect().top, at: Date.now() } : null;
+    }, { capture: true, passive: true });
+  });
   // R3-14 (27 Dec 2026): the one way a plan log is written. A plan log (key "hmf-tp:<sent_at>:w<Monday>:[day:]") keeps
   // its sets and notes in key+"fb", each card's tick in key+i and its last touch in key+"t"; every write to any of them
   // goes through logPut, which also stamps key+"lv" "3": written by this page, with today's card places. fixLog reads
@@ -1493,7 +1504,9 @@
       var head = h("button", { type: "button", class: "tp-sec-h", "aria-controls": bid, onclick: function () { set(!open, false); } },
         [hb, h("small", { text: (sec.name ? sec.name + " · " : "") + "your own, not in the report to " + CO.title })]);
       var x = h("button", { type: "button", class: "tp-sec-x", text: "▴ Hide " + word, onclick: function () { set(false, true); } });
-      var body = h("div", { class: "tp-sec-b", id: bid }, exerciseList(lines, sk, day, { section: true }).concat([x]));
+      var secTick = 0;  // the last tick inside this section: only that can fold it (29 Dec 2026)
+      var body = h("div", { class: "tp-sec-b", id: bid, onclick: function (e) { var c = e && e.target; if (c && c.classList && c.classList.contains("tick")) secTick = Date.now(); } },
+        exerciseList(lines, sk, day, { section: true }).concat([x]));
       var box = h("div", { class: "tp-sec tp-sec-" + which }, [head, body]);
       function ticks() { return idx.filter(function (j) { try { return localStorage.getItem(sk + j) === "1"; } catch (e) { return false; } }).length; }
       function set(o, back) {
@@ -1507,7 +1520,7 @@
         var n = ticks(), all = n >= idx.length;
         hb.textContent = (open ? "▾ " : "▸ ") + label + " · " + idx.length + (idx.length === 1 ? " move" : " moves") + " · " + (all ? "✓ done" : n + " of " + idx.length + " done");
         box.classList.toggle("is-done", all);
-        if (!quiet && all && wasAll === false && open) set(false, true);
+        if (!quiet && all && wasAll === false && open && Date.now() - secTick < 1500) set(false, true);
         wasAll = all;
       }
       dayRefresh[sk] = function () { upd(false); };
@@ -3598,14 +3611,16 @@
     function pinScroll(el) {
       var card = el && el.closest ? el.closest("li.tp-ex") : null;
       if (!card) return;
-      var top0 = card.getBoundingClientRect().top, until = Date.now() + 400;
+      var top0 = card.getBoundingClientRect().top, until = Date.now() + 700;
+      if (downAt && downAt.card === card && Date.now() - downAt.at < 1500) top0 = downAt.top;  // before the tap moved the page
+      downAt = null;
       function fix() {
         if (!card.isConnected || Date.now() > until) return;
         if (!card.getClientRects().length) return;  // XI-WARM review M1: folded away (a section that closed itself)
         var d = card.getBoundingClientRect().top - top0;
         if (Math.abs(d) > 2) window.scrollBy(0, d);
       }
-      setTimeout(fix, 0); requestAnimationFrame(fix); setTimeout(fix, 120); setTimeout(fix, 300);
+      fix(); setTimeout(fix, 0); requestAnimationFrame(fix); setTimeout(fix, 120); setTimeout(fix, 300); setTimeout(fix, 500); setTimeout(fix, 680);
       try { el.blur(); } catch (e) {}
     }
     function toast(text) {
