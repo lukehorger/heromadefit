@@ -180,6 +180,18 @@
     "details.tp-day summary .tp-state { margin-left: 8px; padding: 1px 6px; border-radius: 999px; font: 800 10px var(--mono); letter-spacing: .08em; vertical-align: 2px; }",
     ".tp-state.done { background: var(--done, #5fedbb); color: #03050b; } .tp-state.going { border: 1px solid var(--gold); color: var(--gold); }",
     "details.tp-day .tp-sub { font: 500 13px/1.4 var(--body); color: var(--muted); margin: 0 0 8px; }",
+    // XI-WARM (29 Dec 2026, Luke): the day's exercise count on its row ("4 exercises"), folded or open.
+    "details.tp-day summary .tp-nex { display: block; margin: 2px 0 0 18px; font: 500 12px/1.35 var(--mono); color: var(--muted); letter-spacing: .04em; }",
+    // XI-WARM: Luke's own warm-up and cooldown sections (Luke's device only), folded to one row until tapped.
+    ".tp-sec { margin: 0 0 10px; border: 1px dashed var(--frame-dim); background: rgba(3,5,11,.25); }",
+    ".tp-sec.is-done { border-color: rgba(95,237,187,.45); }",
+    ".tp-sec-h { display: block; width: 100%; min-height: 44px; box-sizing: border-box; padding: 10px 12px; background: none; border: 0; color: var(--ice); text-align: left; cursor: pointer; }",
+    ".tp-sec-h b { display: block; font: 700 12px/1.4 var(--mono); letter-spacing: .1em; }",
+    ".tp-sec-h small { display: block; margin-top: 2px; font: 500 12px/1.35 var(--body); color: var(--muted); letter-spacing: 0; }",
+    ".tp-sec.is-done .tp-sec-h b { color: var(--done, #5fedbb); }",
+    ".tp-sec-b { padding: 0 8px 8px; } .tp-sec-b[hidden] { display: none; }",
+    ".tp-sec-x { display: block; width: 100%; min-height: 44px; margin-top: 8px; background: none; border: 1px solid var(--frame-dim); color: var(--muted); font: 600 13px var(--body); cursor: pointer; }",
+    ".tp-sec-h:focus-visible, .tp-sec-x:focus-visible { outline: 2px solid var(--ice); outline-offset: -2px; }",
     ".fb-box { margin: 10px 0; padding: 12px; border: 1px solid var(--frame-dim); background: rgba(3,5,11,.3); }",
     ".fb-h { font: 700 11px var(--mono); letter-spacing: .14em; color: var(--gold); margin: 0 0 8px; }",
     ".fb-h small { color: var(--muted); letter-spacing: .04em; font-weight: 500; }",
@@ -1290,7 +1302,7 @@
   window.addEventListener("focus", pickBack);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) pickBack(); });
   // Each plan day's badge refresher (by its log key), from the latest page drawn (25 Dec 2026).
-  var dayRefresh = {};
+  var dayRefresh = {}, secN = 0;  // secN: XI-WARM section ids
   // R3-14 (27 Dec 2026): the one way a plan log is written. A plan log (key "hmf-tp:<sent_at>:w<Monday>:[day:]") keeps
   // its sets and notes in key+"fb", each card's tick in key+i and its last touch in key+"t"; every write to any of them
   // goes through logPut, which also stamps key+"lv" "3": written by this page, with today's card places. fixLog reads
@@ -1350,6 +1362,7 @@
       lineOf: lineOf,  // R13-27 (28 Dec 2026): Tom's line for a report item, for weekview.js's flags
       // R4-X4: whether a plan day is one to report (the page's Send rule), so a no-card rest day is never a planned day.
       dayPlanned: dayPlanned, restLine: restLine,
+      exCount: exCount,  // XI-WARM: the day row's "4 exercises"
       cards: function (ls) { var gp = layout(ls || []); return gp.lines.filter(function (l, j) { return !gp.kind[j] && !restLine(l); }).length; },  // R17-13: a day's exercise cards (notes, headings out; a one-line superset's parts in)
       // R9 (27 Dec 2026, for Draft next week): an AMRAP circuit's rounds, so "20 lb × 6" on one is judged as rounds.
       amrapRounds: amrapRounds,
@@ -1425,6 +1438,65 @@
       return { rest: rest, grp: grp, none: none, day: day };
     }
     function dayPlanned(d) { var gp = layout(d.lines || []); return daySends(gp.lines.filter(function (_, j) { return !gp.kind[j]; }).length, d.dow >= 0 || d.num ? d.name : "", d.sub || "", !!(d.lines && d.lines.restDay)); }
+    // XI-WARM (29 Dec 2026, Luke: "it could say 4 exercises … these wouldn't count the warm up"): the day's exercise cards
+    // (each superset member one), without notes, headings, rest lines, or a warm-up or cool-down line as the code reads one
+    // elsewhere: a line starting with the word (WARMUP), ending with it ("Scap pull ups warm up"), a name the flags skip
+    // (noFlags), or a part split off a warm-up line (exerciseList's wu0). Luke's own sections never come in here.
+    function exCount(raw) {
+      var gp = layout(raw || []), n = 0;
+      gp.lines.forEach(function (l, j) {
+        if (gp.kind[j] || restLine(l)) return;
+        var c = untag(lineParts(noLinks(l)).line).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "");
+        var src = gp.src && raw && gp.src[j] != null && raw[gp.src[j]] != null ? untag(String(raw[gp.src[j]])).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "") : "";
+        if (WARMUP.test(c) || WARMUP.test(src) || /\b(?:warm[\s-]?ups?|cool[\s-]?downs?)\s*\)?\s*[.!]?\s*$/i.test(c) || noFlags(exName(c))) return;
+        n++;
+      });
+      return n;
+    }
+    // XI-WARM: Luke's own WARM-UP (top) and COOLDOWN (bottom) sections in a day's card list, from his private custom.json
+    // ("sections", private.js), on his device only (HMFPrivate.on). Each is its own log (key + "wu:" / "cd:"), so it never
+    // feeds the day's ticks, count, badge, Send or the report to Coach Tom; no PR or First time (noPr). Folded to one row;
+    // tap to open, fold from the top row or the bottom button; it folds itself once every move is ticked. Open or folded is
+    // kept per day and week on the phone (hmf-sec-open).
+    var SEC_OPEN = "hmf-sec-open";
+    function secOpen() { try { return JSON.parse(localStorage.getItem(SEC_OPEN) || "{}") || {}; } catch (e) { return {}; } }
+    function secsFor(dow, key, day) {
+      var P = typeof window !== "undefined" ? window.HMFPrivate : null;
+      var s = key && dow >= 0 && P && P.on && typeof P.sections === "function" ? P.sections(dow) : null;
+      if (!s) return null;
+      return function (which) { return s[which] ? secBox(which, s[which], key, day) : null; };
+    }
+    function secBox(which, sec, key, day) {
+      var sk = key + (which === "warmup" ? "wu:" : "cd:"), lines = (sec.lines || []).slice(), gp = layout(lines), idx = [];
+      gp.lines.forEach(function (l, j) { if (!gp.kind[j] && !restLine(l)) idx.push(j); });
+      if (!idx.length) return null;
+      var label = which === "warmup" ? "WARM-UP" : "COOLDOWN", word = which === "warmup" ? "warm-up" : "cooldown";
+      var open = secOpen()[sk] === 1, wasAll = null, bid = "tp-sec-" + (++secN);
+      var hb = h("b"), arrow = h("span", { "aria-hidden": "true" });
+      var head = h("button", { type: "button", class: "tp-sec-h", "aria-controls": bid, onclick: function () { set(!open, false); } },
+        [hb, h("small", { text: (sec.name ? sec.name + " · " : "") + "your own, not in the report to " + CO.title })]);
+      var x = h("button", { type: "button", class: "tp-sec-x", text: "▴ Hide " + word, onclick: function () { set(false, true); } });
+      var body = h("div", { class: "tp-sec-b", id: bid }, exerciseList(lines, sk, day, { section: true }).concat([x]));
+      var box = h("div", { class: "tp-sec tp-sec-" + which }, [head, body]);
+      function ticks() { return idx.filter(function (j) { try { return localStorage.getItem(sk + j) === "1"; } catch (e) { return false; } }).length; }
+      function set(o, back) {
+        open = o; body.hidden = !o; head.setAttribute("aria-expanded", o ? "true" : "false"); upd(true);
+        var m = secOpen(), ks; m[sk] = o ? 1 : 0; ks = Object.keys(m); if (ks.length > 60) ks.slice(0, ks.length - 60).forEach(function (q) { delete m[q]; });
+        try { localStorage.setItem(SEC_OPEN, JSON.stringify(m)); } catch (e) {}
+        // Folded from the bottom (or by the last tick): the row comes back on screen if it's above it, the day's cards under it.
+        if (!o && back && head.getBoundingClientRect && head.getBoundingClientRect().top < 0 && head.scrollIntoView) head.scrollIntoView({ block: "start" });
+      }
+      function upd(quiet) {
+        var n = ticks(), all = n >= idx.length;
+        hb.textContent = (open ? "▾ " : "▸ ") + label + " · " + idx.length + (idx.length === 1 ? " move" : " moves") + " · " + (all ? "✓ done" : n + " of " + idx.length + " done");
+        box.classList.toggle("is-done", all);
+        if (!quiet && all && wasAll === false && open) set(false, true);
+        wasAll = all;
+      }
+      dayRefresh[sk] = function () { upd(false); };
+      body.hidden = !open; head.setAttribute("aria-expanded", open ? "true" : "false"); upd(true);
+      return box;
+    }
     function training(title, p, preview) {
       if (!p || !p.text) return [];
       var days = planDays(p.text), sent = new Date(p.sent_at || 0), key = preview ? null : weekLogKey(p.sent_at || ""), prevKey = preview ? null : prevWeekKey(p.sent_at || "");
@@ -1449,14 +1521,14 @@
         var reported = !preview && !cl.carried && reportedThisWeek(d.lines);
         function status() { var x = dayStatus(k, d.lines, d.dow, today, cl.carried); if (reported && x.st !== "done" && x.st !== "sending") x = { st: "done", at: m0(reported) }; return x; }
         var st = status(), dk = k ? k.slice(0, -1) : "", mem = dayOpenMap();
-        var badge = dayBadge(st), sentLine = h("p", { class: "tp-sent", hidden: true }), summary;
+        var badge = dayBadge(st), sentLine = h("p", { class: "tp-sent", hidden: true }), summary, nx = exCount(d.lines);  // XI-WARM
         var box = h("details", { class: "tp-day" + (st.st === "done" ? " is-done" : "") }, [summary = h("summary", { onclick: function () { if (dk) rememberDay(dk, !box.open); } }, [d.name, d.dow === today ? h("small", { text: "TODAY" }) : null,
-            badge, d.sub ? h("span", { class: "tp-focus", text: d.sub }) : null]),
-          d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null, cl.carried && st.st !== "done" && st.st !== "sending" ? carriedNote(d.dow) : null, sentLine].concat(exerciseList(d.lines, k, d.dow >= 0 || d.num ? d.name : "", { sub: d.sub || "" })));
+            badge, d.sub ? h("span", { class: "tp-focus", text: d.sub }) : null, nx ? h("span", { class: "tp-nex", text: nx + (nx === 1 ? " exercise" : " exercises") }) : null]),
+          d.sub ? h("p", { class: "tp-sub", text: d.sub }) : null, cl.carried && st.st !== "done" && st.st !== "sending" ? carriedNote(d.dow) : null, sentLine].concat(exerciseList(d.lines, k, d.dow >= 0 || d.num ? d.name : "", { sub: d.sub || "", secs: preview ? null : secsFor(d.dow, k, d.name) })));
         // The badge and the "Report sent" line follow ticks, saves and the videos without a redraw (25 Dec 2026).
         function refresh() {
           var x = status(), nb = dayBadge(x);
-          if (badge && nb) summary.replaceChild(nb, badge); else if (badge) badge.remove(); else if (nb) summary.insertBefore(nb, summary.querySelector(".tp-focus"));
+          if (badge && nb) summary.replaceChild(nb, badge); else if (badge) badge.remove(); else if (nb) summary.insertBefore(nb, summary.querySelector(".tp-focus") || summary.querySelector(".tp-nex"));
           badge = nb; box.classList.toggle("is-done", x.st === "done"); sentText(sentLine, x);
         }
         sentText(sentLine, st);
@@ -2019,8 +2091,8 @@
           tw = lateW ? { v: dW.v, u: dW.u, text: dW.text + " · " + tw.text, n: 2, at: -1 } : dW; }
         // R9-40: an AMRAP block's rounds are logged once, on its first exercise; the others are a tick each.
         var amrapB = blk && ss.g.amrap ? (ss.pos === 1 ? 1 : 2) : 0;
-        var log = fb && !isRest && amrapB !== 2 ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
-          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day, changed: function () { tally(); }, rounds: amrapB === 1, raw: l, tagW: dW, tagPlan: isRest ? null : draftPlan(dSay) }) : null;
+        var log = fb && !isRest && amrapB !== 2 && !(lo && lo.section && !prescribes(line)) ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
+          { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day, changed: function () { tally(); }, rounds: amrapB === 1, raw: l, tagW: dW, tagPlan: isRest ? null : draftPlan(dSay), noPr: !!(lo && lo.section) }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: iv ? "Log it ▸" : "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
@@ -2116,11 +2188,13 @@
       items = [].concat.apply([], items);
       tally();
       var list = h("ol", { class: "tp-list" }, items);
+      if (lo && lo.section) return [list];  // XI-WARM: a section of Luke's own: its cards only (no count, check-in or Send)
+      var wu = lo && lo.secs ? lo.secs("warmup") : null, cd = lo && lo.secs ? lo.secs("cooldown") : null;  // XI-WARM
       // R3-1, R4-2: daySends() decides (exercise cards, or a named day whose heading has no rest word);
       // otherwise just the notes.
-      if (!fb || !daySends(nEx, day, lo && lo.sub, !!(raw && raw.restDay))) return [count, list];
+      if (!fb || !daySends(nEx, day, lo && lo.sub, !!(raw && raw.restDay))) return wu || cd ? [wu, count, list, cd] : [count, list];
       fin = finish(fb, key, names, done, day);
-      return [checkIn(fb, key), count, list, fin];
+      return wu || cd ? [checkIn(fb, key), wu, count, list, cd, fin] : [checkIn(fb, key), count, list, fin];
     }
     // --- Workout reports (22 Dec 2026) ---
     function loadFb(key) {
@@ -2491,7 +2565,7 @@
       var lt = hist ? lastTime(hist, name, null, alias) : null;
       // R10-3: a block's rounds earn no badge for its first movement. R11-15 (28 Dec 2026): nor a card that logs minutes, a
       // distance (a carry's metres too) or rounds: a longer run or carry is no "PR … reps" (no First time either).
-      var prior = hist && !more.rounds && (secs === "REPS" || timed) ? best(hist, name, timed, alias) : null;
+      var prior = hist && !more.rounds && !more.noPr && (secs === "REPS" || timed) ? best(hist, name, timed, alias) : null;
       var fromTest = prior && opts.assessed ? assessedBest(opts.assessed(), name, timed) : null;
       if (fromTest !== null) { prior.seen = true; prior.score = Math.max(prior.score, fromTest); if (fromTest > 0) prior.scored = true; }
       function rowScore(r) { var n = parseFloat(String(r.r || "").trim()), w = parseFloat(String(r.w || "").trim()) || 0;

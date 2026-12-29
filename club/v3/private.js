@@ -95,7 +95,7 @@
     return lineFor(cw).replace(/^\u26A0\uFE0F /, "");
   }
   var P = window.HMFPrivate = { on: false, pub: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
-    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && libOn() && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
+    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && libOn() && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, sections: sections, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
     customLine: CUSTOM_LINE, labelled: labelled, free: free, weekKey: function () { return WEEK_KEY; }, linkKey: function (b) { return linkKey(b); }, wipe: wipe, blocked: blocked };
   var started = false;
   // XI-FREE (28 Dec 2026): the public clips and tracks (see the top). PUB_DIR is relative to this page (club/v3/).
@@ -133,14 +133,38 @@
 
   // custom.json: {version, workouts: [{id, day 0-6 (0 = Sunday), name, minutes, kind "sets" (lines) | "cardio" (segments), …}]}
   function goodCustom(c) {
-    if (!c || !Array.isArray(c.workouts)) return null;
-    var list = c.workouts.filter(function (w) {
+    if (!c || typeof c !== "object") return null;
+    var list = (Array.isArray(c.workouts) ? c.workouts : []).filter(function (w) {  // XI-WARM: sections alone are a file too
       return w && /^[a-z0-9-]{1,40}$/.test(w.id || "") && w.name && typeof w.day === "number" && w.day >= 0 && w.day <= 6 &&
         ((w.kind === "sets" && Array.isArray(w.lines) && w.lines.length && w.lines.every(function (l) { return typeof l === "string"; })) ||
          (w.kind === "cardio" && Array.isArray(w.segments) && w.segments.length));
     });
-    return list.length ? { version: String(c.version || "1"), workouts: list } : null;
+    // XI-WARM (29 Dec 2026): + Luke's own warm-up and cooldown sections, kept with the workouts (goodSections).
+    var secs = goodSections(c.sections);
+    if (!list.length && !secs) return null;
+    var out = { version: String(c.version || "1"), workouts: list };
+    if (secs) out.sections = secs;
+    return out;
   }
+  // XI-WARM (29 Dec 2026, Luke): "sections": {"<weekday 0-6>": {"warmup": {name, lines}, "cooldown": {name, lines}}}. Lines
+  // are plan lines as in Coach Tom's packs (coach.js); plancards.js draws them at the top and bottom of that day of Coach
+  // Tom's plan, on this device only (P.on), never in the report. Anything else in the file ("extra", notes) is left out.
+  function goodSections(x) {
+    if (!x || typeof x !== "object" || Array.isArray(x)) return null;
+    var out = {}, any = false;
+    Object.keys(x).forEach(function (d) {
+      if (!/^[0-6]$/.test(d) || !x[d] || typeof x[d] !== "object") return;
+      ["warmup", "cooldown"].forEach(function (w) {
+        var s = x[d][w], ls = s && Array.isArray(s.lines) ? s.lines.filter(function (l) { return typeof l === "string" && l.trim(); }).slice(0, 30) : [];
+        if (!ls.length || ls.length !== s.lines.length) return;
+        (out[d] = out[d] || {})[w] = { name: String(s.name || "").slice(0, 60), lines: ls.map(function (l) { return l.slice(0, 300); }) };
+        any = true;
+      });
+    });
+    return any ? out : null;
+  }
+  // The sections for weekday d (0 = Sunday), on Luke's device only, else null.
+  function sections(d) { return P.on && P.custom && P.custom.sections && P.custom.sections[d] || null; }
   // garmin.json: {version, generated, days, activities: [{id, type, sport, name, date, start, minutes, distance_m, avg_hr}]}
   function goodGarmin(g) {
     if (!g || !Array.isArray(g.activities)) return null;
