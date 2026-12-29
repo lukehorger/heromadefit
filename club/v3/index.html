@@ -333,7 +333,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
 <script src="private.js?v=20261229lrw5"></script>
 <script src="fitcall.js?v=20261228paid"></script>
-<script src="paidsplit.js?v=20261229paid3"></script><!-- v65 paid split: locked previews for free members -->
+<script src="paidsplit.js?v=20261229paid4"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261228xifree3"></script>
@@ -1478,7 +1478,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       progress: [pg, trendLock(r), rb, cwReps, garminWin, trackReps].filter(Boolean),  // v65: trendLock, free members' older progress
       // Notifications: on the web as before; in the app only in builds with its own push (24 Dec 2026; HMFApp.native).
       coach: coachGroup(r).concat(window.HMFApp && (!inApp() || (HMFApp.native && HMFApp.native())) ? [HMFApp.box(h, "client", pushSave, render, !s.sentHere)] : []),  // v65 paid split: coachGroup, callBox + messageBox or the locked preview
-      me: withShare(heroFirst(out), r).concat([starterCard(r, hasPlan), fc.profile, fc.sharing, meetTom(r, hasPlan), remindBox(hasPlan), linkBox(), dataBox(), tourLink(r), feedbackBox()])
+      me: withShare(heroFirst(out), r).concat([starterCard(r, hasPlan), fc.profile, fc.sharing, meetTom(r, hasPlan), remindBox(hasPlan && !freeMember(r)), linkBox(), dataBox(), tourLink(r), feedbackBox()])  // v65 review 3 L3: training-day reminders come with 1:1 (the Mac skips free members too)
     };
     // Daily habit (26 Dec 2026, habit.js; flag habits): its own window at the top of Plan, apart from the day's workout.
     var hbCard = !s.ex && !preview && token && window.HMFHabit ? HMFHabit.card(h) : null;

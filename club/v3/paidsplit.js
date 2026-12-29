@@ -190,7 +190,7 @@
     if (it.paid_tick !== "end") return null;
     return h("p", { class: "note", "data-paid-reopen": "1", style: "margin:0;color:var(--gold)", text: "This reopens " + name + "'s 1:1: a new plan opens it again. A Fix doesn't." });
   }
-  var ENDED = "1:1 ended · send a plan to reopen";
+  var ENDED = "1:1 ended · tick or send a plan to reopen";
   // review 2 L2: "Their Thu 5 PM call stays booked." for an upcoming call.
   function callLine(it) {
     var b = it.booking, d = b && b.start ? new Date(b.start) : null;
@@ -207,28 +207,28 @@
       C.busy[t] = true; delete C.err[t]; delete C.ask[t]; delete C.note[t]; ctx.render();
       ctx.save(on, end).then(function (reply) {
         delete C.busy[t];
-        if (reply && reply.ok) { it.paid = reply.paid === true; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || ""); }
+        if (reply && reply.ok) { it.paid = reply.paid === true; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || "");
+          if (Array.isArray(reply.scheduled)) it.scheduled = reply.scheduled; }  // review 3: End cancelled their waiting scheduled plans
         else C.err[t] = (reply && reply.error) || "That didn't save. Try again.";
         ctx.render();
       }, function () { delete C.busy[t]; C.err[t] = "Couldn't reach the server. Check your connection and try again."; ctx.render(); });
     }
-    // review L3: every untick that would take access away asks first. With his plan it's his "End 1:1" (on 0, end 1);
-    // ticked only, ending the tick ends it (on 0).
+    // review L3: every untick asks first; review 3: it is always his "End 1:1" (on 0, end 1), for a client with his plan or
+    // ticked only, and it cancels their waiting scheduled plans.
     box.onchange = function () {
       if (box.checked) { save(true, false); return; }
       box.checked = true; C.ask[t] = hasPlan(it) ? "plan" : "tick"; ctx.render();
     };
-    var why = luke ? (by === "owner" ? "Luke's own account" : "set by Luke") : it.paid_tick === "end" ? "send a plan to reopen" : by === "plan" ? "they have your plan" : "";
+    var why = luke ? (by === "owner" ? "Luke's own account" : "set by Luke") : it.paid_tick === "end" ? "tick or send a plan to reopen" : by === "plan" ? "they have your plan" : "";
     var nt = C.note[t] && C.note[t].until > Date.now() ? C.note[t].text : "";
     var kids = [h("label", {}, [box, "1:1 client"]), h("small", { text: C.busy[t] ? "Saving…" : nt || (it.paid_tick === "end" ? ENDED : RULE_SHORT + (why ? " · " + why : "")) })];
     if (C.ask[t]) {
       var c = cant(), closes = (c === "message you or book calls" ? "Messages, calls" : c === "message you" ? "Messages" : c === "book calls" ? "Calls" : "Check-ins") + " and form checks close";
-      var ns = (it.scheduled || []).length, more = (ns ? " " + (ns === 1 ? "1 scheduled plan is" : ns + " scheduled plans are") + " held; send one to reopen." : "") + callLine(it);  // review 2 M1, L2
+      var ns = (it.scheduled || []).length, more = (ns ? " Their " + (ns === 1 ? "scheduled plan" : ns + " scheduled plans") + " will be cancelled." : "") + callLine(it);  // review 3, review 2 L2
       kids.push(h("div", { class: "pd-ask" }, [
-        h("p", { class: "note", style: "margin:0", text: C.ask[t] === "plan" ? ctx.name + " has your plan, so they stay a 1:1 client while it's there. End 1:1 for " + ctx.name + " anyway? " + closes + "; your plan stays on their page." + more
-          : "End 1:1 for " + ctx.name + "? " + closes + " for them." + more }),
+        h("p", { class: "note", style: "margin:0", text: "End 1:1 for " + ctx.name + "? " + closes + " for them" + (C.ask[t] === "plan" ? "; your plan stays on their page." : ".") + more }),
         h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, [
-          h("button", { type: "button", class: "btn", text: "End 1:1", onclick: function () { save(false, C.ask[t] === "plan"); } }),
+          h("button", { type: "button", class: "btn", text: "End 1:1", onclick: function () { save(false, true); } }),  // review 3 M2: always end
           h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Keep as 1:1", onclick: function () { delete C.ask[t]; ctx.render(); } })])]));
     }
     if (C.err[t]) kids.push(h("div", { class: "err", style: "flex-basis:100%", text: C.err[t] }));
