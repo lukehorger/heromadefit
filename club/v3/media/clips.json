@@ -1,0 +1,986 @@
+[
+ {
+  "name": "Kneeling push-ups",
+  "aliases": [
+   "kneeling push ups",
+   "knee push ups",
+   "push ups from knees"
+  ],
+  "kind": "exercise",
+  "file": "kneeling-push-ups.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 21.11
+ },
+ {
+  "name": "Push-ups",
+  "aliases": [
+   "push ups",
+   "pushups",
+   "standard push ups",
+   "regular push ups",
+   "shoulder width push ups",
+   "military push ups",
+   "military style push ups",
+   "classic push ups"
+  ],
+  "kind": "exercise",
+  "file": "push-ups.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 9.64
+ },
+ {
+  "name": "Diamond push-ups",
+  "aliases": [
+   "diamond push ups",
+   "diamond pushups",
+   "triangle push ups"
+  ],
+  "kind": "exercise",
+  "file": "diamond-push-ups.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 5.51
+ },
+ {
+  "name": "Wide push-ups",
+  "aliases": [
+   "wide push ups",
+   "wide grip push ups",
+   "wide pushups"
+  ],
+  "kind": "exercise",
+  "file": "wide-push-ups.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 7.1
+ },
+ {
+  "name": "Plank shoulder taps",
+  "aliases": [
+   "plank shoulder taps",
+   "shoulder taps"
+  ],
+  "kind": "exercise",
+  "file": "plank-shoulder-taps.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 24.87
+ },
+ {
+  "name": "Scapular push-ups",
+  "aliases": [
+   "scapular push ups",
+   "scap push ups",
+   "scapula push ups"
+  ],
+  "kind": "exercise",
+  "file": "scapular-push-ups.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 20.17
+ },
+ {
+  "name": "Single-arm plank",
+  "aliases": [
+   "single arm plank",
+   "one arm plank",
+   "single arm straight arm plank",
+   "one arm straight arm plank"
+  ],
+  "kind": "exercise",
+  "file": "single-arm-plank.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 11.37
+ },
+ {
+  "name": "Dead hang",
+  "aliases": [
+   "dead hang",
+   "dead hangs",
+   "passive hang"
+  ],
+  "kind": "exercise",
+  "file": "dead-hang.mp4",
+  "course": "Pulling Mastery White Belt: Monkey",
+  "duration": 37.6
+ },
+ {
+  "name": "Scapular pull-ups",
+  "aliases": [
+   "scapular pull ups",
+   "scap pull ups",
+   "scapula pull ups",
+   "active hang"
+  ],
+  "kind": "exercise",
+  "file": "scapular-pull-ups.mp4",
+  "course": "Pulling Mastery White Belt: Monkey",
+  "duration": 26.77
+ },
+ {
+  "name": "Pull-ups",
+  "aliases": [
+   "pull ups",
+   "pullups",
+   "strict pull ups",
+   "bodyweight pull ups"
+  ],
+  "kind": "exercise",
+  "file": "pull-ups.mp4",
+  "course": "Pulling Mastery White Belt: Monkey",
+  "duration": 20.82
+ },
+ {
+  "name": "Hanging knee raises",
+  "aliases": [
+   "hanging knee raises",
+   "hanging knee raise",
+   "hanging knee tucks"
+  ],
+  "kind": "exercise",
+  "file": "hanging-knee-raises.mp4",
+  "course": "Pulling Mastery White Belt: Monkey",
+  "duration": 24.61
+ },
+ {
+  "name": "Qi gong: reach for heaven and earth",
+  "aliases": [
+   "reach for heaven and earth",
+   "qi gong reach for heaven and earth"
+  ],
+  "kind": "exercise",
+  "file": "reach-for-heaven-and-earth.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 42.68
+ },
+ {
+  "name": "Single-arm scapular push-ups",
+  "aliases": [
+   "single arm scapular push ups",
+   "one arm scapular push ups",
+   "single arm scap push ups"
+  ],
+  "kind": "exercise",
+  "file": "single-arm-scapular-push-ups.mp4",
+  "course": "Pushing Mastery Yellow Belt: Tiger",
+  "duration": 15.58
+ },
+ {
+  "name": "Pike push-ups",
+  "aliases": [
+   "pike push ups",
+   "pike pushups"
+  ],
+  "kind": "exercise",
+  "file": "pike-push-ups.mp4",
+  "course": "Pushing Mastery Yellow Belt: Tiger",
+  "duration": 16.41
+ },
+ {
+  "name": "Lateral raises",
+  "aliases": [
+   "lateral raises",
+   "dumbbell lateral raises",
+   "lateral raise",
+   "side raises",
+   "side lateral raises"
+  ],
+  "kind": "exercise",
+  "file": "lateral-raises.mp4",
+  "course": "Pushing Mastery Yellow Belt: Tiger",
+  "duration": 13.22
+ },
+ {
+  "name": "Chin-ups",
+  "aliases": [
+   "chin ups",
+   "chinups"
+  ],
+  "kind": "exercise",
+  "file": "chin-ups.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 15.28
+ },
+ {
+  "name": "Wide-grip pull-ups",
+  "aliases": [
+   "wide grip pull ups",
+   "wide pull ups"
+  ],
+  "kind": "exercise",
+  "file": "wide-grip-pull-ups.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 22.47
+ },
+ {
+  "name": "Neutral-grip pull-ups",
+  "aliases": [
+   "parallel grip pull ups",
+   "hammer grip pull ups"
+  ],
+  "kind": "exercise",
+  "file": "neutral-grip-pull-ups.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 18.8
+ },
+ {
+  "name": "Narrow-grip pull-ups",
+  "aliases": [
+   "close grip pull ups"
+  ],
+  "kind": "exercise",
+  "file": "narrow-grip-pull-ups.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 17.04
+ },
+ {
+  "name": "L-sit pull-ups",
+  "aliases": [
+   "l sit pull ups",
+   "l-sit pull ups",
+   "lsit pull ups"
+  ],
+  "kind": "exercise",
+  "file": "l-sit-pull-ups.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 19.11
+ },
+ {
+  "name": "Single-arm hang switch",
+  "aliases": [
+   "single arm hang switch",
+   "single arm hang switches",
+   "one arm hang switch"
+  ],
+  "kind": "exercise",
+  "file": "single-arm-hang-switch.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 22.84
+ },
+ {
+  "name": "Skin the cat",
+  "aliases": [
+   "skin the cat",
+   "skin the cats"
+  ],
+  "kind": "exercise",
+  "file": "skin-the-cat.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 13.73
+ },
+ {
+  "name": "Clapping pull-ups",
+  "aliases": [
+   "clapping pull ups",
+   "clap pull ups"
+  ],
+  "kind": "exercise",
+  "file": "clapping-pull-ups.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 20.47
+ },
+ {
+  "name": "Muscle-ups",
+  "aliases": [
+   "muscle ups",
+   "bar muscle ups",
+   "muscle up"
+  ],
+  "kind": "exercise",
+  "file": "muscle-ups.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 23.24
+ },
+ {
+  "name": "Water jar rotational twists",
+  "aliases": [
+   "water jar rotational twists",
+   "water jar twists"
+  ],
+  "kind": "exercise",
+  "file": "water-jar-rotational-twists.mp4",
+  "course": "Iron Hand Conditioning Yellow Belt: Eagle",
+  "duration": 11.0
+ },
+ {
+  "name": "Water jar marching swings",
+  "aliases": [
+   "water jar marching swings",
+   "water jar marching"
+  ],
+  "kind": "exercise",
+  "file": "water-jar-marching-swings.mp4",
+  "course": "Iron Hand Conditioning Yellow Belt: Eagle",
+  "duration": 16.26
+ },
+ {
+  "name": "Knee hug and rock",
+  "aliases": [
+   "knee hug and rock",
+   "knee hug",
+   "knee hugs",
+   "knee hug rock"
+  ],
+  "kind": "stretch",
+  "file": "knee-hug-and-rock.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 15.77
+ },
+ {
+  "name": "Bridge (to your level, one-arm, elbow)",
+  "aliases": [
+   "bridge",
+   "back bridge",
+   "wheel bridge",
+   "full bridge"
+  ],
+  "kind": "stretch",
+  "file": "bridge.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 92.9
+ },
+ {
+  "name": "Ear to shoulder (3 head angles)",
+  "aliases": [
+   "ear to shoulder",
+   "neck side stretch"
+  ],
+  "kind": "stretch",
+  "file": "ear-to-shoulder.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 95.5
+ },
+ {
+  "name": "Front of neck: look up, teeth together",
+  "aliases": [
+   "front neck stretch",
+   "front of neck stretch",
+   "look up neck stretch",
+   "look up teeth together"
+  ],
+  "kind": "stretch",
+  "file": "front-neck-stretch.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 73.0
+ },
+ {
+  "name": "Slow neck circles",
+  "aliases": [
+   "neck circles",
+   "slow neck circles",
+   "neck rolls",
+   "slow neck rolls"
+  ],
+  "kind": "stretch",
+  "file": "neck-circles.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 51.93
+ },
+ {
+  "name": "Seated reach back",
+  "aliases": [
+   "seated reach back",
+   "seated reach back slide away"
+  ],
+  "kind": "stretch",
+  "file": "seated-reach-back.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 38.37
+ },
+ {
+  "name": "Wall squat (facing the wall)",
+  "aliases": [
+   "wall squat",
+   "wall squats",
+   "wall facing squat",
+   "face the wall squat",
+   "face wall squat"
+  ],
+  "kind": "exercise",
+  "file": "wall-squat.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 68.26
+ },
+ {
+  "name": "Bodyweight squat",
+  "aliases": [
+   "bodyweight squat",
+   "bodyweight squats",
+   "air squat",
+   "air squats",
+   "squat",
+   "squats",
+   "deep squat"
+  ],
+  "kind": "exercise",
+  "file": "bodyweight-squat.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 34.5
+ },
+ {
+  "name": "Weighted squats (goblet, suitcase)",
+  "aliases": [
+   "weighted squat",
+   "weighted squats",
+   "goblet squat",
+   "goblet squats",
+   "suitcase squat",
+   "kettlebell squat",
+   "dumbbell squat"
+  ],
+  "kind": "exercise",
+  "file": "weighted-squats.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 37.0
+ },
+ {
+  "name": "Tactical squat",
+  "aliases": [
+   "tactical squat",
+   "tactical squats"
+  ],
+  "kind": "exercise",
+  "file": "tactical-squat.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 19.67
+ },
+ {
+  "name": "Hindu squat",
+  "aliases": [
+   "hindu squat",
+   "hindu squats"
+  ],
+  "kind": "exercise",
+  "file": "hindu-squat.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 13.75
+ },
+ {
+  "name": "Front lunge",
+  "aliases": [
+   "front lunge",
+   "front lunges",
+   "forward lunge",
+   "forward lunges",
+   "lunge",
+   "lunges"
+  ],
+  "kind": "exercise",
+  "file": "front-lunge.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 19.77
+ },
+ {
+  "name": "Reverse lunge",
+  "aliases": [
+   "reverse lunge",
+   "reverse lunges",
+   "back lunge",
+   "backward lunge"
+  ],
+  "kind": "exercise",
+  "file": "reverse-lunge.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 12.0
+ },
+ {
+  "name": "Side lunge",
+  "aliases": [
+   "side lunge",
+   "side lunges",
+   "lateral lunge",
+   "lateral lunges"
+  ],
+  "kind": "exercise",
+  "file": "side-lunge.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 21.78
+ },
+ {
+  "name": "Bulgarian split squat",
+  "aliases": [
+   "bulgarian split squat",
+   "bulgarian split squats",
+   "rear foot elevated split squat",
+   "split squat",
+   "split squats"
+  ],
+  "kind": "exercise",
+  "file": "bulgarian-split-squat.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 24.34
+ },
+ {
+  "name": "Pogo jumps",
+  "aliases": [
+   "pogo jumps",
+   "pogo jump",
+   "pogos",
+   "pogo hops"
+  ],
+  "kind": "exercise",
+  "file": "pogo-jumps.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 11.43
+ },
+ {
+  "name": "Drop landing (two feet, then one)",
+  "aliases": [
+   "drop landing",
+   "drop landings",
+   "depth drop",
+   "box drop landing",
+   "single leg landing",
+   "one leg landing"
+  ],
+  "kind": "exercise",
+  "file": "drop-landing.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 45.08
+ },
+ {
+  "name": "Precision landing",
+  "aliases": [
+   "precision landing",
+   "precision landings",
+   "precision jump",
+   "precision jumps"
+  ],
+  "kind": "exercise",
+  "file": "precision-landing.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 17.03
+ },
+ {
+  "name": "Box pistol squat (to a bench)",
+  "aliases": [
+   "box pistol squat",
+   "bench pistol squat",
+   "pistol squat to box",
+   "pistol squat to bench",
+   "single leg box squat",
+   "assisted pistol squat"
+  ],
+  "kind": "exercise",
+  "file": "box-pistol-squat.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 45.28
+ },
+ {
+  "name": "Pistol squat",
+  "aliases": [
+   "pistol squat",
+   "pistol squats",
+   "one leg squat",
+   "single leg squat"
+  ],
+  "kind": "exercise",
+  "file": "pistol-squat.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 32.15
+ },
+ {
+  "name": "One-leg RDL",
+  "aliases": [
+   "one leg rdl",
+   "one legged rdl",
+   "single leg romanian deadlift",
+   "one leg romanian deadlift",
+   "single leg deadlift"
+  ],
+  "kind": "exercise",
+  "file": "one-leg-rdl.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 26.47
+ },
+ {
+  "name": "Dumbbell one-leg RDL",
+  "aliases": [
+   "dumbbell one leg rdl",
+   "dumbbell single leg rdl",
+   "weighted single leg rdl",
+   "single leg dumbbell rdl"
+  ],
+  "kind": "exercise",
+  "file": "dumbbell-one-leg-rdl.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 16.58
+ },
+ {
+  "name": "Calf raises on a step (two legs, then one)",
+  "aliases": [
+   "calf raises",
+   "calf raise",
+   "one leg calf raises",
+   "step calf raises",
+   "standing calf raises"
+  ],
+  "kind": "exercise",
+  "file": "calf-raises.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 58.1
+ },
+ {
+  "name": "Foot and ankle walks (heels, toes, edges)",
+  "aliases": [
+   "foot walks",
+   "ankle walks",
+   "heel walks",
+   "toe walks",
+   "walking on heels",
+   "walking on toes",
+   "tibialis walks",
+   "foot strengthening walks"
+  ],
+  "kind": "exercise",
+  "file": "foot-and-ankle-walks.mp4",
+  "course": "Legs Mastery White Belt: Panda",
+  "duration": 50.1
+ },
+ {
+  "name": "Neck 4s and 3s: on your back",
+  "aliases": [
+   "neck fours and threes",
+   "neck curls",
+   "lying neck curls",
+   "neck flexion",
+   "neck strength foundation",
+   "lying neck side bends",
+   "lying neck rotations"
+  ],
+  "kind": "exercise",
+  "file": "neck-4s-and-3s-on-back.mp4",
+  "course": "Iron Neck training",
+  "duration": 36.31
+ },
+ {
+  "name": "Neck 4s and 3s: face down",
+  "aliases": [
+   "prone neck extension",
+   "neck extension",
+   "face down neck raises"
+  ],
+  "kind": "exercise",
+  "file": "neck-4s-and-3s-face-down.mp4",
+  "course": "Iron Neck training",
+  "duration": 26.0
+ },
+ {
+  "name": "Neck 4s and 3s: on your side",
+  "aliases": [
+   "side lying neck raises",
+   "lateral neck raises",
+   "neck side raises"
+  ],
+  "kind": "exercise",
+  "file": "neck-4s-and-3s-on-side.mp4",
+  "course": "Iron Neck training",
+  "duration": 28.57
+ },
+ {
+  "name": "Rice bucket open-hand twists",
+  "aliases": [
+   "rice bucket open hand twists",
+   "rice bucket twists",
+   "open hand twists"
+  ],
+  "kind": "exercise",
+  "file": "rice-bucket-open-hand-twists.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 13.5
+ },
+ {
+  "name": "Rice bucket radial and ulnar deviation",
+  "aliases": [
+   "rice bucket radial and ulnar deviation",
+   "rice bucket wrist deviation",
+   "radial and ulnar deviation",
+   "rice bucket fishing rod"
+  ],
+  "kind": "exercise",
+  "file": "rice-bucket-wrist-deviation.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 16.1
+ },
+ {
+  "name": "Rice bucket wrist extension",
+  "aliases": [
+   "rice bucket wrist extension",
+   "rice bucket extensions"
+  ],
+  "kind": "exercise",
+  "file": "rice-bucket-wrist-extension.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 8.33
+ },
+ {
+  "name": "Rice bucket wrist flexion (scoops)",
+  "aliases": [
+   "rice bucket wrist flexion",
+   "rice bucket scoops",
+   "rice bucket shovel scoops"
+  ],
+  "kind": "exercise",
+  "file": "rice-bucket-wrist-flexion.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 7.3
+ },
+ {
+  "name": "Rice bucket grab and fling",
+  "aliases": [
+   "rice bucket grab and fling",
+   "rice bucket finger push",
+   "rice bucket fingers push",
+   "rice grabs",
+   "rice bucket crush and fling"
+  ],
+  "kind": "exercise",
+  "file": "rice-bucket-grab-and-fling.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 12.65
+ },
+ {
+  "name": "Skin the cat: easier kneeling version",
+  "aliases": [
+   "skin the cat kneeling",
+   "kneeling skin the cat",
+   "skin the cat easier progression",
+   "behind the back bar stretch",
+   "kneeling bar shoulder stretch"
+  ],
+  "kind": "exercise",
+  "file": "skin-the-cat-kneeling.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 10.09
+ },
+ {
+  "name": "Standing forward fold",
+  "aliases": [
+   "standing forward fold",
+   "forward fold",
+   "standing toe touch",
+   "hamstring fold",
+   "elephant walk"
+  ],
+  "kind": "stretch",
+  "file": "standing-forward-fold.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 57.0
+ },
+ {
+  "name": "Crossed-leg forward fold",
+  "aliases": [
+   "crossed leg forward fold",
+   "cross legged forward fold",
+   "crossed leg toe touch",
+   "it band stretch",
+   "standing it band stretch"
+  ],
+  "kind": "stretch",
+  "file": "crossed-leg-forward-fold.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 87.28
+ },
+ {
+  "name": "Wide-leg forward fold and pendulum swing",
+  "aliases": [
+   "wide leg forward fold",
+   "straddle forward fold",
+   "standing straddle fold",
+   "pendulum swing",
+   "wide leg fold"
+  ],
+  "kind": "stretch",
+  "file": "wide-leg-forward-fold.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 50.0
+ },
+ {
+  "name": "Middle splits",
+  "aliases": [
+   "middle splits",
+   "middle split",
+   "side splits",
+   "straddle splits",
+   "center splits"
+  ],
+  "kind": "stretch",
+  "file": "middle-splits.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 13.85
+ },
+ {
+  "name": "Seated straddle (centre, each leg, side reach)",
+  "aliases": [
+   "seated straddle",
+   "seated straddle stretch",
+   "straddle stretch",
+   "seated wide leg stretch",
+   "seated side reach"
+  ],
+  "kind": "stretch",
+  "file": "seated-straddle.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 94.25
+ },
+ {
+  "name": "Lying leg-over spinal twist",
+  "aliases": [
+   "lying spinal twist",
+   "supine twist",
+   "lying twist",
+   "leg over twist",
+   "supine spinal twist"
+  ],
+  "kind": "stretch",
+  "file": "lying-spinal-twist.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 60.27
+ },
+ {
+  "name": "Downward dog calf stretch",
+  "aliases": [
+   "downward dog calf stretch",
+   "down dog calf stretch",
+   "downward dog",
+   "calf stretch",
+   "walking the dog"
+  ],
+  "kind": "stretch",
+  "file": "downward-dog-calf-stretch.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 50.33
+ },
+ {
+  "name": "Standing quad stretch",
+  "aliases": [
+   "standing quad stretch",
+   "quad stretch",
+   "standing quadriceps stretch"
+  ],
+  "kind": "stretch",
+  "file": "standing-quad-stretch.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 54.57
+ },
+ {
+  "name": "Low lunge hip flexor and quad stretch",
+  "aliases": [
+   "low lunge",
+   "low lunge stretch",
+   "hip flexor stretch",
+   "kneeling hip flexor stretch",
+   "lunge quad stretch",
+   "kneeling quad stretch",
+   "couch stretch"
+  ],
+  "kind": "stretch",
+  "file": "low-lunge-hip-flexor-quad.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 134.17
+ },
+ {
+  "name": "Reverse lunge hamstring stretch",
+  "aliases": [
+   "reverse lunge hamstring stretch",
+   "kneeling hamstring stretch",
+   "half split",
+   "half splits"
+  ],
+  "kind": "stretch",
+  "file": "reverse-lunge-hamstring-stretch.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 27.06
+ },
+ {
+  "name": "Kneeling ankle stretch (knees off the ground)",
+  "aliases": [
+   "kneeling ankle stretch",
+   "seiza ankle stretch",
+   "kneeling shin stretch",
+   "top of foot stretch",
+   "knees off ground ankle stretch"
+  ],
+  "kind": "stretch",
+  "file": "kneeling-ankle-stretch.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 20.6
+ },
+ {
+  "name": "Reclined hero (lying quad stretch)",
+  "aliases": [
+   "reclined hero",
+   "reclining hero",
+   "supta virasana",
+   "lying quad stretch",
+   "reclined quad stretch"
+  ],
+  "kind": "stretch",
+  "file": "reclined-hero.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 45.7
+ },
+ {
+  "name": "Seated figure-four hip stretch",
+  "aliases": [
+   "seated figure four",
+   "figure four stretch",
+   "ankle over knee stretch",
+   "external rotation hip stretch"
+  ],
+  "kind": "stretch",
+  "file": "seated-figure-four.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 26.53
+ },
+ {
+  "name": "Seated 90-90 internal rotation stretch",
+  "aliases": [
+   "internal rotation stretch",
+   "hip internal rotation stretch"
+  ],
+  "kind": "stretch",
+  "file": "seated-90-90-internal-rotation.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 48.65
+ },
+ {
+  "name": "Leg cradle (foot toward your head)",
+  "aliases": [
+   "leg cradle",
+   "foot behind head",
+   "foot to head stretch",
+   "cradle stretch",
+   "baby cradle"
+  ],
+  "kind": "stretch",
+  "file": "leg-cradle.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 58.2
+ },
+ {
+  "name": "Front splits and side-kick split",
+  "aliases": [
+   "front splits",
+   "front split",
+   "splits",
+   "side kick split",
+   "side kick splits",
+   "hanumanasana"
+  ],
+  "kind": "stretch",
+  "file": "front-splits.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 93.5
+ },
+ {
+  "name": "Butterfly stretch",
+  "aliases": [
+   "butterfly stretch",
+   "butterfly",
+   "bound angle",
+   "seated butterfly",
+   "groin stretch"
+  ],
+  "kind": "stretch",
+  "file": "butterfly-stretch.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 28.93
+ }
+]

@@ -1,0 +1,327 @@
+{
+ "version": "2026-12-24a",
+ "source": "From Coach Tom's courses. Pushing and Pulling sets are Coach Tom's own; Legs and stretching numbers are suggested starting points: adjust them to your level.",
+ "tracks": [
+  {
+   "id": "push-wb",
+   "name": "Pushing Mastery · White Belt",
+   "short": "Pushing White Belt",
+   "about": "Tiger school of pushing: from your first push-up to 25 in a row. Start at the level that fits you and move up when you pass its test.",
+   "course": "Pushing Mastery White Belt: Tiger",
+   "course_url": "https://www.skool.com/bodyimprovementclub/classroom/5212ccaa",
+   "workouts": [
+    {
+     "id": "l1",
+     "name": "Level 1",
+     "focus": "Introductory load tolerance",
+     "about": "For people who can't do a single push-up yet. Add reps and dumbbell weight as you repeat it.",
+     "lines": [
+      "3 sets of 8 kneeling push-ups",
+      "3 sets of 10 plank shoulder taps",
+      "3 sets of 6 downward to upward dog",
+      "3 sets of 8 scapular push-ups",
+      "3 sets of 10 incline dumbbell press"
+     ],
+     "next": "Ready for Level 5 when you can do 20 kneeling push-ups, 5 push-ups, and press 25 lb dumbbells 10 times.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/5212ccaa?md=0ef5e15e13944c6394cda640e75e3a86"
+    },
+    {
+     "id": "l5",
+     "name": "Level 5",
+     "focus": "Volume foundation",
+     "about": "Now that you can do push-ups, you practise them a lot.",
+     "lines": [
+      "2 sets of 5 diamond push-ups",
+      "2 sets of 5 shoulder width push-ups",
+      "2 sets of 5 wide grip push-ups",
+      "3 sets of 8 downward to upward dog",
+      "3 sets of 20 plank shoulder taps",
+      "3 sets of 12 scapular push-ups",
+      "4 sets of 12 incline dumbbell press"
+     ],
+     "next": "Ready for Level 10 when you can do 12 push-ups and press 30 lb dumbbells 12 times.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/5212ccaa?md=7da67d12aa5542abb5a7b66a75fed116"
+    },
+    {
+     "id": "l10",
+     "name": "Level 10",
+     "focus": "Transition to full pushing",
+     "about": "Keep the push-up rests under a minute to build endurance and your max reps.",
+     "lines": [
+      "2 sets of 8 diamond push-ups, rest under 1 min",
+      "2 sets of 8 shoulder width push-ups, rest under 1 min",
+      "2 sets of 8 wide grip push-ups, rest under 1 min",
+      "3 sets of 20 seconds single arm plank, each arm",
+      "3 sets of 15 scapular push-ups, Coach Tom says 15; the 3 sets are a suggested starting point: adjust to your level",
+      "4 sets of 12 incline dumbbell press",
+      "3 sets of 12 overhead tricep extension"
+     ],
+     "next": "Ready for Level 15 when you can do 16 clean push-ups in a row, hold a 30-second single-arm plank on each side, and press 35 lb dumbbells 12 times.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/5212ccaa?md=f48db9fd39d249e5937cd842646e5af9"
+    },
+    {
+     "id": "l15",
+     "name": "Level 15",
+     "focus": "Strength consolidation",
+     "about": "Lots of reps now: keep your form and tempo strict, and the push-up rests short.",
+     "lines": [
+      "2 sets of 12 diamond push-ups, rest short (under 1 min)",
+      "2 sets of 12 shoulder width push-ups, rest short (under 1 min)",
+      "2 sets of 12 wide grip push-ups, rest short (under 1 min)",
+      "3 sets of 30 seconds single arm plank, each arm",
+      "4 sets of 15 incline dumbbell press",
+      "3 sets of 10 standing overhead press",
+      "3 sets of 12 overhead tricep extension"
+     ],
+     "next": "Ready for Level 20 when you can do 18 strict push-ups, a 45-second single-arm plank on each arm, and press 40 lb dumbbells 15 times.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/5212ccaa?md=c53d9fd4c36e43e597d209fd3190575d"
+    },
+    {
+     "id": "l20",
+     "name": "Level 20",
+     "focus": "Push-ready structure",
+     "about": "The last phase of White Belt: a foundation for harder training.",
+     "lines": [
+      "2 sets of 15 diamond push-ups",
+      "2 sets of 15 shoulder width push-ups",
+      "2 sets of 15 wide grip push-ups",
+      "3 sets of 45 seconds single arm plank, each arm",
+      "3 sets of 15 incline dumbbell press",
+      "3 sets of 10 standing overhead press",
+      "3 sets of 15 overhead tricep extension"
+     ],
+     "next": "Belt test: 25 push-ups, 45 lb dumbbells pressed 15 times, and a one-minute single-arm plank on each arm. Then Yellow Belt.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/5212ccaa?md=ee7d772660694b1a99eeb5d801080ade"
+    }
+   ]
+  },
+  {
+   "id": "pull-wb",
+   "name": "Pulling Mastery · White Belt",
+   "short": "Pulling White Belt",
+   "about": "Monkey school of pulling: from no pull-ups to eight. About one to two weeks a level early on; train it two to three days a week.",
+   "course": "Pulling Mastery White Belt: Monkey",
+   "course_url": "https://www.skool.com/bodyimprovementclub/classroom/ea618613",
+   "workouts": [
+    {
+     "id": "l1",
+     "name": "Level 1",
+     "focus": "Hanging tolerance",
+     "about": "Assisted pull-ups should feel challenging, not impossible.",
+     "lines": [
+      "3 sets of 15 seconds dead hang, rest up to 1 min",
+      "3 sets of 5 scapular pull-ups, slow",
+      "3 sets of 5 assisted pull-ups",
+      "3 sets of 6 hanging knee raises",
+      "3 sets of 8 Australian pull-ups"
+     ],
+     "next": "Usually one to two weeks to Level 5. Too easy? Skip ahead to the level that feels right.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/ea618613?md=0b5d037c4a2045f19f7501431b4b8565"
+    },
+    {
+     "id": "l5",
+     "name": "Level 5",
+     "focus": "Scapular stability",
+     "about": "Use more assistance and go slow to perfect your pull-up form.",
+     "lines": [
+      "3 sets of 30 seconds dead hang",
+      "4 sets of 10 scapular pull-ups, rest 2 min",
+      "4 sets of 8 assisted pull-ups, 5 seconds up and 5 seconds down, rest 2 min",
+      "3 sets of 10 hanging knee raises",
+      "3 sets of 10 Australian pull-ups"
+     ],
+     "next": "Ready for Level 10 with a 45-second dead hang, 15 scapular pull-ups, your first real pull-up, 15 hanging knee raises and 25 Australian pull-ups.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/ea618613?md=ec2abe22b45e422bb87b5be9f5240b51"
+    },
+    {
+     "id": "l10",
+     "name": "Level 10",
+     "focus": "Assisted pulling",
+     "about": "Heavier assisted pull-ups: a bit faster is fine, but lower yourself under control.",
+     "lines": [
+      "3 sets of 45 seconds dead hang, rest up to 2 min",
+      "4 sets of 12 scapular pull-ups",
+      "5 sets of 10 assisted pull-ups",
+      "3 sets of 12 hanging knee raises",
+      "4 sets of 15 Australian rows"
+     ],
+     "next": "Ready for Level 15 with a 60-second dead hang, 20 scapular pull-ups, 3 pull-ups and 20 hanging knee raises.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/ea618613?md=7bf64a2a14ad4e29beb08626e3a4c2fa"
+    },
+    {
+     "id": "l15",
+     "name": "Level 15",
+     "focus": "Bodyweight control",
+     "about": "Strength focus. Progress can feel slow here (two to four weeks): trust the process.",
+     "lines": [
+      "3 sets of 60 seconds dead hang, rest 2 min",
+      "3 sets of 15 scapular pull-ups",
+      "5 sets of 3 pull-ups, rest a few minutes (3 min). Burned out? Finish the sets with assisted pull-ups to failure",
+      "3 sets of 15 hanging knee raises",
+      "4 sets of 20 Australian pull-ups"
+     ],
+     "next": "Ready for Level 20 with a 90-second hang, 25 scapular pull-ups, 5 pull-ups and 5 hanging leg raises (Coach Tom's surprise test: straight legs, toes to the bar).",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/ea618613?md=28e65285bad54f58ba3d5a34ff657573"
+    },
+    {
+     "id": "l20",
+     "name": "Level 20",
+     "focus": "Pull-ready structure",
+     "about": "May take a while longer to get through.",
+     "lines": [
+      "2 sets of 90 seconds dead hang",
+      "3 sets of 20 scapular pull-ups",
+      "5 sets of 5 pull-ups",
+      "3 sets of 20 hanging knee raises",
+      "4 sets of 25 Australian pull-ups"
+     ],
+     "next": "Belt test: a 90-second dead hang, a 15-second one-arm hang each arm, 25 scapular pull-ups, 8 pull-ups and a 30-second hanging L-sit. Then Yellow Belt.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/ea618613?md=169a3e78bd4344979742a056a02c6e67"
+    }
+   ]
+  },
+  {
+   "id": "legs-wb",
+   "name": "Legs Mastery · White Belt",
+   "short": "Legs White Belt",
+   "about": "Panda school of legs: squat, lunge, single-leg strength, jumping and landing, calves and feet. Coach Tom's course teaches the moves; the sets here are suggested starting points.",
+   "course": "Legs Mastery White Belt: Panda",
+   "course_url": "https://www.skool.com/bodyimprovementclub/classroom/7d5eec20",
+   "workouts": [
+    {
+     "id": "w1",
+     "name": "Workout 1",
+     "focus": "Squat and balance (parts 1, 2 and 6)",
+     "about": "Curl your toes to grip the ground. Facing the wall keeps you from leaning forward.",
+     "lines": [
+      "3 sets of 5 wall squat, suggested starting point: adjust to your level",
+      "3 sets of 15 bodyweight squats, suggested starting point: adjust to your level",
+      "2 sets of 8 tactical squat, each side, suggested starting point: adjust to your level",
+      "2 sets of 15 hindu squats, suggested starting point: adjust to your level",
+      "3 sets of 15 calf raises, Coach Tom works these at 15 to 25 reps, slow on the way down, suggested starting point: adjust to your level",
+      "3 sets of 15 seconds foot and ankle walks, heels, balls of the feet, insides, outsides. Coach Tom: 10 to 15 seconds each, up to a minute"
+     ],
+     "next": "Coach Tom's aim: squats become an endurance exercise, dozens of reps in a set.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/7d5eec20?md=f6f0dcebe17041c3934ceaecc264a833"
+    },
+    {
+     "id": "w2",
+     "name": "Workout 2",
+     "focus": "Lunges and single leg (parts 3 and 5)",
+     "about": "Lunges until sets of 25 to 30 get easy, then Bulgarian split squats. Pistols need 25 reverse lunges each leg first.",
+     "lines": [
+      "2 sets of 10 front lunges, each leg, suggested starting point: adjust to your level",
+      "3 sets of 10 reverse lunges, each leg, suggested starting point: adjust to your level",
+      "2 sets of 8 side lunges, each side, suggested starting point: adjust to your level",
+      "3 sets of 3-5 box pistol squat, each leg. Coach Tom: a box height you can do 3 to 5 reps from; lower it once you get 6 to 8",
+      "3 sets of 8 one leg RDL, each leg, suggested starting point: adjust to your level",
+      "3 sets of 15 single leg calf raises, Coach Tom works these at 15 to 25 reps, suggested starting point: adjust to your level"
+     ],
+     "next": "Coach Tom: advanced practitioners do more than 10 pistol squats without the other leg touching the ground.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/7d5eec20?md=acfed7a21e2648dbaee6193bfdcc65b7"
+    },
+    {
+     "id": "w3",
+     "name": "Workout 3",
+     "focus": "Jump and land (part 4)",
+     "about": "Land softly on the balls of your feet and make as little noise as you can. Start low.",
+     "lines": [
+      "3 sets of 20 pogo jumps, suggested starting point: adjust to your level",
+      "3 sets of 5 drop landing, from a low step; Coach Tom practises from 1 to 4 feet, suggested starting point: adjust to your level",
+      "3 sets of 5 precision landing, suggested starting point: adjust to your level",
+      "2 sets of 20 bodyweight squats, suggested starting point: adjust to your level",
+      "3 sets of 15 single leg calf raises, suggested starting point: adjust to your level"
+     ],
+     "next": "Landing is high impact and technical: take it slowly and use common sense (Coach Tom).",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/7d5eec20?md=f66367edca09461b9310c5db58bc0e8e"
+    }
+   ],
+   "suggested": true
+  },
+  {
+   "id": "stretch",
+   "name": "Full body stretching",
+   "short": "Full body stretching",
+   "about": "Coach Tom's guided mobility routine, in five parts. Relax into each stretch and breathe; don't rush. Coach Tom counts breaths: the timers here are suggested starting points.",
+   "course": "Full body stretching guided routine",
+   "course_url": "https://www.skool.com/bodyimprovementclub/classroom/9e7c2100",
+   "workouts": [
+    {
+     "id": "p1",
+     "name": "Part 1",
+     "focus": "Legs",
+     "lines": [
+      "1 set of 45 seconds standing forward fold, Coach Tom: 30 to 60 seconds, rest 15 sec",
+      "1 set of 45 seconds crossed leg forward fold, each side, Coach Tom: 30 to 60 seconds, rest 15 sec",
+      "1 set of 30 seconds wide leg forward fold, and pendulum swing, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 30 seconds middle splits, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 60 seconds seated straddle, centre, then each leg, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 30 seconds lying spinal twist, each side, 5 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 30 seconds downward dog calf stretch, 5 steps each way, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 30 seconds standing quad stretch, each side, 3 + 3 deep breaths, suggested starting point: adjust to your level, rest 15 sec"
+     ],
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/9e7c2100?md=4bc2700ef84b42669e4b0e2c66824d07"
+    },
+    {
+     "id": "p2",
+     "name": "Part 2",
+     "focus": "Hips",
+     "lines": [
+      "1 set of 45 seconds low lunge, each side, hip flexor, then quad, 5 + 5 breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 20 seconds reverse lunge hamstring stretch, each side, 3 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 30 seconds kneeling ankle stretch, 5 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 60 seconds reclined hero, 5 + 5 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 20 seconds seated figure four, each side, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 20 seconds hip internal rotation stretch, each side, 3 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 20 seconds leg cradle, each side, 3 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 60 seconds front splits, each side, 5 + 5 + 5 breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 60 seconds middle splits, 10 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 20 seconds butterfly stretch, 3 deep breaths, suggested starting point: adjust to your level, rest 15 sec"
+     ],
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/9e7c2100?md=e14ff8f4109347aa97ba4e5f0ca9630f"
+    },
+    {
+     "id": "p3",
+     "name": "Part 3",
+     "focus": "Core and torso",
+     "lines": [
+      "1 set of 60 seconds wall walk down backbend, 10 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 10 knee hug and rock",
+      "1 set of 60 seconds bridge, 10 deep breaths, at your level, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 20 seconds standing side bend, each side, 3 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 30 seconds seated twist, each side, 5 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 60 seconds wall chest stretch, each side, two heights, 5 + 5 breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 30 seconds cross body arm wrap, each side, 5 deep breaths, suggested starting point: adjust to your level, rest 15 sec"
+     ],
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/9e7c2100?md=20d90c496f9648938aee25dc19476b51"
+    },
+    {
+     "id": "p4",
+     "name": "Part 4",
+     "focus": "Neck",
+     "lines": [
+      "1 set of 90 seconds ear to shoulder, each side, 3 head angles, 5 breaths each, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 90 seconds chin to chest, then each shoulder, 5 breaths each, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 60 seconds front neck stretch, look up, teeth together, suggested starting point: adjust to your level, rest 15 sec",
+      "2 sets of 5 neck circles, each direction"
+     ],
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/9e7c2100?md=c33f5ef925224914a6514ec067811d8b"
+    },
+    {
+     "id": "p5",
+     "name": "Part 5",
+     "focus": "Shoulders",
+     "lines": [
+      "1 set of 5 push one arm forward, each arm",
+      "1 set of 30 seconds hand on waist elbow pull, each side, 5 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 30 seconds stick external rotation, each side, 5 deep breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 30 seconds stick pass overs, pause where it's tightest, 5 breaths, suggested starting point: adjust to your level, rest 15 sec",
+      "1 set of 60 seconds seated reach back, 5 breaths, then 5 lying back, suggested starting point: adjust to your level, rest 15 sec"
+     ],
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/9e7c2100?md=53493645c1ba44829d0a192c7d4adeb5"
+    }
+   ],
+   "suggested": true
+  }
+ ]
+}
