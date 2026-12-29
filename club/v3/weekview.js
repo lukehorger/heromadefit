@@ -387,7 +387,7 @@
       sl.filter(function (x) { return !x.by && x.date === t0; }).forEach(function (x) {
         if (call && x.date < call) { cards.push({ kind: "planned", label: slotLabel(r, x), note: "planned · before your call", slot: x, pre: true }); return; }
         var st = slotState(x, now);
-        if (OWN && (st === "skip" || st === "wait")) { cards.push({ kind: "planned", label: slotLabel(r, x), note: "planned · " + OWN_WORDS, slot: x }); return; }  // v65 review 8: never "not done"; review 9: nor "not logged yet"
+        if ((OWN || x.before1) && (st === "skip" || st === "wait")) { cards.push({ kind: "planned", label: slotLabel(r, x), note: "planned · " + (OWN ? OWN_WORDS : BEFORE_WORDS), slot: x }); return; }  // v65 review 8: never "not done"; review 9: nor "not logged yet"; review 10: before 1:1 began
         cards.push({ kind: st, label: slotLabel(r, x), note: st === "skip" ? "not done" : "not logged yet", slot: x });
       });
       var d = { t: t0, today: t0 === dayStart(now), future: t0 > dayStart(now), cards: cards, pre: !!call && addDays(t0, 1) <= call };
@@ -441,10 +441,14 @@
       // This week, Since last call and Last 4 weeks agree; a range that ended before today keeps it on its send day.
       x.date = b > t0 ? Math.max(dayStart(a), t0) : Math.max(x.date, dayStart(a)); return true;
     });
-    mine.forEach(function (x) { x.t0 = t0; });
-    var due = mine.filter(pending).length;  // D23: today's, not done yet: neither planned-and-missed nor done
+    // v65 review 10 L2: a plan day before his tick or reopen (it.paid_since, that day included) and not done isn't counted
+    // or marked: their workouts went to their own log then.
+    var ps = Date.parse((it && it.paid_since) || ""), cut = isNaN(ps) ? null : dayStart(ps) + DAY;
+    mine.forEach(function (x) { x.t0 = t0; x.before1 = cut != null && !x.by && x.date < cut; });
+    var cnt = mine.filter(function (x) { return !x.before1; });
+    var due = cnt.filter(pending).length;  // D23: today's, not done yet: neither planned-and-missed nor done
     // R13-8: n, the workouts logged (a report with nothing done is listed in ses but not counted).
-    return { slots: mine, ses: inWin, n: inWin.filter(function (s) { return !s.noWork; }).length, done: mine.filter(function (x) { return x.by; }).length, planned: mine.length - due, today: due };
+    return { slots: mine, ses: inWin, n: inWin.filter(function (s) { return !s.noWork; }).length, done: cnt.filter(function (x) { return x.by; }).length, planned: cnt.length - due, today: due };
   }
 
   // --- Sets --------------------------------------------------------------------------------------------------------------
@@ -528,7 +532,7 @@
   // o: {it, name, back, setBack(n), close(), video(m) → the dashboard's form-video hooks for one report, or null}
   // v65 paid split (review 8): o.ownLog, a client Tom ended (or a free member) whose workouts go to their own log, so this
   // page can't see them: plan days aren't marked as missed or counted, and the notes say why. Set for one view only.
-  var OWN = false, OWN_WORDS = "their workouts stay in their own log";
+  var OWN = false, OWN_WORDS = "their workouts stay in their own log", BEFORE_WORDS = "before 1:1 began";  // BEFORE: review 10 L2
   var OWN_NOTE = "1:1 isn't on for them, so the workouts they log stay in their own log and don't show here. Plan days aren't counted or marked as missed. What you see came before, or was sent to you.";
   function view(h, o) {
     OWN = !!(o && o.ownLog);
@@ -601,7 +605,7 @@
       var changed = plans(it).filter(function (p) { return p.from >= sp.a && p.from < sp.b; });
       var planList = h("ul", { class: "wv-plan" }, sl.map(function (x) {
           var st = slotState(x, now), mv = movedNote(x);
-          var said = x.by ? "✓ Done " + dShort(x.by.at) : OWN && (st === "skip" || st === "wait") ? "Planned · " + OWN_WORDS : st === "skip" ? "Not done" : "Today · not logged yet";  // v65 review 8, 9
+          var said = x.by ? "✓ Done " + dShort(x.by.at) : (OWN || x.before1) && (st === "skip" || st === "wait") ? "Planned · " + (OWN ? OWN_WORDS : BEFORE_WORDS) : st === "skip" ? "Not done" : "Today · not logged yet";  // v65 review 8, 9, 10
           return h("li", {}, [h("span", {}, [h("b", { text: x.one ? planFocus(r, x) : x.day + (x.late ? "" : ", " + dayMonth(x.early ? x.planned : x.date)) }),
               h("span", { class: "note", text: " · " + (x.one ? "plan of " + dShort(x.plan.from) : x.sub || planFocus(r, x)) })]),
             h("span", {}, [h("span", { class: "wv-st wv-" + (x.by ? "done" : st), text: said }),
@@ -726,7 +730,7 @@
   // (a) One row per week: planned sessions done, sessions, sets, weight moved, PRs and firsts, pain notes.
   function weekTable(h, r, sp, sl, ses) {
     var rows = weeksOf(sp).map(function (wk) {
-      var ps = sl.filter(function (x) { return x.date >= wk.a && x.date < wk.b && !pending(x); }), mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
+      var ps = sl.filter(function (x) { return x.date >= wk.a && x.date < wk.b && !pending(x) && !x.before1; }), mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });  // v65 review 10: before1
       var sets = 0, lb = 0, pr = 0, pain = 0;
       mine.filter(function (s) { return s.kind === "report"; }).forEach(function (s) { parts(s.text, planOfSes(s)).forEach(function (x) {
         var st = setsOf(x.did).sets, kd = kindOf(r, x.name, x.did, s.slot); sets += st.length; st.forEach(function (q) { lb += lbs(q, kd); }); if (prOf(r, x, s.slot)) pr++; if (painOf(x)) pain++; }); });
@@ -747,7 +751,7 @@
       var cells = [];
       for (var i = 0; i < 7; i++) {
         var d = addDays(wk.mon, i), inside = d + DAY > sp.a && d < sp.b && d <= now;
-        var did = ses.some(function (s) { return dayStart(s.at) === d && !s.noWork; }), miss = !OWN && sl.some(function (x) { return !x.by && x.date === d && slotState(x, now) === "skip"; });  // v65 review 8: OWN, never missed
+        var did = ses.some(function (s) { return dayStart(s.at) === d && !s.noWork; }), miss = !OWN && sl.some(function (x) { return !x.by && !x.before1 && x.date === d && slotState(x, now) === "skip"; });  // v65 review 8: OWN, never missed; review 10: nor before 1:1 began
         cells.push(h("span", { class: "wv-cal-d" + (inside ? "" : " out"), title: dShort(d) + (did ? ": trained" : miss ? ": plan day not done" : "") }, [
           h("i", { class: did ? "dot" : miss ? "miss" : "" }), h("small", { text: String(new Date(d).getDate()) })]));
       }

@@ -160,6 +160,15 @@
   // review 7: drop Needs a look's "no workout logged in N days" for this client? Yes for someone not paid while the reports
   // gate is on (their workouts go to their own log, so his list can't see them). Pain and the rest stay.
   function quietOff(it) { return !!(C.flags && C.flags.gates.reports && it && it.paid === false); }
+  // review 10 L2: Needs a look's "no workout logged in N days" (x from plancards' signals), or null. None for quietOff; for
+  // someone paid since a tick or reopen, the quiet days count from the later of then and their last workout.
+  function quiet(x, it) {
+    if (quietOff(it)) return null;
+    var ps = Date.parse((it && it.paid_since) || ""), at = Date.parse(x && x.at);
+    if (isNaN(ps) || isNaN(at) || ps <= at) return x;
+    var days = Math.floor((Date.now() - ps) / 864e5);
+    return days >= 5 ? { kind: "quiet", at: new Date(ps).toISOString(), text: "no workout logged in " + days + " days" } : null;
+  }
   function split(items) {
     if (!C.flags || !C.flags.group || !(items || []).some(function (it) { return it.paid === false; })) return { paid: items || [], free: [] };
     return { paid: items.filter(function (it) { return it.paid !== false; }), free: items.filter(function (it) { return it.paid === false; }) };
@@ -184,14 +193,14 @@
   // review M1: after his Send, the script's paid state for this client, and "Ann's 1:1 reopened" when the plan reopened it.
   function afterSend(it, reply, name) {
     if (!reply || !reply.ok) return;
-    if (typeof reply.paid === "boolean") { it.paid = reply.paid; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || ""); }
+    if (typeof reply.paid === "boolean") { it.paid = reply.paid; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || ""); it.paid_since = String(reply.paid_since || ""); }
     else if (it.paid === false && it.paid_tick !== "end") { it.paid = true; it.paid_by = "plan"; }  // an older script: his plan makes them paid
     if (reply.reopened) C.note[it.token] = { text: name + "'s 1:1 reopened", until: Date.now() + 60000 };
   }
   // review 2 M2: after his Undo, the script's paid state; undoing the plan that reopened 1:1 ends it again.
   function afterUndo(it, reply, name) {
     if (!reply || !reply.ok || typeof reply.paid !== "boolean") return;
-    it.paid = reply.paid; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || "");
+    it.paid = reply.paid; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || ""); it.paid_since = String(reply.paid_since || "");
     if (reply.reclosed && Array.isArray(reply.scheduled)) it.scheduled = reply.scheduled;  // review 4 L1: ending again cancelled their waiting plans
     C.note[it.token] = reply.reclosed ? { text: name + "'s 1:1 is ended again", until: Date.now() + 60000 } : C.note[it.token];
   }
@@ -217,7 +226,7 @@
       C.busy[t] = true; delete C.err[t]; delete C.ask[t]; delete C.note[t]; ctx.render();
       ctx.save(on, end).then(function (reply) {
         delete C.busy[t];
-        if (reply && reply.ok) { it.paid = reply.paid === true; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || "");
+        if (reply && reply.ok) { it.paid = reply.paid === true; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || ""); it.paid_since = String(reply.paid_since || "");
           if (Array.isArray(reply.scheduled)) it.scheduled = reply.scheduled; }  // review 3: End cancelled their waiting scheduled plans
         else C.err[t] = (reply && reply.error) || "That didn't save. Try again.";
         ctx.render();
@@ -253,5 +262,5 @@
   }
 
   g.HMFPaid = { load: load, take: take, wipe: wipe, known: known, paid: paid, lock: lock, button: button, days: days, recent: recent, olderCount: olderCount,
-    card: card, planLock: planLock, coachTake: coachTake, split: split, freeFold: freeFold, tick: tick, coachNote: coachNote, planGate: planGate, quietOff: quietOff, afterSend: afterSend, afterUndo: afterUndo, sendNote: sendNote, ENDED: ENDED, RULE: RULE };
+    card: card, planLock: planLock, coachTake: coachTake, split: split, freeFold: freeFold, tick: tick, coachNote: coachNote, planGate: planGate, quietOff: quietOff, quiet: quiet, afterSend: afterSend, afterUndo: afterUndo, sendNote: sendNote, ENDED: ENDED, RULE: RULE };
 })(window);

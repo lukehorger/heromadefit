@@ -1586,9 +1586,9 @@
           var vp = vids.length && opts.video && opts.video.pending(vids) ? opts.video.progress(vids) : null;
           return { st: "sending", text: vp && vp.n ? "SENDING · " + vp.pct + "%" : "SENDING…", vids: !!(vp && vp.n) };  // the videos' one number
         }
-        if (q) return { st: "done", at: q };
+        if (q) return { st: "done", at: q, own: fbOwn(fb) };
       }
-      if (reports && fb.sent_at) return { st: "done", at: fb.sent_at };
+      if (reports && fb.sent_at) return { st: "done", at: fb.sent_at, own: fbOwn(fb) };  // own: v65 review 10, where it went
       // Notes, headings and a block's header aren't exercises (F3, F14; typeof: the tests load this on its own).
       var gl0 = typeof layout === "function" ? layout(lines) : groups(lines), idx = [], gl = gl0.lines, kd = gl0.kind || [];
       gl.forEach(function (l, j) { if (!kd[j] && !(restLine(l))) idx.push(j); });
@@ -1607,10 +1607,17 @@
       return x.st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : x.st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" })
         : x.st === "unsent" ? h("span", { class: "tp-state going", text: "SEND REPORT" }) : x.st === "sending" ? h("span", { class: "tp-state going", text: x.text || "SENDING…" }) : null;
     }
+    // v65 review 10 L1: where this report went, as recorded when it was saved (fb.own; else its id: 'l' their own log, 'm' a
+    // message to Tom), so switching between free and 1:1 later never rewrites what happened. Neither known: this page's state.
+    function fbOwn(fb) {
+      if (fb && (fb.own === true || fb.own === false)) return fb.own;
+      var id = String((fb && fb.mid) || "");
+      return /^l/.test(id) ? true : /^m/.test(id) ? false : !!opts.free;
+    }
     function sentText(el, x) {  // one quiet line inside the open day, so it's clear Tom got it
       var d = x.at ? new Date(x.at) : null;
       if (x.st === "done" && d && !isNaN(d) && opts.send) {
-        el.hidden = false; el.textContent = (opts.free ? "Saved to your log · " : "Report sent to " + CO.title + " · ")  /* v65 review M2: opts.free */ + "" + d.toLocaleDateString([], { weekday: "short" }) + " " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        el.hidden = false; el.textContent = ((x.own === undefined ? opts.free : x.own) ? "Saved to your log · " : "Report sent to " + CO.title + " · ")  /* v65 review M2, review 10: where it went */ + "" + d.toLocaleDateString([], { weekday: "short" }) + " " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       } else if (x.st === "sending") {
         // R5-9 (27 Dec 2026): the form-video wording only while its videos are still going up; queued offline without any,
         // it says what the report's own box says.
@@ -3092,11 +3099,11 @@
           msg.textContent = vp && navigator.onLine !== false ? (vp.shrinking ? "Preparing" : "Sending") + " your form video" + (vq.length > 1 ? "s" : "") + " · " + vp.pct + "%. " + (vAway
             ? "It keeps sending if you leave the app or lock the screen, and the report goes by itself once " + (vq.length > 1 ? "they're" : "it's") + " up and the app is open."
             : "Switching apps pauses it; it picks up when you come back, and the report goes by itself once " + (vq.length > 1 ? "they're" : "it's") + " up.")
-            : opts.free ? "Waiting to save — it goes to your workout log when you're back online. It's on the Progress tab."  // v65 review 4 L5
+            : fbOwn(fb) ? "Waiting to save — it goes to your workout log when you're back online. It's on the Progress tab."  // v65 review 4 L5, review 10
             : "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
         if (tk) { msg.textContent = "Saved · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports on the Progress tab. Track workouts aren't sent to " + CO.title + "."; return; }
-        if (opts.free) { msg.textContent = "Saved to your log · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout log on the Progress tab; change anything and save again."; return; }  // v65 review M2
+        if (fbOwn(fb)) { msg.textContent = "Saved to your log · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout log on the Progress tab; change anything and save again."; return; }  // v65 review M2
         msg.textContent = "Sent to " + CO.title + " · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports below; change anything and send an update."; };
       // R11-16 (28 Dec 2026): nothing to report yet (no exercise ticked, no set, note or pain typed): the button says "Tick what
       // you did first" and sends nothing; it was one tap from a report of all "not done" that Tom's week counted as a workout.
@@ -3115,6 +3122,8 @@
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
           if (reply.queued) { fb.queued = reply.cid; fb.mcid = reply.cid; delete fb.mid; }
           else { fb.sent_at = new Date().toISOString(); delete fb.queued; delete fb.mcid; if (reply.message && reply.message.id) fb.mid = String(reply.message.id); else delete fb.mid; }
+          // v65 review 10 L1: where it went (the script's answer; queued, where it's meant to go), kept with the report.
+          fb.own = reply.queued ? !!opts.free : !!(reply.logged || (reply.message && /^l/.test(String(reply.message.id || ""))));
           saveFb(key, fb);
           if (opts.sent) opts.sent(reply);
           btn.disabled = false; btn.textContent = againTxt; sentLine(); if (shareEl) shareEl._upd();
