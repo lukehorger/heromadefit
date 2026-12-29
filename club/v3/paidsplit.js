@@ -139,7 +139,7 @@
     var kids = [dim(h, [h("div", { class: "pd-cap", text: "MONDAY · UPPER" }), h("div", { class: "pd-row" }, [h("span", { text: "1. Bench press" }), h("span", { text: "3 × 8 · rest 2:00" })]),
         h("div", { class: "pd-row" }, [h("span", { text: "2. Pull-ups" }), h("span", { text: "3 × 6" })]), h("div", { class: "pd-row" }, [h("span", { text: "Nutrition" }), h("span", { text: "your plan" })])]),
       say(h, c + " writes a weekly plan, with nutrition, for " + CO.his + " 1:1 clients."),
-      h("p", { class: "note", style: "margin:0", text: "Log any workout below; it's kept in your own log." })];
+      h("p", { class: "note", style: "margin:0", text: ctx.own ? "Log any workout below; it's kept in your own log." : "Log any workout below and " + c + " sees it." })];  // review 4 L4: ctx.own, the reports gate
     if (ctx.button) kids.push(ctx.button);
     return h("div", { "data-paid-lock": "plan" }, kids);
   }
@@ -183,6 +183,7 @@
   function afterUndo(it, reply, name) {
     if (!reply || !reply.ok || typeof reply.paid !== "boolean") return;
     it.paid = reply.paid; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || "");
+    if (reply.reclosed && Array.isArray(reply.scheduled)) it.scheduled = reply.scheduled;  // review 4 L1: ending again cancelled their waiting plans
     C.note[it.token] = reply.reclosed ? { text: name + "'s 1:1 is ended again", until: Date.now() + 60000 } : C.note[it.token];
   }
   // review 2 L1: over the Send buttons of an ended client. A new plan reopens 1:1; a Fix doesn't.
@@ -190,7 +191,7 @@
     if (it.paid_tick !== "end") return null;
     return h("p", { class: "note", "data-paid-reopen": "1", style: "margin:0;color:var(--gold)", text: "This reopens " + name + "'s 1:1: a new plan opens it again. A Fix doesn't." });
   }
-  var ENDED = "1:1 ended · tick or send a plan to reopen";
+  var ENDED = "1:1 ended · tick or send a plan to reopen", ENDED_RO = "1:1 ended · send a plan to reopen";  // review 4 L3: with the tick off
   // review 2 L2: "Their Thu 5 PM call stays booked." for an upcoming call.
   function callLine(it) {
     var b = it.booking, d = b && b.start ? new Date(b.start) : null;
@@ -198,7 +199,7 @@
     return " Their " + d.toLocaleDateString("en-US", { weekday: "short" }) + " " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(":00", "") + " call stays booked.";
   }
   function tick(h, it, ctx) {
-    if (C.flags && !C.flags.tick && it.paid_tick === "end") return h("div", { class: "pd-tick", "data-paid-tick": "ro" }, [h("small", { text: ENDED })]);  // review 2 L5: read-only
+    if (C.flags && !C.flags.tick && it.paid_tick === "end") return h("div", { class: "pd-tick", "data-paid-tick": "ro" }, [h("small", { text: ENDED_RO })]);  // review 2 L5: read-only; review 4 L3: no tick to offer
     if (!C.flags || !C.flags.tick || typeof it.paid !== "boolean") return null;
     var t = it.token, by = it.paid_by || "", luke = by === "owner" || by === "link";
     var box = h("input", { type: "checkbox", disabled: luke || !!C.busy[t], "aria-label": "1:1 client: " + ctx.name });

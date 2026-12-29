@@ -329,11 +329,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229cdjump1p20261229lr17fp20261229auto1p20261229auto2p20261229auto3p20261229auto4p20261229auto5p20261229lrw1p20261229lrw3p20261229lrw4p20261229lrw5p20261229lrw5p20261229lr17fpaidp20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3"></script>
+<script src="plancards.js?v=20261229cdjump1p20261229lr17fp20261229auto1p20261229auto2p20261229auto3p20261229auto4p20261229auto5p20261229lrw1p20261229lrw3p20261229lrw4p20261229lrw5p20261229lrw5p20261229lr17fpaidp20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4"></script>
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
 <script src="private.js?v=20261229lrw5"></script>
 <script src="fitcall.js?v=20261228paid"></script>
-<script src="paidsplit.js?v=20261229paid4"></script><!-- v65 paid split: locked previews for free members -->
+<script src="paidsplit.js?v=20261229paid5"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261228xifree3"></script>
@@ -1438,7 +1438,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     // XI-FREE (review 9 L3): while the account is being deleted, no plan cards (drawing them writes their logs again).
     var plans = s.deleting ? [] : (plan.unsent ? plan.unsent(s.earlier, r.training) : []).concat(training("TRAINING PLAN", r.training), older("training"), part("NUTRITION PLAN", r.plan), older("nutrition"));
     var planWin = h("div", { class: "win" }, [h("h2", { text: CO.poss(CO.title).toUpperCase() + " PLAN" })].concat(plans.length ? plans :
-      !s.deleting && paidLock("plan") ? [HMFPaid.planLock(h, { CO: CO, button: lockButton(r, "locked-plan") })] :  // v65 paid split: plans are 1:1
+      !s.deleting && paidLock("plan") ? [HMFPaid.planLock(h, { CO: CO, own: paidLock("reports"), button: lockButton(r, "locked-plan") })] :  // v65 paid split: plans are 1:1
       [h("p", { class: "promise", style: "margin:0", text: s.deleting ? "Your account is being deleted, so your plan isn't shown here any more." : CO.title + " is reading your answers. Your plan, with your nutrition, shows here once " + CO.he + " sends it." })],
       s.deleting ? [] : [plan.log && plan.log()].filter(Boolean)));  // judo, runs, anything outside the plan (22 Dec 2026)
     if (!(!preview && token && r.v3 === true)) {  // the prototype and older links: one long page, as before

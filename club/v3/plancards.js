@@ -3092,6 +3092,7 @@
           msg.textContent = vp && navigator.onLine !== false ? (vp.shrinking ? "Preparing" : "Sending") + " your form video" + (vq.length > 1 ? "s" : "") + " · " + vp.pct + "%. " + (vAway
             ? "It keeps sending if you leave the app or lock the screen, and the report goes by itself once " + (vq.length > 1 ? "they're" : "it's") + " up and the app is open."
             : "Switching apps pauses it; it picks up when you come back, and the report goes by itself once " + (vq.length > 1 ? "they're" : "it's") + " up.")
+            : opts.free ? "Waiting to save — it goes to your workout log when you're back online. It's on the Progress tab."  // v65 review 4 L5
             : "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
         if (tk) { msg.textContent = "Saved · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports on the Progress tab. Track workouts aren't sent to " + CO.title + "."; return; }
@@ -3107,7 +3108,7 @@
         var nu = unit(); Object.keys(fb.ex || {}).forEach(function (k) { (fb.ex[k].sets || []).forEach(function (r) { if (r && String(r.w || "").trim() && !r.u) r.u = nu; }); });
         var text = reportText(fb, names, done, day);
         if (text.length > MAX_REPORT) { msg.className = "fb-msg err"; msg.hidden = false; msg.textContent = "This report is a little long. Shorten a note or two and send again."; return; }
-        btn.disabled = true; btn.textContent = tk ? "Saving…" : "Sending…";
+        btn.disabled = true; btn.textContent = own ? "Saving…" : "Sending…";  // v65 review 4 L5: a free member's report is saved
         // R3-8: an update says which report it replaces (the page drops it for a first send or when none is found).
         var was = fb.sent_at || fb.queued ? replacesId(fb, day) : "";
         opts.send(text, opts.video && !opts.track ? allVids(fb) : [], was).then(function (reply) {
