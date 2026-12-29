@@ -416,8 +416,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261227f40"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="plancards.js?v=20261229lrw5p20261229lr17fpaid"></script>
-<script src="paidsplit.js?v=20261228paid"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
+<script src="plancards.js?v=20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2"></script>
+<script src="paidsplit.js?v=20261229paid2"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
 <script src="tomfeat.js?v=20261228lr3"></script>
 <script src="seenreply.js?v=20261228launch2"></script>
 <script src="checkin.js?v=20261227r5"></script>
@@ -634,7 +634,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
   // older than it serves; a bar then asks Tom to reload (unsent plan drafts are kept on this phone). Raise PAGE_V with a
   // change the script must be able to count on, and the script's COACH_MIN_PAGE with it.
   // R2-17: 2026122702 = the round-1 fixes (Undo keeps fixed_at, no draft wiping, no stuck writes); older tabs reload.
-  var PAGE_V = "2026122811";
+  var PAGE_V = "2026122912";
   var WRITE_MS = 60000;  // R1-4: how long a change counts as still out
   function call(fields) {
     var write = !READS[fields.action];
@@ -2458,8 +2458,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       if (reply && reply.ok) {
         var done = { plan: text, sent_at: (reply.sent && reply.sent.sent_at) || reply.sent_at || new Date().toISOString(), fixed_at: (reply.sent && reply.sent.fixed_at) || "" };
         if (training) it.training = done; else it.sent = done;
-        if (training) it.paid = true;  // 28 Dec 2026: his training plan makes them a paid client (as the script counts it)
-        if (training) { if (it.paid_tick === "end") it.paid = false; else if (!it.paid_by) it.paid_by = "plan"; }  // v65: not after his "End 1:1"
+        if (window.HMFPaid) HMFPaid.afterSend(it, reply, name(it));  // v65: the script's paid state (either plan counts, review M3; his plan reopens an ended 1:1, M1)
+        else if (training) it.paid = true;  // 28 Dec 2026: his training plan makes them a paid client (as the script counts it)
         dropDraft(it, kind, text);
         if (Array.isArray(reply.earlier)) it.earlier = reply.earlier;
         // F5: Undo for a minute; R9-12: after a retry (repeat), for what's left of the minute since it went (age_s).

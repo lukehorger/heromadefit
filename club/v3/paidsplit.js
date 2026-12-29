@@ -21,13 +21,14 @@
 //   HMFPaid.split(items)               {paid, free}: free members apart while the fold is on (else every one in paid)
 //   HMFPaid.freeFold(h, n, node, open) "Free members (n)", folded unless open (a search is on)
 //   HMFPaid.tick(h, it, ctx)           the "1:1 client" tick under a client card; ctx = {name, save(on, end) → Promise, render}
-//   HMFPaid.coachNote(h, it)           a line over a free member's messages on his client page
+//   HMFPaid.coachNote(h, it)           a line over a free member's messages on his client page (from the gates that are on)
+//   HMFPaid.afterSend(it, reply, name) after his Send: the script's paid state; "Ann's 1:1 reopened" under the tick for a minute
 // Client text says "Coach Tom" (CO.title). No arrow functions (old Safari, the app's web view).
 (function (g) {
   "use strict";
   var KEY = "hmf-paid:", DAY = 864e5, GATES = ["messages", "booking", "reports", "history", "plan"];
   var A = { access: null, link: "" };
-  var C = { flags: null, busy: {}, ask: {}, err: {} };
+  var C = { flags: null, busy: {}, ask: {}, err: {}, note: {} };
 
   function clean(a) {
     if (!a || typeof a !== "object") return null;
@@ -140,29 +141,46 @@
 
   // --- Coach dashboard ---
   function coachTake(reply) {
-    var f = reply && reply.paid_flags && typeof reply.paid_flags === "object" ? reply.paid_flags : null;
-    C.flags = f ? { tick: f.tick === true, group: f.group === true } : null;
+    var f = reply && reply.paid_flags && typeof reply.paid_flags === "object" ? reply.paid_flags : null, g = f && f.gates && typeof f.gates === "object" ? f.gates : null;
+    // gates (review L2): which gates are on, so his page says only what free members really can't do. An older script
+    // without them: the v65 defaults (messages and calls closed).
+    C.flags = f ? { tick: f.tick === true, group: f.group === true, gates: { messages: g ? g.messages === true : true, booking: g ? g.booking === true : true } } : null;
   }
   function split(items) {
     if (!C.flags || !C.flags.group || !(items || []).some(function (it) { return it.paid === false; })) return { paid: items || [], free: [] };
     return { paid: items.filter(function (it) { return it.paid !== false; }), free: items.filter(function (it) { return it.paid === false; }) };
   }
+  // "They can't message you or book calls" from the gates that are on (review L2); "" when neither is.
+  function cant() {
+    var m = C.flags && C.flags.gates.messages, b = C.flags && C.flags.gates.booking;
+    return m && b ? "message you or book calls" : m ? "message you" : b ? "book calls" : "";
+  }
   // Stays open across the dashboard's redraws (its list refreshes every minute) once he opens it, until he folds it again.
   function freeFold(h, n, node, open) {
+    var c = cant(), words = "On the free app: assessment, logging and your free workouts." + (c ? " They can't " + c + "." : "") +
+      (C.flags && C.flags.tick ? " Tick 1:1 client on anyone who signs up for coaching and they move up." : "");  // review L2: no tick, no "Tick"
     var auto = false, d = h("details", { class: "pd-fold", "data-free-fold": "1", ontoggle: function () { if (auto) { auto = false; return; } C.foldOpen = !!d.open; } }, [h("summary", { text: "FREE MEMBERS (" + n + ")" }),
-      h("p", { class: "note", style: "margin:10px 0", text: "On the free app: assessment, logging and your free workouts. They can't message you or book calls. Tick 1:1 client on anyone who signs up for coaching and they move up." }), node]);
+      h("p", { class: "note", style: "margin:10px 0", text: words }), node]);
     if (open || C.foldOpen) { auto = !C.foldOpen; d.open = true; }  // opened for a search: not his choice, so not kept
     return d;
   }
   var RULE = "1:1 client · on while ticked or while they have your plan";  // the rule as one line (tests, notes)
   var RULE_SHORT = "On while ticked or while they have your plan";
+  function hasPlan(it) { return !!(it.training || it.sent); }  // review M3: a training or a nutrition plan from him
+  // review M1: after his Send, the script's paid state for this client, and "Ann's 1:1 reopened" when the plan reopened it.
+  function afterSend(it, reply, name) {
+    if (!reply || !reply.ok) return;
+    if (typeof reply.paid === "boolean") { it.paid = reply.paid; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || ""); }
+    else if (it.paid === false && it.paid_tick !== "end") { it.paid = true; it.paid_by = "plan"; }  // an older script: his plan makes them paid
+    if (reply.reopened) C.note[it.token] = { text: name + "'s 1:1 reopened", until: Date.now() + 60000 };
+  }
   function tick(h, it, ctx) {
     if (!C.flags || !C.flags.tick || typeof it.paid !== "boolean") return null;
     var t = it.token, by = it.paid_by || "", luke = by === "owner" || by === "link";
     var box = h("input", { type: "checkbox", disabled: luke || !!C.busy[t], "aria-label": "1:1 client: " + ctx.name });
     box.checked = it.paid === true;
     function save(on, end) {
-      C.busy[t] = true; delete C.err[t]; delete C.ask[t]; ctx.render();
+      C.busy[t] = true; delete C.err[t]; delete C.ask[t]; delete C.note[t]; ctx.render();
       ctx.save(on, end).then(function (reply) {
         delete C.busy[t];
         if (reply && reply.ok) { it.paid = reply.paid === true; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || ""); }
@@ -170,26 +188,33 @@
         ctx.render();
       }, function () { delete C.busy[t]; C.err[t] = "Couldn't reach the server. Check your connection and try again."; ctx.render(); });
     }
+    // review L3: every untick that would take access away asks first. With his plan it's his "End 1:1" (on 0, end 1);
+    // ticked only, ending the tick ends it (on 0).
     box.onchange = function () {
       if (box.checked) { save(true, false); return; }
-      if (by === "plan" || (by === "tick" && it.training)) { box.checked = true; C.ask[t] = true; ctx.render(); return; }  // they have his plan: ask first
-      save(false, false);
+      box.checked = true; C.ask[t] = hasPlan(it) ? "plan" : "tick"; ctx.render();
     };
     var why = luke ? (by === "owner" ? "Luke's own account" : "set by Luke") : it.paid_tick === "end" ? "1:1 ended" : by === "plan" ? "they have your plan" : "";
-    var kids = [h("label", {}, [box, "1:1 client"]), h("small", { text: C.busy[t] ? "Saving…" : RULE_SHORT + (why ? " · " + why : "") })];
-    if (C.ask[t]) kids.push(h("div", { class: "pd-ask" }, [
-      h("p", { class: "note", style: "margin:0", text: ctx.name + " has your plan, so they stay a 1:1 client while it's there. End 1:1 for " + ctx.name + " anyway? Messages, calls and form checks close; your plan stays on their page." }),
-      h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, [
-        h("button", { type: "button", class: "btn", text: "End 1:1", onclick: function () { save(false, true); } }),
-        h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Keep as 1:1", onclick: function () { delete C.ask[t]; ctx.render(); } })])]));
+    var nt = C.note[t] && C.note[t].until > Date.now() ? C.note[t].text : "";
+    var kids = [h("label", {}, [box, "1:1 client"]), h("small", { text: C.busy[t] ? "Saving…" : nt || RULE_SHORT + (why ? " · " + why : "") })];
+    if (C.ask[t]) {
+      var c = cant(), closes = (c === "message you or book calls" ? "Messages, calls" : c === "message you" ? "Messages" : c === "book calls" ? "Calls" : "Check-ins") + " and form checks close";
+      kids.push(h("div", { class: "pd-ask" }, [
+        h("p", { class: "note", style: "margin:0", text: C.ask[t] === "plan" ? ctx.name + " has your plan, so they stay a 1:1 client while it's there. End 1:1 for " + ctx.name + " anyway? " + closes + "; your plan stays on their page."
+          : "End 1:1 for " + ctx.name + "? " + closes + " for them." }),
+        h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, [
+          h("button", { type: "button", class: "btn", text: "End 1:1", onclick: function () { save(false, C.ask[t] === "plan"); } }),
+          h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Keep as 1:1", onclick: function () { delete C.ask[t]; ctx.render(); } })])]));
+    }
     if (C.err[t]) kids.push(h("div", { class: "err", style: "flex-basis:100%", text: C.err[t] }));
     return h("div", { class: "pd-tick", "data-paid-tick": "1", onclick: function (e) { if (e && e.stopPropagation) e.stopPropagation(); } }, kids);
   }
   function coachNote(h, it) {
-    if (!C.flags || it.paid !== false) return null;
-    return h("p", { class: "note", style: "margin:0", text: "Free member: they can't message you or book a call in the app. Tick 1:1 client to open both." });
+    var c = cant();
+    if (!C.flags || it.paid !== false || !c) return null;
+    return h("p", { class: "note", style: "margin:0", text: "Free member: they can't " + c + " in the app." + (C.flags.tick ? " Tick 1:1 client to open " + (c === "message you or book calls" ? "both" : "it") + "." : "") });
   }
 
   g.HMFPaid = { load: load, take: take, wipe: wipe, known: known, paid: paid, lock: lock, button: button, days: days, recent: recent, olderCount: olderCount,
-    card: card, planLock: planLock, coachTake: coachTake, split: split, freeFold: freeFold, tick: tick, coachNote: coachNote, RULE: RULE };
+    card: card, planLock: planLock, coachTake: coachTake, split: split, freeFold: freeFold, tick: tick, coachNote: coachNote, afterSend: afterSend, RULE: RULE };
 })(window);

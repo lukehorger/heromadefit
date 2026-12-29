@@ -1610,7 +1610,7 @@
     function sentText(el, x) {  // one quiet line inside the open day, so it's clear Tom got it
       var d = x.at ? new Date(x.at) : null;
       if (x.st === "done" && d && !isNaN(d) && opts.send) {
-        el.hidden = false; el.textContent = "Report sent to " + CO.title + " · " + d.toLocaleDateString([], { weekday: "short" }) + " " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        el.hidden = false; el.textContent = (opts.free ? "Saved to your log · " : "Report sent to " + CO.title + " · ")  /* v65 review M2: opts.free */ + "" + d.toLocaleDateString([], { weekday: "short" }) + " " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       } else if (x.st === "sending") {
         // R5-9 (27 Dec 2026): the form-video wording only while its videos are still going up; queued offline without any,
         // it says what the report's own box says.
@@ -2566,7 +2566,7 @@
       var pain = field(fb, key, ["ex", i, "pain"], "Where, and what kind of pain?", 300, 1);
       pain.hidden = !ex.painOn && !ex.pain;
       // A plain safety line whenever the pain box is open (23 Dec 2026, from the app review). Neutral, not medical advice.
-      var safe = h("p", { class: "fb-safe", hidden: pain.hidden, text: (opts.track || opts.custom ? "Stop this exercise. " : "Stop this exercise and tell " + CO.title + " here (only " + CO.he + " sees it). ") + "If you have chest pain, feel dizzy or faint, or can't catch your breath, stop now and get medical help." });
+      var safe = h("p", { class: "fb-safe", hidden: pain.hidden, text: (opts.track || opts.custom || opts.free ? "Stop this exercise. " : "Stop this exercise and tell " + CO.title + " here (only " + CO.he + " sees it). ") + "If you have chest pain, feel dizzy or faint, or can't catch your breath, stop now and get medical help." });
       var pb = h("button", { type: "button", class: "fb-pain" + (pain.hidden ? "" : " on"), text: "⚠ Pain or discomfort", onclick: function () {
         pain.hidden = !pain.hidden; safe.hidden = pain.hidden; ex.painOn = !pain.hidden; if (pain.hidden) ex.pain = ""; pain.value = ex.pain || "";
         pb.classList.toggle("on", !pain.hidden); saveFb(key, fb); if (pain.onfill) pain.onfill(); if (!pain.hidden) pain.focus(); } });
@@ -3081,7 +3081,8 @@
       };
       // A workout track (Luke-only for now, private.js): the report is saved on this phone (and Luke's Mac), never sent to
       // Tom, so the button and the line under it say so.
-      var tk = !!opts.track, sendTxt = tk ? "Save workout" : "Send workout report to " + CO.title, againTxt = tk ? "Save the changes" : "Send an update to " + CO.title;
+      var tk = !!opts.track, own = tk || !!opts.free;  // v65 review M2: a free member's report is saved to their own log
+      var sendTxt = own ? "Save workout" : "Send workout report to " + CO.title, againTxt = own ? "Save the changes" : "Send an update to " + CO.title;
       var sentLine = function () {
         if (waiting()) { msg.className = "fb-msg wait"; msg.hidden = false;
           var vq = opts.video && !opts.track ? allVids(fb) : [];
@@ -3093,6 +3094,7 @@
             : "Waiting to send — sends when you're back online. It's in your workout reports on the Progress tab."; return; }
         if (!fb.sent_at) return; var d = new Date(fb.sent_at); msg.className = "fb-msg ok"; msg.hidden = false;
         if (tk) { msg.textContent = "Saved · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports on the Progress tab. Track workouts aren't sent to " + CO.title + "."; return; }
+        if (opts.free) { msg.textContent = "Saved to your log · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout log on the Progress tab; change anything and save again."; return; }  // v65 review M2
         msg.textContent = "Sent to " + CO.title + " · " + d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ". It's in your workout reports below; change anything and send an update."; };
       // R11-16 (28 Dec 2026): nothing to report yet (no exercise ticked, no set, note or pain typed): the button says "Tick what
       // you did first" and sends nothing; it was one tap from a report of all "not done" that Tom's week counted as a workout.
@@ -5257,9 +5259,9 @@
       var card = h("div", { class: "tp-unsent", style: "margin:12px 0;padding:12px;border:1px solid var(--gold-dim, rgba(255,202,87,.35));border-left:3px solid var(--gold)" }, [
         h("p", { style: "margin:0 0 4px;font:700 14px/1.35 var(--body);color:var(--gold)", text: "Finish your report for " + (d.name || "your last workout") }),
         h("p", { class: "note", style: "margin:0 0 10px", text: "A new plan came before this workout's report went. What you logged is still here" +
-          (isNaN(from) ? "" : ", from " + CO.poss(CO.title) + " plan of " + from.toLocaleDateString([], { day: "numeric", month: "long" })) + ". Send it so " + CO.title + " sees it." }),
+          (isNaN(from) ? "" : ", from " + CO.poss(CO.title) + " plan of " + from.toLocaleDateString([], { day: "numeric", month: "long" })) + (opts.free ? ". Save it to your log." : ". Send it so " + CO.title + " sees it.") }),  // v65 review M2
         btns = h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, [
-          h("button", { type: "button", class: "btn solid", text: "Open and send", onclick: function () { btns.style.display = "none"; body.hidden = false; body.replaceChildren.apply(body, exerciseList(d.lines, k, d.day, { sub: d.sub })); } }),
+          h("button", { type: "button", class: "btn solid", text: opts.free ? "Open and save" : "Open and send", onclick: function () { btns.style.display = "none"; body.hidden = false; body.replaceChildren.apply(body, exerciseList(d.lines, k, d.day, { sub: d.sub })); } }),
           h("button", { type: "button", class: "btn", text: "Not now", onclick: function () { try { localStorage.setItem(k + "nx", "1"); } catch (e) {} card.remove(); } })]),
         body]);
       return card;
