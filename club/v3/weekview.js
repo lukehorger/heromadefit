@@ -387,6 +387,7 @@
       sl.filter(function (x) { return !x.by && x.date === t0; }).forEach(function (x) {
         if (call && x.date < call) { cards.push({ kind: "planned", label: slotLabel(r, x), note: "planned · before your call", slot: x, pre: true }); return; }
         var st = slotState(x, now);
+        if (OWN && st === "skip") { cards.push({ kind: "planned", label: slotLabel(r, x), note: "planned · " + OWN_WORDS, slot: x }); return; }  // v65 review 8: never "not done"
         cards.push({ kind: st, label: slotLabel(r, x), note: st === "skip" ? "not done" : "not logged yet", slot: x });
       });
       var d = { t: t0, today: t0 === dayStart(now), future: t0 > dayStart(now), cards: cards, pre: !!call && addDays(t0, 1) <= call };
@@ -525,7 +526,15 @@
 
   // --- The view ------------------------------------------------------------------------------------------------------
   // o: {it, name, back, setBack(n), close(), video(m) → the dashboard's form-video hooks for one report, or null}
+  // v65 paid split (review 8): o.ownLog, a client Tom ended (or a free member) whose workouts go to their own log, so this
+  // page can't see them: plan days aren't marked as missed or counted, and the notes say why. Set for one view only.
+  var OWN = false, OWN_WORDS = "their workouts stay in their own log";
+  var OWN_NOTE = "1:1 isn't on for them, so the workouts they log stay in their own log and don't show here. Plan days aren't counted or marked as missed. What you see came before, or was sent to you.";
   function view(h, o) {
+    OWN = !!(o && o.ownLog);
+    try { return view0(h, o); } finally { OWN = false; }
+  }
+  function view0(h, o) {
     var it = o.it, nm = o.name, r = rd(h), now = Date.now(), sp = rangeOf(it, now), all = sessions(h, it), w = window_(h, it, sp.a, sp.b, all);
     var long = sp.b - sp.a > SHORT_DAYS * DAY, redraw = function () { o.setBack(0); };
     // Since last call (Luke, 27 Dec 2026: "it doesn't look like I skipped on Monday"): the strip shows whole weeks, from the
@@ -564,6 +573,7 @@
     var planned = w.planned, dueNow = w.today ? " · " + w.today + " due today" : "";
     var totals = h("div", { class: "wv-tot" }, [
       // D53: the card's words (rateLine); "Workouts logged" is the card's workout count (D28).
+      OWN ? tot("–", "Planned days: " + OWN_WORDS) :  // v65 review 8
       planned ? tot(w.done + " of " + planned, "Planned days done" + dueNow) : w.today ? tot(w.today, plural(w.today, "planned day").replace(/^\d+ /, "") + " due today") : null,
       tot(w.n, "Workouts logged"),  // R13-8: a report with nothing done isn't counted
       tot(nSets, "Sets"),
@@ -591,7 +601,7 @@
       var changed = plans(it).filter(function (p) { return p.from >= sp.a && p.from < sp.b; });
       var planList = h("ul", { class: "wv-plan" }, sl.map(function (x) {
           var st = slotState(x, now), mv = movedNote(x);
-          var said = x.by ? "✓ Done " + dShort(x.by.at) : st === "skip" ? "Not done" : "Today · not logged yet";
+          var said = x.by ? "✓ Done " + dShort(x.by.at) : st === "skip" ? (OWN ? "Planned · " + OWN_WORDS : "Not done") : "Today · not logged yet";  // v65 review 8
           return h("li", {}, [h("span", {}, [h("b", { text: x.one ? planFocus(r, x) : x.day + (x.late ? "" : ", " + dayMonth(x.early ? x.planned : x.date)) }),
               h("span", { class: "note", text: " · " + (x.one ? "plan of " + dShort(x.plan.from) : x.sub || planFocus(r, x)) })]),
             h("span", {}, [h("span", { class: "wv-st wv-" + (x.by ? "done" : st), text: said }),
@@ -610,7 +620,7 @@
 
     // Every session, oldest first (a long range: folded by week, the latest week open).
     var card = function (s) { return h("div", { style: "margin-top:10px" }, [s.kind === "log" ? logCard(h, s) : sessionCard(h, r, s, o)]); };
-    var detail = !ses.length ? [h("p", { class: "note", style: "margin:0", text: "No workouts logged in these days." })]
+    var detail = !ses.length ? [h("p", { class: "note", style: "margin:0", text: OWN ? "No workouts here: " + OWN_WORDS + "." : "No workouts logged in these days." })]  // v65 review 8
       : !long ? ses.map(card) : weeksOf(sp).map(function (wk, i, all) {
         var mine = ses.filter(function (s) { return s.at >= wk.a && s.at < wk.b; });
         var nw = mine.filter(function (s) { return !s.noWork; }).length, nr = mine.length - nw;  // R13-8
@@ -633,7 +643,7 @@
 
     return h("div", { class: "wv" }, [
       h("button", { type: "button", class: "back", text: o.backLabel || "← Back", onclick: o.close }),
-      top, totals, h("p", { class: "note", style: "margin:-8px 0 0", text: RATE_NOTE }), preNote,
+      top, totals, h("p", { class: "note", style: "margin:-8px 0 0", text: OWN ? OWN_NOTE : RATE_NOTE }), preNote,  // v65 review 8
       long ? null : h("div", { class: "wv-days", "aria-label": "Each day" }, days),
       long ? weekTable(h, r, sp, sl, ses) : null,
       long ? calendar(h, sp, sl, ses, now) : null,
@@ -725,7 +735,7 @@
     return h("div", { class: "win wv-sec" }, [h("h2", { text: "WEEK BY WEEK" }), h("div", { class: "wv-scroll" }, [h("table", { class: "wv-tab" }, [
       h("thead", {}, [h("tr", {}, ["Week of", "Planned days done", "Workouts", "Sets", "Weight moved", "PRs", "Pain"].map(function (t) { return h("th", { text: t }); }))]),
       h("tbody", {}, rows.map(function (x) {
-        return h("tr", {}, [h("td", { text: dShort(x.wk.mon) }), h("td", { class: x.planned && x.done === x.planned ? "wv-ok" : "", text: x.planned ? x.done + " of " + x.planned : "–" }),
+        return h("tr", {}, [h("td", { text: dShort(x.wk.mon) }), h("td", { class: !OWN && x.planned && x.done === x.planned ? "wv-ok" : "", text: !OWN && x.planned ? x.done + " of " + x.planned : "–" }),  // v65 review 8
           h("td", { text: String(x.n) }), h("td", { text: String(x.sets) }), h("td", { text: x.lb ? Math.round(x.lb).toLocaleString("en-US") + " lb" : "–" }),
           h("td", { text: String(x.pr) }), h("td", { class: x.pain ? "wv-bad" : "", text: String(x.pain) })]);
       }))])])]);
@@ -737,14 +747,15 @@
       var cells = [];
       for (var i = 0; i < 7; i++) {
         var d = addDays(wk.mon, i), inside = d + DAY > sp.a && d < sp.b && d <= now;
-        var did = ses.some(function (s) { return dayStart(s.at) === d && !s.noWork; }), miss = sl.some(function (x) { return !x.by && x.date === d && slotState(x, now) === "skip"; });
+        var did = ses.some(function (s) { return dayStart(s.at) === d && !s.noWork; }), miss = !OWN && sl.some(function (x) { return !x.by && x.date === d && slotState(x, now) === "skip"; });  // v65 review 8: OWN, never missed
         cells.push(h("span", { class: "wv-cal-d" + (inside ? "" : " out"), title: dShort(d) + (did ? ": trained" : miss ? ": plan day not done" : "") }, [
           h("i", { class: did ? "dot" : miss ? "miss" : "" }), h("small", { text: String(new Date(d).getDate()) })]));
       }
       return h("div", { class: "wv-cal-row" }, [h("span", { class: "wv-cal-w", text: dayMonth(wk.mon) })].concat(cells));
     });
     return h("div", { class: "win wv-sec" }, [h("h2", { text: "EACH DAY" }), h("div", { class: "wv-cal" }, [head].concat(rows)),
-      h("p", { class: "note", style: "margin:8px 0 0" }, [h("i", { class: "wv-key dot" }), " trained   ", h("i", { class: "wv-key miss" }), " plan day not done"])]);
+      h("p", { class: "note", style: "margin:8px 0 0" }, OWN ? [h("i", { class: "wv-key dot" }), " trained here · plan days aren't marked: " + OWN_WORDS]  // v65 review 8
+        : [h("i", { class: "wv-key dot" }), " trained   ", h("i", { class: "wv-key miss" }), " plan day not done"])]);
   }
   // (c) Progress per main exercise: the best set of its first workout in the range against its latest (names matched as
   // Progress matches them: HMFCanon). Warm-ups and cool-downs left out; an exercise done once shows its best set.

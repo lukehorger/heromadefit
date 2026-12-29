@@ -41,12 +41,15 @@
   }
   function load(link) {
     A.link = String(link || "");
+    A.access = null;  // review 8 L3: nothing carries over from another link
     if (!A.link) return;
     try { A.access = clean(JSON.parse(localStorage.getItem(KEY + A.link) || "null")); } catch (e) { A.access = null; }
   }
-  // A result reply. One without access (an older script) clears it, so nothing stays locked.
-  function take(reply) {
+  // A result reply. One without access (an older script) clears it, so nothing stays locked. link (review 8 L3): the page's
+  // link now; a different one than loaded switches first, so the answer is saved under that link and never another's.
+  function take(reply, link) {
     if (!reply || !reply.ok || !reply.result) return false;
+    if (link !== undefined && String(link || "") !== A.link) load(link);
     var was = JSON.stringify(A.access), a = clean(reply.access);
     A.access = a;
     if (A.link) try { if (a) localStorage.setItem(KEY + A.link, JSON.stringify(a)); else localStorage.removeItem(KEY + A.link); } catch (e) {}

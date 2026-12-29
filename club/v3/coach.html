@@ -417,13 +417,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="coach.js?v=20261227f40"></script>
 <script src="app.js?v=20261227f40"></script>
 <script src="plancards.js?v=20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5"></script>
-<script src="paidsplit.js?v=20261229paid7"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
+<script src="paidsplit.js?v=20261229paid8"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
 <script src="tomfeat.js?v=20261228lr3"></script>
 <script src="seenreply.js?v=20261228launch2"></script>
 <script src="checkin.js?v=20261227r5"></script>
 <script src="weightchart.js?v=20261227r6"></script>
 <script src="draftweek.js?v=20261228rel"></script>
-<script src="weekview.js?v=20261228rel"></script>
+<script src="weekview.js?v=20261229paid"></script>
 <script src="logas.js?v=20261228r12"></script>
 <script src="draftnotes.js?v=20261227low"></script>
 <script src="ideas.js?v=20261227f40"></script>
@@ -1692,9 +1692,11 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           // D28: the plan line below counts the workouts (as Their training does), so the highlight keeps only the lift.
           (function () { var hl = window.HMFPlan && HMFPlan(h).highlight ? HMFPlan(h).highlight(it.messages, { noCount: !!(window.HMFWeek && HMFWeek.counts && HMFWeek.counts()) }) : ""; return hl ? h("span", { class: "pg-hl", text: hl }) : null; })(),
           (function () { if (!it.training || !window.HMFPlan || !HMFPlan(h).weekStatus) return null; var w = HMFPlan(h).weekStatus(it.training.plan, it.messages);
+            if (window.HMFPaid && HMFPaid.quietOff(it)) return w.pain ? h("span", { class: "wk-pill", text: "Pain noted this week" }) : null;  // v65 review 8: no plan count (their workouts stay in their own log)
             if (window.HMFWeek && HMFWeek.oneRate && HMFWeek.oneRate(h, it)) return w.pain ? h("span", { class: "wk-pill", text: "Pain noted this week" }) : null;  // the plan-done line says the rest (weekview.js ON_ONE_RATE)
             return h("span", { class: "wk-pill", text: "This week " + w.done + (w.total ? " of " + w.total : "") + (w.pain ? " · pain noted" : "") }); })(),
-          window.HMFWeek ? HMFWeek.rate(h, it) : null,  // plan completion, 7 days and 4 weeks (27 Dec 2026, weekview.js ON_RATE)
+          window.HMFPaid && HMFPaid.quietOff(it) ? h("span", { class: "wk-rate", "data-own-log": "1", text: "Workouts stay in their own log" })  // v65 review 8: no "0 of 3 planned days" for an ended or free client
+            : window.HMFWeek ? HMFWeek.rate(h, it) : null,  // plan completion, 7 days and 4 weeks (27 Dec 2026, weekview.js ON_RATE)
           fvBadge(it)]),
         h("span", { class: "status" + st[1], text: st[0] }),
         flagTags(it.card)]);
@@ -2574,7 +2576,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
     return HMFWeek.view(h, { it: it, name: name(it), back: r.week.back, backLabel: r.week.from ? "← Back to " + name(it) : "← All clients",
       setBack: function (n) { r.week.back = n; renderReal(); },
       close: function () { if (r.depth > 0) { history.back(); return; } var from = r.week.from; r.week = null; r.open = from && find(from) ? from : null; renderReal(); window.scrollTo(0, onList() ? r.listY || 0 : 0); },
-      video: function (m) { return fvReport(it, m); } });
+      video: function (m) { return fvReport(it, m); }, ownLog: !!(window.HMFPaid && HMFPaid.quietOff(it)) });  // v65 review 8: plan days not marked as missed
   }
 
   (function () { var m = document.getElementById("motes"); for (var i = 0; i < 46; i++) { var d = document.createElement("i");
