@@ -7,7 +7,8 @@
 // - No signal: kept as not sent, and tried again when the phone is back online, the page comes back, or on the next load
 //   (only for today; yesterday's is dropped).
 // - Any answer from the script counts as done for the day, also an older script's refusal (it doesn't know the action and
-//   keeps nothing), so an old script never gets asked again and the reminder goes as before.
+//   keeps nothing), so an old script never gets asked again and the reminder goes as before. Not a busy reply ("… try again"):
+//   that's kept as not sent and tried again.
 // - Never part of a report, Tom's view or the client's own data beyond this one date. Delete my data clears it (index.html).
 (function () {
   "use strict";
@@ -25,6 +26,10 @@
     p.then(function (r) {
       busy = false;
       if (!r || typeof r !== "object") return;  // not an answer: try again later
+      // Launch verify L1: a busy script ("Busy. Please try again …", "Something went wrong. Please try again.") hasn't kept it:
+      // not done for the day. An older script's refusal ("The answers didn't come through. Please try again.", its form path
+      // for an action it doesn't know) still ends it, so an old script isn't asked again all day.
+      if (r.ok === false && /try again/i.test(String(r.error || "")) && !/didn.t come through/i.test(String(r.error || ""))) return;
       var y = get(); if (y && y.day === x.day) { y.sent = true; put(y); }
     }, function () { busy = false; });  // no signal: kept, tried again (online, back on screen, next load)
   }
