@@ -1614,7 +1614,8 @@
       } else if (x.st === "sending") {
         // R5-9 (27 Dec 2026): the form-video wording only while its videos are still going up; queued offline without any,
         // it says what the report's own box says.
-        el.hidden = false; el.textContent = x.vids ? "Sending your report to " + CO.title + "… it goes once its form videos are up."
+        el.hidden = false; el.textContent = opts.free ? "Your workout is waiting to be saved to your log — it goes when you're back online."  // v65 review 2 L3
+          : x.vids ? "Sending your report to " + CO.title + "… it goes once its form videos are up."
           : "Your report to " + CO.title + " is waiting to send — it goes when you're back online.";
       }
       else el.hidden = true;
@@ -1687,7 +1688,7 @@
     function prevWeekKey(sentAt) { return "hmf-tp:" + sentAt + ":w" + ymdOf(monday(1)) + ":"; }
     function carriedNote(dow) {
       var day = dow >= 0 ? DAYS[dow].replace(/^./, function (c) { return c.toUpperCase(); }) : "";
-      return h("p", { class: "tp-sent", text: (day ? "Last " + day + "'s" : "Last week's") + " workout isn't sent yet. Send your report to " + CO.title + " below; it's kept here for 2 days." });
+      return h("p", { class: "tp-sent", text: (day ? "Last " + day + "'s" : "Last week's") + (opts.free ? " workout isn't saved yet. Save it to your log below; it's kept here for 2 days." : " workout isn't sent yet. Send your report to " + CO.title + " below; it's kept here for 2 days.") });  // v65 review 2 L3
     }
     function planLines(text) {
       // List numbering ("1. ", "2) ") comes off, a decimal doesn't ("1.5 mile easy run", F41 27 Dec 2026).

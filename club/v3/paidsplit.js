@@ -23,6 +23,8 @@
 //   HMFPaid.tick(h, it, ctx)           the "1:1 client" tick under a client card; ctx = {name, save(on, end) → Promise, render}
 //   HMFPaid.coachNote(h, it)           a line over a free member's messages on his client page (from the gates that are on)
 //   HMFPaid.afterSend(it, reply, name) after his Send: the script's paid state; "Ann's 1:1 reopened" under the tick for a minute
+//   HMFPaid.afterUndo(it, reply, name) after his Undo: the same; "Ann's 1:1 is ended again" when it undid the reopening plan
+//   HMFPaid.sendNote(h, it, name)      over an ended client's Send buttons: "This reopens Ann's 1:1"
 // Client text says "Coach Tom" (CO.title). No arrow functions (old Safari, the app's web view).
 (function (g) {
   "use strict";
@@ -35,7 +37,7 @@
     var locks = {};
     GATES.forEach(function (k) { locks[k] = !!(a.locks && a.locks[k] === true); });
     var d = parseInt(a.history_days, 10);
-    return { paid: a.paid === true, locks: locks, history_days: d >= 7 && d <= 366 ? d : 28, fitcall_button: a.fitcall_button === true };
+    return { paid: a.paid === true, locks: locks, history_days: d >= 7 && d <= 366 ? d : 31, fitcall_button: a.fitcall_button === true };
   }
   function load(link) {
     A.link = String(link || "");
@@ -60,7 +62,10 @@
   function paid() { return !A.access || A.access.paid === true; }
   function lock(name) { return !!(A.access && A.access.paid !== true && A.access.locks[name] === true); }
   function button() { return !!(A.access && A.access.paid !== true && A.access.fitcall_button === true); }
-  function days() { return A.access ? A.access.history_days : 28; }
+  function days() { return A.access ? A.access.history_days : 31; }
+  // review 2 L6: 31 days by default (Code.gs FREE_HISTORY_DAYS), so the Progress tiles "this month" and "30 days" count
+  // every workout they name; said as "the last month".
+  function period() { var d = days(); return d >= 28 && d <= 31 ? "the last month" : "the last " + Math.round(d / 7) + " weeks"; }
   function cut() { return Date.now() - days() * DAY; }
   function recent(msgs) {
     if (!lock("history")) return msgs;
@@ -112,9 +117,9 @@
       var n = ctx.older || 0;
       kids = [title(h, "YOUR 12-WEEK STRENGTH TREND"),
         dim(h, [h("div", { class: "pd-cap", text: "SQUAT · 12 WEEKS" }), sampleChart(h), h("div", { class: "pd-row" }, [h("span", { text: "Best set" }), h("span", { text: "+15%" })])]),
-        say(h, "Your progress past " + Math.round(days() / 7) + " weeks: " + c + "'s 1:1 clients see this."),
+        say(h, "Your progress from before " + period() + ": " + c + "'s 1:1 clients see this."),
         h("p", { class: "note", style: "margin:0", text: n ? (n === 1 ? "1 older workout is kept safe and shows" : n + " older workouts are kept safe and show") + " here when you train 1:1." :
-          "Every workout you log is kept. Above you see your last " + Math.round(days() / 7) + " weeks." })];
+          "Every workout you log is kept. Above you see " + period() + "." })];
     } else {  // 'coach': messages and / or the weekly call (ctx.messages, ctx.call: which are locked; neither said: both)
       var m = ctx.messages !== false, k = ctx.call !== false;
       if (!m && !k) m = k = true;
@@ -174,7 +179,26 @@
     else if (it.paid === false && it.paid_tick !== "end") { it.paid = true; it.paid_by = "plan"; }  // an older script: his plan makes them paid
     if (reply.reopened) C.note[it.token] = { text: name + "'s 1:1 reopened", until: Date.now() + 60000 };
   }
+  // review 2 M2: after his Undo, the script's paid state; undoing the plan that reopened 1:1 ends it again.
+  function afterUndo(it, reply, name) {
+    if (!reply || !reply.ok || typeof reply.paid !== "boolean") return;
+    it.paid = reply.paid; it.paid_by = String(reply.paid_by || ""); it.paid_tick = String(reply.paid_tick || "");
+    C.note[it.token] = reply.reclosed ? { text: name + "'s 1:1 is ended again", until: Date.now() + 60000 } : C.note[it.token];
+  }
+  // review 2 L1: over the Send buttons of an ended client. A new plan reopens 1:1; a Fix doesn't.
+  function sendNote(h, it, name) {
+    if (it.paid_tick !== "end") return null;
+    return h("p", { class: "note", "data-paid-reopen": "1", style: "margin:0;color:var(--gold)", text: "This reopens " + name + "'s 1:1: a new plan opens it again. A Fix doesn't." });
+  }
+  var ENDED = "1:1 ended · send a plan to reopen";
+  // review 2 L2: "Their Thu 5 PM call stays booked." for an upcoming call.
+  function callLine(it) {
+    var b = it.booking, d = b && b.start ? new Date(b.start) : null;
+    if (!d || isNaN(d) || d < new Date()) return "";
+    return " Their " + d.toLocaleDateString("en-US", { weekday: "short" }) + " " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(":00", "") + " call stays booked.";
+  }
   function tick(h, it, ctx) {
+    if (C.flags && !C.flags.tick && it.paid_tick === "end") return h("div", { class: "pd-tick", "data-paid-tick": "ro" }, [h("small", { text: ENDED })]);  // review 2 L5: read-only
     if (!C.flags || !C.flags.tick || typeof it.paid !== "boolean") return null;
     var t = it.token, by = it.paid_by || "", luke = by === "owner" || by === "link";
     var box = h("input", { type: "checkbox", disabled: luke || !!C.busy[t], "aria-label": "1:1 client: " + ctx.name });
@@ -194,14 +218,15 @@
       if (box.checked) { save(true, false); return; }
       box.checked = true; C.ask[t] = hasPlan(it) ? "plan" : "tick"; ctx.render();
     };
-    var why = luke ? (by === "owner" ? "Luke's own account" : "set by Luke") : it.paid_tick === "end" ? "1:1 ended" : by === "plan" ? "they have your plan" : "";
+    var why = luke ? (by === "owner" ? "Luke's own account" : "set by Luke") : it.paid_tick === "end" ? "send a plan to reopen" : by === "plan" ? "they have your plan" : "";
     var nt = C.note[t] && C.note[t].until > Date.now() ? C.note[t].text : "";
-    var kids = [h("label", {}, [box, "1:1 client"]), h("small", { text: C.busy[t] ? "Saving…" : nt || RULE_SHORT + (why ? " · " + why : "") })];
+    var kids = [h("label", {}, [box, "1:1 client"]), h("small", { text: C.busy[t] ? "Saving…" : nt || (it.paid_tick === "end" ? ENDED : RULE_SHORT + (why ? " · " + why : "")) })];
     if (C.ask[t]) {
       var c = cant(), closes = (c === "message you or book calls" ? "Messages, calls" : c === "message you" ? "Messages" : c === "book calls" ? "Calls" : "Check-ins") + " and form checks close";
+      var ns = (it.scheduled || []).length, more = (ns ? " " + (ns === 1 ? "1 scheduled plan is" : ns + " scheduled plans are") + " held; send one to reopen." : "") + callLine(it);  // review 2 M1, L2
       kids.push(h("div", { class: "pd-ask" }, [
-        h("p", { class: "note", style: "margin:0", text: C.ask[t] === "plan" ? ctx.name + " has your plan, so they stay a 1:1 client while it's there. End 1:1 for " + ctx.name + " anyway? " + closes + "; your plan stays on their page."
-          : "End 1:1 for " + ctx.name + "? " + closes + " for them." }),
+        h("p", { class: "note", style: "margin:0", text: C.ask[t] === "plan" ? ctx.name + " has your plan, so they stay a 1:1 client while it's there. End 1:1 for " + ctx.name + " anyway? " + closes + "; your plan stays on their page." + more
+          : "End 1:1 for " + ctx.name + "? " + closes + " for them." + more }),
         h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, [
           h("button", { type: "button", class: "btn", text: "End 1:1", onclick: function () { save(false, C.ask[t] === "plan"); } }),
           h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--muted)", text: "Keep as 1:1", onclick: function () { delete C.ask[t]; ctx.render(); } })])]));
@@ -216,5 +241,5 @@
   }
 
   g.HMFPaid = { load: load, take: take, wipe: wipe, known: known, paid: paid, lock: lock, button: button, days: days, recent: recent, olderCount: olderCount,
-    card: card, planLock: planLock, coachTake: coachTake, split: split, freeFold: freeFold, tick: tick, coachNote: coachNote, afterSend: afterSend, RULE: RULE };
+    card: card, planLock: planLock, coachTake: coachTake, split: split, freeFold: freeFold, tick: tick, coachNote: coachNote, afterSend: afterSend, afterUndo: afterUndo, sendNote: sendNote, ENDED: ENDED, RULE: RULE };
 })(window);

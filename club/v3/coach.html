@@ -416,8 +416,8 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 </div>
 <script src="coach.js?v=20261227f40"></script>
 <script src="app.js?v=20261227f40"></script>
-<script src="plancards.js?v=20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2"></script>
-<script src="paidsplit.js?v=20261229paid2"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
+<script src="plancards.js?v=20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3"></script>
+<script src="paidsplit.js?v=20261229paid3"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
 <script src="tomfeat.js?v=20261228lr3"></script>
 <script src="seenreply.js?v=20261228launch2"></script>
 <script src="checkin.js?v=20261227r5"></script>
@@ -1895,7 +1895,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
             check, plan, swapNote(it, "nutrition"), live, draftNote(it, "nutrition"),
             h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
               it.sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.sent.sent_at) ? " " + day(it.sent.sent_at) : "") + ". A new plan goes on top and the earlier one stays in " + name(it) + "'s app. A fix replaces the current one." }) : null,
-              ackBox, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, schedAsk(it, "nutrition"), undoRow(it, "nutrition"), sendBtn, fixBtn, schedEl]),
+              ackBox, r.err["send" + t] ? h("div", { class: "err", text: r.err["send" + t] }) : null, schedAsk(it, "nutrition"), undoRow(it, "nutrition"), window.HMFPaid ? HMFPaid.sendNote(h, it, name(it)) : null, sendBtn, fixBtn, schedEl]),
             earlier(it, "nutrition")]),
           h("details", { class: "profile" }, [h("summary", { text: "PROFILE · app code · summary, stats, hero, answers" }),
             h("div", { style: "display:grid;gap:18px;margin-top:14px" }, [codeBox(it),
@@ -1988,7 +1988,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
       .concat(split ? [split] : editPart.concat([look])).concat([restAsk(it),
       h("div", { style: "display:grid;gap:10px;margin-top:12px" }, [
         sent ? h("p", { class: "promise", text: "Current plan sent" + (day(it.training.sent_at) ? " " + day(it.training.sent_at) : "") + ". For the next day or week, edit it and send it as a new plan: this one stays in " + name(it) + "'s app under Earlier plans. To correct a typo or a number, use Fix: it replaces the current one and sends them no new-plan notice, and what " + name(it) + " has logged stays with each exercise. Adding, removing or moving exercises needs a new plan." }) : null,
-        r.err["training" + t] ? h("div", { class: "err", text: r.err["training" + t] }) : null, fixAsk(it), schedAsk(it, "training"), undoRow(it, "training"), btn, fix, schedBox(it, "training")]),
+        r.err["training" + t] ? h("div", { class: "err", text: r.err["training" + t] }) : null, fixAsk(it), schedAsk(it, "training"), undoRow(it, "training"), window.HMFPaid ? HMFPaid.sendNote(h, it, name(it)) : null, btn, fix, schedBox(it, "training")]),  // v65 review 2 L1: "This reopens Ann's 1:1"
       earlier(it, "training")]));
   }
 
@@ -2033,6 +2033,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
         // R1-X1 (27 Dec 2026): the plan put back keeps its Fix time (the script sends it), so the next send's base matches.
         var back = reply.sent ? { plan: String(reply.sent.plan || ""), sent_at: String(reply.sent.sent_at || ""), fixed_at: String(reply.sent.fixed_at || "") } : null;
         if (training) it.training = back; else it.sent = back;
+        if (window.HMFPaid) HMFPaid.afterUndo(it, reply, name(it));  // v65 review 2 M2: undoing the plan that reopened 1:1 ends it again
         if (Array.isArray(reply.earlier)) it.earlier = reply.earlier;
         dropDraft(it, kind); edit(it, kind, String(reply.undone || (reply.repeat && was && String(was.sent_at) === String(u.sent_at) ? was.plan : "") || ""));  // what he sent is back in the box, unsent
         var sst = r.sched && r.sched[k];  // R1-X2 (27 Dec 2026): "still goes out … and replaces this one" was about the plan just undone
