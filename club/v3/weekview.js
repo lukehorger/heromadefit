@@ -443,8 +443,11 @@
     });
     // v65 review 10 L2: a plan day before his tick or reopen (it.paid_since, that day included) and not done isn't counted
     // or marked: their workouts went to their own log then.
+    // Review 11 L1: only days from plans sent before that, and (after an End) only from the End's day on: a tick from free
+    // has no End (paid_gap_from ''), so every earlier day of those plans counts as before.
     var ps = Date.parse((it && it.paid_since) || ""), cut = isNaN(ps) ? null : dayStart(ps) + DAY;
-    mine.forEach(function (x) { x.t0 = t0; x.before1 = cut != null && !x.by && x.date < cut; });
+    var gp = Date.parse((it && it.paid_gap_from) || ""), g0 = isNaN(gp) ? null : dayStart(gp);
+    mine.forEach(function (x) { x.t0 = t0; x.before1 = cut != null && !x.by && x.date < cut && !!x.plan && x.plan.from < ps && (g0 == null || x.date >= g0); });
     var cnt = mine.filter(function (x) { return !x.before1; });
     var due = cnt.filter(pending).length;  // D23: today's, not done yet: neither planned-and-missed nor done
     // R13-8: n, the workouts logged (a report with nothing done is listed in ses but not counted).

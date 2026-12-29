@@ -417,13 +417,13 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
 <script src="coach.js?v=20261227f40"></script>
 <script src="app.js?v=20261227f40"></script>
 <script src="plancards.js?v=20261229lrw5p20261229lr17fpaidp20261229lr17fpaid2p20261229lr17fpaid3p20261229lr17fpaid4p20261229lr17fpaid5p20261229lr17fpaid6"></script>
-<script src="paidsplit.js?v=20261229paid10"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
+<script src="paidsplit.js?v=20261229paid11"></script><!-- v65 paid split: the 1:1 tick and the free-members fold -->
 <script src="tomfeat.js?v=20261228lr3"></script>
 <script src="seenreply.js?v=20261228launch2"></script>
 <script src="checkin.js?v=20261227r5"></script>
 <script src="weightchart.js?v=20261227r6"></script>
 <script src="draftweek.js?v=20261228rel"></script>
-<script src="weekview.js?v=20261229paid3"></script>
+<script src="weekview.js?v=20261229paid4"></script>
 <script src="logas.js?v=20261228r12"></script>
 <script src="draftnotes.js?v=20261227low"></script>
 <script src="ideas.js?v=20261227f40"></script>
@@ -760,7 +760,7 @@ details.earlier .old { margin-top: 10px; white-space: pre-line; font: 400 14px/1
           released: Array.isArray(it.released) ? it.released : [],  // scheduled plans that went out lately (27 Dec 2026, D44)
           levels: it.levels && typeof it.levels === "object" ? it.levels : null,  // 27 Dec 2026, egg.js
           paid: typeof it.paid === "boolean" ? it.paid : undefined,  // 28 Dec 2026: a paid 1:1 client (undefined: an older script, tools show as before)
-          paid_by: String(it.paid_by || ""), paid_tick: String(it.paid_tick || ""), paid_since: String(it.paid_since || ""),  // v65: why they're paid, and his tick (paidsplit.js); paid_since: review 10
+          paid_by: String(it.paid_by || ""), paid_tick: String(it.paid_tick || ""), paid_since: String(it.paid_since || ""), paid_gap_from: String(it.paid_gap_from || ""),  // v65: why they're paid, and his tick (paidsplit.js); paid_since: review 10; gap: review 11
           owner: !!it.owner, checkins: Array.isArray(it.checkins) ? it.checkins : [],  // owner: Luke's own client account, while a feature is Luke-only (25 Dec 2026, tomfeat.js)
           weights: Array.isArray(it.weights) ? it.weights : null } : null;  // every weigh-in, for the weight chart (27 Dec 2026, weightchart.js; null: an older script)
       }).filter(Boolean).map(function (o) { return had[o.token] ? Object.assign(had[o.token], o) : o; })  // R1-18

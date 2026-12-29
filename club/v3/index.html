@@ -333,7 +333,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
 <script src="private.js?v=20261229lrw5"></script>
 <script src="fitcall.js?v=20261228paid"></script>
-<script src="paidsplit.js?v=20261229paid10"></script><!-- v65 paid split: locked previews for free members -->
+<script src="paidsplit.js?v=20261229paid11"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
 <script src="meettom.js?v=20261226a"></script>
 <script src="starter.js?v=20261228xifree3"></script>
@@ -1411,7 +1411,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       send: function (text, vids, replaces) { return sendOrQueue(text, "report", vids, replaces); },  // offline: kept and sent later (23 Dec 2026); form videos (25 Dec 2026); R3-8 replaces
       sentId: sentId,  // R3-8: the script's id for a report that waited in the outbox
       logKey: logKey(),  // XI-FREE (review 13): the training log per link
-      free: paidLock("reports"),  // v65 paid split: a free member's log stays in their own app ("Log it")
+      free: paidLock("reports") || !!(s.ex && window.HMFPaid && HMFPaid.lock("reports") && !preview && token),  // v65 paid split: a free member's log stays in their own app ("Log it"); review 11 L2: the tour's example follows it too
       video: formVideos(),  // form-check videos: only for Tom's 1:1 clients (the script's form_videos), else null
       redraw: function () { softRender(); },  // a video added after the page redrew mid-pick shows on the page on screen (25 Dec 2026)
       sent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
