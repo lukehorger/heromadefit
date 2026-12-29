@@ -30,6 +30,24 @@ window.HMFRemind = (function () {
     if (v == null || !/^\d{1,2}$/.test(v)) return null;
     var n = +v; return n >= 0 && n <= 23 ? n : null;
   }
+  // Round 2 (28 Dec 2026): has someone picked on this phone? Until then its sign-up says nothing about an hour, so it never
+  // overrides a choice made on the client's other phone (the Mac reads the newest sign-up that has one).
+  function picked() { return timeOn() && get(HOUR_KEY) != null; }
+  // What the picker shows: this phone's pick, else the client's saved choice from the script (result.remind_hour, take).
+  var SAVED_KEY = "hmf-remind-saved";
+  function shown() {
+    if (!timeOn()) return null;
+    if (get(HOUR_KEY) != null) return hour();
+    var v = get(SAVED_KEY);
+    if (v == null || !/^\d{1,2}$/.test(v)) return null;
+    var n = +v; return n >= 0 && n <= 23 ? n : null;
+  }
+  // The script's answer to "result": the client's saved choice (a number, or null for the morning), or none yet.
+  function take(reply) {
+    if (!reply || !reply.ok) return;
+    if ("remind_hour" in reply) set(SAVED_KEY, reply.remind_hour == null ? "" : String(reply.remind_hour));
+    else { try { localStorage.removeItem(SAVED_KEY); } catch (e) {} }
+  }
   function hourWord(n) { return n === 0 ? "12 a.m." : n < 12 ? n + " a.m." : n === 12 ? "12 p.m." : (n - 12) + " p.m."; }
   function zone() {
     try {
@@ -47,7 +65,7 @@ window.HMFRemind = (function () {
       s.remind = on() ? "on" : "off";
       // 28 Dec 2026 (flag remind_time): the picked hour, or null for "In the morning" said out loud, so this phone's newer
       // morning choice replaces an hour an older sign-up still has. With the flag off: nothing (the script keeps none).
-      if (timeOn()) s.remind_hour = hour(); else delete s.remind_hour;
+      if (picked()) s.remind_hour = hour(); else delete s.remind_hour;  // round 2: only once someone picked on this phone
       return JSON.stringify(s);
     } catch (e) { return json; }
   }
@@ -104,7 +122,7 @@ window.HMFRemind = (function () {
         msg.textContent = "Couldn't save just now. It will try again the next time you open the app.";
       });
     }
-    var timed = timeOn(), hr = hour(), pick = null;
+    var timed = timeOn(), hr = shown(), pick = null;
     var input = h("input", { type: "checkbox", checked: on(), "aria-describedby": "remind-what", onchange: function () {
       set(KEY, input.checked ? "on" : "off");
       if (pick) pick.disabled = !input.checked;
@@ -131,5 +149,5 @@ window.HMFRemind = (function () {
     kids.push(msg);
     return h("div", { class: "win" }, kids);
   }
-  return { tag: tag, on: on, zone: zone, current: current, box: box, hour: hour, hourWord: hourWord, sync: sync };
+  return { tag: tag, on: on, zone: zone, current: current, box: box, hour: hour, hourWord: hourWord, sync: sync, take: take, shown: shown };
 })();

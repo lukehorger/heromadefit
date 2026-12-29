@@ -3482,7 +3482,8 @@
     // 28 Dec 2026 (Tom on the call: "pain stays on Needs a look until handled"; flag pain_stays, opts.painStays from
     // coach.html): pain has no 7-day limit then. It goes only when Tom deals with it: ✓ Handled after the report, a new
     // plan after it, or his reply under that report (a coach message whose re is its id, or the id of the report it
-    // updates). Any other message of his never clears it. Above / below plan and notes still go after 7 days. Without
+    // updates), sent at or after the report's own time: for an update ("Send an update"), after the update, so pain added
+    // in an update isn't cleared by a reply to the first version. Any other message of his never clears it. Above / below plan and notes still go after 7 days. Without
     // opts: as before.
     function signals(msgs, planAt, handledAt, plans, opts) {  // R13-27: plans [{text, at}] (plansOf), for the flags by Tom's line
       var now = Date.now(), reps = (msgs || []).filter(function (m) { return m && m.from === "client" && /^(📋 WORKOUT REPORT|✅ TRAINING LOG)/.test(m.text || "") && !(typeof emptyReport === "function" && emptyReport(m.text)); });  // R12-21
@@ -3492,8 +3493,8 @@
       var wr = reps.filter(function (m) { return /^📋/.test(m.text); }), planReps = wr.filter(function (m) { return !m.custom; }), lastRep = planReps[planReps.length - 1];
       var dealt = function (at) { return (handledAt && handledAt >= at) || (planAt && planAt > at); };
       var open = function (m) { return now - Date.parse(m.at) < 7 * 86400000 && !dealt(m.at); };
-      var stays = !!(opts && opts.painStays), reIds = stays ? (msgs || []).filter(function (m) { return m && m.from === "coach" && m.re; }).map(function (m) { return String(m.re); }) : [];
-      var repliedUnder = function (m) { return (m.id && reIds.indexOf(String(m.id)) !== -1) || (m.replaces && reIds.indexOf(String(m.replaces)) !== -1); };
+      var stays = !!(opts && opts.painStays), reps0 = stays ? (msgs || []).filter(function (m) { return m && m.from === "coach" && m.re && m.at; }) : [];
+      var repliedUnder = function (m) { return reps0.some(function (x) { var re = String(x.re); return (re === String(m.id || "") || (m.replaces && re === String(m.replaces))) && x.at >= m.at; }); };
       var painOpen = function (m) { return stays ? !dealt(m.at) && !repliedUnder(m) : open(m); };
       var short = function (t, n) { t = String(t).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t; };
       // R13-17 (28 Dec 2026): only the first letter lowercased, so "Tuck L sits" reads "tuck L sits" (it read "tuck l sits").

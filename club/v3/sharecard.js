@@ -36,7 +36,7 @@
   // The card's footer words. 28 Dec 2026 (Tom said yes on the call): the rank is the app's and the assessment carries the
   // coach's name, word for word as Tom's post card ("Hero Made Fit rank · Coach Tom's assessment", in capitals there too);
   // a rank raised from logged workouts (the living rank) says so on a line of its own. rankLine is the page's switch
-  // (index.html RANK_LINE_ALL); without it, the old "Ranked by Coach Tom".
+  // (index.html rankLineOn: the script's flag rank_line); without it, the old "Ranked by Coach Tom".
   function footerLines(d) {
     if (!d || !d.rankLine) return { head: ("Ranked by " + CO.title).toUpperCase(), sub: "" };
     return { head: ("Hero Made Fit rank \u00b7 " + CO.title + "'s assessment").toUpperCase(), sub: d.raised ? "Updated from logged workouts" : "" };

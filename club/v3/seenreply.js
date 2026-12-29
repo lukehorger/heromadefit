@@ -35,10 +35,17 @@
     var day = days < 6 && days > -1 ? d.toLocaleDateString("en-US", { weekday: "short" }) : d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ",";
     return day + " " + t;
   }
-  function isReport(m) { return !!m && m.from === "client" && REPORT.test(m.text || ""); }
+  // 28 Dec 2026: a custom workout's report has its label line ("⚠️ CUSTOM WORKOUT · …") first and the report on the next
+  // line; its report line is read (as Code.gs reportKind_ does), so it gets the seen mark and replies too.
+  var CUSTOM = /^\u26A0\uFE0F?\s*CUSTOM WORKOUT/;
+  function headLine(m) {
+    var l = String((m && m.text) || "").split("\n");
+    return REPORT.test(l[0]) ? l[0] : l.length > 1 && CUSTOM.test(l[0]) && REPORT.test(l[1]) ? l[1] : "";
+  }
+  function isReport(m) { return !!m && m.from === "client" && !!headLine(m); }
   function repliesTo(m, msgs) { return (msgs || []).filter(function (x) { return x && x.from === "coach" && x.re === m.id; }); }
   // "Sat, Dec 26" from "📋 WORKOUT REPORT · Sat, Dec 26 …", or "" when the header has no date.
-  function reportDay(m) { return String((m && m.text) || "").split("\n")[0].replace(/^(📋\s*WORKOUT REPORT|✅\s*TRAINING LOG)\s*·?\s*/, "").split(" · ")[0].trim(); }
+  function reportDay(m) { return headLine(m).replace(/^(📋\s*WORKOUT REPORT|✅\s*TRAINING LOG)\s*·?\s*/, "").split(" · ")[0].trim(); }
 
   // --- The client's page ---
   // Under one of their reports: the seen mark and Tom's replies to it, or null.
