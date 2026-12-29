@@ -2625,8 +2625,8 @@
         if (fb.t0 && (!cur.t0 || fb.t0 < cur.t0)) cur.t0 = fb.t0;
         if (fb.t1 && (!cur.t1 || fb.t1 > cur.t1)) cur.t1 = fb.t1;
         saveFb(key, cur);
-        if (window.HMFLiving && HMFLiving.rowsChanged) try { HMFLiving.rowsChanged(name, rows, unit(), doneDay(fb), secs, more.raw || line); } catch (e) {}  // the living rank: a box fixed or a set unticked
         if (more.changed) more.changed();  // R5-11: the day's "N of M done"
+        if (window.HMFLiving && HMFLiving.rowsChanged) try { HMFLiving.rowsChanged(name, rows, unit(), doneDay(fb), secs, more.raw || line); } catch (e) {}  // the living rank: a box fixed or a set unticked
       }
       // R11-17 (28 Dec 2026): each set row keeps the unit its weight was typed in (r.u); it is shown in the unit in use, so the
       // LB ⇄ KG switch converts it and never relabels it (85 lb reached Tom as "85 kg"). Rows from before keep the unit in use.
