@@ -1055,8 +1055,9 @@
       var wt = String(x && x.w != null ? x.w : "").trim().replace(",", "."), rp = String(x && x.r != null ? x.r : "").trim(), u = x && x.u === "kg" ? "kg" : x && x.u === "lb" ? "lb" : u0;
       if (!/^\d+$/.test(rp)) return;
       // Review 18 (1): a weight that isn't a positive number (assisted -20, "band", "25kg", "bw") isn't reps in one set of
-      // the measure: the row is left out. An empty weight is bodyweight.
-      if (!wt) { bw.push(rp); return; }
+      // the measure: the row is left out. An empty weight is bodyweight, and so is a zero (review 19: clients type 0 for
+      // bodyweight, as the report reader reads "0 lb × 12").
+      if (!wt || /^0+(\.0+)?$/.test(wt)) { bw.push(rp); return; }
       if (!/^\d+(\.\d+)?$/.test(wt) || !(parseFloat(wt) > 0)) return;
       loaded.push(wt + " " + u + " \u00d7 " + rp);
     });
