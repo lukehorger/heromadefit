@@ -416,7 +416,7 @@
     Y.list.forEach(function (y) {
       if (!y || y.undone || !(y.v > 0) || (since && y.day < since)) return;
       if (settled && !(now - Date.parse(y.at) > SETTLE_MS)) return;
-      note(obs, y.k, y.day, y.v, y.at, "confirmed", y.set || "", "m");
+      note(obs, y.k, y.day, y.v, y.at, y.src === "auto" ? "counted" : "confirmed", y.set || "", "m");
     });
     return obs;
   }
@@ -644,7 +644,7 @@
     return "";
   }
   function measuredNow(p, nb) {
-    var when = nb.from && nb.from.at ? " (confirmed " + day(nb.from.at) + ")" : "";
+    var when = nb.from && nb.from.at ? " (" + (nb.from.src === "counted" ? "counted " : "confirmed ") + day(nb.from.at) + ")" : "";  // counted: an auto best
     if (p.m === "pushups") return nb.v + " in a row" + when;
     if (p.m === "pullups") return nb.v + " strict" + when;
     if (p.lift) return (nb.from.set ? nb.from.set + " \u2192 " : "") + "about " + Math.round(nb.from.disp || nb.v) + " lb max" + when;
@@ -991,7 +991,7 @@
       onkeydown: function (e) { if (e && (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27)) { if (e.preventDefault) e.preventDefault(); later(); } } }, [h("div", { class: "lr-card" }, [
       h("p", { class: "lr-kick", text: "NEW BEST?" }),
       q,
-      h("p", { class: "lr-small", id: id + "-d", text: "Count it toward your rank? Your assessment was your own numbers too; only a Yes counts, and you can undo it within a day." }),
+      h("p", { class: "lr-small", id: id + "-d", text: autoOn() ? "Count it toward your rank? Your assessment was your own numbers too; you can undo it within a day." : "Count it toward your rank? Your assessment was your own numbers too; only a Yes counts, and you can undo it within a day." }),
       h("div", { class: "lr-btns" }, [h("button", { type: "button", class: "btn lr-go", text: t.yes, onclick: function () { close(); answer(true); } }),
         h("button", { type: "button", class: "btn", text: "No", onclick: function () { close(); answer(false); } }),
         h("button", { type: "button", class: "btn lr-later", text: "Not now", onclick: function () { close(); later(); } })])])]);  // review 17: unsure, not a No
@@ -1257,9 +1257,8 @@
       y = x;
     });
     if (!y) return false;
-    var done = rows.filter(function (x) { return x && x.done; });
-    if (!done.length) return false;  // nothing ticked on the card at all: left alone (review 3, M2)
-    var typed = done.filter(function (x) { return !x.autoW && !x.autoR && x.wSrc !== "tom" && x.wSrc !== "last" && x.rSrc !== "tom" && x.rSrc !== "last"; });
+    // Review 4 (L1): every set unticked doesn't give it either (it comes off; ticking again puts it back).
+    var typed = rows.filter(function (x) { return x && x.done; }).filter(function (x) { return !x.autoW && !x.autoR && x.wSrc !== "tom" && x.wSrc !== "last" && x.rSrc !== "tom" && x.rSrc !== "last"; });
     var did = didOf(typed, unit === "kg" ? "kg" : "lb"), c = did ? bestOf(nm, did) : null, gives = !!(c && c.v >= y.v - 1e-9), stamp = new Date().toISOString();
     if (gives === !y.undone) return false;
     if (gives) { delete y.undone; delete y.edited; Y.asked.push({ k: y.k, day: y.day, v: y.v, a: "yes", mid: "set:" + y.day, at: stamp, src: "auto" }); }  // (b) back
@@ -1353,14 +1352,14 @@
       h("p", { class: "lr-now" }, [h("b", { text: rankWord(L.to) + (L.to === "National Level" ? "" : "-rank") + " \u00b7 power " + L.power }),
         raised ? " (assessment: " + rankWord(L.from) + ", power " + L.power0 + ")" : " (from your assessment)"]),
       h("p", { class: "note", style: "margin:0 0 8px", text: (nx ? "Next: " + rankWord(nx.rank) + " at power " + nx.power + ", " + (nx.power - L.power) + " to go. " : "Top of the scale. ") +
-        "Beat an assessment number below and confirm it when the app asks (or log it here). Once it's saved, it never goes down." }),
+        "Beat an assessment number below and confirm it when the app asks (or log it here)." + (autoOn() ? " Small new bests you type in your sets count by themselves (Undo within a day)." : "") + " Once it's saved, it never goes down." }),
       h("ul", { class: "lr-list" }, rows)];
     if (fixed.length) kids.push(h("p", { class: "note", style: "margin:8px 0 0", text: "Stays at your assessment until you retest: " + fixed.join(", ") + "." }));
     // Undo, for a Yes not yet claimed (within a day).
     var recent = yesOf(sigOf(r)).list.filter(function (y) { return y && !y.undone && Date.now() - Date.parse(y.at) <= SETTLE_MS; });
     if (recent.length) kids.push(h("ul", { class: "lr-list lr-undo" }, recent.slice(-5).reverse().map(function (y) {
       var t = /^longest_/.test(y.k) ? "Longest " + y.k.slice(8) + ": " + miles(y.v) + " mi" : y.k === "pushups" || y.k === "pullups" ? MEASURE_WORD[y.k].charAt(0).toUpperCase() + MEASURE_WORD[y.k].slice(1) + ": " + y.v + " in one set" : MEASURE_WORD[y.k] + ": " + y.set;
-      return h("li", null, [h("span", { text: t + " \u00b7 confirmed " + day(y.at) }), h("button", { type: "button", class: "btn lr-undo-b", text: "Undo", "aria-label": "Undo " + t, onclick: function () { undo(y.id); } })]);
+      return h("li", null, [h("span", { text: t + " \u00b7 " + (y.src === "auto" ? "counted " : "confirmed ") + day(y.at) }), h("button", { type: "button", class: "btn lr-undo-b", text: "Undo", "aria-label": "Undo " + t, onclick: function () { undo(y.id); } })]);
     })));
     if (recent.length) kids.push(h("p", { class: "note", style: "margin:4px 0 0", text: "Undo within a day; after that it's saved to your rank." }));
     kids.push(logForm(h, opts, sigOf(r)));
