@@ -155,8 +155,9 @@
     Object.keys(x).forEach(function (d) {
       if (!/^[0-6]$/.test(d) || !x[d] || typeof x[d] !== "object") return;
       ["warmup", "cooldown"].forEach(function (w) {
-        var s = x[d][w], ls = s && Array.isArray(s.lines) ? s.lines.filter(function (l) { return typeof l === "string" && l.trim(); }).slice(0, 30) : [];
+        var s = x[d][w], ls = s && Array.isArray(s.lines) ? s.lines.filter(function (l) { return typeof l === "string" && l.trim(); }) : [];
         if (!ls.length || ls.length !== s.lines.length) return;
+        ls = ls.slice(0, 30);  // review L6: a longer list is cut, not dropped
         (out[d] = out[d] || {})[w] = { name: String(s.name || "").slice(0, 60), lines: ls.map(function (l) { return l.slice(0, 300); }) };
         any = true;
       });

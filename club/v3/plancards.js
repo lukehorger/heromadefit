@@ -183,7 +183,7 @@
     // XI-WARM (29 Dec 2026, Luke): the day's exercise count on its row ("4 exercises"), folded or open.
     "details.tp-day summary .tp-nex { display: block; margin: 2px 0 0 18px; font: 500 12px/1.35 var(--mono); color: var(--muted); letter-spacing: .04em; }",
     // XI-WARM: Luke's own warm-up and cooldown sections (Luke's device only), folded to one row until tapped.
-    ".tp-sec { margin: 0 0 10px; border: 1px dashed var(--frame-dim); background: rgba(3,5,11,.25); }",
+    ".tp-sec { scroll-margin-top: env(safe-area-inset-top); margin: 0 0 10px; border: 1px dashed var(--frame-dim); background: rgba(3,5,11,.25); }",
     ".tp-sec.is-done { border-color: rgba(95,237,187,.45); }",
     ".tp-sec-h { display: block; width: 100%; min-height: 44px; box-sizing: border-box; padding: 10px 12px; background: none; border: 0; color: var(--ice); text-align: left; cursor: pointer; }",
     ".tp-sec-h b { display: block; font: 700 12px/1.4 var(--mono); letter-spacing: .1em; }",
@@ -192,6 +192,8 @@
     ".tp-sec-b { padding: 0 8px 8px; } .tp-sec-b[hidden] { display: none; }",
     ".tp-sec-x { display: block; width: 100%; min-height: 44px; margin-top: 8px; background: none; border: 1px solid var(--frame-dim); color: var(--muted); font: 600 13px var(--body); cursor: pointer; }",
     ".tp-sec-h:focus-visible, .tp-sec-x:focus-visible { outline: 2px solid var(--ice); outline-offset: -2px; }",
+    ".tp-cd { min-height: 44px; margin-top: 6px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--gold); background: rgba(255,202,87,.1); color: var(--gold); font: 800 14px var(--body); cursor: pointer; }",
+    ".tp-cd:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
     ".fb-box { margin: 10px 0; padding: 12px; border: 1px solid var(--frame-dim); background: rgba(3,5,11,.3); }",
     ".fb-h { font: 700 11px var(--mono); letter-spacing: .14em; color: var(--gold); margin: 0 0 8px; }",
     ".fb-h small { color: var(--muted); letter-spacing: .04em; font-weight: 500; }",
@@ -1443,12 +1445,21 @@
     // elsewhere: a line starting with the word (WARMUP), ending with it ("Scap pull ups warm up"), a name the flags skip
     // (noFlags), or a part split off a warm-up line (exerciseList's wu0). Luke's own sections never come in here.
     function exCount(raw) {
-      var gp = layout(raw || []), n = 0;
+      var gp = layout(raw || []), n = 0, under = false;
+      var lead = function (t) { return untag(String(t || "")).replace(/^\s*(?:[A-H]\d\s*[.:)\-]?|\d+[.)])\s+/, ""); };
       gp.lines.forEach(function (l, j) {
-        if (gp.kind[j] || restLine(l)) return;
-        var c = untag(lineParts(noLinks(l)).line).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "");
-        var src = gp.src && raw && gp.src[j] != null && raw[gp.src[j]] != null ? untag(String(raw[gp.src[j]])).replace(/^\s*[A-H]\d\s*[.:)\-]?\s+/, "") : "";
-        if (WARMUP.test(c) || WARMUP.test(src) || /\b(?:warm[\s-]?ups?|cool[\s-]?downs?)\s*\)?\s*[.!]?\s*$/i.test(c) || noFlags(exName(c))) return;
+        // Review L2: the lines under a "Warm up:" / "Cool down:" heading are that warm-up's, up to the next heading.
+        if (gp.kind[j] === "head" || gp.kind[j] === "title") { under = WARMUP.test(lead(noLinks(l))); return; }
+        if (gp.kind[j] || restLine(l) || under) return;
+        var c = lead(lineParts(noLinks(l)).line);
+        if (!/[a-z]/i.test(c)) return;  // L4: nothing but a link or numbers
+        var src = gp.src && raw && gp.src[j] != null && raw[gp.src[j]] != null ? lead(raw[gp.src[j]]) : "";
+        var nm = exName(c), pc = planOf(c), reps = !!((pc.sets || pc.plan) && !pc.kind);
+        // L3: "warm up" / "cool down" at the end, but not "Bench 3x8, then cool down"; stretching words only on a line with no
+        // reps ("Stretch push ups 3x10" counts, "Stretch hamstrings 30 seconds" doesn't).
+        var tail = /\b(?:warm[\s-]?ups?|cool[\s-]?downs?)\s*\)?\s*[.!]?\s*$/i.exec(c);
+        if (tail && /\bthen\s+(?:an?\s+|the\s+|your\s+)?$/i.test(c.slice(0, tail.index))) tail = null;
+        if (WARMUP.test(c) || WARMUP.test(src) || tail || WARMUP.test(nm) || (LOOSEN.test(nm) && !reps)) return;
         n++;
       });
       return n;
@@ -1472,7 +1483,7 @@
       if (!idx.length) return null;
       var label = which === "warmup" ? "WARM-UP" : "COOLDOWN", word = which === "warmup" ? "warm-up" : "cooldown";
       var open = secOpen()[sk] === 1, wasAll = null, bid = "tp-sec-" + (++secN);
-      var hb = h("b"), arrow = h("span", { "aria-hidden": "true" });
+      var hb = h("b");
       var head = h("button", { type: "button", class: "tp-sec-h", "aria-controls": bid, onclick: function () { set(!open, false); } },
         [hb, h("small", { text: (sec.name ? sec.name + " · " : "") + "your own, not in the report to " + CO.title })]);
       var x = h("button", { type: "button", class: "tp-sec-x", text: "▴ Hide " + word, onclick: function () { set(false, true); } });
@@ -2091,14 +2102,14 @@
           tw = lateW ? { v: dW.v, u: dW.u, text: dW.text + " · " + tw.text, n: 2, at: -1 } : dW; }
         // R9-40: an AMRAP block's rounds are logged once, on its first exercise; the others are a tick each.
         var amrapB = blk && ss.g.amrap ? (ss.pos === 1 ? 1 : 2) : 0;
-        var log = fb && !isRest && amrapB !== 2 && !(lo && lo.section && !prescribes(line)) ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
+        var log = fb && !isRest && amrapB !== 2 && !(lo && lo.section) ? exerciseLog(fb, key, i, line, midSS || noRest || iv ? -1 : restNow, names[i], function () { if (!done[i]) btn.click(); }, i === lastEx, ss ? ss.g.sets || 0 : undefined,
           { iv: iv, wt: gp.wt[i] || null, ivBtn: ivButton, day: day, changed: function () { tally(); }, rounds: amrapB === 1, raw: l, tagW: dW, tagPlan: isRest ? null : draftPlan(dSay), noPr: !!(lo && lo.section) }) : null;
         var opener = log ? h("button", { type: "button", class: "st-open", text: iv ? "Log it ▸" : "Log sets ▸", onclick: function () {
           fb.ex[i].open = true; saveFb(key, fb); log.hidden = false; opener.hidden = true; } }) : null;
         var li = h("li", { class: "tp-ex" + (done[i] ? " done" : "") + (ss ? " ss" + (midSS ? "" : " ss-last") : ""), "data-k": key ? key + i : null }), btn = h("button", { type: "button", class: "tick", "aria-pressed": done[i] ? "true" : "false",
           "aria-label": "Mark exercise " + (tag || String(plainNo + (ss ? 0 : 1))) + " done", text: "✓", onclick: function () {  // R13-11: the number on the card (i counts Tom's note lines)
             done[i] = !done[i]; li.classList.toggle("done", done[i]); btn.setAttribute("aria-pressed", done[i] ? "true" : "false");
-            if (done[i] && i === lastEx && !log) timer.stop();  // the last exercise ticked (no set rows): the workout is over
+            if (done[i] && i === lastEx && !log && !(lo && lo.section)) timer.stop();  // the last exercise ticked (no set rows): the workout is over
             if (key) { logPut(key, i, done[i] ? "1" : null); touchDay(key); }
             if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
             tally(); } });
@@ -2107,7 +2118,12 @@
         var restTag = iv ? h("span", { class: "tp-rest", text: "⏱ " + iv.what.replace(/^./, function (c) { return c.toUpperCase(); }) + " · the timer beeps each part" })
           : log && !midSS && !noRest ? restEditor(fb, key, i, restS, after)
           : restS && !isRest && !midSS && !noRest ? h("span", { class: "tp-rest", text: "⏱ Rest timer " + clock(restS) + after }) : null;
-        if (midSS) restTag = h("span", { class: "tp-rest", text: "→ straight into " + ss.g.id + (ss.pos + 1) });
+        // XI-WARM (Luke, 29 Dec 2026: "it can just say what it is … a high-level check"): a line in Luke's own warm-up or
+        // cooldown is its words, clip or YouTube link, and one tick: no set rows, rest chip, notes or last time. A timed line
+        // ("1 set of 30 seconds each side") keeps one countdown button ("maybe just include the timer"): both sides in turn
+        // when it says so; tap again to stop; when it ends, the line is ticked.
+        if (lo && lo.section) restTag = isRest ? null : secTimer(line, nm, function () { if (!done[i]) btn.click(); });
+        else if (midSS) restTag = h("span", { class: "tp-rest", text: "→ straight into " + ss.g.id + (ss.pos + 1) });
         else if (blk && noRest && !iv) restTag = h("span", { class: "tp-rest", text: ss.g.iv ? "→ next minute: the next one" : "→ straight into the next round" });
         if (!ss) plainNo++;
         // R11-25 (28 Dec 2026): when the line's only weight is its extra AMRAP set's ("2x20 with barbell 1xAMRAP with 95lba"), the
@@ -2128,6 +2144,18 @@
         if (log) { log.hidden = !done[i] && !(fb.ex[i].open != null ? fb.ex[i].open : openDefault); opener.hidden = !log.hidden; }
         return ss && ss.pos === 1 && !blk && !ss.g.headed ? [h("li", { class: "tp-ss-h", text: (ss.g.size === 3 ? "TRI-SET " : ss.g.size > 3 ? "GIANT SET " : "SUPERSET ") + ss.g.id + " · back to back, then rest" }), li] : [li];
       });
+      function secTimer(line, nm, then) {  // XI-WARM: a section line's countdown, or null when it isn't timed
+        var pl = planOf(line), n = parseInt(pl.plan, 10), on = false;
+        if (pl.kind !== "sec" || !(n > 0 && n <= 900)) return null;
+        var what = clock(n) + (pl.sides ? " each side" : "");
+        var b = h("button", { type: "button", class: "tp-cd", "aria-label": "Start the " + what + " countdown", text: "▶ " + what, onclick: function () {
+          if (on) { timer.stop(); idle(); return; }
+          on = true; b.textContent = "■ Stop"; b.setAttribute("aria-label", "Stop the countdown");
+          timer.work(n, nm, !!pl.sides, function () { idle(); then(); });
+        } });
+        function idle() { on = false; b.textContent = "▶ " + what; b.setAttribute("aria-label", "Start the " + what + " countdown"); }
+        return b;
+      }
       // A note, heading, rest line, a block's header, or a line that is only a link (its button goes under the card above).
       function noteItem(kd, l, i) {
         if (kd === "brest" || (kd === "title" && i === 0 && lo && lo.hideTitle)) return [];
@@ -3539,6 +3567,7 @@
       var top0 = card.getBoundingClientRect().top, until = Date.now() + 400;
       function fix() {
         if (!card.isConnected || Date.now() > until) return;
+        if (!card.getClientRects().length) return;  // XI-WARM review M1: folded away (a section that closed itself)
         var d = card.getBoundingClientRect().top - top0;
         if (Math.abs(d) > 2) window.scrollBy(0, d);
       }

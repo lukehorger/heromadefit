@@ -329,9 +329,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229xiwarm1"></script>
+<script src="plancards.js?v=20261229xiwarm3"></script>
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
-<script src="private.js?v=20261229xiwarm1"></script>
+<script src="private.js?v=20261229xiwarm3"></script>
 <script src="fitcall.js?v=20261227f40"></script>
 <script src="resume.js?v=20261228rel"></script>
 <script src="meettom.js?v=20261226a"></script>
@@ -2138,6 +2138,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       if (!/^hmf-tp(?:-moved)?:/.test(k || "")) return;
       if (all || mine.some(function (sa) { return k.indexOf("hmf-tp:" + sa + ":") === 0 || k === "hmf-tp-moved:" + sa; })) lsDel(k);  // sent_at has colons: match the whole prefix
     });
+    if (keys.indexOf("hmf-sec-open") >= 0) lsDel("hmf-sec-open");  // XI-WARM review L6: which of Luke's sections were open
     return mine;  // this link's own send times, for the deletion marker (private.js wipe → purgeWiped on every load)
   }
 
