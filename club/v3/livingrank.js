@@ -397,8 +397,16 @@
   function visitOf(r) { var v = slot(VISIT_KEY, sigOf(r)); return v && Date.now() - (v.at || 0) <= VISIT_MS ? { n: v.n || 0, at: v.at || 0, later: Array.isArray(v.later) ? v.later : [] } : { n: 0, at: 0, later: [] }; }
   // Review 17 (5): report questions only right after the page loads or a report is sent (HMFLiving.reportSent, index.html),
   // never in the middle of a workout; each answer keeps the window open for the next one.
-  var REPORT_WINDOW_MS = 2 * 60000, reportsUntil = Date.now() + REPORT_WINDOW_MS;
-  function reportSent() { reportsUntil = Date.now() + REPORT_WINDOW_MS; }
+  // Review 18 (3): the page-load window is skipped while a workout is going (HMFLiving.busy, index.html: resume.js's today,
+  // or a set ticked in the last 90 minutes), so a reload mid-workout asks nothing. "Not now" waits for the next report sent.
+  var REPORT_WINDOW_MS = 2 * 60000, reportsUntil = Date.now() + REPORT_WINDOW_MS, windowFrom = "load", LATER_KEY = "hmf-lr-later";
+  function reportSent() { reportsUntil = Date.now() + REPORT_WINDOW_MS; windowFrom = "sent"; store(LATER_KEY, null); }
+  function reportsOpen() {
+    if (Date.now() > reportsUntil) return false;
+    if (windowFrom === "load" && typeof g.HMFLiving.busy === "function") { try { if (g.HMFLiving.busy()) return false; } catch (e) {} }
+    return true;
+  }
+  function putOff(r) { var l = slot(LATER_KEY, sigOf(r)); return Array.isArray(l) ? l : []; }
   function saveVisit(r, v) { setSlot(VISIT_KEY, sigOf(r), { n: v.n, at: v.at, later: v.later.slice(-20) }); }
   function yesOf(sig) { var s = slot(YES_KEY, sig) || {}; return { list: Array.isArray(s.list) ? s.list : [], asked: Array.isArray(s.asked) ? s.asked : [] }; }
   function saveYes(sig, Y) { setSlot(YES_KEY, sig, { list: Y.list.slice(-300), asked: Y.asked.slice(-300) }); }
@@ -476,7 +484,7 @@
   // sent; index.html's HMFLiving.mine), not answered yet: per measure only the highest (the newest of equals).
   function reportCandidates(r, msgs) {
     var since = sinceOf(r), top = {}, mine = typeof g.HMFLiving.mine === "function" ? g.HMFLiving.mine : function () { return true; };
-    var S = standing(r), later = visitOf(r).later, replaced = replacedIn(msgs);
+    var S = standing(r), later = visitOf(r).later.concat(putOff(r)), replaced = replacedIn(msgs);
     latest(msgs).forEach(function (m) {
       var d = dayOf(m); if ((since && d < since) || !mine(m)) return;
       itemsOf(m.text).forEach(function (it) {
@@ -857,7 +865,7 @@
     }
     // Review 15 (M3): at most ASK_PER_VISIT (2) questions about reports per visit (a visit ends 30 minutes after its last
     // question, as the app's web view can stay open for days); a live set always asks.
-    var vis = visitOf(r), c = vis.n < ASK_PER_VISIT && Date.now() <= reportsUntil ? reportCandidates(r, msgs)[0] : null;
+    var vis = visitOf(r), c = vis.n < ASK_PER_VISIT && reportsOpen() ? reportCandidates(r, msgs)[0] : null;
     if (c && ask(h, r, c)) { vis.n++; vis.at = Date.now(); saveVisit(r, vis); }
     return L;
   }
@@ -881,11 +889,13 @@
   // (c) "You ranked up: C → B", with the share card when there's hero art.
   function celebrate(h, from, L, lines, statMoves, opts) {
     var old = document.querySelector(".lr-cele:not(.lr-ask)"); if (old && old.remove) old.remove();  // review 16 (L3): never the question
-    var close = function () { if (box.remove) box.remove(); };
+    // Review 18 (4): Escape closes it and focus goes back where it was, as for the question.
+    var back = { back: document.activeElement || null }, close = function () { if (box.remove) box.remove(); refocus(back); };
     var why = lines.concat(statMoves.map(function (m) { return statLine(m.key, m.from, m.to); })).slice(0, 5);
     var btns = [h("button", { type: "button", class: "btn lr-go", text: opts.share ? "Share your new rank" : "See your hero card", onclick: function () { close(); if (opts.open) opts.open(!!opts.share); } }),
       h("button", { type: "button", class: "btn", text: "Close", onclick: close })];
-    var box = h("div", { class: "lr-cele", role: "dialog", "aria-modal": "true", "aria-label": "Rank up" }, [h("div", { class: "lr-card" }, [
+    var box = h("div", { class: "lr-cele", role: "dialog", "aria-modal": "true", "aria-label": "Rank up",
+      onkeydown: function (e) { if (e && (e.key === "Escape" || e.key === "Esc" || e.keyCode === 27)) { if (e.preventDefault) e.preventDefault(); close(); } } }, [h("div", { class: "lr-card" }, [
       h("p", { class: "lr-kick", text: "RANK UP" }),
       h("div", { class: "lr-big" }, [h("span", { class: "lr-hex", text: hexText(from) }), h("span", { class: "lr-arrow", text: "\u2192" }), h("span", { class: "lr-hex new", text: hexText(L.to) })]),
       h("p", { class: "lr-line", text: "You ranked up: " + rankWord(from) + " \u2192 " + rankWord(L.to) }),
@@ -893,6 +903,7 @@
       why.length ? h("ul", { class: "lr-why" }, why.map(function (t) { return h("li", { text: t }); })) : null,
       h("div", { class: "lr-btns" }, btns)])]);
     box.addEventListener("click", function (e) { if (e.target === box) close(); });
+    box.lrClose = close;  // index.html's Android back button
     document.body.appendChild(box);
     try { if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 200]); } catch (e) {}
     setTimeout(function () { try { var b = box.querySelector("button"); if (b) b.focus(); } catch (e) {} }, 50);
@@ -986,12 +997,20 @@
     return c;
   }
   function refocus(a) { try { if (a && a.back && a.back.focus && !offPage(a.back)) a.back.focus(); } catch (e) {} }
+  // index.html's Android back button: closes an open question ("Not now") or celebration; false when neither is open.
+  function back() {
+    if (asking && !offPage(asking.box)) return later();
+    var c = typeof document !== "undefined" && document.querySelector ? document.querySelector(".lr-cele:not(.lr-ask)") : null;
+    if (c) { if (typeof c.lrClose === "function") c.lrClose(); else if (c.remove) c.remove(); return true; }
+    return false;
+  }
   // Escape: closed for now, not answered. A report's question waits for a later visit; a set's isn't asked again this time.
   function later() {
     var a = asking; if (!a) return false;
     asking = null;
     if (a.box && a.box.remove) try { a.box.remove(); } catch (e) {}
     var v = visitOf(a.r); v.later.push(a.c.id); if (!v.at) v.at = Date.now(); saveVisit(a.r, v);
+    var po = putOff(a.r); if (po.indexOf(a.c.id) === -1) po.push(a.c.id); setSlot(LATER_KEY, sigOf(a.r), po.slice(-30));  // until the next report is sent
     refocus(a);
     return true;
   }
@@ -1033,9 +1052,13 @@
     if (!on() || !last.r || (kind && kind !== "REPS")) return;
     var u0 = unit === "kg" ? "kg" : "lb", rows = Array.isArray(w) ? w : [{ w: w, u: unit, r: reps }], bw = [], loaded = [];
     rows.slice(0, 30).forEach(function (x) {
-      var wt = String(x && x.w != null ? x.w : "").trim(), rp = String(x && x.r != null ? x.r : "").trim(), u = x && x.u === "kg" ? "kg" : x && x.u === "lb" ? "lb" : u0;
+      var wt = String(x && x.w != null ? x.w : "").trim().replace(",", "."), rp = String(x && x.r != null ? x.r : "").trim(), u = x && x.u === "kg" ? "kg" : x && x.u === "lb" ? "lb" : u0;
       if (!/^\d+$/.test(rp)) return;
-      if (wt && wt !== "0" && /^\d+(\.\d+)?$/.test(wt)) loaded.push(wt + " " + u + " \u00d7 " + rp); else bw.push(rp);
+      // Review 18 (1): a weight that isn't a positive number (assisted -20, "band", "25kg", "bw") isn't reps in one set of
+      // the measure: the row is left out. An empty weight is bodyweight.
+      if (!wt) { bw.push(rp); return; }
+      if (!/^\d+(\.\d+)?$/.test(wt) || !(parseFloat(wt) > 0)) return;
+      loaded.push(wt + " " + u + " \u00d7 " + rp);
     });
     if (!bw.length && !loaded.length) return;
     var t = when && typeof when.getTime === "function" ? when.getTime() : typeof when === "number" ? when : Date.now();  // any realm's Date
@@ -1172,7 +1195,7 @@
   function wipe(link) {  // idempotent (review 16, L9: forgetLink may run twice)
     if (!link) return;
     var pre = String(link) + "#";
-    [YES_KEY, SEEN_KEY, SENT_KEY, VISIT_KEY, "hmf-lr-best"].forEach(function (k) {
+    [YES_KEY, SEEN_KEY, SENT_KEY, VISIT_KEY, LATER_KEY, "hmf-lr-best"].forEach(function (k) {
       var all = stored(k); if (!all || typeof all !== "object") return;
       var left = {}; Object.keys(all).forEach(function (x) { if (x.indexOf(pre) !== 0) left[x] = all[x]; });
       store(k, Object.keys(left).length ? left : null);
@@ -1180,7 +1203,7 @@
     modelCache = { key: "", list: null };
   }
   g.HMFLiving = { on: on, result: result, notice: notice, onSet: onSet, box: box, wipe: wipe, onClaim: null, redraw: null,
-    logBest: logBest, answer: answer, undo: undo, later: later, reportSent: reportSent, asking: function () { return asking ? asking.c : null; },
+    logBest: logBest, answer: answer, undo: undo, later: later, back: back, reportSent: reportSent, asking: function () { return asking ? asking.c : null; },
     _: { place: place, pyRound: pyRound, measureOf: measureOf, dayOf: dayOf, setsOf: setsOf, bestOf: bestOf, obsOf: obsOf, models: models, compute: compute, guard: guard, topLine: topLine, measureLine: measureLine, statLine: statLine, NORMS: NORMS, est: est, sigOf: sigOf,
       seed: function (r, list) { var sig = sigOf(r), Y = yesOf(sig); Y.list = Y.list.concat(list); saveYes(sig, Y); },  // tests: Yeses as if answered
       setOn: function (v) { ON = !!v; } } };

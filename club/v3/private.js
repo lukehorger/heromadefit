@@ -620,6 +620,7 @@
     l = l.filter(function (r) { return !(r.track === track && r.workout === workout && String(r.at).slice(0, 10) === at.slice(0, 10)); });
     l.push(item); store(REPORTS_KEY, l.slice(-200));
     push(item);
+    if (window.HMFLiving && HMFLiving.reportSent) HMFLiving.reportSent();  // the living rank asks about its new bests now
     return { ok: true };
   }
   function push(item) {
@@ -943,6 +944,7 @@
     l = l.filter(function (r) { var same = r.w === cw.id && String(r.at).slice(0, 10) === at.slice(0, 10); if (same && r.sent) was = true; return !same; });
     l.push({ id: "cw-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: at, w: cw.id, name: cw.name, text: labelled(text, cw), sent: !!sent || was });
     store(CUSTOM_REPORTS_KEY, l.slice(-200));
+    if (window.HMFLiving && HMFLiving.reportSent) HMFLiving.reportSent();  // the living rank asks about its new bests now
     return { ok: true };
   }
   // R4-X3 (27 Dec 2026): an update passes on the id of the report it replaces (plancards.js replacesId), as the plan's

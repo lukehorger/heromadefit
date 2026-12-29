@@ -331,7 +331,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="nativepick.js?v=20261226nprep"></script>
 <script src="plancards.js?v=20261229cdjump1p20261229lr17f"></script>
 <script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
-<script src="private.js?v=20261229lr17f"></script>
+<script src="private.js?v=20261229lr18"></script>
 <script src="fitcall.js?v=20261227f40"></script>
 <script src="resume.js?v=20261229cdjump1"></script>
 <script src="meettom.js?v=20261226a"></script>
@@ -347,7 +347,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="skillq.js?v=20261225t1"></script>
 <script src="packs.js?v=20261227r5"></script>
 <script src="rankstore.js?v=20261229lr16"></script>
-<script src="livingrank.js?v=20261229lr17"></script>
+<script src="livingrank.js?v=20261229lr18"></script>
 <script src="habit.js?v=20261228launch2"></script>
 <script src="egg.js?v=20261227sa"></script>
 <script>
@@ -829,6 +829,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var C = window.Capacitor, App = C && C.Plugins && C.Plugins.App;
     if (!inApp() || !App || !App.addListener || (C.getPlatform && C.getPlatform() !== "android")) return;
     App.addListener("backButton", function () {
+      if (window.HMFLiving && HMFLiving.back && HMFLiving.back()) return;  // review 18: a "New best?" question (Not now) or the rank-up celebration closes first
       var b = s.book, f = s.fb, r = s.result || {};
       if (b && b.open && !b.booking) { b.open = false; b.pick = null; b.sure = false; render(); return; }
       if (f && f.open && !f.sent) { f.open = false; render(); return; }
@@ -2227,6 +2228,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     HMFLiving.link = LINK_NO;
     HMFLiving.redraw = function () { softRender(); };
     HMFLiving.mine = livingMine;
+    HMFLiving.busy = workoutGoing;
   }
   function progressMsgs() {
     if (s.ex) return allMsgs();  // the tour's example: only its own made-up reports
@@ -2319,6 +2321,20 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (m.pending || m.track || m.custom) return true;
     var ids = lsGet(SENT_ID_KEY, {}), id = String(m.id || "");
     return !!id && Object.keys(ids).some(function (c) { return String(ids[c]) === id; });
+  }
+  // Review 18 (3): a workout is going (resume.js's today, or a set ticked in the last 90 minutes on any plan or track log),
+  // so the living rank doesn't ask about reports on a reload mid-workout.
+  function workoutGoing() {
+    try { if (resumeState()) return true; } catch (e) {}
+    var now = Date.now();
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i); if (!k || k.slice(-2) !== "fb") continue;
+        var fb = JSON.parse(localStorage.getItem(k) || "null");
+        if (fb && typeof fb.t1 === "number" && now - fb.t1 >= 0 && now - fb.t1 < 90 * 60000) return true;
+      }
+    } catch (e) {}
+    return false;
   }
   // What this phone sent: SENT_KEY (cid → when, the last 40) and SENT_ID_KEY (cid → the script's id, for an update that
   // names it, and for HMFLiving.mine). Both the outbox and a direct send record it.
