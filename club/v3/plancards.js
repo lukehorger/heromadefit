@@ -734,7 +734,9 @@
   function aliasMap() {
     if (!ALIAS) { ALIAS = {}; CANON.forEach(function (c) { [c[0]].concat(c.slice(2)).forEach(function (a) { var k = ckey(a); if (k && !ALIAS[k]) ALIAS[k] = { name: c[0], group: c[1] }; }); }); }
     var list = window.HMF_CLIPS;  // Luke's devices: Tom's clip names and aliases too (never added for anyone else)
-    if (Array.isArray(list) && list !== clipSeen) {
+    // XI-FREE (review L2): the clips are public now, but for everyone else their names and aliases only FIND a clip
+    // (clipFor); they never rename or regroup an exercise here, so a client's Progress matches Tom's dashboard.
+    if (Array.isArray(list) && list !== clipSeen && window.HMFPrivate && window.HMFPrivate.on) {
       clipSeen = list; CANON_CACHE = {};
       list.forEach(function (c) {
         if (!c || !c.name || c.kind === "stretch") return;
@@ -1300,6 +1302,7 @@
   // log) are written as before, with no stamp. v null: remove.
   function logPut(key, part, v) {
     if (!key) return;
+    if (typeof window !== "undefined" && window.HMFPrivate && window.HMFPrivate.blocked && window.HMFPrivate.blocked(key)) return;  // XI-FREE (review 7): a deleted link's set logs
     try {
       if (v == null) localStorage.removeItem(key + part); else localStorage.setItem(key + part, v);
       if (/^hmf-tp:/.test(key)) {
@@ -1553,7 +1556,7 @@
       var mon = ymdOf(monday(0));
       var old = "hmf-tp:" + sentAt + ":", key = old + "w" + mon + ":", flag = "hmf-tp-moved:" + sentAt;
       try {
-        if (!localStorage.getItem(flag)) {
+        if (!localStorage.getItem(flag) && !(typeof window !== "undefined" && window.HMFPrivate && window.HMFPrivate.blocked && window.HMFPrivate.blocked(flag))) {  // XI-FREE (review 9): not on a deleted link
           var moves = [];
           for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(old) === 0 && k.slice(old.length, old.length + 1) !== "w") moves.push(k); }
           moves.forEach(function (k) { var nk = key + k.slice(old.length); if (localStorage.getItem(nk) == null) localStorage.setItem(nk, localStorage.getItem(k)); localStorage.removeItem(k); });
@@ -3358,7 +3361,8 @@
         }, 0);
       }
       // Luke-only (25 Dec 2026): the clip list may be a kept copy while his Mac is out of reach (Tailscale paused): say so.
-      var note = h("p", { class: "tc-note", hidden: true, role: "status", text: "Couldn't reach Luke's Mac. Check that Tailscale is on, then try again." });
+      // XI-FREE (28 Dec 2026): a public clip (media/clips/, private.js) brings its own words: clip.fail.
+      var note = h("p", { class: "tc-note", hidden: true, role: "status", text: clip.fail || "Couldn't reach Luke's Mac. Check that Tailscale is on, then try again." });
       v.addEventListener("error", function () { if (!box.hidden && v.getAttribute("src")) note.hidden = false; });
       box.appendChild(v);
       box.appendChild(note);
@@ -3641,7 +3645,9 @@
     function notLift(name) {
       name = String(name || "");
       if (WARMUP.test(name) || LOOSEN.test(name)) return true;
-      var list = window.HMF_CLIPS, k = exKey(liftName(name));
+      // XI-FREE (review 2 L3): the stretch clips mark a line as "not a lift" only on Luke's device (as the alias map), so a
+      // client's Progress matches Tom's dashboard, which has no clips.
+      var list = window.HMFPrivate && window.HMFPrivate.on ? window.HMF_CLIPS : null, k = exKey(liftName(name));
       return !!(k && Array.isArray(list) && list.some(function (c) {
         return c && c.kind === "stretch" && [c.name].concat(c.aliases || []).some(function (a) { return exKey(a) === k; }); }));
     }
@@ -4863,7 +4869,7 @@
     function shortDate(d) { return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }); }
     function log() {
       if (!opts.send) return null;  // Tom's preview, or a page without a link
-      var key = "hmf-log:", fb = loadFb(key);
+      var key = /^hmf-log:[A-Za-z0-9_-]+:$/.test(opts.logKey || "") ? opts.logKey : "hmf-log:", fb = loadFb(key);  // XI-FREE (review 13): per link (index.html logKey)
       fb.mins = fb.mins || {}; fb.day = fb.day || "Today";
       var what = field(fb, key, ["what"], "What was it? e.g. surfing", 30);
       what.hidden = fb.type !== "Other";
@@ -4932,8 +4938,9 @@
         if (localStorage.getItem("hmf-unit")) return;
         var kg = (String(text).match(/\d\s*(?:kgs?|kilos?)\b/gi) || []).length, lb = (String(text).match(/\d\s*(?:lbs?|pounds?)\b/gi) || []).length;
         if (kg <= lb) return;
-        if ((opts.history ? opts.history() || [] : []).some(function (m) { return m && m.from === "client" && /\d\s*lb ×/.test(m.text || ""); })) return;
-        for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && /^hmf-(?:tp|tk|cw):.*fb$/.test(k) && /"w":"\s*\d/.test(localStorage.getItem(k) || "")) return; }
+        // XI-FREE (review 7): the track reports and the My week logs (hmf-wk) count too.
+        if ((opts.history ? opts.history() || [] : []).concat(window.HMFPrivate && window.HMFPrivate.reports ? window.HMFPrivate.reports() : []).some(function (m) { return m && m.from === "client" && /\d\s*lb ×/.test(m.text || ""); })) return;
+        for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && /^hmf-(?:tp|tk|wk|cw):.*fb$/.test(k) && /"w":"\s*\d/.test(localStorage.getItem(k) || "")) return; }
         localStorage.setItem("hmf-unit", "kg"); localStorage.setItem("hmf-unit-auto", new Date().toISOString());
       } catch (e) {}
     }

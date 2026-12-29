@@ -54,6 +54,16 @@
 // has seen gets "Rank-up ready: C → B" on Plan, Progress and Profile; tapping it celebrates and opens his updated card.
 //   HMFPrivate.livingResult(r, msgs)  HMFPrivate.rankBanner(h, r, msgs, open)  HMFPrivate.rankBox(h, r, msgs)
 //   HMFPrivate.demosButton(h, render)  the button on Plan and Progress, or null.  HMFPrivate.demosOpen() / demosBox(h, render).
+// PUBLIC MEDIA (XI-FREE, 28 Dec 2026; Tom on the 28 Dec call: his demo clips for free members AND 1:1 clients, the free
+// tracks from his courses with "Full lessons in Body Improvement Club" links, and free members building their own week).
+// With window.HMF_PUBLIC_MEDIA === true (media-config.js) every member's page loads media/clips.json (the 76 approved
+// clips, streamed from media/clips/ on tap) and media/tracks.json from this site: no Mac, no tailnet. HMFPrivate.pub is
+// then true, and the tracks, My week and (HMF_PUBLIC_LIBRARY) the demo library show for everyone. HMFPrivate.on still
+// means Luke's own device only: his custom workouts, Garmin, living rank, the YouTube stand-ins (another coach's videos,
+// still Luke-only) and the clips not yet approved come from his Mac over Tailscale exactly as before, merged in. The public
+// lists are kept on the phone under their own keys (hmf-pub-*), never the Luke-only ones, so a copy can't switch on
+// anything of Luke's. HMF_PUBLIC_MEDIA false: everything is as before this change, and the kept public lists are forgotten.
+// media-config.js missing (it didn't load, e.g. offline with no saved copy): the kept public lists, if any, nothing fetched.
 (function () {
   "use strict";
   // Only Luke's own link opens this (25 Dec 2026): CHECK is SHA-256("hmf-private-check:" + link), and the Mac's address
@@ -65,6 +75,8 @@
   var TRACKS_KEY = "hmf-private-tracks", REPORTS_KEY = "hmf-track-reports", PICK_KEY = "hmf-track-pick";
   var CLIPS_KEY = "hmf-private-clips", YT_KEY = "hmf-private-yt";  // the lists only, never the videos (25 Dec 2026)
   var WEEK_KEY = "hmf-my-week", VIEW_KEY = "hmf-week-view";
+  // XI-FREE (review L6): kept per link number (start → keyByLink), so two people on one phone (or one person with two
+  // links) don't share them. See keyByLink / moveUnkeyed / wipe.
   var CUSTOM_KEY = "hmf-private-custom", CUSTOM_REPORTS_KEY = "hmf-custom-reports", GARMIN_KEY = "hmf-private-garmin";
   var LIVING_RANK = true;  // the flag for the living rank (Luke-only either way: rank.json exists only on his Mac)
   var RANK_KEY = "hmf-private-rank", RANK_BEST_KEY = "hmf-rank-best", RANK_SEEN_KEY = "hmf-rank-seen";
@@ -82,12 +94,29 @@
   function bannerFor(cw) {
     return lineFor(cw).replace(/^\u26A0\uFE0F /, "");
   }
-  var P = window.HMFPrivate = { on: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
-    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && P.on && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
-    customLine: CUSTOM_LINE, labelled: labelled };
+  var P = window.HMFPrivate = { on: false, pub: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
+    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && libOn() && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
+    customLine: CUSTOM_LINE, labelled: labelled, free: free, weekKey: function () { return WEEK_KEY; }, linkKey: function (b) { return linkKey(b); }, wipe: wipe, blocked: blocked };
   var started = false;
+  // XI-FREE (28 Dec 2026): the public clips and tracks (see the top). PUB_DIR is relative to this page (club/v3/).
+  var PUB_DIR = "media/", PUB_CLIPS_KEY = "hmf-pub-clips", PUB_TRACKS_KEY = "hmf-pub-tracks";
+  var PUB_FAIL = "Couldn't load this video. Check your connection, then try again.";
+  var pubClips = null, srvClips = null;
+  // On (true), or the switch file didn't load at all (undefined: offline with no saved copy) and this phone kept the public
+  // lists: those are used, nothing is fetched (review 2 L4). Explicitly false: off.
+  function pubOn() { return window.HMF_PUBLIC_MEDIA === true || (window.HMF_PUBLIC_MEDIA === undefined && pubKept()); }
+  function pubKept() { var c = stored(PUB_CLIPS_KEY), t = stored(PUB_TRACKS_KEY); return !!((Array.isArray(c) && c.length) || goodTracks(t)); }
+  // The tracks and My week: Luke's device (P.on) or the public lists (P.pub). P.on alone still gates everything of Luke's.
+  function free() { return !!(P.on || P.pub); }
+  // The demo library: Luke's device, or everyone when the public library is switched on.
+  function libOn() { return !!(P.on || (P.pub && window.HMF_PUBLIC_LIBRARY === true)); }
 
-  function store(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  // Review 5: after Luke's "Delete my data" (wipe), a Mac answer still on its way can't write his extras back.
+  var wiped = false, WIPED_KEYS = {};
+  // Review 6: a link whose data was deleted gets a permanent marker (hmf-wiped:<link>); every tab of it then writes
+  // nothing but the public lists.
+  function isWiped() { try { return !!(LINK && localStorage.getItem("hmf-wiped:" + LINK) != null); } catch (e) { return false; } }
+  function store(k, v) { if (v != null && ((wiped && WIPED_KEYS[k]) || (k !== PUB_CLIPS_KEY && k !== PUB_TRACKS_KEY && isWiped()))) return; try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function stored(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
   function get(path) {
     var ctl = typeof AbortController === "function" ? new AbortController() : null, t;
@@ -134,9 +163,241 @@
     if (!link || !window.crypto || !crypto.subtle || !window.TextEncoder) return done(false);
     sha("hmf-private-check:" + link).then(function (h) { done(hex(h) === CHECK); }, function () { done(false); });
   }
+  // XI-FREE (review L6, review 2 L1/L2/L5): everything a person logs here is kept per link number: track reports, My week,
+  // the track picks, the plan/My week toggle, the free first week (starter.js) and the set logs (hmf-tk:<n>:…, hmf-wk:<n>:…).
+  var LINK = "";
+  var PER_LINK = ["hmf-track-reports", "hmf-my-week", "hmf-track-pick", "hmf-week-view", "hmf-starter"];
+  function linkNo(link) { return String(link || "").split(".")[0].replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40); }
+  function linkKey(base) { return LINK ? base + ":" + LINK : base; }
+  function tkPre() { return LINK ? "hmf-tk:" + LINK + ":" : "hmf-tk:"; }
+  function wkPre() { return LINK ? "hmf-wk:" + LINK + ":" : "hmf-wk:"; }
+  function keyByLink(link) {
+    LINK = linkNo(link);
+    REPORTS_KEY = linkKey("hmf-track-reports"); WEEK_KEY = linkKey("hmf-my-week"); PICK_KEY = linkKey("hmf-track-pick"); VIEW_KEY = linkKey("hmf-week-view");
+  }
+  // Before the tracks were public only Luke's own link had any of this, so the old unkeyed values are his. They are copied
+  // to his link after the check confirms it (start), never overwriting what his link already has, and NEVER deleted (review 3
+  // L1: an old tab may still be open and writing them). Once per link (hmf-keyed-moved:<link>): every per-link value, and of
+  // the set logs only this week's (older weeks only fed their own week's day badges). Then on every start: track reports an
+  // old tab saved since are merged in by id, and My week days it added by day. The flag remembers which report ids and week
+  // items were already taken, so something removed on this link never comes back from the old copy.
+  // Other links leave the unkeyed values alone.
+  function weekItems(raw) {
+    var out = {}, w; try { w = JSON.parse(raw || "null"); } catch (e) { w = null; }
+    if (w && w.days && typeof w.days === "object") Object.keys(w.days).forEach(function (d) {
+      if (/^[0-6]$/.test(d) && Array.isArray(w.days[d])) w.days[d].forEach(function (x) { if (x && x.t && x.w) out[d + "|" + x.t + "|" + x.w] = { d: d, t: x.t, w: x.w }; });
+    });
+    return out;
+  }
+  function moveUnkeyed() {
+    if (!LINK) return false;
+    var changed = false, flagKey = "hmf-keyed-moved:" + LINK, flag = null;
+    try {
+      flag = JSON.parse(localStorage.getItem(flagKey) || "null");
+      if (!flag || typeof flag !== "object") {
+        flag = { at: new Date().toISOString(), rep: [], week: "" };
+        var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+        var wk = ":w" + d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2) + ":";
+        var vers = {};
+        [stored(PUB_TRACKS_KEY), stored(TRACKS_KEY)].forEach(function (t) { if (t && t.version != null) vers[String(t.version)] = 1; });
+        PER_LINK.forEach(function (base) {  // copy, unless this link has its own (reports and My week merge below)
+          var old = localStorage.getItem(base), key = base + ":" + LINK;
+          if (old != null && localStorage.getItem(key) == null) { localStorage.setItem(key, old); changed = true; }
+        });
+        var keys = [];
+        for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+        keys.forEach(function (k) {
+          var m = /^hmf-(tk|wk):([^:]+):/.exec(k || "");
+          if (!m || !vers[m[2]] || k.indexOf(wk) < 0) return;  // only the old layout (hmf-tk:<version>:…), this week
+          var to = "hmf-" + m[1] + ":" + LINK + k.slice(("hmf-" + m[1]).length);
+          if (localStorage.getItem(to) == null) { localStorage.setItem(to, localStorage.getItem(k)); changed = true; }
+        });
+      }
+      // Work out the merges first; the writes come at the end (lists, then the flag: review 5).
+      // Track reports: any unkeyed report not taken before (by id) joins this link's list, replacing a report of the same
+      // track, workout and day if it is the later one (as save() does for "Send an update"); an earlier one is skipped.
+      var oldR = stored("hmf-track-reports"), seen = {}, mine = null, repChanged = false;
+      (flag.rep || []).forEach(function (id) { seen[id] = 1; });
+      if (Array.isArray(oldR) && oldR.length) {
+        mine = reportList();
+        var have = {};
+        mine.forEach(function (r) { if (r && r.id) have[r.id] = 1; });
+        oldR.filter(function (r) { return r && r.id && r.at && !seen[r.id] && !have[r.id]; }).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }).forEach(function (r) {
+          var day = String(r.at).slice(0, 10), same = function (x) { return x && x.track === r.track && x.workout === r.workout && String(x.at).slice(0, 10) === day; };
+          if (mine.some(function (x) { return same(x) && x.at >= r.at; })) return;  // this link already has a later one
+          mine = mine.filter(function (x) { return !same(x); }).concat([r]); repChanged = true;
+        });
+        flag.rep = Object.keys(seen).concat(oldR.map(function (r) { return r && r.id; }).filter(function (id) { return id && !seen[id]; })).slice(-400);
+      }
+      // My week: against the snapshot of the old copy taken last time, items it gained are added here and items it lost
+      // (removed or moved in the old tab) are removed here. Anything this link did on its own stays.
+      var rawW = localStorage.getItem("hmf-my-week"), w = null, weekChanged = false;
+      if (rawW != null && rawW !== flag.week) {
+        var now = weekItems(rawW), before = weekItems(flag.week);
+        w = week();
+        Object.keys(before).forEach(function (k) {
+          var x = before[k];
+          if (now[k] || !has(w.days[x.d], x.t, x.w)) return;
+          w.days[x.d] = w.days[x.d].filter(function (y) { return !(y && y.t === x.t && y.w === x.w); }); weekChanged = true;
+        });
+        Object.keys(now).forEach(function (k) {
+          var x = now[k];
+          if (before[k] || has(w.days[x.d], x.t, x.w)) return;
+          (w.days[x.d] = w.days[x.d] || []).push({ t: x.t, w: x.w }); weekChanged = true;
+        });
+        flag.week = rawW;
+      }
+      // Review 5: the lists first, each with a write that throws when storage is full, and the flag only after both: if a
+      // list can't be written, nothing is marked as taken and the next start does the same merge again (it is idempotent:
+      // ids and week items already here are skipped).
+      // Review 6: all or nothing: if the flag can't be written, both lists go back to what they were.
+      var prevR = localStorage.getItem(REPORTS_KEY), prevW = localStorage.getItem(WEEK_KEY);
+      var undo = function () {
+        try { if (prevR == null) localStorage.removeItem(REPORTS_KEY); else localStorage.setItem(REPORTS_KEY, prevR); } catch (e2) {}
+        try { if (prevW == null) localStorage.removeItem(WEEK_KEY); else localStorage.setItem(WEEK_KEY, prevW); } catch (e3) {}
+        changed = false;
+      };
+      try {
+      if (repChanged) { localStorage.setItem(REPORTS_KEY, JSON.stringify(mine.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }).slice(-200))); changed = true; }
+      if (weekChanged) {
+        Object.keys(w.days).forEach(function (dd) { if (!w.days[dd].length) delete w.days[dd]; });
+        localStorage.setItem(WEEK_KEY, JSON.stringify(w)); changed = true;
+      }
+      localStorage.setItem(flagKey, JSON.stringify(flag));
+      } catch (e1) { undo(); }
+    } catch (e) {}
+    return changed;
+  }
+  // A set log in the layout before link numbers: hmf-tk:<version>:<track>:<workout>:w<Monday>:… (3 parts before the week) or
+  // hmf-wk:<version>:<day>:<track>:<workout>:w<Monday>:… (4). The per-link layout has one part more.
+  function oldLayout(k) {
+    var m = /^hmf-(tk|wk):(.*?):w\d{4}-\d{2}-\d{2}:/.exec(k || "");
+    return !!m && m[2].split(":").length === (m[1] === "tk" ? 3 : 4);
+  }
+  // A link's own keys: its per-link values and its set logs (hmf-tk:<n>:…, hmf-wk:<n>:…). Returns the keys seen.
+  function clearLink(no) {
+    var keys = [];
+    try {
+      PER_LINK.forEach(function (base) { localStorage.removeItem(base + ":" + no); });
+      for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+      keys.forEach(function (k) { if (k && (k.indexOf("hmf-tk:" + no + ":") === 0 || k.indexOf("hmf-wk:" + no + ":") === 0)) localStorage.removeItem(k); });
+    } catch (e) {}
+    return keys;
+  }
+  // Review 7: plancards.js asks before it writes a set log: nothing for a deleted link (hmf-wiped:<n>), from any tab.
+  function blocked(key) {
+    if (/^hmf-cw(:|-rounds:)/.test(key || "")) return isWiped();  // review 8: Luke's custom-workout logs (not keyed by link)
+    if (/^hmf-tp(-moved)?:/.test(key || "")) return isWiped();  // review 9: Coach Tom's plan logs on this page's deleted link
+    var lm = /^hmf-log:([^:]+):/.exec(key || "");  // review 13: the training log of a deleted link
+    if (lm) { try { return localStorage.getItem("hmf-wiped:" + lm[1]) != null; } catch (e) { return false; } }
+    var m = /^hmf-(?:tk|wk):([^:]+):/.exec(key || "");
+    try { return !!(m && localStorage.getItem("hmf-wiped:" + m[1]) != null); } catch (e) { return false; }
+  }
+  // Review 7: on every load, whatever a still-open old tab wrote for a deleted link since is cleared again.
+  function purgeWiped() {
+    try {
+      var marks = [];
+      for (var i = 0; i < localStorage.length; i++) { var m = /^hmf-wiped:(.+)$/.exec(localStorage.key(i) || ""); if (m) marks.push(m[1]); }
+      // Review 15: the older per-browser training log is never shown by this release; any deletion on this phone removes it.
+      if (marks.length) { localStorage.removeItem("hmf-log:fb"); localStorage.removeItem("hmf-log:t"); }
+      marks.forEach(function (no) {
+        clearLink(no);
+        // Review 8 (b): the page's own keys for that link too (habit, outbox, saved copy, Tom's features, reminder hour).
+        WIPE_TOO.forEach(function (base) { localStorage.removeItem(base + no); });
+        // Review 13 L5: the sign-up time ("hmf-sent-<full link>") and the training log's keys ("hmf-log:<n>:…").
+        var lk = []; for (var q = 0; q < localStorage.length; q++) lk.push(localStorage.key(q));
+        lk.forEach(function (k) { if (k && (k.indexOf("hmf-sent-" + no + ".") === 0 || k.indexOf("hmf-log:" + no + ":") === 0)) localStorage.removeItem(k); });
+        // Review 10: a sign-up page's copies under the empty number, when their token is this link's.
+        var orphan = stored("hmf-saved:"), ob = stored("hmf-outbox:"); ob = Array.isArray(ob) ? ob : [];
+        var oMine = !!(orphan && String(orphan.tok || "").split(".")[0] === no);
+        // Review 12: its items (tagged with its number, or untagged when the empty-number copy is its) go; others' stay.
+        var keepOb = ob.filter(function (it) { return it && (it.tok ? String(it.tok) !== no : !oMine); });
+        if (oMine) localStorage.removeItem("hmf-saved:");
+        if (keepOb.length !== ob.length) {
+          if (keepOb.length) localStorage.setItem("hmf-outbox:", JSON.stringify(keepOb));
+          else ["hmf-outbox:", "hmf-outbox-sent:", "hmf-outbox-lock:", "hmf-outbox-ids:"].forEach(function (k) { localStorage.removeItem(k); });
+        } else if (oMine && !ob.length) ["hmf-outbox-sent:", "hmf-outbox-lock:", "hmf-outbox-ids:"].forEach(function (k) { localStorage.removeItem(k); });
+        // and, for the link that took the old unkeyed data (Luke's: its marker says so), his custom-workout logs and copies.
+        var mk = markOf(no);
+        if (mk && mk.luke) {
+          LUKE_KEYS().forEach(function (k) { localStorage.removeItem(k); });
+          // Review 15: what wipe() removes for him too: the old unkeyed per-link values and set logs of the old layout.
+          PER_LINK.forEach(function (base) { localStorage.removeItem(base); });
+          var ok2 = []; for (var o = 0; o < localStorage.length; o++) ok2.push(localStorage.key(o));
+          ok2.forEach(function (k) { if (oldLayout(k)) localStorage.removeItem(k); });
+        }
+        // Review 9: its plan logs by send time, except a send time a live link's saved copy also has.
+        if (mk && mk.tp.length) {
+          var live = {}, all = [];
+          for (var a = 0; a < localStorage.length; a++) all.push(localStorage.key(a));
+          all.forEach(function (k) {
+            var lm = /^hmf-saved:(.+)$/.exec(k || ""); if (!lm || marks.indexOf(lm[1]) >= 0) return;
+            var o = stored(k); if (!o) return;
+            if (o.result && o.result.training && o.result.training.sent_at) live[o.result.training.sent_at] = 1;
+            (o.earlier || []).forEach(function (p) { if (p && p.sent_at) live[p.sent_at] = 1; });
+          });
+          var tp = mk.tp.filter(function (sa) { return !live[sa]; });
+          all.forEach(function (k) { if (k && tp.some(function (sa) { return k.indexOf("hmf-tp:" + sa + ":") === 0 || k === "hmf-tp-moved:" + sa; })) localStorage.removeItem(k); });
+        }
+      });
+      if (marks.some(function (no) { var mk = markOf(no); return mk && mk.luke; })) {
+        var keys = []; for (var j = 0; j < localStorage.length; j++) keys.push(localStorage.key(j));
+        keys.forEach(function (k) { if (/^hmf-cw(:|-rounds:)/.test(k || "")) localStorage.removeItem(k); });
+      }
+    } catch (e) {}
+  }
+  var WIPE_TOO = ["hmf-habit:", "hmf-habit-prog:", "hmf-habit-clock:", "hmf-habit-draft:", "hmf-outbox:", "hmf-outbox-sent:", "hmf-outbox-lock:",
+    "hmf-outbox-ids:", "hmf-saved:", "hmf-tom:", "hmf-remind-hour:"];
+  function LUKE_KEYS() { return [CUSTOM_REPORTS_KEY, CUSTOM_KEY, GARMIN_KEY, RANK_KEY, RANK_BEST_KEY, RANK_SEEN_KEY, "hmf-cw-unit"]; }
+  // "Delete my data" (index.html forgetLink): this link's keys go.
+  // The marker (review 6, 8, 9): {at, tp: the link's own plan send times, luke: true for the link that took the old unkeyed
+  // data}. Older markers were a plain time ("… luke" for Luke's); markOf reads both.
+  function markOf(no) {
+    var raw = null; try { raw = localStorage.getItem("hmf-wiped:" + no); } catch (e) {}
+    if (raw == null) return null;
+    var m = null; try { m = JSON.parse(raw); } catch (e) {}
+    if (!m || typeof m !== "object") m = { at: String(raw), luke: /luke/.test(String(raw)) };
+    m.tp = Array.isArray(m.tp) ? m.tp.filter(function (x) { return typeof x === "string" && x; }) : [];
+    return m;
+  }
+  function wipe(link, tp) {
+    var no = linkNo(link) || LINK;  // review 3 L2: "" (a link made in this session) → this page's own link
+    if (!no) return;
+    try {  // review 6: permanent; review 9: with the link's plan send times, so every load can clear its plan logs again
+      var was = markOf(no) || {};
+      localStorage.setItem("hmf-wiped:" + no, JSON.stringify({ at: new Date().toISOString(), tp: (was.tp || []).concat(Array.isArray(tp) ? tp : []).filter(function (x, i, a) { return typeof x === "string" && x && a.indexOf(x) === i; }), luke: !!was.luke }));
+    } catch (e) {}
+    if (no === LINK) wiped = true;
+    var luke = P.on && no === LINK;
+    // Review 7: this page's own link: nothing of it stays in memory either (rank, custom, Garmin; Luke's gate off).
+    if (no === LINK) { P.rank = P.custom = P.garmin = null; P.on = false; }
+    try {
+      var keys = clearLink(no);
+      // The link that took the old unkeyed values (Luke's) asked for its data to go: the old copies go too.
+      if (localStorage.getItem("hmf-keyed-moved:" + no) != null || luke) {
+        PER_LINK.forEach(function (base) { localStorage.removeItem(base); });
+        keys.forEach(function (k) { if (oldLayout(k)) localStorage.removeItem(k); });  // set logs of any older track version
+        // and his own extras kept on the phone: custom-workout reports and their logs, Garmin, the living rank's copies.
+        // Stop the Mac retries and any answer still on its way from writing these back (review 5).
+        wiped = true; tries = MAX_TRIES; pubTries = MAX_TRIES; live = true; clearInterval(retryTimer);
+        [CUSTOM_REPORTS_KEY, CUSTOM_KEY, GARMIN_KEY, RANK_KEY, RANK_BEST_KEY, RANK_SEEN_KEY, "hmf-cw-unit", CLIPS_KEY, YT_KEY, TRACKS_KEY, REPORTS_KEY, WEEK_KEY, PICK_KEY, VIEW_KEY].forEach(function (k) { WIPED_KEYS[k] = 1; });
+        [CUSTOM_REPORTS_KEY, CUSTOM_KEY, GARMIN_KEY, RANK_KEY, RANK_BEST_KEY, RANK_SEEN_KEY, "hmf-cw-unit"].forEach(function (k) { localStorage.removeItem(k); });
+        keys.forEach(function (k) { if (/^hmf-cw(:|-rounds:)/.test(k || "")) localStorage.removeItem(k); });
+        localStorage.removeItem("hmf-keyed-moved:" + no);
+        var mk = markOf(no) || { tp: [] }; mk.luke = true; localStorage.setItem("hmf-wiped:" + no, JSON.stringify(mk));  // review 8: purgeWiped clears his custom logs too
+      }
+    } catch (e) {}
+  }
   function start(done, link) {
-    if (started || !window.fetch || !window.Promise || !link || !window.crypto || !crypto.subtle || !window.TextEncoder) return;
+    if (started || !window.fetch || !window.Promise) return;
     started = true;
+    keyByLink(link);
+    if (isWiped()) { wiped = true; return; }  // review 6: this link's data was deleted: nothing starts, nothing moves
+    // Review 4: switched off on purpose: forget the kept lists too, so a later visit where media-config.js doesn't load
+    // can't bring them back (a missing switch uses kept lists: pubOn).
+    if (window.HMF_PUBLIC_MEDIA === false) { store(PUB_CLIPS_KEY, null); store(PUB_TRACKS_KEY, null); }
+    if (pubOn()) pubStart(done);  // XI-FREE: everyone, from this site
+    if (!link || !window.crypto || !crypto.subtle || !window.TextEncoder) return;
     sha("hmf-private-check:" + link).then(function (h) {
       if (hex(h) !== CHECK) throw new Error("not mine");
       return sha("hmf-private-key:" + link).then(function (k) {
@@ -144,6 +405,7 @@
         for (var i = 0; i < CIPHER.length / 2; i++) out += String.fromCharCode(parseInt(CIPHER.substr(i * 2, 2), 16) ^ key[i % key.length]);
         BASE = out;
         if (!/^https:\/\/[a-z0-9.-]+\/[a-z0-9-]+\/$/.test(BASE)) throw new Error("bad");
+        if (moveUnkeyed() && P.pub && done) done();  // review 2 L2: Luke's own link only, then redraw
         go(done);
       });
     }).catch(function () {});
@@ -154,10 +416,29 @@
   // youtube.json, never the videos) are kept on this device after a live load, like the tracks, so the buttons still show
   // while the Mac is out of reach; a Tom clip that then can't load says so under the player (plancards.js).
   var MAX_TRIES = 10, tries = 0, live = false, busy = false, retryTimer = 0, doneFn = null;
+  function goodClip(c) { return c && c.name && /^[a-z0-9][a-z0-9-]*\.mp4$/.test(c.file || ""); }
+  function clipItem(c, base, fail) {
+    var o = { name: String(c.name), aliases: Array.isArray(c.aliases) ? c.aliases.map(String) : [], kind: c.kind || "exercise", url: base + encodeURIComponent(c.file),
+      note: c.note ? String(c.note).slice(0, 400) : "", easier: ladder(c.easier), harder: ladder(c.harder) };
+    if (fail) o.fail = fail;  // plancards.js: what the player says when the video can't load
+    return o;
+  }
+  // XI-FREE: the public clips first (this site), then any of Luke's Mac's clips the public list doesn't have (his device
+  // only; the clips Tom hasn't approved yet). Without public media: the Mac's list, exactly as before.
+  function applyClips() {
+    var out = [], seen = {};
+    (pubOn() && Array.isArray(pubClips) ? pubClips : []).filter(goodClip).forEach(function (c) { var o = clipItem(c, PUB_DIR + "clips/", PUB_FAIL); seen[c.file] = o; out.push(o); });
+    (Array.isArray(srvClips) ? srvClips : []).filter(goodClip).forEach(function (c) {
+      var o = seen[c.file];
+      if (!o) return out.push(clipItem(c, BASE, ""));
+      // Review M1: the public list has short names only; Luke's device keeps every alias his Mac has (plan wordings).
+      (Array.isArray(c.aliases) ? c.aliases : []).forEach(function (a) { a = String(a); if (o.aliases.indexOf(a) < 0) o.aliases.push(a); });
+    });
+    window.HMF_CLIPS = out;
+  }
   function useClips(list) {
-    window.HMF_CLIPS = (Array.isArray(list) ? list : []).filter(function (c) { return c && c.name && /^[a-z0-9][a-z0-9-]*\.mp4$/.test(c.file || ""); }).map(function (c) {
-      return { name: String(c.name), aliases: Array.isArray(c.aliases) ? c.aliases.map(String) : [], kind: c.kind || "exercise", url: BASE + encodeURIComponent(c.file),
-        note: c.note ? String(c.note).slice(0, 400) : "", easier: ladder(c.easier), harder: ladder(c.harder) }; });
+    srvClips = Array.isArray(list) ? list : [];
+    applyClips();
     P.on = true; P.clips = true;
   }
   // Stand-in YouTube videos (Luke, 24 Dec 2026): [{exercise, aliases, video_id, title, channel, start}]. 25 Dec 2026:
@@ -179,7 +460,7 @@
     retryTimer = setInterval(function () { if (document.visibilityState !== "hidden") attempt(false); }, 60000);
   }
   function attempt(first) {
-    if (live || busy) return;
+    if (live || busy || wiped) return;
     if (tries >= MAX_TRIES) { clearInterval(retryTimer); return; }
     tries++; busy = true;
     var had = !!P.on;
@@ -190,24 +471,33 @@
       var yt = get("youtube.json").then(function (l) { if (Array.isArray(l)) { useYt(l); store(YT_KEY, l); } }, function () {
         if (!window.HMF_YT) useYt(stored(YT_KEY));
       });
-      return yt.then(function () { return get("tracks.json"); }).then(function (t) {
-        P.tracks = goodTracks(t); store(TRACKS_KEY, P.tracks);
-      }, function (e) {
-        if (e && e.status === 404) store(TRACKS_KEY, null);  // taken down on the Mac: forget the copy too
-        else P.tracks = goodTracks(stored(TRACKS_KEY));
+      return yt.then(function () {
+        if (pubOn()) return null;  // XI-FREE: the tracks come from this site (pubStart), as for everyone
+        return get("tracks.json").then(function (t) {
+          P.tracks = goodTracks(t); store(TRACKS_KEY, P.tracks);
+        }, function (e) {
+          if (e && e.status === 404) store(TRACKS_KEY, null);  // taken down on the Mac: forget the copy too
+          else P.tracks = goodTracks(stored(TRACKS_KEY));
+        });
       }).then(function () { return get("custom.json"); }).then(function (c) {  // Luke's own workouts (25 Dec 2026)
+        if (wiped) return;  // review 6: deleted meanwhile
         P.custom = goodCustom(c); store(CUSTOM_KEY, P.custom);
       }, function (e) {
+        if (wiped) return;
         if (e && e.status === 404) { P.custom = null; store(CUSTOM_KEY, null); }
         else P.custom = goodCustom(stored(CUSTOM_KEY));
       }).then(function () { return get("garmin.json"); }).then(function (g) {  // Luke's recent Garmin activities (25 Dec 2026)
+        if (wiped) return;
         P.garmin = goodGarmin(g); store(GARMIN_KEY, P.garmin);
       }, function (e) {
+        if (wiped) return;
         if (e && e.status === 404) { P.garmin = null; store(GARMIN_KEY, null); }
         else P.garmin = goodGarmin(stored(GARMIN_KEY));
       }).then(function () { return LIVING_RANK ? get("rank.json") : null; }).then(function (k) {  // living rank inputs (25 Dec 2026)
+        if (wiped) return;
         P.rank = LIVING_RANK ? goodRank(k) : null; store(RANK_KEY, P.rank);
       }, function (e) {
+        if (wiped) return;
         if (e && e.status === 404) { P.rank = null; store(RANK_KEY, null); }
         else P.rank = LIVING_RANK ? goodRank(stored(RANK_KEY)) : null;
       }).then(function () { return true; });
@@ -217,8 +507,8 @@
       if (!first) return false;
       var c = stored(CLIPS_KEY), t = goodTracks(stored(TRACKS_KEY));
       if (Array.isArray(c) && c.length) { useClips(c); useYt(stored(YT_KEY)); }
-      if (t) { P.tracks = t; P.on = true; }
-      if (P.on) { P.custom = goodCustom(stored(CUSTOM_KEY)); P.garmin = goodGarmin(stored(GARMIN_KEY)); P.rank = LIVING_RANK ? goodRank(stored(RANK_KEY)) : null; }
+      if (t) { if (!pubOn() || !P.tracks) P.tracks = t; P.on = true; }  // XI-FREE: the public tracks, when there, win
+      if (P.on && !wiped) { P.custom = goodCustom(stored(CUSTOM_KEY)); P.garmin = goodGarmin(stored(GARMIN_KEY)); P.rank = LIVING_RANK ? goodRank(stored(RANK_KEY)) : null; }
       return P.on;
     }).then(function (changed) {
       busy = false;
@@ -228,10 +518,67 @@
     }).catch(function () { busy = false; });
   }
 
+  // --- XI-FREE (28 Dec 2026): Coach Tom's approved clips and free tracks from this site, for every member ---------------
+  // The kept copies first (so the tracks open offline at the gym), then the live lists (?v= HMF_MEDIA_V, so a new list
+  // isn't held back by a cache). A failed live load is tried again when the page is back on screen or online (10 tries).
+  // Only the lists are kept on the phone; the videos stream from media/clips/ on tap (sw.js leaves them alone).
+  var pubLive = false, pubBusy = false, pubTries = 0, pubDone = null;
+  function pubGet(name) {
+    var ctl = typeof AbortController === "function" ? new AbortController() : null, t;
+    return Promise.race([
+      fetch(PUB_DIR + name + "?v=" + encodeURIComponent(String(window.HMF_MEDIA_V || "1")), { credentials: "same-origin", signal: ctl ? ctl.signal : undefined }),
+      new Promise(function (_, no) { t = setTimeout(function () { if (ctl) ctl.abort(); no(new Error("slow")); }, 8000); })
+    ]).then(function (r) { clearTimeout(t); if (!r.ok) { var e = new Error("http"); e.status = r.status; throw e; } return r.json(); },
+      function (e) { clearTimeout(t); throw e; });
+  }
+  function pubUse(clips, tracks) {
+    var was = JSON.stringify([pubClips, P.pub ? P.tracks : null]), any = false;
+    if (Array.isArray(clips) && clips.filter(goodClip).length) { pubClips = clips.filter(goodClip); applyClips(); any = true; }
+    var t = goodTracks(tracks);
+    if (t) { P.tracks = t; any = true; }
+    if (any) P.pub = true;
+    return any && JSON.stringify([pubClips, P.tracks]) !== was;
+  }
+  function pubDrop(clips, tracks) {
+    var hadTracks = !!(P.pub && P.tracks), was = !!(clips && pubClips) || !!(tracks && hadTracks);
+    if (clips) { store(PUB_CLIPS_KEY, null); pubClips = null; applyClips(); }
+    if (tracks) { store(PUB_TRACKS_KEY, null); if (hadTracks) P.tracks = P.on ? goodTracks(stored(TRACKS_KEY)) : null; hadTracks = false; }
+    P.pub = !!((Array.isArray(pubClips) && pubClips.length) || hadTracks);
+    return was;
+  }
+  function pubStart(done) {
+    pubDone = done;
+    if (pubUse(stored(PUB_CLIPS_KEY), stored(PUB_TRACKS_KEY)) && done) done();
+    pubAttempt();
+    var again = function () { if (document.visibilityState !== "hidden") pubAttempt(); };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("pageshow", again);
+    window.addEventListener("online", again);
+  }
+  function pubAttempt() {
+    if (pubLive || pubBusy || wiped || pubTries >= MAX_TRIES || window.HMF_PUBLIC_MEDIA !== true) return;  // kept copies only when the switch is missing
+    pubTries++; pubBusy = true;
+    var c = null, t = null, goneC = false, goneT = false;
+    // Review L5: a list taken down (404) or emptied clears the kept copy and the page, as the Mac path does.
+    Promise.all([
+      pubGet("clips.json").then(function (l) { if (Array.isArray(l) && l.filter(goodClip).length) c = l; else goneC = true; },
+        function (e) { if (e && e.status === 404) goneC = true; }),
+      pubGet("tracks.json").then(function (x) { if (goodTracks(x)) t = x; else goneT = true; },
+        function (e) { if (e && e.status === 404) goneT = true; })
+    ]).then(function () {
+      pubBusy = false;
+      if ((c || goneC) && (t || goneT)) pubLive = true;
+      if (c) store(PUB_CLIPS_KEY, c);
+      if (t) store(PUB_TRACKS_KEY, t);
+      var dropped = pubDrop(goneC, goneT);
+      if ((pubUse(c, t) || dropped) && pubDone) pubDone();
+    }).catch(function () { pubBusy = false; });
+  }
+
   // --- Track reports: on this phone, copied to Luke's Mac (data/private/tom-tracks/reports.jsonl) ---------------------
   function reportList() { var l = stored(REPORTS_KEY); return Array.isArray(l) ? l : []; }
   function reports() {
-    if (!P.on) return [];
+    if (!free()) return [];
     return reportList().map(function (r) { return { id: r.id, from: "client", text: r.text, at: r.at, track: true, stretch: stretchTrack(r.track) }; });
   }
   // A stretching, mobility or cool-down track (25 Dec 2026, Luke): its workouts stay in the reports but not in the charts.
@@ -375,16 +722,16 @@
   }
   // ctx: {history() → the page's messages, assessed() → the assessment result, render(), hasPlan}
   function section(h, ctx) {
-    if (!P.on || !P.tracks || !window.HMFPlan || !HMFPlan(h).workout) return null;
+    if (!free() || !P.tracks || !window.HMFPlan || !HMFPlan(h).workout) return null;
     css();
     var co = window.HMF_COACH || { title: "Coach Tom", name: "Tom", poss: function (n) { return n + "'s"; } };
     var data = P.tracks, pk = pick(), track = data.tracks.filter(function (t) { return t.id === pk.t; })[0];
-    var kids = [h("h2", { text: "WORKOUT TRACKS" }), h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" })];
+    var kids = [h("h2", { text: "WORKOUT TRACKS" }), P.pub ? null : h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" })];  // XI-FREE: no preview flag once public
     if (!track) {
       kids.push(h("p", { class: "note", style: "margin:0 0 10px", text: (ctx.hasPlan ? "Extra training from " : "Train with ") + co.poss(co.title) + " course tracks: pick one, log each set and save a report. Your progress charts grow with every workout." }),
         h("div", { class: "tk-list" }, data.tracks.map(function (t) {
           return h("button", { type: "button", class: "tk-pick", onclick: function () { var p = pick(); p.t = t.id; store(PICK_KEY, p); ctx.render(); } },
-            [h("b", { text: t.name }), h("span", { text: t.about || "" }), h("small", { text: t.workouts.length + (t.workouts.length === 1 ? " workout" : " workouts") + (t.placeholder ? " · some numbers are placeholders" : "") })]);
+            [h("b", { text: t.name }), h("span", { text: t.about || "" }), h("small", { text: t.workouts.length + (t.workouts.length === 1 ? " workout" : " workouts") + (t.placeholder ? " · some numbers are placeholders" : t.suggested ? " · some numbers are suggested starting points" : "") })]);
         })));
       return h("div", { class: "win tk-win" }, kids);
     }
@@ -393,8 +740,11 @@
       h("button", { type: "button", class: "tk-change", text: "Change track", onclick: function () { var p = pick(); p.t = ""; store(PICK_KEY, p); ctx.render(); } })]));
     if (track.about) kids.push(h("p", { class: "tk-about", text: track.about }));
     if (track.placeholder) kids.push(h("p", { class: "tk-ph", text: "Numbers that say \"placeholder\" are our best guess until " + co.title + " confirms them." }));
+    // Review 6 (content): the public tracks say "suggested starting point: adjust to your level" (publish.py), never a
+    // note meant for Tom; the flag is "suggested" there.
+    else if (track.suggested) kids.push(h("p", { class: "tk-ph", text: "Numbers marked \"suggested starting point\" are a place to start: adjust them to your level." }));
     track.workouts.forEach(function (w) {
-      var prefix = "hmf-tk:" + ver + ":" + track.id + ":" + w.id + ":", plan = HMFPlan(h, {
+      var prefix = tkPre() + ver + ":" + track.id + ":" + w.id + ":", plan = HMFPlan(h, {
         send: function (text) { return Promise.resolve(save(text, track.id, w.id)); },
         sent: function () { setTimeout(ctx.render, 0); },
         history: function () { return history(ctx); },
@@ -481,19 +831,19 @@
   function view() { var v = ""; try { v = localStorage.getItem(VIEW_KEY) || ""; } catch (e) {} return /^"?mine"?$/.test(v) ? "mine" : "tom"; }
   // For someone who also has Tom's plan: his plan stays the default; My week only when they pick it.
   function viewToggle(h, render) {
-    if (!P.on || !P.tracks) return null;
+    if (!free() || !P.tracks) return null;
     css();
-    var co = window.HMF_COACH || { name: "Tom", poss: function (n) { return n + "'s"; } }, v = view();
+    var co = window.HMF_COACH || { title: "Coach Tom", poss: function (n) { return n + "'s"; } }, v = view();
     var b = function (val, text) { return h("button", { type: "button", class: v === val ? "on" : null, "aria-pressed": v === val ? "true" : "false", text: text,
       onclick: function () { if (view() === val) return; store(VIEW_KEY, val); render(); window.scrollTo(0, 0); } }); };
-    return h("div", { class: "wk-view", role: "group", "aria-label": "Which week to show" }, [b("tom", co.poss(co.name) + " plan"), b("mine", "My week")]);
+    return h("div", { class: "wk-view", role: "group", "aria-label": "Which week to show" }, [b("tom", co.poss(co.title) + " plan"), b("mine", "My week")]);  // XI-FREE: client text says Coach Tom
   }
   // The person's own week: one card per day, like a plan from Tom (TODAY, ✓ DONE, IN PROGRESS, SAVE WORKOUT).
   function weekBox(h, ctx) {
-    if (!P.on || !P.tracks || !window.HMFPlan || !HMFPlan(h).workout) return null;
+    if (!free() || !P.tracks || !window.HMFPlan || !HMFPlan(h).workout) return null;
     css();
     var co = window.HMF_COACH || { title: "Coach Tom" }, w = week(), today = new Date().getDay(), ver = String(P.tracks.version || "1");
-    var kids = [h("h2", { text: "MY WEEK" }), h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" })];
+    var kids = [h("h2", { text: "MY WEEK" }), P.pub ? null : h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" })];  // XI-FREE
     var anyTrack = ORDER.some(function (d) { return (w.days[d] || []).length; });
     var days = ORDER.filter(function (d) { return (w.days[d] || []).length || customOn(d).length; });
     if (!anyTrack) {
@@ -522,7 +872,7 @@
           history: function () { return history(ctx); },
           assessed: ctx.assessed,
           track: (f.track.short || f.track.name) + " " + f.w.name });
-        var key = plan.weekKey("hmf-wk:" + ver + ":" + d + ":" + f.track.id + ":" + f.w.id + ":");
+        var key = plan.weekKey(wkPre() + ver + ":" + d + ":" + f.track.id + ":" + f.w.id + ":");
         states.push(plan.state(key)); focus.push(label(f.track, f.w));
         var moving = moveOpen === me;
         var tools = h("div", { class: "wk-tools" }, [
@@ -620,7 +970,7 @@
   }
   function timerBox(h, ctx, cw, fb, key, goal) {
     // The log may have been redrawn (and typed in) while the timer ran: always read and write the latest copy.
-    function edit(fn) { var f; try { f = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { f = {}; } fn(f); try { localStorage.setItem(key + "fb", JSON.stringify(f)); } catch (e) {} }
+    function edit(fn) { var f; try { f = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { f = {}; } fn(f); if (isWiped()) return; try { localStorage.setItem(key + "fb", JSON.stringify(f)); } catch (e) {} }  // review 8: not for a deleted link
     if (!window.HMFPlan || !HMFPlan.intervals || !goal) return null;
     var rk = "hmf-cw-rounds:" + cw.id, n = +stored(rk) || goal, out = h("output", { "aria-live": "polite" });
     function show() { out.textContent = n + (n === 1 ? " round" : " rounds"); go.textContent = "▶ Start the timer · " + Math.round(phasesOf(cw, n).reduce(function (t, p) { return t + p.secs; }, 0) / 60) + " min"; }
@@ -651,7 +1001,7 @@
   function roundsOf(cw) { var s = cw.segments.filter(function (x) { return x.kind === "intervals"; })[0]; return s ? s : null; }
   function cardio(h, ctx, cw, key, d) {
     var fb; try { fb = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { fb = {}; }
-    function keep() { try { localStorage.setItem(key + "fb", JSON.stringify(fb)); } catch (e) {} }
+    function keep() { if (isWiped()) return; try { localStorage.setItem(key + "fb", JSON.stringify(fb)); } catch (e) {} }  // review 8
     var iv = roundsOf(cw), goal = iv ? iv.rounds : 0;
     var segs = h("ol", { class: "cw-segs", "data-segments": JSON.stringify(cw.segments) }, cw.segments.map(function (sg) {
       var t = segText(sg); return h("li", {}, [h("b", { text: t.b }), t.small ? h("small", { text: t.small }) : null]); }));
@@ -762,7 +1112,7 @@
         if (a.distance_m) { f.unit = uu; f.dist = String(gDist(a.distance_m, uu)); }
         if (a.avg_hr) f.hr = String(a.avg_hr);
         f.garmin = a.id;
-        try { localStorage.setItem(key + "fb", JSON.stringify(f)); } catch (e) {}
+        if (!isWiped()) try { localStorage.setItem(key + "fb", JSON.stringify(f)); } catch (e) {}  // review 8
         ctx.render();
       } })]);
   }
@@ -989,16 +1339,16 @@
     return out.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; });
   }
   function demosButton(h, render) {
-    if (!P.on || !window.HMFPlan || !HMFPlan(h).demo) return null;
+    if (!libOn() || !window.HMFPlan || !HMFPlan(h).demo) return null;
     var n = library().length;
     if (!n) return null;
     css();
     return h("button", { type: "button", class: "dl-open", onclick: function () { demosOn = true; render(); window.scrollTo(0, 0); } },
-      ["▶ Exercise demos", h("small", { text: " · " + n + " videos · search, watch, easier and harder options" })]);
+      ["▶ Exercise demos", h("small", { text: " · " + n + " videos · search, watch" + (library().some(function (e) { return e.easier.length || e.harder.length; }) ? ", easier and harder options" : "") })]);  // review L3
   }
   function demosBox(h, render) {
     var lib = library();
-    if (!P.on || !lib.length || !window.HMFPlan) return null;
+    if (!libOn() || !lib.length || !window.HMFPlan) return null;
     css();
     var co = (window.HMF_COACH && HMF_COACH.title) || "Coach Tom", plan = HMFPlan(h);
     var nTom = lib.filter(function (e) { return e.clip; }).length, nOther = lib.filter(function (e) { return e.stand; }).length;
@@ -1029,8 +1379,9 @@
     }
     var kids = [h("div", { class: "tk-head" }, [h("h2", { style: "margin:0", text: "EXERCISE DEMOS" }),
         h("button", { type: "button", class: "tk-change", text: "‹ Back", onclick: function () { demosOn = false; render(); window.scrollTo(0, 0); } })]),
-      h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" }),
-      h("p", { class: "note", style: "margin:0 0 8px", text: lib.length + " exercises · " + nTom + " from " + co + " · " + nOther + " from other coaches, until " + co + " records his own." }),
+      P.pub ? null : h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" }),  // XI-FREE
+      h("p", { class: "note", style: "margin:0 0 8px", text: nOther ? lib.length + " exercises · " + nTom + " from " + co + " · " + nOther + " from other coaches, until " + co + " records his own."
+        : nTom + " exercises, each shown by " + co + "." }),  // XI-FREE: everyone else has Tom's clips only
       search, empty];
     var seq = 0;
     LIB_GROUPS.forEach(function (g) {
@@ -1091,4 +1442,5 @@
       h("div", { class: "thread reports" }, list.map(function (m) {
         return h("div", { class: "bubble me report" }, [HMFPlan(h).report(m.text, { at: m.at, history: reports() }) || m.text, h("small", { text: "Saved " + stamp(m.at) })]); }))]);
   }
+  purgeWiped();  // review 7: on load
 })();

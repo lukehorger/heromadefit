@@ -329,12 +329,13 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261228launch6"></script>
-<script src="private.js?v=20261228cw"></script>
+<script src="plancards.js?v=20261229xifree13"></script>
+<script src="media-config.js?v=20261228xifree7"></script><!-- XI-FREE: public clips + tracks switch -->
+<script src="private.js?v=20261229xifree15"></script>
 <script src="fitcall.js?v=20261227f40"></script>
 <script src="resume.js?v=20261228rel"></script>
 <script src="meettom.js?v=20261226a"></script>
-<script src="starter.js?v=20261226a"></script>
+<script src="starter.js?v=20261228xifree3"></script>
 <script src="sharecard.js?v=20261228launch2"></script>
 <script src="workoutcard.js?v=20261228r10"></script>
 <script src="tour.js?v=20261225a"></script>
@@ -388,7 +389,12 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     try { token = localStorage.getItem(TOKEN_KEY) || ""; } catch (e) {}
     if (token) history.replaceState(null, "", "#t=" + token);
   }
-  if (!preview && token) { try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {} }
+  // XI-FREE (review 9 L2): a link from the address is saved as this phone's link only after its first ok result (saveToken,
+  // checkResult), so a closed or mistyped #t= link never replaces a good one; and never a link whose data was deleted here
+  // (hmf-wiped:<link>, private.js wipe; review 6).
+  // Review 10: also for a link the script just confirmed (code_login, sign-up: saveToken(t)); never on friend links or Google's
+  // test phones.
+  function saveToken(t) { t = t || token; if (preview || !t || TEST_PHONE || FRIEND) return; try { if (localStorage.getItem("hmf-wiped:" + String(t).split(".")[0]) == null) localStorage.setItem(TOKEN_KEY, t); } catch (e) {} }
   var FULL = CO.poss(CO.title) + " assessment is full for today. Please try again tomorrow.";
   // Where the redraw message sends people (Luke, 16 Nov 2026). Privacy and deleting data stay on privacy@.
   var SUPPORT_EMAIL = "support@heromadefit.com";
@@ -884,7 +890,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       if (code.length !== 6) return fail("Codes have 6 letters and numbers, like K7Q-4MD. Or paste the link from " + CO.poss(CO.title) + " email.");
       btn.disabled = true; btn.textContent = "Checking…";
       fetch(ENDPOINT, { method: "POST", body: new URLSearchParams({ action: "code_login", code: code }) }).then(function (r) { return r.json(); }).then(function (reply) {
-        if (reply && reply.ok && reply.token) { location.hash = "t=" + reply.token; return; }
+        if (reply && reply.ok && reply.token) { saveToken(reply.token); location.hash = "t=" + reply.token; return; }  // XI-FREE (review 10): the script confirmed it
         fail((reply && reply.error) || "That code doesn't match. Check the code on your Hero Made Fit page (Profile tab) and try again.");
       }).catch(function () { fail("That didn't go through. Check your connection and try again."); });
     }
@@ -1279,7 +1285,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       post({ action: "delete_me", confirm: d.text }).then(function (reply) {
         d.busy = false;
         if (!reply || !reply.ok) { d.err = (reply && reply.error) || "That didn't go through. Try again."; render(); return; }
-        s.deleting = true; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} forgetLink();
+        s.deleting = true; try { if (localStorage.getItem(TOKEN_KEY) === token) localStorage.removeItem(TOKEN_KEY); } catch (e) {} forgetLink();  // XI-FREE (review 15): only when the saved link is this one
         render();
       }, function () { d.busy = false; d.err = "Couldn't reach the server. Check your connection and try again."; render(); });
     }
@@ -1401,6 +1407,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var plan = HMFPlan(h, preview || !token ? {} : {  // workout reports go to Tom as a message (22 Dec 2026)
       send: function (text, vids, replaces) { return sendOrQueue(text, "report", vids, replaces); },  // offline: kept and sent later (23 Dec 2026); form videos (25 Dec 2026); R3-8 replaces
       sentId: sentId,  // R3-8: the script's id for a report that waited in the outbox
+      logKey: logKey(),  // XI-FREE (review 13): the training log per link
       video: formVideos(),  // form-check videos: only for Tom's 1:1 clients (the script's form_videos), else null
       redraw: function () { softRender(); },  // a video added after the page redrew mid-pick shows on the page on screen (25 Dec 2026)
       sent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
@@ -1424,10 +1431,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       return out;
     }
     // A workout logged on a plan Tom has since replaced, its report not sent yet (27 Dec 2026): "Finish your report" first.
-    var plans = (plan.unsent ? plan.unsent(s.earlier, r.training) : []).concat(training("TRAINING PLAN", r.training), older("training"), part("NUTRITION PLAN", r.plan), older("nutrition"));
+    // XI-FREE (review 9 L3): while the account is being deleted, no plan cards (drawing them writes their logs again).
+    var plans = s.deleting ? [] : (plan.unsent ? plan.unsent(s.earlier, r.training) : []).concat(training("TRAINING PLAN", r.training), older("training"), part("NUTRITION PLAN", r.plan), older("nutrition"));
     var planWin = h("div", { class: "win" }, [h("h2", { text: CO.poss(CO.title).toUpperCase() + " PLAN" })].concat(plans.length ? plans :
-      [h("p", { class: "promise", style: "margin:0", text: CO.title + " is reading your answers. Your plan, with your nutrition, shows here once " + CO.he + " sends it." })],
-      [plan.log && plan.log()].filter(Boolean)));  // judo, runs, anything outside the plan (22 Dec 2026)
+      [h("p", { class: "promise", style: "margin:0", text: s.deleting ? "Your account is being deleted, so your plan isn't shown here any more." : CO.title + " is reading your answers. Your plan, with your nutrition, shows here once " + CO.he + " sends it." })],
+      s.deleting ? [] : [plan.log && plan.log()].filter(Boolean)));  // judo, runs, anything outside the plan (22 Dec 2026)
     if (!(!preview && token && r.v3 === true)) {  // the prototype and older links: one long page, as before
       out.push(planWin, callBox());
       if (!preview && token) out.push(linkBox());
@@ -1448,16 +1456,17 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         return sendOrQueue(text, "report", null, replaces); },
       coachSent: function (reply) { if (!reply.queued) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); } setTimeout(render, 0); },
       queued: queuedState, sentId: sentId };  // R5-3: a custom workout's update replaces its queued report
-    var tracksWin = privateOn() && !s.ex ? HMFPrivate.section(h, tkCtx) : null;
-    var trackReps = privateOn() && !s.ex ? HMFPrivate.reportsBox(h) : null;
+    var gone = s.deleting || s.closed;  // XI-FREE (review 6): nothing of the tracks on a deleted or closed link
+    var tracksWin = freeOn() && !s.ex && !gone ? HMFPrivate.section(h, tkCtx) : null;  // XI-FREE: freeOn (public tracks), was privateOn
+    var trackReps = freeOn() && !s.ex && !gone ? HMFPrivate.reportsBox(h) : null;
     // My week (25 Dec 2026, same gate): with no plan from Tom it's the main view; with his plan, only when they pick it
     // ("Tom's plan / My week"), so Tom's plan stays the default for clients.
     var mine = tracksWin && HMFPrivate.weekBox && (!hasPlan || HMFPrivate.view() === "mine");
     var weekWin = mine ? HMFPrivate.weekBox(h, tkCtx) : null, viewPick = tracksWin && hasPlan && HMFPrivate.viewToggle ? HMFPrivate.viewToggle(h, render) : null;
     // On a custom workout's day, one line under Tom's plan opens it in My week (Luke-only, 25 Dec 2026).
     var cwLine = viewPick && !weekWin && HMFPrivate.customToday ? HMFPrivate.customToday(h, render) : null;
-    var cwReps = privateOn() && !s.ex && HMFPrivate.customBox ? HMFPrivate.customBox(h) : null;
-    var garminWin = privateOn() && !s.ex && HMFPrivate.garminBox ? HMFPrivate.garminBox(h, render) : null;  // Luke-only (25 Dec 2026)
+    var cwReps = privateOn() && !s.ex && !gone && HMFPrivate.customBox ? HMFPrivate.customBox(h) : null;
+    var garminWin = privateOn() && !s.ex && !gone && HMFPrivate.garminBox ? HMFPrivate.garminBox(h, render) : null;  // Luke-only (25 Dec 2026)
     var fc = fitCall(r, hasPlan);  // free call with Coach Tom (fitcall.js): free members only; Luke-only until Tom confirms
     var groups = {
       plan: tracksWin ? (hasPlan ? [viewPick].concat(weekWin ? [weekWin, tracksWin] : [planWin, cwLine, tracksWin]) : [weekWin, tracksWin, planWin]).filter(Boolean) : [planWin],
@@ -1482,13 +1491,14 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       if (cdBox) groups.plan.push(cdBox);
     }
     if (!groups.progress.length) groups.progress = [h("div", { class: "win" }, [h("h2", { text: "YOUR PROGRESS" }),
-      h("p", { class: "note", style: "margin:0", text: "Finish a workout from " + CO.poss(CO.title) + " plan and tap Send: your reports and charts show up here." })])];
+      h("p", { class: "note", style: "margin:0", text: !hasPlan && tracksWin ? "Save a workout from your week or " + CO.poss(CO.title) + " tracks: your workouts and charts show up here."  // XI-FREE (review 16): free members have no plan
+        : "Finish a workout from " + CO.poss(CO.title) + " plan and tap Send: your reports and charts show up here." })])];
     // Living rank (Luke-only, private.js, 25 Dec 2026): the LIVING RANK window first on Progress.
-    var rkOn = privateOn() && !s.ex && !preview && r.friend !== true && !!HMFPrivate.rankBanner;
+    var rkOn = privateOn() && !s.ex && !gone && !preview && r.friend !== true && !!HMFPrivate.rankBanner;
     var rkw = rkOn && HMFPrivate.rankBox ? HMFPrivate.rankBox(h, r, progressMsgs()) : null;
     if (rkw) groups.progress = [rkw].concat(groups.progress);
     // Exercise demos (Luke-only, private.js, 25 Dec 2026): a button at the top of Plan and Progress; open, it is the whole tab.
-    if (privateOn() && !s.ex && HMFPrivate.demosButton) {
+    if (freeOn() && !s.ex && !gone && HMFPrivate.demosButton) {  // XI-FREE: private.js decides (Luke, or HMF_PUBLIC_LIBRARY)
       if (HMFPrivate.demosOpen()) { var dl = HMFPrivate.demosBox(h, render); if (dl) groups.plan = groups.progress = [dl]; }
       else { var db = HMFPrivate.demosButton(h, render); if (db) { groups.plan = [db].concat(groups.plan); groups.progress = [HMFPrivate.demosButton(h, render)].concat(groups.progress); } }
     }
@@ -1601,7 +1611,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       { tab: "plan", find: function () { return win(/PLAN$/); }, text: "Train 1:1 with " + co + " and " + CO.his + " plan for you shows here. Show me around, on Profile, replays this tour." }
     ];
     // Luke-only until Tom agrees (private.js): one more step for the workout tracks, only where they show.
-    if (kind === "new" && privateOn() && HMFPrivate.tracks) steps.splice(steps.length - 1, 0,
+    if (kind === "new" && freeOn() && HMFPrivate.tracks) steps.splice(steps.length - 1, 0,
       { tab: "plan", find: function () { return win(/^WORKOUT TRACKS$/); }, text: "Follow one of " + CO.poss(co) + " workout tracks here: log each set and save a report." });
     var ex = tourExample(kind === "client" || noStats);
     HMFTour.run({ kind: kind, steps: steps, sandbox: true, seed: ex.seed,
@@ -2042,13 +2052,23 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   var LINK_NO = String(token || "").split(".")[0];
   var SAVE_KEY = "hmf-saved:" + LINK_NO, OUT_KEY = "hmf-outbox:" + LINK_NO, SENT_KEY = "hmf-outbox-sent:" + LINK_NO, LOCK_KEY = "hmf-outbox-lock:" + LINK_NO;
   var SENT_ID_KEY = "hmf-outbox-ids:" + LINK_NO;  // R3-8: {cid: the script's message id} for items that went (the last 40)
+  // XI-FREE (review 10, 11): the keys above follow the CURRENT link. A sign-up gets its token without a reload (send), so
+  // relink() works them out again from it. Nothing is moved: what sits under the empty number may be another person's (an
+  // older sign-up on this browser), so it stays for orphansWipe / purgeWiped, which check its token.
+  function relink() {
+    LINK_NO = String(token || "").split(".")[0];
+    SAVE_KEY = "hmf-saved:" + LINK_NO; OUT_KEY = "hmf-outbox:" + LINK_NO; SENT_KEY = "hmf-outbox-sent:" + LINK_NO; LOCK_KEY = "hmf-outbox-lock:" + LINK_NO; SENT_ID_KEY = "hmf-outbox-ids:" + LINK_NO;
+  }
+
   var AVATAR_SAVE_MAX = 1500000;  // characters of base64; a bigger picture isn't kept offline
   var WAIT_TEXT = "Waiting to send — sends when you're back online";
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  function wipedHere() { try { return localStorage.getItem("hmf-wiped:" + String(token).split(".")[0]) != null; } catch (e) { return false; } }
   function saveCopy() {
     if (preview || !token || !s.result) return;
+    if (s.deleting || wipedHere()) return;  // XI-FREE (review 17): not while deleting, nor for a link deleted on this phone
     var c = { v: 1, tok: token, saved_at: new Date().toISOString(), result: s.result, messages: s.messages || [], earlier: s.earlier || [],
       deleting: !!s.deleting, code: s.code || "", form_videos: s.formVideos || null, levels: s.levels || null, booking: (s.book && s.book.booking) || null, avatar: s.avatar && s.avatar.length <= AVATAR_SAVE_MAX ? s.avatar : null };
     var ok = lsSet(SAVE_KEY, c);
@@ -2057,7 +2077,70 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     if (ok) s.savedAt = c.saved_at;
   }
   function loadCopy() { var c = lsGet(SAVE_KEY, null); return c && c.tok === token && c.result ? c : null; }
-  function forgetLink() { lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); lsDel(SENT_ID_KEY);  /* R4-3 */ if (window.HMFVideo && HMFVideo.wipe) HMFVideo.wipe(LINK_NO); if (window.HMFHabit) HMFHabit.wipe(LINK_NO); }
+  function forgetLink() { var no = String((typeof token !== "undefined" && token) || "").split(".")[0] || LINK_NO;  /* XI-FREE (review 3 L2): the link number now, not at page load (a sign-up in this session) */ var tp = []; try { tp = planLogsWipe(no); } catch (e) {} /* review 8 (a): before the saved copy goes */ try { orphansWipe(no); } catch (e) {} /* review 10 */ try { leftoversWipe(no); } catch (e) {} /* review 13 L5 */ lsDel(SAVE_KEY); lsDel(OUT_KEY); lsDel(SENT_KEY); lsDel(LOCK_KEY); lsDel(SENT_ID_KEY);  /* R4-3 */ if (window.HMFVideo && HMFVideo.wipe) { HMFVideo.wipe(no); if (no !== LINK_NO) HMFVideo.wipe(LINK_NO); /* review 4: videos queued under the page-load number */ } if (window.HMFHabit) HMFHabit.wipe(no); if (window.HMFPrivate && HMFPrivate.wipe) HMFPrivate.wipe(no, tp); /* XI-FREE: tracks, My week, set logs; tp: its plan send times (review 9) */ try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} /* review 6: the deleted link leaves the address */ }
+  // XI-FREE (review 8 (a)): Coach Tom's plan logs on this phone (hmf-tp:<sent_at>:…, set logs and notes, and hmf-tp-moved:<sent_at>)
+  // aren't keyed by link, but by the time each plan was sent, which belongs to one link: the plans this link has (its result and
+  // earlier plans, in memory or in its saved copy). With none known, they go only when this is the phone's only link.
+  // Review 10-13: what a sign-up page kept under the empty number before relink existed: "hmf-saved:" when its token is this
+  // link's. Of "hmf-outbox:" only items proven to be this link's go: tagged with its number, or untagged while the
+  // empty-number copy is this link's (the round-11 rule); anything tagged for another link stays. Stranded untagged items are
+  // never shown or sent (review 13: no rescue, it could show one person's message to another).
+  function orphansWipe(no) {
+    var c = lsGet("hmf-saved:", null), mine = !!(c && String(c.tok || "").split(".")[0] === no);
+    var out = lsGet("hmf-outbox:", null); out = Array.isArray(out) ? out : [];
+    // Review 12: this link's items go (tagged with its number, or with no tag when the empty-number copy is this link's);
+    // anything tagged for another link stays.
+    var keep = out.filter(function (it) { return it && (it.tok ? String(it.tok) !== no : !mine); });
+    if (mine) lsDel("hmf-saved:");
+    if (keep.length !== out.length) { if (keep.length) lsSet("hmf-outbox:", keep); else ["hmf-outbox:", "hmf-outbox-sent:", "hmf-outbox-lock:", "hmf-outbox-ids:"].forEach(lsDel); }
+    else if (mine && !out.length) ["hmf-outbox-sent:", "hmf-outbox-lock:", "hmf-outbox-ids:"].forEach(lsDel);
+  }
+  // Review 13 L5 (older leftovers): the time the answers were sent ("hmf-sent-" + the full link), and the training log's
+  // remembered type and minutes: "hmf-log:<link number>:…" since this release, "hmf-log:fb" before it.
+  function leftoversWipe(no) {
+    lsDel("hmf-sent-" + String((typeof token !== "undefined" && token) || ""));
+    lsDel("hmf-log:fb"); lsDel("hmf-log:t");  // the older, per-browser training log (review 14)
+    var keys = []; for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+    keys.forEach(function (k) { if (k && no && (k.indexOf("hmf-log:" + no + ":") === 0 || k.indexOf("hmf-sent-" + no + ".") === 0)) lsDel(k); });
+  }
+  // The training log's key follows the link (review 13). Nothing is moved into it (review 14): the older copy (hmf-log:fb, one
+  // per browser, not per person) stays unshown, and leftoversWipe removes it on any deletion.
+  function logKey() {
+    var no = String(token || "").split(".")[0];
+    return no ? "hmf-log:" + no + ":" : "hmf-log:";
+  }
+
+  function startFresh() {
+    try { if (localStorage.getItem(TOKEN_KEY) === token) localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    location.replace(location.pathname + location.search);  // no #t=: the shared start
+  }
+  function planLogsWipe(no) {
+    var at = {}, add = function (box, r, earlier) {
+      if (r && r.training && r.training.sent_at) box[r.training.sent_at] = 1;
+      (earlier || []).forEach(function (p) { if (p && p.sent_at) box[p.sent_at] = 1; });
+    };
+    add(at, s.result, s.earlier);
+    var c = lsGet("hmf-saved:" + no, null); if (c && String(c.tok || "").split(".")[0] === no) add(at, c.result, c.earlier);  // review 11: only a copy that is this link's
+    // Review 10: a copy kept under the empty number by a sign-up page ("hmf-saved:") is this link's when its token is.
+    var orphan = lsGet("hmf-saved:", null), orphanMine = !!(orphan && String(orphan.tok || "").split(".")[0] === no);
+    if (orphanMine) add(at, orphan.result, orphan.earlier);
+    var keys = []; for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+    var cMine = !!(c && String(c.tok || "").split(".")[0] === no);
+    // Any other saved copy is another link's, including one under this number that holds another token (review 11).
+    var links = keys.filter(function (k) { return /^hmf-saved:/.test(k || "") && !(k === "hmf-saved:" + no && (cMine || !c)) && !(k === "hmf-saved:" && orphanMine); });
+    // Review 9 L1: a send time another link on this phone also has (two clients' plans scheduled for the same slot) is never
+    // removed: it may be that link's log.
+    var other = {};
+    links.forEach(function (k) { var o = lsGet(k, null); if (o) add(other, o.result, o.earlier); });
+    var mine = Object.keys(at).filter(function (sa) { return !other[sa]; });
+    var all = !Object.keys(at).length && !links.length;  // nothing known, and no other link on this phone
+    keys.forEach(function (k) {
+      if (!/^hmf-tp(?:-moved)?:/.test(k || "")) return;
+      if (all || mine.some(function (sa) { return k.indexOf("hmf-tp:" + sa + ":") === 0 || k === "hmf-tp-moved:" + sa; })) lsDel(k);  // sent_at has colons: match the whole prefix
+    });
+    return mine;  // this link's own send times, for the deletion marker (private.js wipe → purgeWiped on every load)
+  }
+
   s.offline = navigator.onLine === false;
   function setOffline(off) {
     if (!!s.offline === off) return;
@@ -2098,17 +2181,19 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   }
   // Luke-only (private.js): his track workouts join the progress charts. Everyone else: allMsgs(), unchanged.
   function privateOn() { return !!(window.HMFPrivate && HMFPrivate.on); }
+  // XI-FREE (28 Dec 2026): Coach Tom's public tracks, My week and demo clips (private.js HMFPrivate.pub), or Luke's device.
+  function freeOn() { return !!(window.HMFPrivate && (HMFPrivate.on || HMFPrivate.pub)); }
   // Today's workout from Tom's plan while it's under way (resume.js): plancards.js today(), when Plan shows Tom's plan.
   function resumeState() {
     var r = s.result;
     if (!s.done || s.ex || preview || !token || s.closed || s.deleting || !r || r.v3 !== true || r.friend === true || !r.training || !r.training.text || !window.HMFPlan) return null;
-    if (privateOn() && ((HMFPrivate.view && HMFPrivate.view() === "mine") || (HMFPrivate.demosOpen && HMFPrivate.demosOpen()))) return null;  // My week / the demo library
+    if (freeOn() && ((HMFPrivate.view && HMFPrivate.view() === "mine") || (HMFPrivate.demosOpen && HMFPrivate.demosOpen()))) return null;  // My week / the demo library
     var p = HMFPlan(h, { send: function () { return Promise.reject(new Error("not here")); }, queued: queuedState, history: function () { return allMsgs(); }, video: formVideos() });
     return p.today ? p.today(r.training) : null;
   }
   // Living rank (Luke-only, private.js, 25 Dec 2026): his result with the rank his logs have earned; everyone else's as is.
   function livingR(r) {
-    var out = privateOn() && !s.ex && !preview && HMFPrivate.livingResult ? HMFPrivate.livingResult(r, progressMsgs()) : r;
+    var out = privateOn() && !s.ex && !preview && !s.deleting && !s.closed && HMFPrivate.livingResult ?  /* XI-FREE (review 7) */ HMFPrivate.livingResult(r, progressMsgs()) : r;
     // 26 Dec 2026 (rankstore.js): a rank-up claimed on another device, kept by the script, when it's higher than this one's.
     return window.HMFRankStore && window.HMFTom && !s.ex && !preview ? HMFRankStore.apply(out, r, HMFTom.state.living) : out;
   }
@@ -2120,7 +2205,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   };
   function progressMsgs() {
     if (s.ex) return allMsgs();  // the tour's example: only its own made-up reports
-    var tr = privateOn() ? HMFPrivate.reports().concat(HMFPrivate.customReports ? HMFPrivate.customReports() : []) : [];
+    var tr = freeOn() ? HMFPrivate.reports().concat(HMFPrivate.customReports ? HMFPrivate.customReports() : []) : [];
     return tr.length ? allMsgs().concat(tr).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }) : allMsgs();
   }
   // Messages plus reports still waiting, so "this week", the charts and "last time" count a workout logged offline.
@@ -2184,7 +2269,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     // The script's per-report limit (27 Dec 2026: was a fixed 6, so videos 7-30 never reached Tom); 30 if it didn't say.
     vids = Array.isArray(vids) && vids.length ? vids.slice(0, (s.formVideos && s.formVideos.per_report > 0 && s.formVideos.per_report) || 30) : null;
     function keep() {
-      var list = outbox(), item = { cid: cid, kind: kind, text: text, at: new Date().toISOString() };
+      var list = outbox(), item = { cid: cid, kind: kind, text: text, at: new Date().toISOString(), tok: String(token || "").split(".")[0] };  // tok: review 10
       if (vids) item.videos = vids;
       if (replaces) item.replaces = replaces;
       list.push(item);
@@ -2218,7 +2303,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       if (reply) { s.messages = reply.messages || (s.messages || []).concat([reply.message]); saveCopy(); }
     }
     (function next() {
-      var it = outbox().filter(function (x) { return !x.error; })[0];
+      // XI-FREE (review 11): an item that names another link (tok) is never sent from this one; it stays where it is.
+      var me = String(token || "").split(".")[0];
+      var it = outbox().filter(function (x) { return !x.error && (!x.tok || x.tok === me); })[0];
       if (!it) return stop();
       // Already in the thread (an earlier try reached the script but its answer was lost): never post it twice.
       var from = Date.parse(it.at) - 120000, text = String(it.text).trim();
@@ -2307,9 +2394,11 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       s.sending = false;
       if (reply && reply.ok && (reply.token || token)) {
         token = reply.token || token;
-        try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {}
+        relink();  // XI-FREE (review 10): this page's keys now follow the new link (no reload)
+        saveToken();  // review 10: not on friend links or test phones
         location.hash = "t=" + token;  // this page is now their results link
         s.done = true; s.sentHere = true; stopCam(); sentAt(Date.now()); rerenderAtReady(); poll(30000);
+        privateStart();  // XI-FREE (review M2): the new member's tracks, My week and demos now, not on the next visit
       } else if (reply && reply.full) {
         s.error = reply.error || FULL;
       } else {
@@ -2334,12 +2423,18 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     post({ action: "result" }).then(function (reply) { loaderDone(function () {
       if (s.ex) { checkResult(); return; }  // an answer that was already on its way when the tour's example went up: ask again once it's down (tour.js holds the request)
       var was = s.checking; s.checking = false;
-      if (reply && reply.error && !reply.ok) { s.closed = reply.error; lsDel(SAVE_KEY); render(); return; }
+      if (reply && reply.error && !reply.ok) {
+        // XI-FREE (review 7): the script says the link is closed (its closed flag, never a mere error): this phone's copies go.
+        // Review 8: forgetLink does it all (outbox, saved copy, plan logs, videos, habit, tracks), and this phone stops opening it.
+        if (reply.closed === true) { forgetLink(); try { if (localStorage.getItem(TOKEN_KEY) === token) localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+        s.closed = reply.error; lsDel(SAVE_KEY); render(); return;
+      }
       if (!reply || !reply.ok) { if (was) render(); return; }
+      saveToken();  // XI-FREE (review 9 L2): an ok result: now it's this phone's link
       if (reply.result && !reply.result.held) {
         var first = !s.result, changed = JSON.stringify(reply.result) !== JSON.stringify(s.result) ||
           JSON.stringify([reply.messages, reply.earlier]) !== JSON.stringify([s.messages, s.earlier]);
-        s.result = reply.result; s.done = true; s.deleting = !!reply.deleting;
+        s.result = reply.result; s.done = true; s.deleting = s.deleting || !!reply.deleting;  // XI-FREE (review 7): once set, kept
         if (Array.isArray(reply.messages)) s.messages = reply.messages;
         if (Array.isArray(reply.earlier)) s.earlier = reply.earlier;
         if (typeof reply.code === "string" && reply.code !== s.code) { s.code = reply.code; changed = true; }  // their app code (24 Dec 2026)
@@ -2347,9 +2442,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (JSON.stringify(fvNow) !== JSON.stringify(s.formVideos || null)) { s.formVideos = fvNow; changed = true; }
         var lvNow = reply.levels && typeof reply.levels === "object" && !Array.isArray(reply.levels) ? reply.levels : null;  // 27 Dec 2026 (egg.js)
         if (JSON.stringify(lvNow) !== JSON.stringify(s.levels || null)) { s.levels = lvNow; changed = true; }
-        if (window.HMFTom && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js)
+        if (window.HMFTom && !s.deleting && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js); not while deleting (review 17)
         restDefault();  // 28 Dec 2026 (flag rest_2min)
-        if (window.HMFRemind && HMFRemind.take && HMFRemind.take(reply, LINK_NO, remindSeq)) changed = true;  // the client's reminder hour (round 3: one per client, from the script)
+        if (window.HMFRemind && HMFRemind.take && !s.deleting && HMFRemind.take(reply, LINK_NO, remindSeq)) changed = true;  // not while deleting (review 17)  // the client's reminder hour (round 3: one per client, from the script)
         if (window.HMFHabit && HMFHabit.take(reply)) changed = true;  // the daily habit (26 Dec 2026, habit.js; only when the reply carries habits)
         if (window.HMFFitCall && HMFFitCall.take && "fitcall_share" in reply) HMFFitCall.take(LINK_NO, reply.fitcall_share);  // if the script ever sends it
         var waiting = redrawWaiting(reply.result);
@@ -2454,7 +2549,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     var y = window.pageYOffset || 0;  // a redraw keeps the page where it was (25 Dec 2026); callers that jump do so after
     var m = document.getElementById("main"), all = steps(), anchor = s.done ? anchorOf(m) : null;
     if (s.step >= all.length) s.step = all.length - 1;
-    var kids = s.closed ? [head(null, "This link is closed", s.closed), h("p", { class: "closed-note", text: "Ask " + CO.title + " if you'd like a new one." })] :
+    var kids = s.closed ? [head(null, "This link is closed", s.closed), h("p", { class: "closed-note", text: "Ask " + CO.title + " if you'd like a new one." }),
+      // XI-FREE (review 8 (c)): in the app a closed link would open again on every launch; "Start again" goes to a fresh start.
+      inApp() ? h("button", { type: "button", class: "btn", text: "Start again", onclick: startFresh }) : null] :
       s.checking ? [loaderScreen()] : offlineGate() ? offlineScreen() : s.done ? doneScreen() : screen();
     kids.unshift(offlineBanner());
     m.replaceChildren.apply(m, kids.filter(Boolean));
@@ -2518,11 +2615,16 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // LUKE-ONLY UNTIL TOM AGREES (private.js): Tom's clips and the workout tracks load only on Luke's own devices (his
   // tailnet). Anywhere else the one request fails quietly and this page is exactly as before. Redrawn once they're in,
   // never under someone typing.
-  if (window.HMFPrivate && !preview && token && !FRIEND && !TEST_PHONE) HMFPrivate.start(function redraw() {
-    if (!s.done) return;
-    if (document.body.classList.contains("typing")) { setTimeout(redraw, 1500); return; }
-    render();
-  }, token);
+  // XI-FREE: privateStart() also runs right after a new sign-up gets its token (send), so a new free member has the
+  // tracks, My week and the demos in the first session. HMFPrivate.start runs once per page.
+  function privateStart() {
+    if (window.HMFPrivate && !preview && token && !FRIEND && !TEST_PHONE) HMFPrivate.start(function redraw() {
+      if (!s.done) return;
+      if (document.body.classList.contains("typing")) { setTimeout(redraw, 1500); return; }
+      render();
+    }, token);
+  }
+  privateStart();
   if (window.HMFMeetTom && !preview && token && !FRIEND && !TEST_PHONE) HMFMeetTom.check(token, function () { if (s.done) softRender(); });  // 26 Dec 2026
   // Default rest 2:00 for everyone (28 Dec 2026 call, Tom: "anything 1:30-3:00 is fine"; flag rest_2min in Code.gs): from
   // the script's answer, kept per link by tomfeat.js so it holds offline. Off: the page's own 1:30 (plancards.js DEF_REST).

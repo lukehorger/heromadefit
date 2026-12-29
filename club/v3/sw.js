@@ -17,7 +17,7 @@ self.addEventListener("install", function () { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.filter(function (k) { return k.indexOf("hmf-client-") === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+  }).then(function () { return caches.open(CACHE).then(cleanMedia); }).then(function () { return self.clients.claim(); }));  // XI-FREE: review L1
 });
 
 function scopePath() { return new URL(self.registration.scope).pathname; }
@@ -34,10 +34,65 @@ function isAsset(url) {
   var rest = url.pathname.slice(sp.length);
   if (!rest || rest === "index.html" || /\.html$/.test(rest)) return false;  // pages: only the client page, handled above
   if (rest === "sw.js" || rest === "app-latest.json") return false;           // always the network
+  if (rest.indexOf("media/") === 0 || rest === "media-config.js") return false;  // XI-FREE: see isMediaList
   return /\.(js|png|jpe?g|webp|svg|json|css|woff2?)$/.test(rest);
+}
+// XI-FREE (28 Dec 2026): Coach Tom's public clips and tracks (private.js). The switch (media-config.js) and the lists
+// (media/*.json) are fetched from the network first, so turning the switch off or changing a list reaches every phone on
+// its next online visit, and one copy of each is kept here, without its ?v=, for offline (three small files, however often
+// they change). Copies an older worker kept with a ?v= are deleted (cleanMedia). The videos (media/clips/*.mp4) are never
+// cached or even answered here: the browser streams them with byte ranges straight from the site, only when played.
+function isMediaList(url) {
+  if (url.origin !== self.location.origin) return false;
+  var sp = scopePath(); if (url.pathname.indexOf(sp) !== 0) return false;
+  var rest = url.pathname.slice(sp.length);
+  return rest === "media-config.js" || /^media\/[a-z0-9-]+\.json$/.test(rest);
+}
+// Review L1: an older worker (cache-first for every .js / .json) may have kept media/*.json?v=… or media-config.js?v=…
+// copies; only the query-less copies above are kept.
+function cleanMedia(c) {
+  return c.keys().then(function (reqs) {
+    return Promise.all(reqs.filter(function (r) { var u = new URL(r.url); return u.search && isMediaList(u); }).map(function (r) { return c.delete(r); }));
+  }).catch(function () {});
+}
+// Review 2 M1: a slow network must not hold the page (a 20 s answer for media-config.js was 20 s of blank page). With a kept
+// copy the network gets MEDIA_WAIT_MS, then the copy is served and the fresh answer is still saved in the background
+// (waitUntil), as pageResponse does. With none, the network as before.
+// Review 2 L4: only a real answer is kept: 200, not redirected, JavaScript for media-config.js and JSON for a list (a captive
+// portal's page is never saved). A 404 (taken down) deletes the kept copy and passes the 404 on.
+var MEDIA_WAIT_MS = 2500;
+function mediaOk(res, url) {
+  if (!res || !res.ok || res.redirected) return false;
+  var ct = (res.headers && res.headers.get && res.headers.get("Content-Type")) || "";
+  return /\.js$/.test(url.pathname) ? /javascript|ecmascript/i.test(ct) : /json/i.test(ct);
+}
+function mediaListResponse(req, url, ev) {
+  var key = url.origin + url.pathname, finish = null;
+  if (ev && ev.waitUntil) ev.waitUntil(new Promise(function (r) { finish = r; }));
+  function end() { if (finish) finish(); }
+  var net = fetch(req);
+  net.then(function (res) {  // registered first, so the copy is taken before the page reads the answer
+    var copy = mediaOk(res, url) ? res.clone() : null, gone = res && res.status === 404;
+    return caches.open(CACHE).then(function (c) {
+      if (copy) return c.put(key, copy).then(function () { return cleanMedia(c); });
+      if (gone) return c.delete(key).then(function () { return cleanMedia(c); });
+    });
+  }).catch(function () {}).then(end, end);
+  return caches.open(CACHE).then(function (c) { return c.match(key); }).catch(function () { return null; }).then(function (hit) {
+    if (!hit) return net;
+    return new Promise(function (resolve) {
+      var done = false, t = setTimeout(function () { if (!done) { done = true; resolve(hit); } }, MEDIA_WAIT_MS);
+      net.then(function (res) {
+        if (done) return; done = true; clearTimeout(t);
+        resolve(mediaOk(res, url) || (res && res.status === 404) ? res : hit);
+      }, function () { if (done) return; done = true; clearTimeout(t); resolve(hit); });
+    });
+  });
 }
 function pageKey(url) { var u = new URL(url); u.hash = ""; return u.href; }
 function ok(res) { return res && (res.ok || res.type === "opaque"); }
+// XI-FREE: the media switch and lists are kept only as real answers (mediaOk); everything else as before (ok).
+function keepable(res, u) { var url = new URL(u); return isMediaList(url) ? mediaOk(res, url) : ok(res); }
 
 // The page: network first; on failure (or a very slow answer) the saved copy. Any copy of the page will do, since the
 // folder URL and index.html are the same file and ?friend / ?preview only change what the script draws.
@@ -84,7 +139,10 @@ function pageResponse(req, ev) {
 function pageAssets(html, base) {
   var out = [], rx = /<(?:script|link)\b[^>]*?\s(?:src|href)\s*=\s*["']([^"']+)["']/gi, m;
   while ((m = rx.exec(html))) {
-    try { var u = new URL(m[1], base); if (isAsset(u) && /\.(js|css)$/.test(u.pathname) && out.indexOf(u.href) === -1) out.push(u.href); } catch (e) {}
+    try {
+      var u = new URL(m[1], base), k = isMediaList(u) ? u.origin + u.pathname : u.href;  // review 2 L4: media-config.js is kept too (without ?v=)
+      if ((isAsset(u) || isMediaList(u)) && /\.(js|css)$/.test(u.pathname) && out.indexOf(k) === -1) out.push(k);
+    } catch (e) {}
   }
   return out;
 }
@@ -96,7 +154,7 @@ function storeWithAssets(key, res) {
       return Promise.all(pageAssets(html, key).map(function (u) {
         return c.match(u).then(function (hit) {
           if (hit) return;
-          return fetch(u).then(function (r) { if (!ok(r)) throw new Error("not saved"); return c.put(u, r); });
+          return fetch(u).then(function (r) { if (!keepable(r, u)) throw new Error("not saved"); return c.put(u, r); });
         });
       })).then(function () { return c.put(key, res); });
     });
@@ -128,6 +186,7 @@ self.addEventListener("fetch", function (e) {
     if (isClientPage(url)) e.respondWith(pageResponse(req, e));
     return;
   }
+  if (isMediaList(url)) { e.respondWith(mediaListResponse(req, url, e)); return; }  // XI-FREE; videos fall through untouched
   if (isAsset(url) || FONT_HOSTS.indexOf(url.hostname) !== -1) e.respondWith(assetResponse(req, url));
 });
 
@@ -140,14 +199,14 @@ self.addEventListener("message", function (e) {
     var want = {}, jobs = [];
     d.urls.forEach(function (raw) {
       var u; try { u = new URL(raw, self.registration.scope); } catch (err) { return; }
-      var font = FONT_HOSTS.indexOf(u.hostname) !== -1, page = isClientPage(u);
-      if (!page && !font && !isAsset(u)) return;
-      var key = page ? pageKey(u.href) : u.href;
+      var font = FONT_HOSTS.indexOf(u.hostname) !== -1, page = isClientPage(u), media = isMediaList(u);
+      if (!page && !font && !media && !isAsset(u)) return;
+      var key = page ? pageKey(u.href) : media ? u.origin + u.pathname : u.href;  // XI-FREE: media-config.js kept without its ?v= (offline)
       want[key] = true;
       jobs.push(c.match(key).then(function (hit) {
         if (hit) return;  // the page itself stays fresh through its own (network-first) loads
         return fetch(font ? new Request(u.href, { mode: "cors", credentials: "omit" }) : key)
-          .then(function (res) { if (ok(res)) return c.put(key, res); }).catch(function () {});
+          .then(function (res) { if (keepable(res, key)) return c.put(key, res); }).catch(function () {});
       }));
     });
     return Promise.all(jobs).then(function () { return c.keys(); }).then(function (reqs) {
@@ -163,7 +222,7 @@ self.addEventListener("message", function (e) {
             want[u] = true;
             return c.match(u).then(function (hit) {
               if (hit) return;
-              return fetch(u).then(function (res) { if (ok(res)) return c.put(u, res); }).catch(function () {});
+              return fetch(u).then(function (res) { if (keepable(res, u)) return c.put(u, res); }).catch(function () {});
             });
           }));
         }).catch(function () {});

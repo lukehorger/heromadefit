@@ -13,13 +13,17 @@
 (function () {
   "use strict";
   var ALL = false;  // ← after Tom agrees (and the free tracks are open to free members): true
-  var KEY = "hmf-starter", WEEK_KEY = "hmf-my-week", VIEW_KEY = "hmf-week-view";
+  // XI-FREE (review L6, review 2 L1): My week, the plan/My week toggle and this card's own mark are kept per link number;
+  // private.js says which keys.
+  function weekKey() { return window.HMFPrivate && HMFPrivate.weekKey ? HMFPrivate.weekKey() : "hmf-my-week"; }
+  function lk(base) { return window.HMFPrivate && HMFPrivate.linkKey ? HMFPrivate.linkKey(base) : base; }
   var WEEK = [[1, [["push-wb", "l1"], ["stretch", "p5"]]], [3, [["legs-wb", "w1"], ["stretch", "p1"]]], [5, [["pull-wb", "l1"], ["stretch", "p3"]]]];
   var DAYN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   var previewFree = /[?&]preview=free(&|$)/.test(location.search);
   function get(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
   function put(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-  function tracks() { var P = window.HMFPrivate; return P && P.on && P.tracks && Array.isArray(P.tracks.tracks) ? P.tracks.tracks : null; }
+  // XI-FREE (28 Dec 2026): the tracks are public now (P.pub), so ALL = true alone opens this for free members.
+  function tracks() { var P = window.HMFPrivate; return P && (P.on || P.pub) && P.tracks && Array.isArray(P.tracks.tracks) ? P.tracks.tracks : null; }
   function find(t, w) { var tr = (tracks() || []).filter(function (x) { return x.id === t; })[0]; var wk = tr && tr.workouts.filter(function (x) { return x.id === w; })[0]; return wk ? { track: tr, w: wk } : null; }
   // The week's lines that exist in this phone's tracks: [[day, [{t, w, label}]]].
   function plan() {
@@ -27,22 +31,22 @@
       .filter(function (d) { return d[1].length; });
   }
   function start(hasPlan) {
-    var w = get(WEEK_KEY);
+    var w = get(weekKey());
     if (!w || typeof w !== "object" || !w.days || typeof w.days !== "object") w = { v: 1, days: {} };
     plan().forEach(function (d) {
       var list = w.days[d[0]] = Array.isArray(w.days[d[0]]) ? w.days[d[0]] : [];
       d[1].forEach(function (x) { if (!list.some(function (y) { return y && y.t === x.t && y.w === x.w; })) list.push({ t: x.t, w: x.w }); });
     });
-    put(WEEK_KEY, w);
-    if (hasPlan) put(VIEW_KEY, "mine");  // Luke's ?preview=free: show My week, where the week went
-    put(KEY, { at: new Date().toISOString() });
+    put(weekKey(), w);
+    if (hasPlan) put(lk("hmf-week-view"), "mine");  // Luke's ?preview=free: show My week, where the week went
+    put(lk("hmf-starter"), { at: new Date().toISOString() });
   }
   function card(h, ctx) {
     var CO = window.HMF_COACH;
     if (!CO || !tracks() || !(ctx.free || previewFree)) return null;  // tracks() is Luke-only today (private.js)
     if (!ALL && !(window.HMFPrivate && HMFPrivate.on)) return null;
     var p = plan(); if (p.length < 3) return null;  // the tracks changed: don't offer half a week
-    var done = get(KEY), name = CO.poss(CO.title);
+    var done = get(lk("hmf-starter")), name = CO.poss(CO.title);
     if (done) {
       if (Date.now() - Date.parse(done.at) > 7 * 86400000) return null;
       return h("div", { class: "win" }, [h("h2", { text: name.toUpperCase() + " FREE FIRST WEEK" }),
