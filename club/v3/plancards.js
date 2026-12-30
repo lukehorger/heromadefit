@@ -3479,10 +3479,10 @@
     // (until 27 Dec 2026) would put the plain push-ups clip on "decline push ups". "Finish with hanging knee raises" and "Warm up with 2x10
     // scap pull ups" count as the lift.
     // demo (30 Dec 2026, Luke's Android): "warm up" or "cool down" said last comes off too, only to find a demo ("Scap pull
-    // ups warm up", "Deadhangs to warm up"); names, charts and the search link keep the whole name.
+    // ups warm up", "Deadhangs to warm up"), and "perfect" said first ("Perfect pull ups", Luke's OK); names, charts and the search link keep the whole name.
     function liftName(name, demo) {
       var s = String(name || "").replace(/^(?:(?:warm[\s-]?up|cool[\s-]?down)\s*(?:with\s+)?[:,\-]?\s*|(?:finish|start|begin|end)\s+with\s+)/i, "").replace(PRESCRIPTION, "");
-      return demo ? s.replace(/[\s,:(–-]+(?:(?:to|as|for)\s+(?:an?\s+|the\s+|your\s+)?)?(?:warm[\s-]?up|cool[\s-]?down)[\s).]*$/i, "") : s;
+      return demo ? s.replace(/^\s*perfect\s+(?=[a-z])/i, "").replace(/[\s,:(–-]+(?:(?:to|as|for)\s+(?:an?\s+|the\s+|your\s+)?)?(?:warm[\s-]?up|cool[\s-]?down)[\s).]*$/i, "") : s;
     }
     function clipFor(name) {
       var list = window.HMF_CLIPS, k = exKey(liftName(name, true));
