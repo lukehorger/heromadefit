@@ -239,6 +239,181 @@
    "suggested": true
   },
   {
+   "id": "push-yb",
+   "name": "Pushing Mastery · Yellow Belt",
+   "short": "Pushing Yellow Belt",
+   "about": "The next step after White Belt: start here when you can do 25 push-ups in a row. Coach Tom also wants 50 push-ups a day from you, on top of these workouts; they don't need to be in one go.",
+   "course": "Pushing Mastery Yellow Belt: Tiger",
+   "course_url": "https://www.skool.com/bodyimprovementclub/classroom/d7a92e51",
+   "workouts": [
+    {
+     "id": "l25",
+     "name": "Level 25",
+     "focus": "Strength expansion",
+     "about": "Your three main push-ups are now how every workout starts.",
+     "lines": [
+      "2 sets of 20 diamond push-ups",
+      "2 sets of 20 shoulder width push-ups",
+      "2 sets of 20 wide grip push-ups",
+      "3 sets of 5 archer push-ups, each side",
+      "3 sets of 6-8 pike push-ups",
+      "3 sets of 8 thread the needle",
+      "4 sets of 12 incline dumbbell press",
+      "3 sets of 20 overhead tricep extension"
+     ],
+     "next": "Ready for Level 30 when you can do 30 push-ups, press 50 lb dumbbells 12 times, and do 10 pike push-ups with good form.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/d7a92e51?md=0edf474474a74cefb30e0099e944f07b"
+    },
+    {
+     "id": "l30",
+     "name": "Level 30",
+     "focus": "Shoulder dominance",
+     "about": "More about endurance than strength. The workouts are shorter, so do them more often, and do at least one set of 25 of each main push-up every day. Finish with a superset: two exercises back to back, no rest in between.",
+     "lines": [
+      "2 sets of 25 diamond push-ups",
+      "2 sets of 25 shoulder width push-ups",
+      "2 sets of 25 wide grip push-ups",
+      "3 sets of 8 archer push-ups, each side",
+      "4 sets of 10 pike push-ups",
+      "2 sets of 10 single arm scapular push-ups, each arm",
+      "2 sets of 10 thread the needle",
+      "A1 dumbbell lateral raises, to failure",
+      "A2 overhead tricep extension, to failure"
+     ],
+     "next": "Ready for Level 35 when you can do 35 of each of your three main push-ups, 20 pike push-ups, and 20 lateral raises with 15 lb dumbbells and good form.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/d7a92e51?md=e23d2626a8ca43a5a8db0a4b15e6c92d"
+    },
+    {
+     "id": "l35",
+     "name": "Level 35",
+     "focus": "Strength under fatigue",
+     "about": "Strength movements come first now. Keep up your daily push-ups. The last two are a superset: back to back, no rest in between.",
+     "lines": [
+      "4 sets of 15 pike push-ups",
+      "3 sets of 10 archer push-ups, each side",
+      "3 sets of 10 single arm scapular push-ups, each arm",
+      "2 sets of 10 thread the needle",
+      "2 sets of 30 diamond push-ups",
+      "2 sets of 30 shoulder width push-ups",
+      "2 sets of 30 wide grip push-ups",
+      "3 sets of 12 incline dumbbell press",
+      "A1 3 sets of 15 overhead tricep extension",
+      "A2 3 sets of 15 dumbbell lateral raises"
+     ],
+     "next": "Ready for Level 40 when you can do 40 of each of your three main push-ups, 25 pike push-ups, and press 55 lb dumbbells 12 times.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/d7a92e51?md=13fb95277d144b7ab61389c5f8e2f58d"
+    },
+    {
+     "id": "l40",
+     "name": "Level 40",
+     "focus": "Pushing capacity confirmation",
+     "about": "You're reaching an intermediate level. Stay consistent with your daily push-ups and your training. The last two are a superset: back to back, no rest in between.",
+     "lines": [
+      "3 sets of 20 pike push-ups",
+      "3 sets of 15 archer push-ups, each side",
+      "3 sets of 12 single arm scapular push-ups, each arm",
+      "2 sets of 35 diamond push-ups",
+      "2 sets of 35 shoulder width push-ups",
+      "2 sets of 35 wide grip push-ups",
+      "3 sets of 15 incline dumbbell press",
+      "A1 3 sets of 20 overhead tricep extension",
+      "A2 3 sets of 20 dumbbell lateral raises"
+     ],
+     "next": "Belt test: 50 of each of your three main push-ups, 30 pike push-ups, and 60 lb dumbbells pressed 12 times. Post your video in the belt test section of the club. Then Blue Belt.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/d7a92e51?md=52459ba6c36e4a2dacc0677f0ca1ee7c"
+    }
+   ]
+  },
+  {
+   "id": "pull-yb",
+   "name": "Pulling Mastery · Yellow Belt",
+   "short": "Pulling Yellow Belt",
+   "about": "The next step after White Belt: start here when you can do 8 pull-ups. Real pulling strength, up to your first muscle-up. Before every workout, warm up with 30 to 60 seconds of hanging and 10 to 20 scapular pull-ups.",
+   "course": "Pulling Mastery Yellow Belt: Monkey",
+   "course_url": "https://www.skool.com/bodyimprovementclub/classroom/75200e44",
+   "workouts": [
+    {
+     "id": "l25",
+     "name": "Level 25",
+     "focus": "Growth of bodyweight pulling",
+     "about": "Lots of pull-up practice: keep your form strict. New to skin the cat? You can drop down halfway and hop back up to the bar, but try to pull yourself back through if you can.",
+     "lines": [
+      "5 sets of 5 pull-ups, rest 2 min",
+      "5 sets of 5 chin-ups",
+      "3 sets of 10 hanging leg raises",
+      "3 sets of 3 skin the cat",
+      "Dead hang, 2 sets to failure (at least 90 seconds, aim for 2 minutes)"
+     ],
+     "next": "Ready for Level 30 with 10 strict pull-ups in one set, one controlled skin the cat, a 100-second dead hang, a 20-second hang on each arm and a 45-second hanging L-sit.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/75200e44?md=a85d1b12f5c34ce2adee27579521abd7"
+    },
+    {
+     "id": "l30",
+     "name": "Level 30",
+     "focus": "Volume and grip exposure",
+     "about": "New grips. Rest a few minutes between pull-up sets, and try to shorten that with each workout.",
+     "lines": [
+      "2 sets of 5 wide grip pull-ups, rest a few minutes (3 min)",
+      "2 sets of 5 pull-ups, rest a few minutes (3 min)",
+      "2 sets of 5 narrow grip pull-ups, rest a few minutes (3 min)",
+      "2 sets of 5 neutral grip pull-ups, rest a few minutes (3 min)",
+      "3 sets of 3 L-sit pull-ups, rest a few minutes (3 min)",
+      "3 sets of 12 hanging leg raises",
+      "3 sets of 3 skin the cat",
+      "3 sets of 8 single arm hang switches",
+      "Dead hang, 2 sets to failure"
+     ],
+     "next": "Ready for Level 35 with 12 strict pull-ups, 15 hanging leg raises, 3 skin the cats and a 60-second hanging L-sit.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/75200e44?md=c5b1ea18f30b41758059a6daaaaa8be9"
+    },
+    {
+     "id": "l35",
+     "name": "Level 35",
+     "focus": "Torque and core integration",
+     "about": "Skills training starts: the first two exercises prepare you for the muscle-up. Take a short rest before the L-sit chin-ups.",
+     "lines": [
+      "3 sets of 3 rollover to negative muscle-up",
+      "2 sets of 5 clapping pull-ups",
+      "3 sets of 8 single arm hang switches",
+      "1 set of 8 wide grip pull-ups",
+      "1 set of 8 pull-ups",
+      "1 set of 8 narrow grip pull-ups",
+      "1 set of 8 neutral grip pull-ups",
+      "1 set of 8 chin-ups",
+      "1 set of 5 L-sit chin-ups",
+      "3 sets of 12 hanging leg raises",
+      "3 sets of 3 skin the cat",
+      "2 sets of 20 dumbbell shoulder rotations",
+      "Dead hang, 2 sets to failure"
+     ],
+     "next": "Ready for Level 40 with 15 pull-ups, 10 L-sit chin-ups, 10 wide-grip pull-ups, 5 clapping pull-ups with straight legs, 5 skin the cats and a 15-second one-arm hanging L-sit.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/75200e44?md=9d681701aed14abba03d4e986e4e9631"
+    },
+    {
+     "id": "l40",
+     "name": "Level 40",
+     "focus": "Pulling competence",
+     "about": "Rest fully between sets of the first three: they train strength and coordination. Then do the five kinds of pull-up as fast as you can, resting as little as possible; it's OK to drop down for a few seconds and hop back on. Want to practise muscle-ups? Do them first, after your warm-up.",
+     "lines": [
+      "5 sets of 3 band-assisted muscle-ups, rest fully (3 min)",
+      "3 sets of 6 clapping pull-ups, rest fully (3 min)",
+      "3 sets of 10 single arm hang switches, rest fully (3 min)",
+      "A1 1 set of 8-10 wide grip pull-ups",
+      "A2 1 set of 8-10 pull-ups",
+      "A3 1 set of 8-10 narrow grip pull-ups",
+      "A4 1 set of 8-10 neutral grip pull-ups",
+      "A5 1 set of 8-10 chin-ups",
+      "2 sets of 5 L-sit pull-ups",
+      "3 sets of 5 skin the cat",
+      "2 sets of 20 dumbbell shoulder rotations",
+      "Dead hang, 2 sets to failure"
+     ],
+     "next": "After more than two weeks here, take the Blue Belt test, all in 10 minutes: 1 muscle-up, then 10 each of wide-grip, regular, narrow-grip and neutral-grip pull-ups, chin-ups and skin the cats, then a 30-second one-arm hanging L-sit on each arm. Post your video in the belt test section of the club.",
+     "lesson": "https://www.skool.com/bodyimprovementclub/classroom/75200e44?md=f5309611ce194892bb7554f8ce6d16d9"
+    }
+   ]
+  },
+  {
    "id": "stretch",
    "name": "Full body stretching",
    "short": "Full body stretching",

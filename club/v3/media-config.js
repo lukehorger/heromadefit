@@ -12,4 +12,4 @@ window.HMF_PUBLIC_LIBRARY = true;
 // Coach Tom has no clip of yet, for everyone (Luke, 29 Dec 2026). false: Luke's devices only, as before.
 window.HMF_PUBLIC_YOUTUBE = true;
 // Raise when media/clips.json, media/youtube.json or media/tracks.json changes, so phones fetch the new lists at once.
-window.HMF_MEDIA_V = "20261229all";
+window.HMF_MEDIA_V = "20261229yb";
