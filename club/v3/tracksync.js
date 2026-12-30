@@ -111,6 +111,7 @@
       return JSON.stringify(f);
     } catch (e) { return text; }
   }
+  function avs(text) { var e = {}; try { e = JSON.parse(text).ex || {}; } catch (x) {} return Object.keys(e).map(function (i) { return [i, e[i] && e[i].av && Object.keys(e[i].av).length ? e[i].av : 0]; }); }
   function attach(text, old) {
     try {
       var f = JSON.parse(text), o = JSON.parse(old || "null"); if (!plain(f) || !plain(o)) return text;
@@ -141,7 +142,8 @@
     return out;
   }
   // v with its cards where `like` has them. fill: a card v's own reading has no place for (one line, two cards here) says
-  // nothing about that card, so it's as in fill, not taken away.
+  // nothing about that card, so it's as in fill, not taken away. Only when v's reading is simply the coarser one: with three
+  // readings that each split another line, filling in would go round and round.
   function align(v, like, fill) {
     if (!v || !like) return v;
     SUBS.forEach(function (x) {
@@ -149,6 +151,8 @@
       v = remap(v, x, b); if (!fill) return;
       var count = {}, seen = {}, fb = null, ff = null, put = false; a.split(",").forEach(function (l) { count[l] = (count[l] || 0) + 1; });
       try { fb = JSON.parse(v[x + "fb"] || "null"); ff = JSON.parse(fill[x + "fb"] || "null"); } catch (e) {}
+      var cb = {}; b.split(",").forEach(function (l) { cb[l] = (cb[l] || 0) + 1; });
+      if (Object.keys(count).some(function (l) { return count[l] > (cb[l] || 0); })) return;
       b.split(",").forEach(function (l, j) {
         seen[l] = (seen[l] || 0) + 1; if (seen[l] <= (count[l] || 0)) return;
         if (fill[x + j] !== undefined) v[x + j] = fill[x + j];
@@ -168,7 +172,7 @@
 
   // --- What this device has now: {key: value} --------------------------------------------------------------------------
   function mine() {
-    var a = api(), out = {}, w = a.week(), t = a.pick(), ks = kinds(), ok = plans(), from = monday(1), i, o;
+    var a = api(), out = {}, w = a.week(), t = a.pick(), ks = kinds(), ok = plans(), from = monday(1), i, o, raw, put = {};
     if (w) out.week = { v: 1, days: w.days };
     if (t) out.pick = { t: t };
     a.reports().forEach(function (r) { if (r && r.id) out["r:" + r.id] = { id: r.id, at: r.at, track: r.track, workout: r.workout, text: r.text }; });
@@ -181,8 +185,12 @@
       for (i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i), c = k ? cardOf(k, ks) : null;
         if (!c || c.mon < from || (c.plan && ok.indexOf(c.plan) === -1)) continue;
-        (out[c.c] = out[c.c] || {})[c.part] = /(?:^|:)fb$/.test(c.part) ? strip(localStorage.getItem(k)) : localStorage.getItem(k);
+        (out[c.c] = out[c.c] || {})[c.part] = raw = localStorage.getItem(k);
+        // An uploaded video's id stays in this phone's own log from then on (only its ✕ takes it out): the phone's list of
+        // videos loads after the page, and may be gone later, which must not read as "taken away".
+        if (/(?:^|:)fb$/.test(c.part)) { out[c.c][c.part] = o = strip(raw); if (o.indexOf('"av"') > 0 && !same(avs(o), avs(raw))) put[k] = attach(o, raw); }
       }
+      Object.keys(put).forEach(function (x) { localStorage.setItem(x, put[x]); });
     } catch (e) {}
     return out;
   }

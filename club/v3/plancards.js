@@ -3082,12 +3082,14 @@
         if (nativeOff || !window.HMFNativePick || !HMFNativePick.available()) return;  // the label opens the file box
         e.preventDefault(); nativePick();
       } }, [h("span", { text: "🎥 Add form video" }), h("small", { text: "OPTIONAL" }), input]);
+      // The kept log may name an uploaded video that this card, drawn before the upload ended, doesn't know of (tracksync.js mine()).
+      function dropVid(v) { if (!key) return; var cur = loadFb(key), e = cur.ex && cur.ex[i]; if (e && e.av && e.av[v]) { delete e.av[v]; if (!Object.keys(e.av).length) delete e.av; saveFb(key, cur); } }
       function tile(v) {
         var m = opts.video.meta(v), lb = fvLabel(m);
         var t = h("div", { class: "fv-tile", "data-fv": v, role: "img", "aria-label": "Form video" + (m && m.dur ? ", " + Math.round(m.dur) + " seconds" : "") + ", " + lb[0].replace("\n", " · ") }, [
           h("span", { class: "fv-st " + lb[1], text: lb[0] }),
           h("button", { type: "button", class: "fv-x", "aria-label": "Remove this form video", onclick: function () {
-            opts.video.remove(v); if (ex.av) delete ex.av[v]; ex.vids = (ex.vids || []).filter(function (x) { return x !== v; }); saveFb(key, fb); delete fvErrs[spot]; showErr(); draw(); } }, [h("span", { text: "✕" })])]);
+            opts.video.remove(v); if (ex.av) delete ex.av[v]; ex.vids = (ex.vids || []).filter(function (x) { return x !== v; }); saveFb(key, fb); dropVid(v); delete fvErrs[spot]; showErr(); draw(); } }, [h("span", { text: "✕" })])]);
         if (m && m.thumb) t.style.backgroundImage = "url(" + m.thumb + ")";
         return t;
       }
@@ -3196,7 +3198,7 @@
         if (!fb.queued || !c.queued) return false;
         var q = c.queued(fb.queued);
         if (q === "waiting") return true;
-        if (q) fb.sent_at = q;
+        if (q) { fb.sent_at = q; var sid = !fb.mid && fb.mcid && opts.sentId ? opts.sentId(fb.mcid) : ""; if (sid) fb.mid = sid; }  // as finish() does
         delete fb.queued; saveFb(key, fb); return false;
       }
       function line() {
