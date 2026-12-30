@@ -3478,9 +3478,14 @@
     // Watch Coach Tom (preview only, see the top). Exact exKey match, not sameEx: sameEx's "one name inside the other"
     // (until 27 Dec 2026) would put the plain push-ups clip on "decline push ups". "Finish with hanging knee raises" and "Warm up with 2x10
     // scap pull ups" count as the lift.
-    function liftName(name) { return String(name || "").replace(/^(?:(?:warm[\s-]?up|cool[\s-]?down)\s*(?:with\s+)?[:,\-]?\s*|(?:finish|start|begin|end)\s+with\s+)/i, "").replace(PRESCRIPTION, ""); }
+    // demo (30 Dec 2026, Luke's Android): "warm up" or "cool down" said last comes off too, only to find a demo ("Scap pull
+    // ups warm up", "Deadhangs to warm up"); names, charts and the search link keep the whole name.
+    function liftName(name, demo) {
+      var s = String(name || "").replace(/^(?:(?:warm[\s-]?up|cool[\s-]?down)\s*(?:with\s+)?[:,\-]?\s*|(?:finish|start|begin|end)\s+with\s+)/i, "").replace(PRESCRIPTION, "");
+      return demo ? s.replace(/[\s,:(–-]+(?:(?:to|as|for)\s+(?:an?\s+|the\s+|your\s+)?)?(?:warm[\s-]?up|cool[\s-]?down)[\s).]*$/i, "") : s;
+    }
     function clipFor(name) {
-      var list = window.HMF_CLIPS, k = exKey(liftName(name));
+      var list = window.HMF_CLIPS, k = exKey(liftName(name, true));
       if (!k || !Array.isArray(list)) return null;
       for (var i = 0; i < list.length; i++) {
         var c = list[i];
@@ -3528,7 +3533,7 @@
     }
     // A stand-in from YouTube (24 Dec 2026; everyone since 29 Dec 2026), matched like Tom's clips (exact exKey on the name or an alias).
     function standFor(name) {
-      var list = window.HMF_YT, k = exKey(liftName(name));
+      var list = window.HMF_YT, k = exKey(liftName(name, true));
       if (!k || !Array.isArray(list)) return null;
       for (var i = 0; i < list.length; i++) {
         var y = list[i];
