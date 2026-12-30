@@ -29,7 +29,7 @@
   function live() { var a = api(); return !!(env && !stopped && a && a.link() && !a.wiped() && !(env.tour && env.tour())); }
   // {on, since, base: {key: {r: rev, v: value}} (a saved workout keeps no value: it never changes), hold: {key: {r, v}} (came
   // in, not put in place yet), gone: [ids of saved workouts replaced here], bad: {key: text the script can't take},
-  // sent: {key: [the ids of the writes sent with no answer yet]}, fail: the last try got no answer}
+  // sent: {key: [{i: id, v: value} of the writes sent with no answer yet]}, fail: the last try got no answer, ask: that try was a write}
   function load() {
     var s = null; try { s = JSON.parse(localStorage.getItem(key()) || "null"); } catch (e) {}
     s = s && typeof s === "object" ? s : {};
@@ -46,6 +46,12 @@
     return JSON.stringify(v === undefined ? null : v);
   }
   function same(a, b) { return canon(a) === canon(b); }
+  // The ids are kept long, their values only for the newest 30,000 characters or so: storage is small.
+  function trimSent(l) {
+    var size = 0; l = l.slice(-300);
+    for (var i = l.length - 1; i >= 0; i--) { size += JSON.stringify(l[i].v || 0).length; if (size > 30000 && i && i < l.length - 1) l[i] = { i: l[i].i }; }
+    return l;
+  }
   function opId() { var s = "o"; while (s.length < 13) s += "abcdefghijkmnpqrstuvwxyz23456789".charAt(Math.floor(Math.random() * 32)); return s; }
   function monday(back) {
     var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * (back || 0));
@@ -191,7 +197,7 @@
   // Old weeks' logs and long-gone ids leave the state, so it stays small.
   function tidy(s) {
     var from = "c:", old = monday(3);
-    Object.keys(s.base).concat(Object.keys(s.hold)).forEach(function (k) { var m = k.indexOf(from) === 0 && /:w(\d{4}-\d{2}-\d{2})$/.exec(k); if (m && m[1] < old) { delete s.base[k]; delete s.hold[k]; delete s.bad[k]; delete s.sent[k]; } });
+    Object.keys(s.base).concat(Object.keys(s.hold), Object.keys(s.sent), Object.keys(s.bad)).forEach(function (k) { var m = k.indexOf(from) === 0 && /:w(\d{4}-\d{2}-\d{2})$/.exec(k); if (m && m[1] < old) { delete s.base[k]; delete s.hold[k]; delete s.bad[k]; delete s.sent[k]; } });
     s.gone = s.gone.filter(function (id, i, l) { return l.indexOf(id) === i; }).slice(-300);
   }
 
@@ -218,18 +224,22 @@
       if (!live() || api().link() !== link) return;
       var s = load(); if (place(s)) drawn = true; tidy(s); save(s);
       if (drawn && env.redraw) { drawn = false; env.redraw(); }  // at once: a card still on screen must not write its old copy back
-      var ops = changes(s, mine());
-      if (!ops.length && !s.pull) { if (s.fail) { s.fail = false; drawn = true; } full = !save(s); return; }
+      // s.ask: the last write got no answer. First ask what the script has (it may have landed), then send: a phone offline
+      // for a day keeps one unanswered write, not one for every try.
+      var ops = s.ask ? [] : changes(s, mine());
+      if (!ops.length && !s.pull && !s.ask) { if (s.fail) { s.fail = false; drawn = true; } full = !save(s); return; }
       // Kept before it goes: if the answer is lost, the script's copy is known as this device's own (below), so something
       // taken back since (a workout off My week, an untick) isn't put back by the merge.
       // By an id of its own on every write, never by value: another device may have written the same thing.
-      ops.forEach(function (o) { o.o = opId(); if (o.k.charAt(0) !== "r") s.sent[o.k] = (s.sent[o.k] || []).concat([o.o]).slice(-300); });
+      ops.forEach(function (o) { o.o = opId(); if (o.k.charAt(0) !== "r") s.sent[o.k] = trimSent((s.sent[o.k] || []).concat([{ i: o.o, v: o.v }])); });
+      if (ops.length) s.ask = true;
       if (!save(s)) { if (!full) drawn = true; full = true; return; }
       full = false;
       return env.post({ action: "app_sync", since: String(s.since), ops: ops.length ? JSON.stringify(ops) : "" }).then(function (r) {
         if (!live() || api().link() !== link) return;
         s = load();  // another tab, or a save made meanwhile
         if (!r || !r.ok) { if (r && r.off) { s.on = false; save(s); drawn = true; } else lost(); return; }
+        s.ask = false;
         if (s.fail) { s.fail = false; drawn = true; }
         ops.forEach(function (o) {
           if (r.done && r.done[o.k] != null) { delete s.sent[o.k]; if (s.base[o.k] && s.base[o.k].r > r.done[o.k]) return; s.base[o.k] = o.k.charAt(0) === "r" ? { r: r.done[o.k] } : { r: r.done[o.k], v: o.v }; delete s.bad[o.k]; }
@@ -238,7 +248,10 @@
         (r.items || []).forEach(function (it) {
           if (!it || !it.k || (s.base[it.k] && s.base[it.k].r >= it.r) || (s.hold[it.k] && s.hold[it.k].r >= it.r)) return;
           var mineSent = s.sent[it.k]; delete s.sent[it.k];
-          if (mineSent && it.o && mineSent.indexOf(it.o) !== -1) { s.base[it.k] = { r: it.r, v: it.v }; delete s.hold[it.k]; return; }  // this device's own, from a try whose answer was lost
+          var ids = String(it.o || "").split(" "), own = null;  // newest write first
+          ids.some(function (id, j) { own = (mineSent || []).filter(function (x) { return x.i === id; })[0] || null; if (own) own.last = j === 0; return !!own; });
+          if (own && !own.last && own.v !== undefined) s.base[it.k] = { r: (s.base[it.k] || { r: 0 }).r, v: own.v };  // it landed, and another device wrote on top of it: what changed here since is measured from it
+          if (own && own.last) { s.base[it.k] = { r: it.r, v: it.v }; delete s.hold[it.k]; return; }  // this device's own, from a try whose answer was lost
           s.hold[it.k] = { r: it.r, v: it.v };
         });
         s.since = Math.max(s.since, +r.rev || 0); s.pull = !!r.more; s.gone = s.gone.filter(function (id) { return !(r.done && ("r:" + id) in r.done); });
