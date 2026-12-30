@@ -199,7 +199,7 @@
   // XI-FREE (review L6, review 2 L1/L2/L5): everything a person logs here is kept per link number: track reports, My week,
   // the track picks, the plan/My week toggle, the free first week (starter.js) and the set logs (hmf-tk:<n>:…, hmf-wk:<n>:…).
   var LINK = "";
-  var PER_LINK = ["hmf-track-reports", "hmf-my-week", "hmf-track-pick", "hmf-week-view", "hmf-starter"];
+  var PER_LINK = ["hmf-track-reports", "hmf-my-week", "hmf-track-pick", "hmf-week-view", "hmf-starter", "hmf-sync"];
   function linkNo(link) { return String(link || "").split(".")[0].replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40); }
   function linkKey(base) { return LINK ? base + ":" + LINK : base; }
   function tkPre() { return LINK ? "hmf-tk:" + LINK + ":" : "hmf-tk:"; }
@@ -631,7 +631,7 @@
   function reportList() { var l = stored(REPORTS_KEY); return Array.isArray(l) ? l : []; }
   function reports() {
     if (!free()) return [];
-    return reportList().map(function (r) { return { id: r.id, from: "client", text: r.text, at: r.at, track: true, stretch: stretchTrack(r.track) }; });
+    return reportList().map(function (r) { return { id: r.id, from: "client", text: r.text, at: r.at, track: true, away: !!r.away, stretch: stretchTrack(r.track) }; });  // away: saved on another device
   }
   // A stretching, mobility or cool-down track (25 Dec 2026, Luke): its workouts stay in the reports but not in the charts.
   function stretchTrack(id) {
@@ -642,9 +642,11 @@
     var l = reportList(), at = new Date().toISOString();
     var item = { id: "tk-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: at, track: track, workout: workout, text: text, synced: false };
     // An update to the same workout today replaces the earlier copy (as "Send an update" does for Tom's plans).
-    l = l.filter(function (r) { return !(r.track === track && r.workout === workout && String(r.at).slice(0, 10) === at.slice(0, 10)); });
+    var gone = [];
+    l = l.filter(function (r) { var same = r.track === track && r.workout === workout && String(r.at).slice(0, 10) === at.slice(0, 10); if (same) gone.push(r.id); return !same; });
     l.push(item); store(REPORTS_KEY, l.slice(-200));
     push(item);
+    if (window.HMFSync) HMFSync.saved(gone);  // 29 Dec 2026: to the person's other devices (tracksync.js)
     if (window.HMFLiving && HMFLiving.reportSent) HMFLiving.reportSent();  // the living rank asks about its new bests now
     return { ok: true };
   }
@@ -655,6 +657,17 @@
       .then(function (r) { if (!r.ok) return; var l = reportList(); l.forEach(function (x) { if (x.id === item.id) x.synced = true; }); store(REPORTS_KEY, l); })
       .catch(function () {});
   }
+  // Track workouts and My week on every device (29 Dec 2026, tracksync.js): the kept values, read and written here so the
+  // deleted-link checks (store) hold for it too. put* answer whether the value really landed (storage can be full).
+  function putStored(k, v) { store(k, v); try { return localStorage.getItem(k) === JSON.stringify(v); } catch (e) { return false; } }
+  P.sync = {
+    link: function () { return LINK; }, wiped: function () { return isWiped(); }, pre: function () { return [tkPre(), wkPre()]; },
+    reports: reportList, putReports: function (l) { return putStored(REPORTS_KEY, l.slice(-200)); },
+    week: function () { return stored(WEEK_KEY) ? week() : null; }, putWeek: function (w) { return putStored(WEEK_KEY, w); },
+    pick: function () { var p = stored(PICK_KEY); return p && typeof p === "object" ? String(p.t || "") : null; },
+    putPick: function (t) { var p = pick(); p.t = t; return putStored(PICK_KEY, p); }
+  };
+  function syncOn() { return !!(window.HMFSync && HMFSync.on()); }
   function flush() { reportList().filter(function (r) { return !r.synced; }).forEach(push); }
 
   // --- The Plan tab section -------------------------------------------------------------------------------------------
@@ -783,7 +796,7 @@
     if (!track) {
       kids.push(h("p", { class: "note", style: "margin:0 0 10px", text: (ctx.hasPlan ? "Extra training from " : "Train with ") + co.poss(co.title) + " course tracks: pick one, log each set and save a report. Your progress charts grow with every workout." }),
         h("div", { class: "tk-list" }, data.tracks.map(function (t) {
-          return h("button", { type: "button", class: "tk-pick", onclick: function () { var p = pick(); p.t = t.id; store(PICK_KEY, p); ctx.render(); } },
+          return h("button", { type: "button", class: "tk-pick", onclick: function () { var p = pick(); p.t = t.id; store(PICK_KEY, p); if (window.HMFSync) HMFSync.touch(1000); ctx.render(); } },
             [h("b", { text: t.name }), h("span", { text: t.about || "" }), h("small", { text: t.workouts.length + (t.workouts.length === 1 ? " workout" : " workouts") + (t.placeholder ? " · some numbers are placeholders" : t.suggested ? " · some numbers are suggested starting points" : "") })]);
         })));
       return h("div", { class: "win tk-win" }, kids);
@@ -828,7 +841,7 @@
     Object.keys(w.days).forEach(function (d) { if (!Array.isArray(w.days[d]) || !/^[0-6]$/.test(d)) delete w.days[d]; });
     return w;
   }
-  function saveWeek(w) { Object.keys(w.days).forEach(function (d) { if (!w.days[d].length) delete w.days[d]; }); store(WEEK_KEY, w); }
+  function saveWeek(w) { Object.keys(w.days).forEach(function (d) { if (!w.days[d].length) delete w.days[d]; }); store(WEEK_KEY, w); if (window.HMFSync) HMFSync.touch(1000); }
   function has(list, t, id) { return (list || []).some(function (x) { return x && x.t === t && x.w === id; }); }
   function daysOf(t, id) { var w = week(); return ORDER.filter(function (d) { return has(w.days[d], t, id); }); }
   function toggleDay(t, id, d) {
@@ -903,7 +916,8 @@
       kids.push(h("p", { class: "wk-empty" }, ["Pick workouts from the tracks below and add them to your week.",
         h("small", { text: "Mix levels as you like: an easier day, a harder one. Each workout says which days it's on." })]));
       if (!days.length) return h("div", { class: "win wk-win" }, kids);
-    } else kids.push(h("p", { class: "note", style: "margin:0 0 6px", text: "Built from " + ((co.poss && co.poss(co.title)) || "Coach Tom's") + " tracks. Saved workouts stay on this phone; they aren't sent to " + co.title + "." }));
+    } else kids.push(h("p", { class: "note", style: "margin:0 0 6px", text: "Built from " + ((co.poss && co.poss(co.title)) || "Coach Tom's") + " tracks. " + (syncOn() ? "Your week and workouts are saved to your page, so they're on every device you open it on; they aren't sent to " : "Saved workouts stay on this phone; they aren't sent to ") + co.title + "." +
+      (syncOn() && HMFSync.waiting() ? " Waiting for a connection to save the latest." : "") }));
     days.forEach(function (d) {
       var states = [], focus = [], body = [], cdone = false, jumpHere = false;
       // Custom workouts first (25 Dec 2026). They don't feed the day's IN PROGRESS / SAVE WORKOUT badge: optional, no nag.
@@ -1497,7 +1511,7 @@
     if (!list.length || !window.HMFPlan) return null;
     var stamp = function (at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
     return h("div", { class: "win" }, [h("h2", { text: "YOUR TRACK WORKOUTS" }),
-      h("p", { class: "note", style: "margin:0 0 10px", text: "Saved on this phone, newest first. Not sent to " + ((window.HMF_COACH && HMF_COACH.title) || "your coach") + "." }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: (syncOn() ? "Saved to your page, newest first, on every device you open it on. Not sent to " : "Saved on this phone, newest first. Not sent to ") + ((window.HMF_COACH && HMF_COACH.title) || "your coach") + "." }),
       h("div", { class: "thread reports" }, list.map(function (m) {
         return h("div", { class: "bubble me report" }, [HMFPlan(h).report(m.text, { at: m.at, history: reports() }) || m.text, h("small", { text: "Saved " + stamp(m.at) })]); }))]);
   }

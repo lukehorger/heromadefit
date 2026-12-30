@@ -1355,6 +1355,7 @@
         var lv = localStorage.getItem(key + "lv"); if (!lv || lv === "2") localStorage.setItem(key + "lv", "3");
         if (SRC_NOW[key] != null && localStorage.getItem(key + "src") == null) localStorage.setItem(key + "src", SRC_NOW[key]);  // R8-53
       }
+      if (/^hmf-(tk|wk):/.test(key) && typeof window !== "undefined" && window.HMFSync) window.HMFSync.touch(8000);  // 29 Dec 2026: a track workout's ticks, to their other devices
     } catch (e) {}
   }
   // R8-53 (27 Dec 2026): each plan log's card sources as this page reads its plan lines (fixLog sets it), stamped beside the

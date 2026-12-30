@@ -329,9 +329,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229yt2paid"></script>
+<script src="plancards.js?v=20261229sync1"></script>
 <script src="media-config.js?v=20261229yb1"></script><!-- XI-FREE: public clips + tracks switch -->
-<script src="private.js?v=20261229yt2"></script>
+<script src="tracksync.js?v=20261229sync1"></script>
+<script src="private.js?v=20261229sync1"></script>
 <script src="fitcall.js?v=20261228paid"></script>
 <script src="paidsplit.js?v=20261229launch1"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
@@ -2411,6 +2412,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // reports are its own to ask about.
   function livingMine(m) {
     if (!m) return false;
+    if (m.track && m.away) return false;  // saved on another device, which asks there (tracksync.js)
     if (m.pending || m.track || m.custom) return true;
     var ids = lsGet(SENT_ID_KEY, {}), id = String(m.id || "");
     return !!id && Object.keys(ids).some(function (c) { return String(ids[c]) === id; });
@@ -2592,6 +2594,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         if (JSON.stringify(fvNow) !== JSON.stringify(s.formVideos || null)) { s.formVideos = fvNow; changed = true; }
         var lvNow = reply.levels && typeof reply.levels === "object" && !Array.isArray(reply.levels) ? reply.levels : null;  // 27 Dec 2026 (egg.js)
         if (JSON.stringify(lvNow) !== JSON.stringify(s.levels || null)) { s.levels = lvNow; changed = true; }
+        if (window.HMFSync) { if (s.deleting) HMFSync.stop(); else if (HMFSync.take(reply)) changed = true; }  // track workouts and My week on every device (29 Dec 2026, tracksync.js; only when the reply carries app_sync)
         if (window.HMFTom && !s.deleting && HMFTom.take(reply)) changed = true;  // Coach Tom features behind flags (25 Dec 2026, tomfeat.js); not while deleting (review 17)
         restDefault();  // 28 Dec 2026 (flag rest_2min)
         if (window.HMFPaid && HMFPaid.take(reply, LINK_NO)) changed = true;  // v65 paid split (paidsplit.js): result.access, saved under this link
@@ -2801,12 +2804,18 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // never under someone typing.
   // XI-FREE: privateStart() also runs right after a new sign-up gets its token (send), so a new free member has the
   // tracks, My week and the demos in the first session. HMFPrivate.start runs once per page.
+  // Track workouts and My week on every device (29 Dec 2026, tracksync.js): asks only once the script's reply says it's on.
+  function syncStart() {
+    if (window.HMFSync && !preview && token && !FRIEND && !TEST_PHONE) HMFSync.start({ post: function (f) { return post(f); }, tour: function () { return !!s.ex || !!(window.HMFTour && HMFTour.active()); }, redraw: function () { if (s.done) render(); },
+      busy: function () { return !!typingIn() || document.body.classList.contains("typing"); } });
+  }
   function privateStart() {
     if (window.HMFPrivate && !preview && token && !FRIEND && !TEST_PHONE) HMFPrivate.start(function redraw() {
       if (!s.done) return;
       if (document.body.classList.contains("typing")) { setTimeout(redraw, 1500); return; }
       render();
     }, token);
+    syncStart();
   }
   privateStart();
   if (window.HMFMeetTom && !preview && token && !FRIEND && !TEST_PHONE) HMFMeetTom.check(token, function () { if (s.done) softRender(); });  // 26 Dec 2026
