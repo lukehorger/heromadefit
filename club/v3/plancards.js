@@ -3488,11 +3488,21 @@
     }
     // The button (clipBox.btn, under the exercise name) and the player under the card. Nothing loads until the tap; one
     // player open at a time; Close (or opening another) stops it and drops the video.
+    // What the search link sends (29 Dec 2026, privacy review): a short exercise name only, never a sentence of the plan. A
+    // reason ("because my left knee …"), a second choice ("or an easy jog"), weights and counts come off; a line that still talks to the client, is about health or
+    // meeting someone, has a number (but "figure-4", "90/90") or a list in it, or is over 7 words, gets no link.
+    function searchName(name) {
+      var q = liftName(name).replace(/[’]/g, "'").replace(/\s*(?:\([^)]*\)|[(;:!?]|\.(?=\s)|\s[-–—]\s|\b(?:because|since|due to|so that|so you|if|while|until|unless|or)\b).*$/i, " ")
+        .replace(/\b(?:a\s+)?\d+(?:\.\d+)?\s*(?:kgs?|kilos?|lbs?|pounds?)\b/gi, " ").replace(/^\s*\d+\s+(?:reps?\s+of\s+)?/i, "").replace(/\s+/g, " ").trim();
+      if (!/[a-z]{3}/i.test(q) || /[\d,@\/]/.test(q.replace(/\bfigure[\s-]?[48]\b|\b90\s?[\/-]\s?90s?\b/gi, "")) || q.split(" ").length > 7) return "";
+      if (/\b(?:i|i'm|i'll|i've|me|my|mine|you|you're|you'll|your|yours|we|we're|we'll|our|us|he|she|him|her|his|their|them|today|today's|tomorrow|tonight|session|gym|meet|call|text|email|circuit|rounds?|minutes?|seconds?|repeat|begin|physio\w*|physical therap\w*|therap\w*|doctor\w*|dr|surge\w*|injur\w*|pain\w*|hurt\w*|sore\w*|rehab\w*|recover\w*|herniat\w*|hernia|disc|slipped|torn|sprain\w*|strain\w*|arthrit\w*|tend[io]nitis|tendinopath\w*|bad|disk|bulg\w*|acl|mcl|pcl|menisc\w*|post[\s-]?op\w*|replacement|anxi\w*|depress\w*|weight loss|spasm\w*|period|cramps?|chemo\w*|cancer|concuss\w*|stroke|heart|blood|mum\w*|mom\w*|dad\w*|wife\w*|husband\w*|https?|www|sciatica|diagnos\w*|medic\w*|pregnan\w*|postpartum|postnatal|prenatal|asthma|diabet\w*)\b/i.test(q)) return "";
+      return q;
+    }
     // No clip of Tom's or stand-in → a quiet link to a YouTube search, opened outside the page (the app hands
     // other sites to the phone's browser or the YouTube app, like the Skool link on the Profile tab).
     function ytLink(name) {
-      var q = liftName(name).replace(/\s+/g, " ").trim();
-      if (!/[a-z]{3}/i.test(q)) return null;
+      var q = searchName(name);
+      if (!q) return null;
       clipCss();
       return h("a", { class: "yt-link", href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(q + " exercise form"),
         target: "_blank", rel: "noopener noreferrer", text: "Search YouTube for this ↗", "aria-label": "Search YouTube for " + q + " (opens outside the app)" });

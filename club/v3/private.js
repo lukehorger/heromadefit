@@ -485,9 +485,14 @@
   // 29 Dec 2026: Luke's Mac's list first (his plan's wordings and notes), then the public ones it doesn't have. Everyone else:
   // the public list. Neither: HMF_YT stays unset.
   function applyYt() {
-    var mac = (srvYt || []).filter(goodYt), seen = {};
-    mac.forEach(function (y) { seen[y.video_id] = 1; });
-    var pub = (pubYtOn() && Array.isArray(pubYt) ? pubYt : []).filter(goodYt).filter(function (y) { return !seen[y.video_id]; });
+    var low = function (a) { return String(a).trim().toLowerCase(); }, namesOf = function (y) { return [y.exercise].concat(Array.isArray(y.aliases) ? y.aliases : []); };
+    var mac = (srvYt || []).filter(goodYt).map(function (y) { return Object.assign({}, y, { aliases: namesOf(y).slice(1).map(String) }); }), seen = {}, taken = {};
+    mac.forEach(function (y) { seen[y.video_id] = seen[y.video_id] || y; namesOf(y).forEach(function (a) { taken[low(a)] = 1; }); });
+    var pub = (pubYtOn() && Array.isArray(pubYt) ? pubYt : []).filter(goodYt).filter(function (y) {
+      var m = seen[y.video_id]; if (!m) return true;
+      // The same video on both lists: the names only the public one has still find it on his device (as applyClips does).
+      namesOf(y).forEach(function (a) { if (!taken[low(a)]) { taken[low(a)] = 1; m.aliases.push(String(a)); } });
+      return false; });
     if (!srvYt && !pub.length) { window.HMF_YT = undefined; return; }
     window.HMF_YT = mac.concat(pub).map(function (y) {
       return { name: String(y.exercise), aliases: Array.isArray(y.aliases) ? y.aliases.map(String) : [], id: y.video_id, title: String(y.title || ""),
