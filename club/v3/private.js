@@ -660,6 +660,7 @@
   // Track workouts and My week on every device (29 Dec 2026, tracksync.js): the kept values, read and written here so the
   // deleted-link checks (store) hold for it too. put* answer whether the value really landed (storage can be full).
   function putStored(k, v) { store(k, v); try { return localStorage.getItem(k) === JSON.stringify(v); } catch (e) { return false; } }
+  P.startFor = startFor;
   P.sync = {
     link: function () { return LINK; }, wiped: function () { return isWiped(); }, pre: function () { return [tkPre(), wkPre()]; },
     reports: reportList, putReports: function (l) { return putStored(REPORTS_KEY, l.slice(-200)); },
@@ -689,6 +690,7 @@
       ".tk-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 6px; }",
       ".tk-head h3 { margin: 0; font: 700 13px/1.3 var(--body); letter-spacing: .12em; color: var(--gold); }",
       ".tk-change { min-height: 44px; background: none; border: 1px solid var(--frame-dim); color: var(--ice); font: 600 13px var(--body); padding: 0 12px; cursor: pointer; }",
+      ".tk-pick .tk-start { color: var(--gold); font-weight: 600; } .tk-from { margin: 0 0 10px; padding: 10px; border: 1px solid var(--gold); background: rgba(255,200,80,.06); } .tk-from p { margin: 0; font: 400 14px/1.5 var(--body); color: var(--text); } .tk-from b { color: var(--gold); }",
       ".tk-about { font: 400 14px/1.5 var(--body); color: var(--muted); margin: 0 0 8px; }",
       ".tk-next { margin: 10px 0 4px; padding: 8px 10px; border-left: 3px solid var(--gold); font: 500 13px/1.45 var(--body); color: var(--text); }",
       ".tk-ph { font: 500 12px/1.45 var(--body); color: var(--warn, #ffb86b); margin: 0 0 8px; }",
@@ -791,6 +793,24 @@
     var own = reports(), base = ctx.history ? ctx.history() || [] : [];
     return own.length ? base.concat(own).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }) : base;
   }
+  // Where to start (29 Dec 2026, Luke: "How will they know which level to select for push or pull?"): the free assessment
+  // asks for push-ups in a row and strict pull-ups, and Coach Tom's own pass tests are in reps, so the result picks the
+  // level: the first one whose test they haven't passed. [reps from, track, workout], best first. A suggestion only: a
+  // test's other parts (a hang, dumbbells) aren't known. Gone once they've saved a workout of that kind.
+  var STARTS = {
+    push: { part: "Push-ups", one: "push-up", more: "push-ups", words: " in a row", at: [[40, "push-yb", "l40"], [35, "push-yb", "l35"], [30, "push-yb", "l30"], [25, "push-yb", "l25"], [18, "push-wb", "l20"], [16, "push-wb", "l15"], [12, "push-wb", "l10"], [5, "push-wb", "l5"], [0, "push-wb", "l1"]] },
+    pull: { part: "Pull-ups", one: "strict pull-up", more: "strict pull-ups", words: "", at: [[15, "pull-yb", "l40"], [12, "pull-yb", "l35"], [10, "pull-yb", "l30"], [8, "pull-yb", "l25"], [5, "pull-wb", "l20"], [3, "pull-wb", "l15"], [1, "pull-wb", "l10"], [0, "pull-wb", "l1"]] }
+  };
+  function startFor(trackId, result, tracks) {
+    var kind = String(trackId || "").split("-")[0], S = Object.prototype.hasOwnProperty.call(STARTS, kind) ? STARTS[kind] : null, n = null;
+    if (!S || !result || !Array.isArray(result.stats)) return null;
+    result.stats.forEach(function (st) { ((st && Array.isArray(st.parts)) ? st.parts : []).forEach(function (p) {
+      var m = p && p.name === S.part && /^(\d{1,3}) (?:in a row|strict)\b/.exec(String(p.measured || "")); if (m) n = +m[1]; }); });
+    if (n === null || reportList().some(function (r) { return r && String(r.track).split("-")[0] === kind; })) return null;
+    var hit = S.at.filter(function (x) { return n >= x[0]; })[0], t = (tracks || []).filter(function (x) { return x.id === hit[1]; })[0];
+    var w = t && t.workouts.filter(function (x) { return x.id === hit[2]; })[0];
+    return w ? { track: t, workout: w, did: n + " " + (n === 1 ? S.one : S.more) + S.words } : null;
+  }
   // ctx: {history() → the page's messages, assessed() → the assessment result, render(), hasPlan}
   function section(h, ctx) {
     if (!free() || !P.tracks || !window.HMFPlan || !HMFPlan(h).workout) return null;
@@ -798,15 +818,17 @@
     var co = window.HMF_COACH || { title: "Coach Tom", name: "Tom", poss: function (n) { return n + "'s"; } };
     var data = P.tracks, pk = pick(), track = data.tracks.filter(function (t) { return t.id === pk.t; })[0];
     var kids = [h("h2", { text: "WORKOUT TRACKS" }), P.pub ? null : h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" })];  // XI-FREE: no preview flag once public
+    var res = ctx.assessed ? ctx.assessed() : null, startAt = function (t) { var x = startFor(t.id, res, data.tracks); return x && x.track === t ? x : null; };
     if (!track) {
       kids.push(h("p", { class: "note", style: "margin:0 0 10px", text: (ctx.hasPlan ? "Extra training from " : "Train with ") + co.poss(co.title) + " course tracks: pick one, log each set and save a report. Your progress charts grow with every workout." }),
         h("div", { class: "tk-list" }, data.tracks.map(function (t) {
           return h("button", { type: "button", class: "tk-pick", onclick: function () { var p = pick(); p.t = t.id; store(PICK_KEY, p); if (window.HMFSync) HMFSync.touch(1000); ctx.render(); } },
-            [h("b", { text: t.name }), h("span", { text: t.about || "" }), h("small", { text: t.workouts.length + (t.workouts.length === 1 ? " workout" : " workouts") + (t.placeholder ? " · some numbers are placeholders" : t.suggested ? " · some numbers are suggested starting points" : "") })]);
+            [h("b", { text: t.name }), startAt(t) ? h("span", { class: "tk-start", text: "Start here: " + startAt(t).workout.name + " · you did " + startAt(t).did }) : null, h("span", { text: t.about || "" }), h("small", { text: t.workouts.length + (t.workouts.length === 1 ? " workout" : " workouts") + (t.placeholder ? " · some numbers are placeholders" : t.suggested ? " · some numbers are suggested starting points" : "") })]);
         })));
       return h("div", { class: "win tk-win" }, kids);
     }
-    var openId = (pk.open || {})[track.id] || track.workouts[0].id, ver = String(data.version || "1");
+    var st0 = startFor(track.id, res, data.tracks), here = st0 && st0.track === track ? st0.workout.id : "";
+    var openId = (pk.open || {})[track.id] || here || track.workouts[0].id, ver = String(data.version || "1");
     kids.push(h("div", { class: "tk-head" }, [h("h3", { text: track.name.toUpperCase() }),
       h("button", { type: "button", class: "tk-change", text: "Change track", onclick: function () { var p = pick(); p.t = ""; store(PICK_KEY, p); ctx.render(); } })]));
     if (track.about) kids.push(h("p", { class: "tk-about", text: track.about }));
@@ -814,6 +836,10 @@
     // Review 6 (content): the public tracks say "suggested starting point: adjust to your level" (publish.py), never a
     // note meant for Tom; the flag is "suggested" there.
     else if (track.suggested) kids.push(h("p", { class: "tk-ph", text: "Numbers marked \"suggested starting point\" are a place to start: adjust them to your level." }));
+    if (st0) kids.push(h("div", { class: "tk-from" }, [
+      h("p", {}, [h("b", { text: "Start here: " + (here ? "" : st0.track.name + ", ") + st0.workout.name + ". " }), "You did " + st0.did + " in your assessment. " +
+        (/^l1$/.test(st0.workout.id) ? "Move up when you pass its test." : "If it's too hard, drop one level. Move up when you pass its test.")]),
+      here ? null : h("button", { type: "button", class: "tk-change", text: "Open " + st0.track.name, onclick: function () { var p = pick(); p.t = st0.track.id; store(PICK_KEY, p); if (window.HMFSync) HMFSync.touch(1000); ctx.render(); } })]));
     track.workouts.forEach(function (w) {
       var prefix = tkPre() + ver + ":" + track.id + ":" + w.id + ":", plan = HMFPlan(h, {
         send: function (text) { return Promise.resolve(save(text, track.id, w.id)); },
@@ -824,7 +850,7 @@
       var key = plan.weekKey(prefix), st = plan.state(key);
       var box = h("details", { class: "tp-day" + (st === "done" ? " is-done" : ""), ontoggle: function () {
         if (!box.open) return; var p = pick(); p.open = p.open || {}; p.open[track.id] = w.id; store(PICK_KEY, p); } },
-        [h("summary", {}, [w.name, st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" }) : null,
+        [h("summary", {}, [w.name, st === "done" ? h("span", { class: "tp-state done", text: "✓ DONE" }) : st === "going" ? h("span", { class: "tp-state going", text: "IN PROGRESS" }) : w.id === here ? h("span", { class: "tp-state going", text: "START HERE" }) : null,
           w.focus ? h("span", { class: "tp-focus", text: w.focus }) : null]),
           w.focus ? h("p", { class: "tp-sub", text: w.focus + (w.about ? " · " + w.about : "") }) : w.about ? h("p", { class: "tp-sub", text: w.about }) : null,
           addRow(h, track, w, ctx)]
