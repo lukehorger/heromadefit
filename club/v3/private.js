@@ -947,7 +947,7 @@
       kids.push(h("p", { class: "wk-empty" }, ["Pick workouts from the tracks below and add them to your week.",
         h("small", { text: "Mix levels as you like: an easier day, a harder one. Each workout says which days it's on." })]));
       if (!days.length) return h("div", { class: "win wk-win" }, kids);
-    } else kids.push(h("p", { class: "note", style: "margin:0 0 6px", text: "Built from " + ((co.poss && co.poss(co.title)) || "Coach Tom's") + " tracks. " + (syncOn() ? "Your week and workouts are saved to your page, so they're on every device you open it on; they aren't sent to " : "Saved workouts stay on this phone; they aren't sent to ") + co.title + "." +
+    } else kids.push(h("p", { class: "note", style: "margin:0 0 6px", text: "Built from " + ((co.poss && co.poss(co.title)) || "Coach Tom's") + " tracks. " + (syncOn() ? "Your week and track workouts are saved to your page, so they're on every device you open it on; they aren't sent to " : "Saved workouts stay on this phone; they aren't sent to ") + co.title + "." +
       syncNote() }));
     days.forEach(function (d) {
       var states = [], focus = [], body = [], cdone = false, jumpHere = false;
