@@ -23,11 +23,11 @@
 // opens a player under the card (plays on the tap, with sound; Close stops it). With no HMF_CLIPS nothing changes.
 // LUKE-ONLY UNTIL TOM AGREES (24 Dec 2026, Luke: "Go ahead with both"): private.js may set HMF_CLIPS after this file has
 // loaded, when Luke's own device reaches his Mac over his tailnet; the player's styles are then added on first use
-// (clipCss). The same gate (HMFPrivate.on) gives exercises with no clip of Tom's a chosen YouTube stand-in when private.js
+// (clipCss). 29 Dec 2026 (Luke): for every member now (HMFPrivate.youtube()), an exercise with no clip of Tom's gets a chosen YouTube stand-in when private.js
 // loaded one (window.HMF_YT; a privacy-enhanced youtube-nocookie embed, nothing from YouTube loads until the tap), else a
 // quieter "Search YouTube" link,
 // and opts.track (a free-member workout track, private.js) words the report as saved on the phone, not sent to Tom.
-// For everyone else HMFPrivate.on is false and HMF_CLIPS undefined: nothing here changes.
+// Where private.js isn't started (Tom's dashboard, previews, friend links) nothing here changes.
 // Form-check videos (Luke, 25 Dec 2026), totally optional: with opts.video (formvideo.js, only for Tom's 1:1 clients) each
 // exercise's log gets a quiet "🎥 Add form video" + "optional" (up to 3 per exercise, 6 per report), with a picture of
 // each and its upload state. The report's line for that exercise says "🎥 2 form videos"; opts.send(text, vids) sends the
@@ -428,18 +428,22 @@
     ".tc-btn.yt-btn { border-color: var(--frame-dim); color: var(--text); background: rgba(255,255,255,.04); }",
     ".tc-btn.yt-btn.on { background: var(--text); color: #03050b; }",
     ".yt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--frame-dim); }",
+    ".yt-frame[hidden] { display: none; }",
     ".yt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }",
     ".yt-tag { margin: 0; justify-self: start; padding: 2px 7px; border: 1px solid var(--gold); color: var(--gold); font: 700 10px var(--mono); letter-spacing: .08em; }",
     ".yt-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 2px; padding: 0 2px; color: var(--muted); font: 500 12px var(--body); text-decoration: underline; text-underline-offset: 3px; }",
     ".yt-link:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }"
   ];
   var clipCssOn = false;
+  var demoIdx = [];  // sameWords: the names of the loaded demo lists, worked out once per list (29 Dec 2026)
   function clipCss() {
     if (clipCssOn) return; clipCssOn = true;
     var c = document.createElement("style"); c.textContent = CLIP_CSS.join("\n"); document.head.appendChild(c);
   }
   if (window.HMF_CLIPS) clipCss();
   function privateOn() { return !!(window.HMFPrivate && window.HMFPrivate.on); }  // Luke's own devices only (private.js)
+  // YouTube stand-ins and the "Search YouTube" link: every member since 29 Dec 2026 (private.js youtube(), switch HMF_PUBLIC_YOUTUBE).
+  function youtubeOn() { var P = window.HMFPrivate; return !!(P && (P.youtube ? P.youtube() : P.on)); }
 
   // ---- On/off switches (Luke, 27 Dec 2026: "live for all clients, each with its own switch"). Each one is independent.
   // To switch one off: set it to false here, then bump ?v= on the pages as for any change. Off gives back exactly what
@@ -2119,14 +2123,14 @@
         // XI-WARM (Luke, 29 Dec 2026, "Uchikomi": "I know exactly what I'm doing"): a bare line in his own section (a name, no
         // words after it, no sets or time) has no clip or YouTube link.
         var bareSec = !!(lo && lo.section) && !String(cutL.rest || "").trim() && !prescribes(line);
-        var clip = isRest || bareSec ? null : clipFor(nm), stand = !isRest && !bareSec && privateOn() ? standFor(nm) : null;
+        var clip = isRest || bareSec ? null : clipFor(nm), stand = !isRest && !bareSec && youtubeOn() ? standFor(nm) : null;
         // Both (25 Dec 2026, "Tactical zercher squat"): a stand-in marked also shows beside Tom's clip, each button named.
         if (clip && stand && !stand.also) stand = null;
         var both = !!(clip && stand), clipBox = clip ? clipPlayer(clip, pid && pid + "tc", both) : null;
-        // Luke-only (24 Dec 2026): no clip of Tom's → a chosen YouTube stand-in, else a YouTube search link.
+        // No clip of Tom's → a chosen YouTube stand-in, else a YouTube search link (everyone since 29 Dec 2026).
         var standBox = stand ? standPlayer(stand, pid && pid + "yt", both) : null;
         var demoNote = (stand && stand.note) || (clip && clip.note) || "", noteEl = demoNote ? h("p", { class: "tc-info", text: demoNote }) : null;
-        var yt = !clip && !stand && !isRest && !bareSec && privateOn() ? ytLink(nm) : null;
+        var yt = !clip && !stand && !isRest && !bareSec && youtubeOn() ? ytLink(nm) : null;
         var iv = !isRest && !(blk && ss.g.iv) ? ivOf(line) : null, tw = isRest ? null : wtOf(line) || gp.wt[i] || null;  // F18, F13
         // R10: a draft's suggestion: a note under the card, and its one weight Coach Tom's target for the planned sets (an
         // extra / AMRAP set's own weight on the line stays that set's: twLate in exerciseLog).
@@ -3463,11 +3467,28 @@
         var c = list[i];
         if (c && c.url && [c.name].concat(c.aliases || []).some(function (a) { return exKey(a) === k; })) return c;
       }
-      return null;
+      return sameWords(list, k);
+    }
+    // 29 Dec 2026: no exact match → the same words written another way: "KB sumo deadlift" / "Kettlebell sumo deadlift", "Single
+    // leg RDLs" / "One-leg RDL", "Deadhangs" / "Dead hang", "Standing barbell overhead press" / "Standing overhead barbell press".
+    // Every word must be there, so "push ups" still never finds "decline push ups". Clients' plans need it: the public lists
+    // carry no plan wordings.
+    function demoWords(k) {
+      return k.replace(/\bkb\b/g, "kettlebell").replace(/\bdb\b/g, "dumbbell").replace(/\bdeadhang\b/g, "dead hang").replace(/\bsingle\b/g, "one")
+        .replace(/\bthe\b/g, " ").trim().split(/\s+/).sort().join(" ");
+    }
+    function sameWords(list, k) {
+      var ix = demoIdx.filter(function (x) { return x.list === list; })[0];
+      if (!ix) {
+        ix = { list: list, by: new Map() };
+        list.forEach(function (d) { if (d && (d.url || d.id)) [d.name].concat(d.aliases || []).forEach(function (a) { var w = demoWords(exKey(a)); if (w && !ix.by.has(w)) ix.by.set(w, d); }); });
+        demoIdx = demoIdx.concat([ix]).slice(-2);  // the clips and the stand-ins on the page now
+      }
+      return ix.by.get(demoWords(k)) || null;
     }
     // The button (clipBox.btn, under the exercise name) and the player under the card. Nothing loads until the tap; one
     // player open at a time; Close (or opening another) stops it and drops the video.
-    // Luke-only (24 Dec 2026): no clip of Tom's → a quiet link to a YouTube search, opened outside the page (the app hands
+    // No clip of Tom's or stand-in → a quiet link to a YouTube search, opened outside the page (the app hands
     // other sites to the phone's browser or the YouTube app, like the Skool link on the Profile tab).
     function ytLink(name) {
       var q = liftName(name).replace(/\s+/g, " ").trim();
@@ -3476,7 +3497,7 @@
       return h("a", { class: "yt-link", href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(q + " exercise form"),
         target: "_blank", rel: "noopener noreferrer", text: "Search YouTube for this ↗", "aria-label": "Search YouTube for " + q + " (opens outside the app)" });
     }
-    // A stand-in from YouTube (Luke-only, 24 Dec 2026), matched like Tom's clips (exact exKey on the name or an alias).
+    // A stand-in from YouTube (24 Dec 2026; everyone since 29 Dec 2026), matched like Tom's clips (exact exKey on the name or an alias).
     function standFor(name) {
       var list = window.HMF_YT, k = exKey(liftName(name));
       if (!k || !Array.isArray(list)) return null;
@@ -3484,7 +3505,7 @@
         var y = list[i];
         if (y && y.id && [y.name].concat(y.aliases || []).some(function (a) { return exKey(a) === k; })) return y;
       }
-      return null;
+      return sameWords(list, k);
     }
     // Button under the exercise, player under the card. The iframe is made only on the tap and removed on Close, so
     // nothing loads from YouTube before. The page sends no referrer, but YouTube's player refuses to play without one:
@@ -3502,13 +3523,17 @@
         if (!box.hidden) return close();
         if (tcOpen) tcOpen();
         tcOpen = close; box.hidden = false; btn.classList.add("on"); btn.setAttribute("aria-expanded", "true");
+        // No connection: YouTube's frame would be a browser error page. Say so instead; nothing to wait for, so redraws aren't held.
+        off.hidden = navigator.onLine !== false; frame.hidden = !off.hidden;
+        if (!off.hidden) return;
         playerOpen(pid, null, 600000);
         frame.replaceChildren(h("iframe", { src: "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(y.id) + "?playsinline=1&rel=0&autoplay=" + (reopening ? "0" : "1") + (y.start ? "&start=" + y.start : ""),
           title: (y.title || y.name) + (y.channel ? " · " + y.channel : ""), allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: true,
           referrerpolicy: "strict-origin-when-cross-origin", loading: "eager" }));
       } });
+      var off = h("p", { class: "tc-note", hidden: true, role: "status", text: "You're offline. This video plays from YouTube, so it needs a connection. Close it and try again once you're back online." });
       box.appendChild(h("p", { class: "yt-tag", text: "Stand-in until " + CO.title + " records it" }));
-      box.appendChild(frame);
+      box.appendChild(frame); box.appendChild(off);
       box.appendChild(h("div", { class: "tc-bar" }, [h("span", { text: (y.channel || "YouTube") + (y.title ? " · " + y.title : "") }), h("button", { type: "button", class: "tc-close", text: "✕ Close", onclick: close })]));
       box.btn = btn;
       if (pid && openClip && openClip.id === pid) setTimeout(function () { if (box.isConnected && box.hidden) { pinScroll(btn); reopening = true; btn.click(); reopening = false; } }, 0);  // open before the redraw (not playing, 26 Dec 2026)

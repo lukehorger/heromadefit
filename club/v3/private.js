@@ -39,7 +39,7 @@
 // way. HMFPrivate.garminBox(h) lists it on Progress; the Sunday custom card offers that day's run ("Use these numbers"),
 // which fills its minutes, distance and heart rate. Luke-only like the rest: nobody else's page asks for it.
 // Demo library (25 Dec 2026, call card "demo-library"): every exercise video this phone can play, Tom's clips
-// (clips.json) and the stand-ins (youtube.json), marked "Coach Tom" or "Another coach's demo · pending Tom's review",
+// (clips.json) and the stand-ins (youtube.json), marked "Coach Tom" or "Another coach's demo",
 // grouped Push / Pull / Legs / Core / Mobility / Conditioning / Other (the Progress tab's groups, HMFCanon), with search
 // and the same inline players as under an exercise (two demos side by side where a stand-in is marked "also"). Entries
 // with "easier" / "harder" (an exercise name or a list) get "Too hard? Try…" / "Too easy? Try…"; empty shows nothing.
@@ -58,11 +58,12 @@
 //   HMFPrivate.demosButton(h, render)  the button on Plan and Progress, or null.  HMFPrivate.demosOpen() / demosBox(h, render).
 // PUBLIC MEDIA (XI-FREE, 28 Dec 2026; Tom on the 28 Dec call: his demo clips for free members AND 1:1 clients, the free
 // tracks from his courses with "Full lessons in Body Improvement Club" links, and free members building their own week).
-// With window.HMF_PUBLIC_MEDIA === true (media-config.js) every member's page loads media/clips.json (the 76 approved
+// With window.HMF_PUBLIC_MEDIA === true (media-config.js) every member's page loads media/clips.json (the approved
 // clips, streamed from media/clips/ on tap) and media/tracks.json from this site: no Mac, no tailnet. HMFPrivate.pub is
 // then true, and the tracks, My week and (HMF_PUBLIC_LIBRARY) the demo library show for everyone. HMFPrivate.on still
-// means Luke's own device only: his custom workouts, Garmin, living rank, the YouTube stand-ins (another coach's videos,
-// still Luke-only) and the clips not yet approved come from his Mac over Tailscale exactly as before, merged in. The public
+// means Luke's own device only: his custom workouts, Garmin, living rank and the plan wordings that find a demo come from his
+// Mac over Tailscale exactly as before, merged in. 29 Dec 2026 (Luke: "My say lets them go on"): all 107 clips are public,
+// and so are other coaches' YouTube stand-ins (media/youtube.json, switch HMF_PUBLIC_YOUTUBE). The public
 // lists are kept on the phone under their own keys (hmf-pub-*), never the Luke-only ones, so a copy can't switch on
 // anything of Luke's. HMF_PUBLIC_MEDIA false: everything is as before this change, and the kept public lists are forgotten.
 // media-config.js missing (it didn't load, e.g. offline with no saved copy): the kept public lists, if any, nothing fetched.
@@ -98,12 +99,12 @@
   }
   var P = window.HMFPrivate = { on: false, pub: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
     weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && libOn() && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, sections: sections, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
-    customLine: CUSTOM_LINE, labelled: labelled, free: free, weekKey: function () { return WEEK_KEY; }, linkKey: function (b) { return linkKey(b); }, wipe: wipe, blocked: blocked };
+    customLine: CUSTOM_LINE, labelled: labelled, free: free, weekKey: function () { return WEEK_KEY; }, linkKey: function (b) { return linkKey(b); }, wipe: wipe, blocked: blocked, youtube: youtube };
   var started = false;
   // XI-FREE (28 Dec 2026): the public clips and tracks (see the top). PUB_DIR is relative to this page (club/v3/).
-  var PUB_DIR = "media/", PUB_CLIPS_KEY = "hmf-pub-clips", PUB_TRACKS_KEY = "hmf-pub-tracks";
+  var PUB_DIR = "media/", PUB_CLIPS_KEY = "hmf-pub-clips", PUB_TRACKS_KEY = "hmf-pub-tracks", PUB_YT_KEY = "hmf-pub-yt";
   var PUB_FAIL = "Couldn't load this video. Check your connection, then try again.";
-  var pubClips = null, srvClips = null;
+  var pubClips = null, srvClips = null, pubYt = null, srvYt = null;
   // On (true), or the switch file didn't load at all (undefined: offline with no saved copy) and this phone kept the public
   // lists: those are used, nothing is fetched (review 2 L4). Explicitly false: off.
   function pubOn() { return window.HMF_PUBLIC_MEDIA === true || (window.HMF_PUBLIC_MEDIA === undefined && pubKept()); }
@@ -113,12 +114,17 @@
   // The demo library: Luke's device, or everyone when the public library is switched on.
   function libOn() { return !!(P.on || (P.pub && window.HMF_PUBLIC_LIBRARY === true)); }
 
+  // The YouTube stand-ins for everyone (29 Dec 2026). A missing switch (media-config.js didn't load) uses a kept list, as pubOn.
+  function pubYtOn() { return pubOn() && (window.HMF_PUBLIC_YOUTUBE === true || (window.HMF_PUBLIC_YOUTUBE === undefined && Array.isArray(pubYt || stored(PUB_YT_KEY)))); }
+  // Stand-ins and the "Search YouTube" link under an exercise (plancards.js): Luke's device, or everyone.
+  function youtube() { return !!(P.on || (P.pub && pubYtOn())); }
+
   // Review 5: after Luke's "Delete my data" (wipe), a Mac answer still on its way can't write his extras back.
   var wiped = false, WIPED_KEYS = {};
   // Review 6: a link whose data was deleted gets a permanent marker (hmf-wiped:<link>); every tab of it then writes
   // nothing but the public lists.
   function isWiped() { try { return !!(LINK && localStorage.getItem("hmf-wiped:" + LINK) != null); } catch (e) { return false; } }
-  function store(k, v) { if (v != null && ((wiped && WIPED_KEYS[k]) || (k !== PUB_CLIPS_KEY && k !== PUB_TRACKS_KEY && isWiped()))) return; try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function store(k, v) { if (v != null && ((wiped && WIPED_KEYS[k]) || (k !== PUB_CLIPS_KEY && k !== PUB_TRACKS_KEY && k !== PUB_YT_KEY && isWiped()))) return; try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   function stored(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
   function get(path) {
     var ctl = typeof AbortController === "function" ? new AbortController() : null, t;
@@ -423,6 +429,7 @@
     // Review 4: switched off on purpose: forget the kept lists too, so a later visit where media-config.js doesn't load
     // can't bring them back (a missing switch uses kept lists: pubOn).
     if (window.HMF_PUBLIC_MEDIA === false) { store(PUB_CLIPS_KEY, null); store(PUB_TRACKS_KEY, null); }
+    if (window.HMF_PUBLIC_MEDIA === false || window.HMF_PUBLIC_YOUTUBE === false) store(PUB_YT_KEY, null);
     if (pubOn()) pubStart(done);  // XI-FREE: everyone, from this site
     if (!link || !window.crypto || !crypto.subtle || !window.TextEncoder) return;
     sha("hmf-private-check:" + link).then(function (h) {
@@ -473,8 +480,16 @@
   // show (else the name up to any "("); note: one calm line under the buttons.
   // "easier" / "harder" (the demo library): a name or a list of up to 3 names; anything else is none.
   function ladder(v) { return (typeof v === "string" ? [v] : Array.isArray(v) ? v : []).filter(function (x) { return typeof x === "string" && x.trim(); }).slice(0, 3).map(function (x) { return x.trim().slice(0, 80); }); }
-  function useYt(list) {
-    window.HMF_YT = (Array.isArray(list) ? list : []).filter(function (y) { return y && y.exercise && /^[A-Za-z0-9_-]{11}$/.test(y.video_id || ""); }).map(function (y) {
+  function goodYt(y) { return !!(y && y.exercise && /^[A-Za-z0-9_-]{11}$/.test(y.video_id || "")); }
+  function useYt(list) { srvYt = Array.isArray(list) ? list : []; applyYt(); }
+  // 29 Dec 2026: Luke's Mac's list first (his plan's wordings and notes), then the public ones it doesn't have. Everyone else:
+  // the public list. Neither: HMF_YT stays unset.
+  function applyYt() {
+    var mac = (srvYt || []).filter(goodYt), seen = {};
+    mac.forEach(function (y) { seen[y.video_id] = 1; });
+    var pub = (pubYtOn() && Array.isArray(pubYt) ? pubYt : []).filter(goodYt).filter(function (y) { return !seen[y.video_id]; });
+    if (!srvYt && !pub.length) { window.HMF_YT = undefined; return; }
+    window.HMF_YT = mac.concat(pub).map(function (y) {
       return { name: String(y.exercise), aliases: Array.isArray(y.aliases) ? y.aliases.map(String) : [], id: y.video_id, title: String(y.title || ""),
         channel: String(y.channel || ""), start: y.start > 0 ? Math.floor(y.start) : 0, also: y.also === true,
         label: String(y.label || "").slice(0, 40), note: y.note ? String(y.note).slice(0, 400) : "", easier: ladder(y.easier), harder: ladder(y.harder) }; });
@@ -496,7 +511,7 @@
       live = true; clearInterval(retryTimer);
       useClips(list); store(CLIPS_KEY, list);
       var yt = get("youtube.json").then(function (l) { if (Array.isArray(l)) { useYt(l); store(YT_KEY, l); } }, function () {
-        if (!window.HMF_YT) useYt(stored(YT_KEY));
+        if (!srvYt) useYt(stored(YT_KEY));
       });
       return yt.then(function () {
         if (pubOn()) return null;  // XI-FREE: the tracks come from this site (pubStart), as for everyone
@@ -558,16 +573,18 @@
     ]).then(function (r) { clearTimeout(t); if (!r.ok) { var e = new Error("http"); e.status = r.status; throw e; } return r.json(); },
       function (e) { clearTimeout(t); throw e; });
   }
-  function pubUse(clips, tracks) {
-    var was = JSON.stringify([pubClips, P.pub ? P.tracks : null]), any = false;
+  function pubUse(clips, tracks, yt) {
+    var was = JSON.stringify([pubClips, P.pub ? P.tracks : null, pubYt]), any = false;
+    if (Array.isArray(yt) && yt.filter(goodYt).length) { pubYt = yt.filter(goodYt); applyYt(); }  // on its own it switches nothing on
     if (Array.isArray(clips) && clips.filter(goodClip).length) { pubClips = clips.filter(goodClip); applyClips(); any = true; }
     var t = goodTracks(tracks);
     if (t) { P.tracks = t; any = true; }
     if (any) P.pub = true;
-    return any && JSON.stringify([pubClips, P.tracks]) !== was;
+    return (any || P.pub) && JSON.stringify([pubClips, P.tracks, pubYt]) !== was;
   }
-  function pubDrop(clips, tracks) {
-    var hadTracks = !!(P.pub && P.tracks), was = !!(clips && pubClips) || !!(tracks && hadTracks);
+  function pubDrop(clips, tracks, yt) {
+    var hadTracks = !!(P.pub && P.tracks), was = !!(clips && pubClips) || !!(tracks && hadTracks) || !!(yt && pubYt);
+    if (yt) { store(PUB_YT_KEY, null); pubYt = null; applyYt(); }
     if (clips) { store(PUB_CLIPS_KEY, null); pubClips = null; applyClips(); }
     if (tracks) { store(PUB_TRACKS_KEY, null); if (hadTracks) P.tracks = P.on ? goodTracks(stored(TRACKS_KEY)) : null; hadTracks = false; }
     P.pub = !!((Array.isArray(pubClips) && pubClips.length) || hadTracks);
@@ -575,7 +592,7 @@
   }
   function pubStart(done) {
     pubDone = done;
-    if (pubUse(stored(PUB_CLIPS_KEY), stored(PUB_TRACKS_KEY)) && done) done();
+    if (pubUse(stored(PUB_CLIPS_KEY), stored(PUB_TRACKS_KEY), pubYtOn() ? stored(PUB_YT_KEY) : null) && done) done();
     pubAttempt();
     var again = function () { if (document.visibilityState !== "hidden") pubAttempt(); };
     document.addEventListener("visibilitychange", again);
@@ -585,20 +602,23 @@
   function pubAttempt() {
     if (pubLive || pubBusy || wiped || pubTries >= MAX_TRIES || window.HMF_PUBLIC_MEDIA !== true) return;  // kept copies only when the switch is missing
     pubTries++; pubBusy = true;
-    var c = null, t = null, goneC = false, goneT = false;
+    var c = null, t = null, y = null, goneC = false, goneT = false, goneY = false, wantY = window.HMF_PUBLIC_YOUTUBE === true;
     // Review L5: a list taken down (404) or emptied clears the kept copy and the page, as the Mac path does.
     Promise.all([
       pubGet("clips.json").then(function (l) { if (Array.isArray(l) && l.filter(goodClip).length) c = l; else goneC = true; },
         function (e) { if (e && e.status === 404) goneC = true; }),
       pubGet("tracks.json").then(function (x) { if (goodTracks(x)) t = x; else goneT = true; },
-        function (e) { if (e && e.status === 404) goneT = true; })
+        function (e) { if (e && e.status === 404) goneT = true; }),
+      wantY ? pubGet("youtube.json").then(function (l) { if (Array.isArray(l) && l.filter(goodYt).length) y = l; else goneY = true; },
+        function (e) { if (e && e.status === 404) goneY = true; }) : null
     ]).then(function () {
       pubBusy = false;
-      if ((c || goneC) && (t || goneT)) pubLive = true;
+      if ((c || goneC) && (t || goneT) && (y || goneY || !wantY)) pubLive = true;
+      if (y) store(PUB_YT_KEY, y);
       if (c) store(PUB_CLIPS_KEY, c);
       if (t) store(PUB_TRACKS_KEY, t);
-      var dropped = pubDrop(goneC, goneT);
-      if ((pubUse(c, t) || dropped) && pubDone) pubDone();
+      var dropped = pubDrop(goneC, goneT, goneY);
+      if ((pubUse(c, t, y) || dropped) && pubDone) pubDone();
     }).catch(function () { pubBusy = false; });
   }
 
@@ -1415,7 +1435,7 @@
         h("button", { type: "button", class: "tk-change", text: "‹ Back", onclick: function () { demosOn = false; render(); window.scrollTo(0, 0); } })]),
       P.pub ? null : h("span", { class: "tk-flag", text: "PREVIEW · ONLY YOUR DEVICES SEE THIS" }),  // XI-FREE
       h("p", { class: "note", style: "margin:0 0 8px", text: nOther ? lib.length + " exercises · " + nTom + " from " + co + " · " + nOther + " from other coaches, until " + co + " records his own."
-        : nTom + " exercises, each shown by " + co + "." }),  // XI-FREE: everyone else has Tom's clips only
+        : nTom + " exercises, each shown by " + co + "." }),  // XI-FREE: with the YouTube demos switched off, everyone else has Tom's clips only
       search, empty];
     var seq = 0;
     LIB_GROUPS.forEach(function (g) {
@@ -1425,7 +1445,7 @@
       gr.el = h("div", { class: "dl-group" }, [h("h3", { class: "pg-gh" }, [g[1], h("small", { text: " · " + list.length })])].concat(list.map(function (e) {
         var d = plan.demo(e.clip, e.stand, "demo:" + (++seq) + ":"), tags = [];
         if (e.clip) tags.push(h("span", { class: "dl-tag tom", text: co.toUpperCase() }));
-        if (e.stand) tags.push(h("span", { class: "dl-tag other", text: "Another coach's demo · pending " + ((window.HMF_COACH && HMF_COACH.name) || "Tom") + "'s review" }));
+        if (e.stand) tags.push(h("span", { class: "dl-tag other", text: "Another coach's demo" }));
         var el = h("div", { class: "dl-row" }, [h("b", { text: e.name }), h("div", { class: "dl-tags" }, tags), h("div", { class: "dl-btns" }, d.btns), d.note,
           ladderLine("Too hard? Try", e.easier), ladderLine("Too easy? Try", e.harder)].concat(d.boxes).filter(Boolean));
         var r = { el: el, e: e, hay: " " + e.keys.join(" ") + " " + exKey(e.name) + " " + (e.stand ? exKey(e.stand.channel || "") : "") };

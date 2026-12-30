@@ -8,5 +8,8 @@
 window.HMF_PUBLIC_MEDIA = true;
 // The "▶ Exercise demos" library (search, every clip) for everyone too. false: Luke's devices only, as before.
 window.HMF_PUBLIC_LIBRARY = true;
-// Raise when media/clips.json or media/tracks.json changes, so phones fetch the new lists at once.
-window.HMF_MEDIA_V = "20261228c";
+// Other coaches' YouTube demos (media/youtube.json, played from YouTube on tap) and the "Search YouTube" link, for exercises
+// Coach Tom has no clip of yet, for everyone (Luke, 29 Dec 2026). false: Luke's devices only, as before.
+window.HMF_PUBLIC_YOUTUBE = true;
+// Raise when media/clips.json, media/youtube.json or media/tracks.json changes, so phones fetch the new lists at once.
+window.HMF_MEDIA_V = "20261229all";

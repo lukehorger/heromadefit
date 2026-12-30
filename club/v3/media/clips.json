@@ -64,6 +64,18 @@
   "duration": 24.87
  },
  {
+  "name": "Downward dog to upward dog",
+  "aliases": [
+   "downward dog to upward dog",
+   "down dog to up dog",
+   "downward to upward dog"
+  ],
+  "kind": "exercise",
+  "file": "downward-dog-to-upward-dog.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 16.23
+ },
+ {
   "name": "Scapular push-ups",
   "aliases": [
    "scapular push ups",
@@ -87,6 +99,50 @@
   "file": "single-arm-plank.mp4",
   "course": "Pushing Mastery White Belt: Tiger",
   "duration": 11.37
+ },
+ {
+  "name": "Incline dumbbell press",
+  "aliases": [
+   "incline dumbbell press",
+   "incline db press",
+   "incline dumbbell bench press"
+  ],
+  "kind": "exercise",
+  "file": "incline-dumbbell-press.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 30.63
+ },
+ {
+  "name": "Standing overhead barbell press",
+  "aliases": [
+   "overhead press",
+   "standing overhead press",
+   "barbell overhead press",
+   "standing overhead barbell press",
+   "overhead barbell press",
+   "military press",
+   "ohp"
+  ],
+  "kind": "exercise",
+  "file": "overhead-press.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 19.37
+ },
+ {
+  "name": "Overhead dumbbell triceps extension",
+  "aliases": [
+   "overhead dumbbell triceps extension",
+   "overhead dumbbell tricep extension",
+   "overhead triceps extension",
+   "overhead tricep extension",
+   "french press",
+   "dumbbell french press",
+   "tricep extension"
+  ],
+  "kind": "exercise",
+  "file": "overhead-dumbbell-triceps-extension.mp4",
+  "course": "Pushing Mastery White Belt: Tiger",
+  "duration": 16.0
  },
  {
   "name": "Dead hang",
@@ -114,6 +170,20 @@
   "duration": 26.77
  },
  {
+  "name": "Australian pull-ups (bodyweight rows)",
+  "aliases": [
+   "australian pull ups",
+   "bodyweight rows",
+   "inverted rows",
+   "australian rows",
+   "inverted row"
+  ],
+  "kind": "exercise",
+  "file": "australian-pull-ups.mp4",
+  "course": "Pulling Mastery White Belt: Monkey",
+  "duration": 13.8
+ },
+ {
   "name": "Pull-ups",
   "aliases": [
    "pull ups",
@@ -139,6 +209,18 @@
   "duration": 24.61
  },
  {
+  "name": "Rice bucket spear pushes",
+  "aliases": [
+   "rice bucket spear pushes",
+   "rice bucket spear hand stabs",
+   "spear hand stabs"
+  ],
+  "kind": "exercise",
+  "file": "rice-bucket-spear-pushes.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 44.4
+ },
+ {
   "name": "Qi gong: reach for heaven and earth",
   "aliases": [
    "reach for heaven and earth",
@@ -148,6 +230,73 @@
   "file": "reach-for-heaven-and-earth.mp4",
   "course": "Iron Hand Conditioning White Belt: Eagle",
   "duration": 42.68
+ },
+ {
+  "name": "Fingertip push-ups",
+  "aliases": [
+   "fingertip push ups",
+   "fingertip pushups"
+  ],
+  "kind": "exercise",
+  "file": "fingertip-push-ups.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 12.3
+ },
+ {
+  "name": "Arms-out hand flicks",
+  "aliases": [
+   "arms out hand flicks",
+   "hand flicks"
+  ],
+  "kind": "exercise",
+  "file": "arms-out-hand-flicks.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 13.9
+ },
+ {
+  "name": "Knuckle push-ups",
+  "aliases": [
+   "knuckle push ups",
+   "knuckle pushups",
+   "fist push ups"
+  ],
+  "kind": "exercise",
+  "file": "knuckle-push-ups.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 18.2
+ },
+ {
+  "name": "Wrist roller",
+  "aliases": [
+   "wrist roller",
+   "wrist rollers"
+  ],
+  "kind": "exercise",
+  "file": "wrist-roller.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 18.91
+ },
+ {
+  "name": "Dragon whips",
+  "aliases": [
+   "dragon whips",
+   "dragon whip"
+  ],
+  "kind": "exercise",
+  "file": "dragon-whips.mp4",
+  "course": "Iron Hand Conditioning White Belt: Eagle",
+  "duration": 27.17
+ },
+ {
+  "name": "Thread the needle",
+  "aliases": [
+   "thread the needle",
+   "thread the needles"
+  ],
+  "kind": "exercise",
+  "file": "thread-the-needle.mp4",
+  "course": "Pushing Mastery Yellow Belt: Tiger",
+  "duration": 11.84
  },
  {
   "name": "Single-arm scapular push-ups",
@@ -171,6 +320,17 @@
   "file": "pike-push-ups.mp4",
   "course": "Pushing Mastery Yellow Belt: Tiger",
   "duration": 16.41
+ },
+ {
+  "name": "Archer push-ups",
+  "aliases": [
+   "archer push ups",
+   "archer pushups"
+  ],
+  "kind": "exercise",
+  "file": "archer-push-ups.mp4",
+  "course": "Pushing Mastery Yellow Belt: Tiger",
+  "duration": 17.23
  },
  {
   "name": "Lateral raises",
@@ -265,6 +425,18 @@
   "duration": 13.73
  },
  {
+  "name": "Rollover to negative muscle-up",
+  "aliases": [
+   "rollover to negative muscle up",
+   "negative muscle ups",
+   "negative muscle up"
+  ],
+  "kind": "exercise",
+  "file": "rollover-to-negative-muscle-up.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 29.27
+ },
+ {
   "name": "Clapping pull-ups",
   "aliases": [
    "clapping pull ups",
@@ -274,6 +446,18 @@
   "file": "clapping-pull-ups.mp4",
   "course": "Pulling Mastery Yellow Belt: Monkey",
   "duration": 20.47
+ },
+ {
+  "name": "Dumbbell shoulder rotations",
+  "aliases": [
+   "dumbbell shoulder rotations",
+   "shoulder rotations",
+   "lying dumbbell shoulder rotations"
+  ],
+  "kind": "exercise",
+  "file": "dumbbell-shoulder-rotations.mp4",
+  "course": "Pulling Mastery Yellow Belt: Monkey",
+  "duration": 38.57
  },
  {
   "name": "Muscle-ups",
@@ -286,6 +470,39 @@
   "file": "muscle-ups.mp4",
   "course": "Pulling Mastery Yellow Belt: Monkey",
   "duration": 23.24
+ },
+ {
+  "name": "Tiger plays with ball",
+  "aliases": [
+   "tiger plays with ball",
+   "tiger plays with the ball"
+  ],
+  "kind": "exercise",
+  "file": "tiger-plays-with-ball.mp4",
+  "course": "Iron Hand Conditioning Yellow Belt: Eagle",
+  "duration": 57.47
+ },
+ {
+  "name": "Horse stance water jar wrist flips",
+  "aliases": [
+   "horse stance water jar wrist flips",
+   "water jar wrist flips"
+  ],
+  "kind": "exercise",
+  "file": "water-jar-wrist-flips.mp4",
+  "course": "Iron Hand Conditioning Yellow Belt: Eagle",
+  "duration": 17.09
+ },
+ {
+  "name": "Horse stance water jar palm flips",
+  "aliases": [
+   "horse stance water jar palm flips",
+   "water jar palm flips"
+  ],
+  "kind": "exercise",
+  "file": "water-jar-palm-flips.mp4",
+  "course": "Iron Hand Conditioning Yellow Belt: Eagle",
+  "duration": 9.27
  },
  {
   "name": "Water jar rotational twists",
@@ -308,6 +525,19 @@
   "file": "water-jar-marching-swings.mp4",
   "course": "Iron Hand Conditioning Yellow Belt: Eagle",
   "duration": 16.26
+ },
+ {
+  "name": "Wall walk-down backbend",
+  "aliases": [
+   "wall walk down backbend",
+   "wall walk down",
+   "wall walkdown backbend",
+   "wall walk-down backbend"
+  ],
+  "kind": "stretch",
+  "file": "wall-walk-down-backbend.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 42.83
  },
  {
   "name": "Knee hug and rock",
@@ -336,6 +566,56 @@
   "duration": 92.9
  },
  {
+  "name": "Standing side bend with elbow pull",
+  "aliases": [
+   "standing side bend",
+   "standing side bend with elbow pull",
+   "side bend",
+   "side bend with elbow pull"
+  ],
+  "kind": "stretch",
+  "file": "standing-side-bend.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 63.27
+ },
+ {
+  "name": "Seated twist",
+  "aliases": [
+   "seated twist",
+   "seated spinal twist",
+   "seated twist elbow outside knee"
+  ],
+  "kind": "stretch",
+  "file": "seated-twist.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 67.97
+ },
+ {
+  "name": "Wall chest stretch (3 heights)",
+  "aliases": [
+   "wall chest stretch",
+   "chest stretch on the wall",
+   "wall pec stretch"
+  ],
+  "kind": "stretch",
+  "file": "wall-chest-stretch.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 70.07
+ },
+ {
+  "name": "Cross-body arm wrap",
+  "aliases": [
+   "cross body arm wrap",
+   "cross-body arm wrap",
+   "cross body arm stretch",
+   "arm wrap"
+  ],
+  "kind": "stretch",
+  "file": "cross-body-arm-wrap.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 41.27
+ },
+ {
   "name": "Ear to shoulder (3 head angles)",
   "aliases": [
    "ear to shoulder",
@@ -345,6 +625,17 @@
   "file": "ear-to-shoulder.mp4",
   "course": "Full body stretching guided routine",
   "duration": 95.5
+ },
+ {
+  "name": "Chin to chest, then toward each shoulder",
+  "aliases": [
+   "chin to chest",
+   "chin tuck stretch"
+  ],
+  "kind": "stretch",
+  "file": "chin-to-chest.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 63.5
  },
  {
   "name": "Front of neck: look up, teeth together",
@@ -371,6 +662,58 @@
   "file": "neck-circles.mp4",
   "course": "Full body stretching guided routine",
   "duration": 51.93
+ },
+ {
+  "name": "Push one arm forward (shoulder blade reach)",
+  "aliases": [
+   "push one arm forward",
+   "shoulder blade reach"
+  ],
+  "kind": "stretch",
+  "file": "push-one-arm-forward.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 52.33
+ },
+ {
+  "name": "Hand on waist, pull the elbow across",
+  "aliases": [
+   "hand on waist elbow pull",
+   "hand on waist pull the elbow across",
+   "hand on waist",
+   "elbow pull"
+  ],
+  "kind": "stretch",
+  "file": "hand-on-waist-elbow-pull.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 40.3
+ },
+ {
+  "name": "Stick external rotation",
+  "aliases": [
+   "stick external rotation",
+   "stick external rotations",
+   "external rotation with stick"
+  ],
+  "kind": "stretch",
+  "file": "stick-external-rotation.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 66.03
+ },
+ {
+  "name": "Stick pass-overs",
+  "aliases": [
+   "stick pass overs",
+   "stick pass-overs",
+   "stick passover",
+   "stick pass throughs",
+   "towel pass overs",
+   "shoulder pass overs",
+   "shoulder dislocates"
+  ],
+  "kind": "stretch",
+  "file": "stick-pass-overs.mp4",
+  "course": "Full body stretching guided routine",
+  "duration": 59.77
  },
  {
   "name": "Seated reach back",
