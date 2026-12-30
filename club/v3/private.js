@@ -403,7 +403,7 @@
       localStorage.setItem("hmf-wiped:" + no, JSON.stringify({ at: new Date().toISOString(), tp: (was.tp || []).concat(Array.isArray(tp) ? tp : []).filter(function (x, i, a) { return typeof x === "string" && x && a.indexOf(x) === i; }), luke: !!was.luke }));
     } catch (e) {}
     if (no === LINK) wiped = true;
-    var luke = (P.on || P.own) && no === LINK;
+    var luke = (P.on || P.own || !!BASE) && no === LINK;  // BASE: this link passed his check
     // Review 7: this page's own link: nothing of it stays in memory either (rank, custom, Garmin; Luke's gate off).
     if (no === LINK) { P.rank = P.custom = P.garmin = null; P.on = P.own = false; }
     try {
@@ -669,7 +669,7 @@
   function secNotes() { return linkKey("hmf-sec-note") + ":"; }  // plancards.js secNote: a standing note per section line
   P.sync = {
     own: function () { return ownLive; },
-    putOwn: function (c) { c = goodCustom(c); if (!putStored(CUSTOM_KEY, c)) return false; P.custom = c; P.own = !!c; return true; },
+    putOwn: function (c) { c = goodCustom(c); if (!putStored(CUSTOM_KEY, c)) return false; P.custom = c; P.own = !!c; if (ownLive !== undefined) ownLive = c; return true; },
     customs: customList, putCustoms: function (l) { return putStored(CUSTOM_REPORTS_KEY, l.slice(-200)); },
     notes: function () { var o = {}, p = secNotes(); try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(p) === 0) o[k.slice(p.length)] = localStorage.getItem(k); } } catch (e) {} return o; },
     putNotes: function (n) { var p = secNotes(), was = P.sync.notes(); try {

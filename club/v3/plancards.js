@@ -2950,6 +2950,9 @@
     // --- Form-check videos (25 Dec 2026), only with opts.video (Tom's 1:1 clients) and never for a track workout ---
     var fvFirst = true;  // the one-line hint goes on the first exercise only, until they've added a video once
     function fvUsed() { try { return localStorage.getItem("hmf-fv-used") === "1"; } catch (e) { return false; } }
+    // Videos filmed on another device (tracksync.js: ex.av, the ids of those that are up): they go with a report sent from here.
+    function awayVids(ex) { return opts.video && !opts.track ? Object.keys(ex && ex.av || {}).filter(function (v) { return (ex.vids || []).indexOf(v) === -1; }) : []; }
+    function sendVids(fb) { return opts.video && !opts.track ? Object.keys(fb.ex || {}).reduce(function (l, j) { return l.concat(awayVids(fb.ex[j])); }, allVids(fb)) : []; }
     function allVids(fb) {
       var out = []; Object.keys(fb.ex || {}).forEach(function (j) { (fb.ex[j].vids || []).forEach(function (v) { if (opts.video.meta(v)) out.push(v); }); });
       return out;
@@ -3084,7 +3087,7 @@
         var t = h("div", { class: "fv-tile", "data-fv": v, role: "img", "aria-label": "Form video" + (m && m.dur ? ", " + Math.round(m.dur) + " seconds" : "") + ", " + lb[0].replace("\n", " · ") }, [
           h("span", { class: "fv-st " + lb[1], text: lb[0] }),
           h("button", { type: "button", class: "fv-x", "aria-label": "Remove this form video", onclick: function () {
-            opts.video.remove(v); ex.vids = (ex.vids || []).filter(function (x) { return x !== v; }); saveFb(key, fb); delete fvErrs[spot]; showErr(); draw(); } }, [h("span", { text: "✕" })])]);
+            opts.video.remove(v); if (ex.av) delete ex.av[v]; ex.vids = (ex.vids || []).filter(function (x) { return x !== v; }); saveFb(key, fb); delete fvErrs[spot]; showErr(); draw(); } }, [h("span", { text: "✕" })])]);
         if (m && m.thumb) t.style.backgroundImage = "url(" + m.thumb + ")";
         return t;
       }
@@ -3125,7 +3128,7 @@
         if (!fb.queued || !opts.queued) return false;
         var q = opts.queued(fb.queued);
         if (q === "waiting") return true;
-        if (q) fb.sent_at = q;  // it went: show it as sent; cancelled: as before
+        if (q) { fb.sent_at = q; var sid = !fb.mid && fb.mcid && opts.sentId ? opts.sentId(fb.mcid) : ""; if (sid) fb.mid = sid; }  // it went: show it as sent; cancelled: as before. mid: an update from another device names it too
         delete fb.queued; saveFb(key, fb); return false;
       };
       // A workout track (Luke-only for now, private.js): the report is saved on this phone (and Luke's Mac), never sent to
@@ -3159,7 +3162,7 @@
         btn.disabled = true; btn.textContent = own ? "Saving…" : "Sending…";  // v65 review 4 L5: a free member's report is saved
         // R3-8: an update says which report it replaces (the page drops it for a first send or when none is found).
         var was = fb.sent_at || fb.queued ? replacesId(fb, day) : "";
-        opts.send(text, opts.video && !opts.track ? allVids(fb) : [], was).then(function (reply) {
+        opts.send(text, sendVids(fb), was).then(function (reply) {
           if (!reply || !reply.ok) throw new Error((reply && reply.error) || "");
           if (reply.queued) { fb.queued = reply.cid; fb.mcid = reply.cid; delete fb.mid; }
           else { fb.sent_at = new Date().toISOString(); delete fb.queued; delete fb.mcid; if (reply.message && reply.message.id) fb.mid = String(reply.message.id); else delete fb.mid; }
@@ -3395,7 +3398,6 @@
       return best ? String(best.id) : "";
     }
     function reportText(fb, names, done, day) {
-      var wid = opts.video && !opts.track && (fb.sent_at || fb.queued) ? replacesId(fb, day) : "", was = wid ? (opts.history() || []).filter(function (m) { return m && String(m.id) === wid; })[0] : null;
       var now = doneDay(fb), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
         + (opts.custom ? " · Custom: " + clean(opts.custom.name, 60).replace(/·/g, "-") : (day ? " · " + day + "'s plan" : "")
         + (opts.track ? " · Track: " + clean(opts.track, 80).replace(/·/g, "-") : ""))];  // a track's report says so (Tom could tell them apart later)
@@ -3421,10 +3423,7 @@
         if (did && ex.pr && ex.pr.kind === "pr" && !fl.below) parts.push("🏆 PR: " + clean(ex.pr.text, 60));  // 24 Dec 2026: Tom sees PRs too; R8-26: never while below plan (D48)
         else if (did && ex.pr && ex.pr.kind === "first") parts.push("🆕 First time");
         if (clean(ex.pain, 300)) parts.push("⚠ Pain: " + clean(ex.pain, 300));
-        var nv = opts.video && !opts.track ? (ex.vids || []).filter(function (v) { var m = opts.video.meta(v); return m && m.state !== "error"; }).length : 0;
-        // 29 Dec 2026: an update from another device than the one that filmed: the videos of the report it replaces stay with it
-        // (Code.gs carryVideos_), so the line keeps saying so.
-        if (!nv && !ex.vids && opts.video && !opts.track && was) { var pv = new RegExp("^" + (i + 1) + "\\. .*🎥 (\\d+) form video", "m").exec(was.text || ""); if (pv) nv = +pv[1]; }
+        var nv = opts.video && !opts.track ? (ex.vids || []).filter(function (v) { var m = opts.video.meta(v); return m && m.state !== "error"; }).length + awayVids(ex).length : 0;
         if (nv) parts.push("🎥 " + nv + " form video" + (nv === 1 ? "" : "s"));  // 25 Dec 2026: the videos go with the report
         out.push(parts.join(" | "));
       });

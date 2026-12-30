@@ -8,7 +8,8 @@
 // this week and last only).
 // Also (29 Dec 2026, Luke: "Build both"), only when the reply's app_sync says so:
 //  plan: a client's ticks, sets and notes in Coach Tom's plan, before they're sent ("c:tp:<sent_at>:<day or x>:w<Monday>", one
-//    per plan day; only plans this link has). What belongs to one phone stays there (LOCAL): the outbox's ids and form videos.
+//    per plan day; only plans this link has). What belongs to one phone stays there (LOCAL): the outbox's ids and form videos (only the
+//    ids of videos that are up cross, as ex.av, so a report sent from the other device carries them).
 //    Two page versions can read the same plan line as one card or two: a log says which line each card came from ("src"),
 //    and ticks are lined up by plan line before they're compared or merged (align, as plancards.js moveLog does it).
 //  own (Luke's link): his own workouts and warm-up/cooldown sections ("own", written only by a device that just read them
@@ -102,7 +103,11 @@
     try {
       var f = JSON.parse(text); if (!plain(f)) return text;
       LOCAL.forEach(function (k) { delete f[k]; });
-      Object.keys(f.ex || {}).forEach(function (i) { if (plain(f.ex[i])) delete f.ex[i].vids; });
+      Object.keys(f.ex || {}).forEach(function (i) { var x = f.ex[i], up; if (!plain(x)) return;
+        up = (x.vids || []).filter(function (v) { return env && env.vidUp && env.vidUp(v); });
+        if (up.length) { x.av = plain(x.av) ? x.av : {}; up.forEach(function (v) { x.av[v] = 1; }); }
+        if (x.av && !Object.keys(x.av).length) delete x.av;
+        delete x.vids; });
       return JSON.stringify(f);
     } catch (e) { return text; }
   }
@@ -135,10 +140,22 @@
     out[sub + "src"] = to;
     return out;
   }
-  // v with its cards where `like` has them.
-  function align(v, like) {
+  // v with its cards where `like` has them. fill: a card v's own reading has no place for (one line, two cards here) says
+  // nothing about that card, so it's as in fill, not taken away.
+  function align(v, like, fill) {
     if (!v || !like) return v;
-    SUBS.forEach(function (x) { var a = v[x + "src"], b = like[x + "src"]; if (a && b && a !== b) v = remap(v, x, b); });
+    SUBS.forEach(function (x) {
+      var a = v[x + "src"], b = like[x + "src"]; if (!a || !b || a === b) return;
+      v = remap(v, x, b); if (!fill) return;
+      var count = {}, seen = {}, fb = null, ff = null, put = false; a.split(",").forEach(function (l) { count[l] = (count[l] || 0) + 1; });
+      try { fb = JSON.parse(v[x + "fb"] || "null"); ff = JSON.parse(fill[x + "fb"] || "null"); } catch (e) {}
+      b.split(",").forEach(function (l, j) {
+        seen[l] = (seen[l] || 0) + 1; if (seen[l] <= (count[l] || 0)) return;
+        if (fill[x + j] !== undefined) v[x + j] = fill[x + j];
+        if (ff && ff.ex && ff.ex[j]) { fb = fb || {}; fb.ex = fb.ex || {}; fb.ex[j] = ff.ex[j]; put = true; }
+      });
+      if (put) v[x + "fb"] = JSON.stringify(fb);
+    });
     return v;
   }
   // Is it the same log? How a page version reads the plan's lines (src, lv) is no change, nor is the order of fields.
@@ -222,7 +239,7 @@
     return newer === "h" ? h : t;
   }
   function mergeCard(b, h, t) {
-    b = b || {}; h = h || {}; b = align(b, h); t = align(t, h);
+    b = b || {}; h = h || {}; b = align(b, h); t = align(t, h, h);
     var out = {}, ks = {}, newer = (+h.t || 0) >= (+t.t || 0) ? "h" : "t";
     [h, t].forEach(function (o) { Object.keys(o).forEach(function (k) { ks[k] = 1; }); });
     Object.keys(ks).forEach(function (k) {
@@ -266,8 +283,10 @@
         else if (now.pick) v = now.pick;  // this device made its own choice: neither side changes the other's
       } else if (k === "own") {
         if (ver.indexOf("o") < 0) return;
-        // Just read from the Mac (own() is known): this device's copy is the newest, and goes out next.
-        if (a.own() === undefined) { ok = a.putOwn(v && v.c || null); changed = changed || ok; }
+        // Read from the Mac on this visit and not agreed with the script yet: this copy is the newest, and goes out next.
+        // Once agreed, a change that comes in is newer (another device read the Mac later).
+        var had0 = a.own();
+        if (had0 === undefined || (b && same(b.v && b.v.c || null, had0))) { ok = a.putOwn(v && v.c || null); changed = changed || ok; }
       } else if (k === "notes") {
         if (ver.indexOf("o") < 0) return;
         var ns = merge3(b && b.v && b.v.n || {}, now.notes && now.notes.n || {}, v && v.n || {}, "h");

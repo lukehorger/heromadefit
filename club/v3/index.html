@@ -329,10 +329,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229plan1"></script>
+<script src="plancards.js?v=20261229plan2"></script>
 <script src="media-config.js?v=20261229yb1"></script><!-- XI-FREE: public clips + tracks switch -->
-<script src="tracksync.js?v=20261229plan1"></script>
-<script src="private.js?v=20261229plan1"></script>
+<script src="tracksync.js?v=20261229plan2"></script>
+<script src="private.js?v=20261229plan2"></script>
 <script src="fitcall.js?v=20261228paid"></script>
 <script src="paidsplit.js?v=20261229launch1"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
@@ -2349,7 +2349,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
       // app AND on Luke's own link (HMFBgSend.gate → HMFPrivate.mine); everyone else's videos go exactly as before.
       fvApi = HMFVideo({ post: post, link: LINK_NO, limits: s.formVideos, online: function () { return !s.offline; }, onIdle: function () { flushOutbox(); }, bg: bgSend() });
       fvApi.ready.then(function () { softRender(); });  // the pictures of videos kept on this phone
-      fvApi.onChange(function (m) { fvProgress(); if (m.state === "done" || m.state === "error") setTimeout(flushOutbox, 0); });
+      fvApi.onChange(function (m) { fvProgress(); if (m.state === "done" || m.state === "error") setTimeout(flushOutbox, 0); if (m.state === "done" && window.HMFSync) HMFSync.touch(1000); });
     }
     return fvApi;
   }
@@ -2818,7 +2818,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     return out.filter(function (x) { return other.indexOf(x) === -1; });
   }
   function syncStart() {
-    if (window.HMFSync && !preview && token && !FRIEND && !TEST_PHONE) HMFSync.start({ post: function (f) { return post(f); }, plans: myPlans, tour: function () { return !!s.ex || !!(window.HMFTour && HMFTour.active()); }, redraw: function () { if (s.done) softRender(); },
+    if (window.HMFSync && !preview && token && !FRIEND && !TEST_PHONE) HMFSync.start({ post: function (f) { return post(f); }, plans: myPlans, vidUp: function (v) { var m = fvApi && fvApi.meta(v); return !!(m && m.state === "done"); }, tour: function () { return !!s.ex || !!(window.HMFTour && HMFTour.active()); }, redraw: function () { if (s.done) softRender(); },
       busy: function () { return !!(window.HMFPlan && HMFPlan.busy && HMFPlan.busy()) || !!typingIn() || document.body.classList.contains("typing"); } });
   }
   function privateStart() {
