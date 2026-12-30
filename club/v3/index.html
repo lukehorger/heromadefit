@@ -329,10 +329,10 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="bgupload.js?v=20261226nprep"></script>
 <script src="nativeprep.js?v=20261226nprep"></script>
 <script src="nativepick.js?v=20261226nprep"></script>
-<script src="plancards.js?v=20261229sync3"></script>
+<script src="plancards.js?v=20261229plan1"></script>
 <script src="media-config.js?v=20261229yb1"></script><!-- XI-FREE: public clips + tracks switch -->
-<script src="tracksync.js?v=20261229sync5"></script>
-<script src="private.js?v=20261229lvl3"></script>
+<script src="tracksync.js?v=20261229plan1"></script>
+<script src="private.js?v=20261229plan1"></script>
 <script src="fitcall.js?v=20261228paid"></script>
 <script src="paidsplit.js?v=20261229launch1"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
@@ -2412,7 +2412,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // reports are its own to ask about.
   function livingMine(m) {
     if (!m) return false;
-    if (m.track && m.away) return false;  // saved on another device, which asks there (tracksync.js)
+    if ((m.track || m.custom) && m.away) return false;  // saved on another device, which asks there (tracksync.js)
     if (m.pending || m.track || m.custom) return true;
     var ids = lsGet(SENT_ID_KEY, {}), id = String(m.id || "");
     return !!id && Object.keys(ids).some(function (c) { return String(ids[c]) === id; });
@@ -2805,8 +2805,20 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
   // XI-FREE: privateStart() also runs right after a new sign-up gets its token (send), so a new free member has the
   // tracks, My week and the demos in the first session. HMFPrivate.start runs once per page.
   // Track workouts and My week on every device (29 Dec 2026, tracksync.js): asks only once the script's reply says it's on.
+  // The send times of this link's training plans (tracksync.js): their logs on this phone are this person's. One that another
+  // saved link on this phone has too (two plans scheduled for the same slot) stays out: the log may be that person's.
+  function myPlans() {
+    if (s.ex || !s.result) return [];
+    var no = String(token || "").split(".")[0], out = [], add = function (l, r, e) {
+      if (r && r.training && r.training.sent_at) l.push(r.training.sent_at);
+      (e || []).forEach(function (p) { if (p && p.kind === "training" && p.sent_at) l.push(p.sent_at); });
+    }, other = [];
+    add(out, s.result, s.earlier);
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i) || ""; if (k.indexOf("hmf-saved:") !== 0 || k === "hmf-saved:" + no) continue; var o = lsGet(k, null); if (o && String(o.tok || "").split(".")[0] !== no) add(other, o.result, o.earlier); } } catch (e) {}
+    return out.filter(function (x) { return other.indexOf(x) === -1; });
+  }
   function syncStart() {
-    if (window.HMFSync && !preview && token && !FRIEND && !TEST_PHONE) HMFSync.start({ post: function (f) { return post(f); }, tour: function () { return !!s.ex || !!(window.HMFTour && HMFTour.active()); }, redraw: function () { if (s.done) softRender(); },
+    if (window.HMFSync && !preview && token && !FRIEND && !TEST_PHONE) HMFSync.start({ post: function (f) { return post(f); }, plans: myPlans, tour: function () { return !!s.ex || !!(window.HMFTour && HMFTour.active()); }, redraw: function () { if (s.done) softRender(); },
       busy: function () { return !!(window.HMFPlan && HMFPlan.busy && HMFPlan.busy()) || !!typingIn() || document.body.classList.contains("typing"); } });
   }
   function privateStart() {

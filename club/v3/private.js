@@ -97,8 +97,8 @@
   function bannerFor(cw) {
     return lineFor(cw).replace(/^\u26A0\uFE0F /, "");
   }
-  var P = window.HMFPrivate = { on: false, pub: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
-    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && libOn() && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, sections: sections, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
+  var P = window.HMFPrivate = { on: false, own: false, pub: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
+    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && libOn() && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, sections: sections, ownOn: ownOn, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
     customLine: CUSTOM_LINE, labelled: labelled, free: free, weekKey: function () { return WEEK_KEY; }, linkKey: function (b) { return linkKey(b); }, wipe: wipe, blocked: blocked, youtube: youtube };
   var started = false;
   // XI-FREE (28 Dec 2026): the public clips and tracks (see the top). PUB_DIR is relative to this page (club/v3/).
@@ -173,7 +173,9 @@
     return any ? out : null;
   }
   // The sections for weekday d (0 = Sunday), on Luke's device only, else null.
-  function sections(d) { return P.on && P.custom && P.custom.sections && P.custom.sections[d] || null; }
+  // 29 Dec 2026: P.own: his other devices, off his tailnet too, with the copy his account keeps (tracksync.js "own").
+  function ownOn() { return !!(P.on || P.own); }
+  function sections(d) { return ownOn() && P.custom && P.custom.sections && P.custom.sections[d] || null; }
   // garmin.json: {version, generated, days, activities: [{id, type, sport, name, date, start, minutes, distance_m, avg_hr}]}
   function goodGarmin(g) {
     if (!g || !Array.isArray(g.activities)) return null;
@@ -401,9 +403,9 @@
       localStorage.setItem("hmf-wiped:" + no, JSON.stringify({ at: new Date().toISOString(), tp: (was.tp || []).concat(Array.isArray(tp) ? tp : []).filter(function (x, i, a) { return typeof x === "string" && x && a.indexOf(x) === i; }), luke: !!was.luke }));
     } catch (e) {}
     if (no === LINK) wiped = true;
-    var luke = P.on && no === LINK;
+    var luke = (P.on || P.own) && no === LINK;
     // Review 7: this page's own link: nothing of it stays in memory either (rank, custom, Garmin; Luke's gate off).
-    if (no === LINK) { P.rank = P.custom = P.garmin = null; P.on = false; }
+    if (no === LINK) { P.rank = P.custom = P.garmin = null; P.on = P.own = false; }
     try {
       var keys = clearLink(no);
       // The link that took the old unkeyed values (Luke's) asked for its data to go: the old copies go too.
@@ -439,6 +441,7 @@
         for (var i = 0; i < CIPHER.length / 2; i++) out += String.fromCharCode(parseInt(CIPHER.substr(i * 2, 2), 16) ^ key[i % key.length]);
         BASE = out;
         if (!/^https:\/\/[a-z0-9.-]+\/[a-z0-9-]+\/$/.test(BASE)) throw new Error("bad");
+        var kept = goodCustom(stored(CUSTOM_KEY)); if (kept && !P.custom) { P.custom = kept; P.own = true; if (P.pub && done) done(); }
         if (moveUnkeyed() && P.pub && done) done();  // review 2 L2: Luke's own link only, then redraw
         go(done);
       });
@@ -528,10 +531,11 @@
         });
       }).then(function () { return get("custom.json"); }).then(function (c) {  // Luke's own workouts (25 Dec 2026)
         if (wiped) return;  // review 6: deleted meanwhile
-        P.custom = goodCustom(c); store(CUSTOM_KEY, P.custom);
+        P.custom = goodCustom(c); store(CUSTOM_KEY, P.custom); ownLive = P.custom;
+        if (window.HMFSync) HMFSync.touch(500);  // to his other devices
       }, function (e) {
         if (wiped) return;
-        if (e && e.status === 404) { P.custom = null; store(CUSTOM_KEY, null); }
+        if (e && e.status === 404) { P.custom = null; store(CUSTOM_KEY, null); ownLive = null; }
         else P.custom = goodCustom(stored(CUSTOM_KEY));
       }).then(function () { return get("garmin.json"); }).then(function (g) {  // Luke's recent Garmin activities (25 Dec 2026)
         if (wiped) return;
@@ -659,9 +663,18 @@
   }
   // Track workouts and My week on every device (29 Dec 2026, tracksync.js): the kept values, read and written here so the
   // deleted-link checks (store) hold for it too. put* answer whether the value really landed (storage can be full).
-  function putStored(k, v) { store(k, v); try { return localStorage.getItem(k) === JSON.stringify(v); } catch (e) { return false; } }
+  function putStored(k, v) { store(k, v); try { return localStorage.getItem(k) === (v == null ? null : JSON.stringify(v)); } catch (e) { return false; } }
   P.startFor = startFor;
+  var ownLive;  // custom.json as the Mac just gave it on this visit; null: taken down there; undefined: not asked, or no answer
+  function secNotes() { return linkKey("hmf-sec-note") + ":"; }  // plancards.js secNote: a standing note per section line
   P.sync = {
+    own: function () { return ownLive; },
+    putOwn: function (c) { c = goodCustom(c); if (!putStored(CUSTOM_KEY, c)) return false; P.custom = c; P.own = !!c; return true; },
+    customs: customList, putCustoms: function (l) { return putStored(CUSTOM_REPORTS_KEY, l.slice(-200)); },
+    notes: function () { var o = {}, p = secNotes(); try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(p) === 0) o[k.slice(p.length)] = localStorage.getItem(k); } } catch (e) {} return o; },
+    putNotes: function (n) { var p = secNotes(), was = P.sync.notes(); try {
+      Object.keys(was).forEach(function (k) { if (!(k in n)) localStorage.removeItem(p + k); });
+      Object.keys(n).forEach(function (k) { if (/^[a-z0-9-]{1,40}$/.test(k) && typeof n[k] === "string" && n[k] !== was[k]) localStorage.setItem(p + k, n[k].slice(0, 120)); }); return true; } catch (e) { return false; } },
     link: function () { return LINK; }, wiped: function () { return isWiped(); }, pre: function () { return [tkPre(), wkPre()]; },
     reports: reportList, putReports: function (l) { return putStored(REPORTS_KEY, l.slice(-200)); },
     week: function () { return stored(WEEK_KEY) ? week() : null; }, putWeek: function (w) { return putStored(WEEK_KEY, w); },
@@ -1010,10 +1023,11 @@
   function customList() { var l = stored(CUSTOM_REPORTS_KEY); return Array.isArray(l) ? l : []; }
   // Kept on this phone only (sends nothing). Today's earlier copy of the same workout is replaced.
   function saveCustom(text, cw, sent) {
-    var l = customList(), at = new Date().toISOString(), was = false;
-    l = l.filter(function (r) { var same = r.w === cw.id && String(r.at).slice(0, 10) === at.slice(0, 10); if (same && r.sent) was = true; return !same; });
+    var l = customList(), at = new Date().toISOString(), was = false, gone = [];
+    l = l.filter(function (r) { var same = r.w === cw.id && String(r.at).slice(0, 10) === at.slice(0, 10); if (same) gone.push(r.id); if (same && r.sent) was = true; return !same; });
     l.push({ id: "cw-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: at, w: cw.id, name: cw.name, text: labelled(text, cw), sent: !!sent || was });
     store(CUSTOM_REPORTS_KEY, l.slice(-200));
+    if (window.HMFSync) HMFSync.saved(gone);
     if (window.HMFLiving && HMFLiving.reportSent) HMFLiving.reportSent();  // the living rank asks about its new bests now
     return { ok: true };
   }
@@ -1024,9 +1038,9 @@
     return ctx.coach(t, replaces || "").then(function (reply) { if (reply && reply.ok) saveCustom(t, cw, true); return reply; });
   }
   function customReports() {
-    if (!P.on) return [];
+    if (!ownOn()) return [];
     return customList().map(function (r) {
-      return { id: r.id, from: "client", text: String(r.text).split("\n").slice(1).join("\n"), at: r.at, custom: true }; });
+      return { id: r.id, from: "client", text: String(r.text).split("\n").slice(1).join("\n"), at: r.at, custom: true, away: !!r.away }; });
   }
   function customHistory(ctx) {
     return history(ctx).concat(customReports()).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
@@ -1069,7 +1083,7 @@
   }
   function timerBox(h, ctx, cw, fb, key, goal) {
     // The log may have been redrawn (and typed in) while the timer ran: always read and write the latest copy.
-    function edit(fn) { var f; try { f = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { f = {}; } fn(f); if (isWiped()) return; try { localStorage.setItem(key + "fb", JSON.stringify(f)); } catch (e) {} }  // review 8: not for a deleted link
+    function edit(fn) { var f; try { f = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { f = {}; } fn(f); if (isWiped()) return; try { localStorage.setItem(key + "fb", JSON.stringify(f)); } catch (e) {} if (window.HMFSync) HMFSync.touch(8000); }  // review 8: not for a deleted link
     if (!window.HMFPlan || !HMFPlan.intervals || !goal) return null;
     var rk = "hmf-cw-rounds:" + cw.id, n = +stored(rk) || goal, out = h("output", { "aria-live": "polite" });
     function show() { out.textContent = n + (n === 1 ? " round" : " rounds"); go.textContent = "▶ Start the timer · " + Math.round(phasesOf(cw, n).reduce(function (t, p) { return t + p.secs; }, 0) / 60) + " min"; }
@@ -1100,7 +1114,7 @@
   function roundsOf(cw) { var s = cw.segments.filter(function (x) { return x.kind === "intervals"; })[0]; return s ? s : null; }
   function cardio(h, ctx, cw, key, d) {
     var fb; try { fb = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { fb = {}; }
-    function keep() { if (isWiped()) return; try { localStorage.setItem(key + "fb", JSON.stringify(fb)); } catch (e) {} }  // review 8
+    function keep() { if (isWiped()) return; try { localStorage.setItem(key + "fb", JSON.stringify(fb)); } catch (e) {} if (window.HMFSync) HMFSync.touch(8000); }  // review 8
     var iv = roundsOf(cw), goal = iv ? iv.rounds : 0;
     var segs = h("ol", { class: "cw-segs", "data-segments": JSON.stringify(cw.segments) }, cw.segments.map(function (sg) {
       var t = segText(sg); return h("li", {}, [h("b", { text: t.b }), t.small ? h("small", { text: t.small }) : null]); }));
@@ -1511,7 +1525,7 @@
 
   // Under Tom's plan on a custom workout's day: one line that opens it in My week.
   function customToday(h, render) {
-    if (!P.on || !P.tracks || !P.custom || !window.HMFPlan) return null;
+    if (!ownOn() || !P.tracks || !P.custom || !window.HMFPlan) return null;
     var cw = customOn(new Date().getDay())[0];
     if (!cw) return null;
     css();
@@ -1524,13 +1538,13 @@
   }
   // Progress tab: the custom workouts kept on this phone, newest first, each under its banner.
   function customBox(h) {
-    if (!P.on || !window.HMFPlan) return null;
+    if (!ownOn() || !window.HMFPlan) return null;
     var list = customList().slice(-30).reverse();
     if (!list.length) return null;
     var stamp = function (at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
     var co = (window.HMF_COACH && HMF_COACH.title) || "Coach Tom";
     return h("div", { class: "win" }, [h("h2", { text: "YOUR CUSTOM WORKOUTS" }),
-      h("p", { class: "note", style: "margin:0 0 10px", text: "Your own workouts, kept on this phone, newest first. Not part of " + co + "'s plan." }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: "Your own workouts, " + (window.HMFSync && HMFSync.has("hmf-cw:") ? "saved to your page" : "kept on this phone") + ", newest first. Not part of " + co + "'s plan." }),
       h("div", { class: "thread reports" }, list.map(function (r) {
         return h("div", { class: "bubble me report" }, [HMFPlan(h).report(r.text, { at: r.at, history: customReports() }) || r.text,
           h("small", { text: (r.sent ? "Sent to " + co + " · " : "Saved for you · ") + stamp(r.at) })]); }))]);

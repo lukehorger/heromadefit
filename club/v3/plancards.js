@@ -1355,7 +1355,7 @@
         var lv = localStorage.getItem(key + "lv"); if (!lv || lv === "2") localStorage.setItem(key + "lv", "3");
         if (SRC_NOW[key] != null && localStorage.getItem(key + "src") == null) localStorage.setItem(key + "src", SRC_NOW[key]);  // R8-53
       }
-      if (/^hmf-(tk|wk):/.test(key) && typeof window !== "undefined" && window.HMFSync) window.HMFSync.touch(8000);  // 29 Dec 2026: a track workout's ticks, to their other devices
+      if (/^hmf-(tk|wk|tp|cw):/.test(key) && typeof window !== "undefined" && window.HMFSync) window.HMFSync.touch(8000);  // 29 Dec 2026: ticks and sets, to their other devices
     } catch (e) {}
   }
   // R8-53 (27 Dec 2026): each plan log's card sources as this page reads its plan lines (fixLog sets it), stamped beside the
@@ -1516,7 +1516,7 @@
     function secOpen() { try { return JSON.parse(localStorage.getItem(SEC_OPEN) || "{}") || {}; } catch (e) { return {}; } }
     function secsFor(dow, key, day) {
       var P = typeof window !== "undefined" ? window.HMFPrivate : null;
-      var s = key && dow >= 0 && P && P.on && typeof P.sections === "function" ? P.sections(dow) : null;
+      var s = key && dow >= 0 && P && (P.ownOn ? P.ownOn() : P.on) && typeof P.sections === "function" ? P.sections(dow) : null;
       if (!s) return null;
       return function (which) { return s[which] ? secBox(which, s[which], key, day) : null; };
     }
@@ -2211,7 +2211,7 @@
       // until he changes it. Never a tick, a fold, a log or a report. Delete my data clears it (index.html planLogsWipe).
       function secNote(nm) {
         var P = window.HMFPrivate, slug = String(nm || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-        if (!slug || !P || !P.on) return null;
+        if (!slug || !P || !(P.ownOn ? P.ownOn() : P.on)) return null;
         var nk = (typeof P.linkKey === "function" ? P.linkKey("hmf-sec-note") : "hmf-sec-note") + ":" + slug;
         function get() { try { return localStorage.getItem(nk) || ""; } catch (e) { return ""; } }
         var show = h("button", { type: "button", class: "tp-fnote", "aria-expanded": "false", onclick: function () { edit(true); } });
@@ -2220,6 +2220,7 @@
         var save = h("button", { type: "button", class: "tp-fnote-save", text: "Save", onclick: function () {
           var v = String(box.value || "").replace(/\s+/g, " ").trim().slice(0, 120);
           try { if (v) localStorage.setItem(nk, v); else localStorage.removeItem(nk); } catch (e) {}
+          if (window.HMFSync) window.HMFSync.touch(1000);
           edit(false); } });
         var ed = h("div", { class: "tp-fnote-ed", hidden: true }, [box, save]);
         function label() { var v = get(); show.textContent = v ? "Focus: " + v : "+ Add focus"; show.classList.toggle("empty", !v); }
@@ -2321,7 +2322,7 @@
     // underneath it (another device or tab, tracksync.js), its next save puts in only what this card changed; without this
     // its old copy wiped the other device's sets. SEEN: each copy as its card last read or saved it.
     function seen(fb) { if (SEEN && fb) SEEN.set(fb, JSON.stringify(fb)); }
-    function syncs(key) { return /^hmf-(tk|wk):/.test(key || "") && !!SEEN && typeof window !== "undefined" && !!window.HMFSync && window.HMFSync.on(); }
+    function syncs(key) { return /^hmf-(tk|wk|tp|cw):/.test(key || "") && !!SEEN && typeof window !== "undefined" && !!window.HMFSync && window.HMFSync.has(key); }
     function merged(was, mine, now) { return was === undefined || now === undefined ? mine : window.HMFSync.merge(was, mine, now); }
     function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
     // A save that changes the log stamps the day as touched now (25 Dec 2026, for the badge); a redraw's re-save doesn't.
@@ -3394,6 +3395,7 @@
       return best ? String(best.id) : "";
     }
     function reportText(fb, names, done, day) {
+      var wid = opts.video && !opts.track && (fb.sent_at || fb.queued) ? replacesId(fb, day) : "", was = wid ? (opts.history() || []).filter(function (m) { return m && String(m.id) === wid; })[0] : null;
       var now = doneDay(fb), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
         + (opts.custom ? " · Custom: " + clean(opts.custom.name, 60).replace(/·/g, "-") : (day ? " · " + day + "'s plan" : "")
         + (opts.track ? " · Track: " + clean(opts.track, 80).replace(/·/g, "-") : ""))];  // a track's report says so (Tom could tell them apart later)
@@ -3420,6 +3422,9 @@
         else if (did && ex.pr && ex.pr.kind === "first") parts.push("🆕 First time");
         if (clean(ex.pain, 300)) parts.push("⚠ Pain: " + clean(ex.pain, 300));
         var nv = opts.video && !opts.track ? (ex.vids || []).filter(function (v) { var m = opts.video.meta(v); return m && m.state !== "error"; }).length : 0;
+        // 29 Dec 2026: an update from another device than the one that filmed: the videos of the report it replaces stay with it
+        // (Code.gs carryVideos_), so the line keeps saying so.
+        if (!nv && !ex.vids && opts.video && !opts.track && was) { var pv = new RegExp("^" + (i + 1) + "\\. .*🎥 (\\d+) form video", "m").exec(was.text || ""); if (pv) nv = +pv[1]; }
         if (nv) parts.push("🎥 " + nv + " form video" + (nv === 1 ? "" : "s"));  // 25 Dec 2026: the videos go with the report
         out.push(parts.join(" | "));
       });
