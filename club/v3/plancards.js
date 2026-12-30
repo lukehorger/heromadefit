@@ -1360,7 +1360,7 @@
   }
   // R8-53 (27 Dec 2026): each plan log's card sources as this page reads its plan lines (fixLog sets it), stamped beside the
   // log (key+"src") on its first write.
-  var SRC_NOW = {};
+  var SRC_NOW = {}, SEEN = typeof WeakMap === "function" ? new WeakMap() : null;
   function touchDay(key) {
     logPut(key, "t", String(Date.now()));
     if (dayRefresh[key]) setTimeout(dayRefresh[key], 0);
@@ -2314,12 +2314,21 @@
     function loadFb(key) {
       var fb; try { fb = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { fb = {}; }
       Object.keys(fb.ex || {}).forEach(function (i) { if (fb.ex[i] && fb.ex[i].effort === "Right") fb.ex[i].effort = "Normal"; });  // renamed 22 Dec 2026
+      seen(fb);
       return fb;
     }
+    // 29 Dec 2026 (sync review 1): a card on screen keeps its own copy of the log. When a track workout's log changed
+    // underneath it (another device or tab, tracksync.js), its next save puts in only what this card changed; without this
+    // its old copy wiped the other device's sets. SEEN: each copy as its card last read or saved it.
+    function seen(fb) { if (SEEN && fb) SEEN.set(fb, JSON.stringify(fb)); }
+    function syncs(key) { return /^hmf-(tk|wk):/.test(key || "") && !!SEEN && typeof window !== "undefined" && !!window.HMFSync && window.HMFSync.on(); }
+    function merged(was, mine, now) { return was === undefined || now === undefined ? mine : window.HMFSync.merge(was, mine, now); }
     function growBox(el) { el.style.height = "auto"; el.style.height = (el.scrollHeight + 2) + "px"; }
     // A save that changes the log stamps the day as touched now (25 Dec 2026, for the badge); a redraw's re-save doesn't.
     // R3-14: through logPut (the plan log's stamp), only when it changes something.
-    function saveFb(key, fb) { try { var j = JSON.stringify(fb), was = localStorage.getItem(key + "fb"); if (j !== was) { logPut(key, "fb", j); touchDay(key); } } catch (e) {} }
+    function saveFb(key, fb) { try { var j = JSON.stringify(fb), was = localStorage.getItem(key + "fb"), old = syncs(key) && was ? SEEN.get(fb) : null;
+      if (old && old !== was && j !== was) j = JSON.stringify(merged(JSON.parse(old), JSON.parse(j), JSON.parse(was)));
+      if (j !== was) { logPut(key, "fb", j); touchDay(key); } seen(fb); } catch (e) {} }
     function clean(v, n) { return String(v || "").replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").replace(/^["“”\s]+|["“”\s]+$/g, "").slice(0, n); }
     // A row of choices; tapping the chosen one again clears it.
     function seg(fb, key, path, choices, label, after) {
@@ -2645,6 +2654,7 @@
       // R15-7: ex.warmRows (the card's own rows) on every line, so a plain line's ramp-up rows past them are cut too.
       if (wn) ex.warm = wn; else delete ex.warm;
       ex.warmRows = pl.rows;
+      var exSeen = JSON.stringify(ex);  // this exercise as this card last read or saved it
       var rows = ex.sets ? ex.sets : Array.apply(null, Array(nSets)).map(function () { return {}; });
       // Resume (28 Dec 2026): a log with fewer rows than the planned sets (saved by another reading of the line, or moved onto
       // this card) gets the missing rows, so ticking the rows it has never marks the exercise done before every planned set is.
@@ -2656,10 +2666,11 @@
       function keep() {
         ex.sets = rows; if (typeof prior !== "undefined") notePr();
         if (!key) { saveFb(key, fb); return; }
-        var cur = loadFb(key); cur.ex = cur.ex || {}; cur.ex[i] = ex;
+        var cur = loadFb(key); cur.ex = cur.ex || {};
+        cur.ex[i] = syncs(key) && cur.ex[i] ? merged(JSON.parse(exSeen), JSON.parse(JSON.stringify(ex)), cur.ex[i]) : ex; exSeen = JSON.stringify(ex);  // sync review 1: this card's changes only
         if (fb.t0 && (!cur.t0 || fb.t0 < cur.t0)) cur.t0 = fb.t0;
         if (fb.t1 && (!cur.t1 || fb.t1 > cur.t1)) cur.t1 = fb.t1;
-        saveFb(key, cur);
+        saveFb(key, cur); seen(fb);
         if (more.changed) more.changed();  // R5-11: the day's "N of M done"
         if (window.HMFLiving && HMFLiving.rowsChanged) try { HMFLiving.rowsChanged(name, rows, unit(), doneDay(fb), secs, more.raw || line, { card: (key || "") + "#" + i, src: more.src }); } catch (e) {}  // the living rank: a box fixed or a set unticked
       }

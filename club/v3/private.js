@@ -667,6 +667,11 @@
     pick: function () { var p = stored(PICK_KEY); return p && typeof p === "object" ? String(p.t || "") : null; },
     putPick: function (t) { var p = pick(); p.t = t; return putStored(PICK_KEY, p); }
   };
+  function syncNote() {  // what isn't on their other devices (tracksync.js note)
+    var n = syncOn() ? HMFSync.note() : "";
+    return n === "wait" ? " The latest isn't there yet; it's sent when you're back online." : n === "full" ? " This device's storage is full, so the latest isn't on your other devices." :
+      n === "big" ? " One workout is too long to copy, so it stays on this device." : "";
+  }
   function syncOn() { return !!(window.HMFSync && HMFSync.on()); }
   function flush() { reportList().filter(function (r) { return !r.synced; }).forEach(push); }
 
@@ -917,7 +922,7 @@
         h("small", { text: "Mix levels as you like: an easier day, a harder one. Each workout says which days it's on." })]));
       if (!days.length) return h("div", { class: "win wk-win" }, kids);
     } else kids.push(h("p", { class: "note", style: "margin:0 0 6px", text: "Built from " + ((co.poss && co.poss(co.title)) || "Coach Tom's") + " tracks. " + (syncOn() ? "Your week and workouts are saved to your page, so they're on every device you open it on; they aren't sent to " : "Saved workouts stay on this phone; they aren't sent to ") + co.title + "." +
-      (syncOn() && HMFSync.waiting() ? " Waiting for a connection to save the latest." : "") }));
+      syncNote() }));
     days.forEach(function (d) {
       var states = [], focus = [], body = [], cdone = false, jumpHere = false;
       // Custom workouts first (25 Dec 2026). They don't feed the day's IN PROGRESS / SAVE WORKOUT badge: optional, no nag.
@@ -1511,7 +1516,7 @@
     if (!list.length || !window.HMFPlan) return null;
     var stamp = function (at) { var d = new Date(at); return d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
     return h("div", { class: "win" }, [h("h2", { text: "YOUR TRACK WORKOUTS" }),
-      h("p", { class: "note", style: "margin:0 0 10px", text: (syncOn() ? "Saved to your page, newest first, on every device you open it on. Not sent to " : "Saved on this phone, newest first. Not sent to ") + ((window.HMF_COACH && HMF_COACH.title) || "your coach") + "." }),
+      h("p", { class: "note", style: "margin:0 0 10px", text: (syncOn() ? "Saved to your page, newest first, on every device you open it on. Not sent to " : "Saved on this phone, newest first. Not sent to ") + ((window.HMF_COACH && HMF_COACH.title) || "your coach") + "." + syncNote() }),
       h("div", { class: "thread reports" }, list.map(function (m) {
         return h("div", { class: "bubble me report" }, [HMFPlan(h).report(m.text, { at: m.at, history: reports() }) || m.text, h("small", { text: "Saved " + stamp(m.at) })]); }))]);
   }
