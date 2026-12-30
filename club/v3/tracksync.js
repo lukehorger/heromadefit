@@ -29,7 +29,7 @@
   function live() { var a = api(); return !!(env && !stopped && a && a.link() && !a.wiped() && !(env.tour && env.tour())); }
   // {on, since, base: {key: {r: rev, v: value}} (a saved workout keeps no value: it never changes), hold: {key: {r, v}} (came
   // in, not put in place yet), gone: [ids of saved workouts replaced here], bad: {key: text the script can't take},
-  // sent: {key: [the last values sent with no answer yet]}, fail: the last try got no answer}
+  // sent: {key: [the ids of the writes sent with no answer yet]}, fail: the last try got no answer}
   function load() {
     var s = null; try { s = JSON.parse(localStorage.getItem(key()) || "null"); } catch (e) {}
     s = s && typeof s === "object" ? s : {};
@@ -46,6 +46,7 @@
     return JSON.stringify(v === undefined ? null : v);
   }
   function same(a, b) { return canon(a) === canon(b); }
+  function opId() { var s = "o"; while (s.length < 13) s += "abcdefghijkmnpqrstuvwxyz23456789".charAt(Math.floor(Math.random() * 32)); return s; }
   function monday(back) {
     var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * (back || 0));
     return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
@@ -221,7 +222,8 @@
       if (!ops.length && !s.pull) { if (s.fail) { s.fail = false; drawn = true; } full = !save(s); return; }
       // Kept before it goes: if the answer is lost, the script's copy is known as this device's own (below), so something
       // taken back since (a workout off My week, an untick) isn't put back by the merge.
-      ops.forEach(function (o) { if (o.k.charAt(0) !== "r") s.sent[o.k] = (s.sent[o.k] || []).concat([canon(o.v)]).filter(function (x, i, l) { return l.lastIndexOf(x) === i; }).slice(-4); });
+      // By an id of its own on every write, never by value: another device may have written the same thing.
+      ops.forEach(function (o) { o.o = opId(); if (o.k.charAt(0) !== "r") s.sent[o.k] = (s.sent[o.k] || []).concat([o.o]).slice(-300); });
       if (!save(s)) { if (!full) drawn = true; full = true; return; }
       full = false;
       return env.post({ action: "app_sync", since: String(s.since), ops: ops.length ? JSON.stringify(ops) : "" }).then(function (r) {
@@ -236,7 +238,7 @@
         (r.items || []).forEach(function (it) {
           if (!it || !it.k || (s.base[it.k] && s.base[it.k].r >= it.r) || (s.hold[it.k] && s.hold[it.k].r >= it.r)) return;
           var mineSent = s.sent[it.k]; delete s.sent[it.k];
-          if (mineSent && mineSent.indexOf(canon(it.v)) !== -1) { s.base[it.k] = { r: it.r, v: it.v }; delete s.hold[it.k]; return; }  // this device's own, from a try whose answer was lost
+          if (mineSent && it.o && mineSent.indexOf(it.o) !== -1) { s.base[it.k] = { r: it.r, v: it.v }; delete s.hold[it.k]; return; }  // this device's own, from a try whose answer was lost
           s.hold[it.k] = { r: it.r, v: it.v };
         });
         s.since = Math.max(s.since, +r.rev || 0); s.pull = !!r.more; s.gone = s.gone.filter(function (id) { return !(r.done && ("r:" + id) in r.done); });
