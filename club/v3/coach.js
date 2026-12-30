@@ -30,11 +30,10 @@
     support: "Luke",
     // Notes under "Add a pack" on the dashboard about this coach's own packs (D51): only while they're drafts.
     packNotes: {
-      cooldowns: "Cooldown packs are drafts from your stretching routine until you mark the Google Doc.",
       warmups: "Warm-up packs are drafts made from moves in your plans, for your yes, changes or no."
     },
-    // Stretching packs (Tom, 23 Dec 2026): from his own full body stretching routine on Skool. DRAFT until he marks the
-    // Google Doc "Coach Tom - cooldown stretching packs"; then these lines and names follow his yay / nay / edits.
+    // Stretching packs (Tom, 23 Dec 2026): from his own full body stretching routine on Skool. Confirmed by him
+    // (28 Dec 2026 call).
     // Warm-up packs (26 Dec 2026): DRAFTED BY FIT, not Tom's own routine, for his yes / edit / no on the 28 Dec 2026 call.
     // Made only from moves already in his plans and Skool lessons (ankle warm-up, arm circles, wall twist, side lunges,
     // thread the needle, scapular push-ups, downward dog to upward dog, bounce and shake out); a band, a stick or towel and

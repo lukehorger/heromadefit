@@ -1,9 +1,9 @@
 // Coach Tom's cooldown stretching packs for clients (call card "packs", 25 Dec 2026; flag packs in the script).
-// The packs are the ones on his dashboard (coach.js packs.cooldowns, from his Skool stretching routine). They are
-// DRAFT until he marks the Google Doc "Coach Tom - cooldown stretching packs"; that doc isn't on this Mac, so the lines
-// here are coach.js's as they stand. A client picks one ("Add Coach Tom's hips cooldown to today") and it shows as a
+// The packs are the ones on his dashboard (coach.js packs.cooldowns, from his Skool stretching routine). He confirmed them
+// (28 Dec 2026 call; Luke, 29 Dec: "He has confirmed them"), so they carry no draft label. A client picks one ("Add Coach Tom's hips cooldown to today") and it shows as a
 // workout card under his plan, with the same timers and logging; its report goes to him like any workout report.
-// Warm-up packs (26 Dec 2026, coach.js packs.warmups, drafted by Fit for Tom's yes / edit / no on the 28 Dec call) work
+// Warm-up packs (26 Dec 2026, coach.js packs.warmups, drafted by Fit, not seen by Tom yet: his yes / edit / no
+// comes on the 4 Jan 2027 call, and until then their window says DRAFT) work
 // the same way, behind the same flag, in their own window before the cooldown one. box() gives both (the warm-up
 // first); a page that places the warm-up itself, above the plan, calls warmBox() and passes noWarm: true to box().
 // The pick is kept for today on this phone. Script: result.features.packs (true/false).
@@ -23,7 +23,7 @@
       ask: function (CO) { return "Add one of " + CO.poss(CO.title) + " cooldowns to today: about 5 minutes, from " + CO.his + " full-body stretching routine."; },
       added: function (n) { return n + " cooldown, added to today. Hold each stretch with slow, deep breaths: challenging but comfortable."; },
       other: "Pick a different cooldown" },
-    warmup: { list: "warmups", key: "hmf-warmup", log: "hmf-wu:",
+    warmup: { draft: true, list: "warmups", key: "hmf-warmup", log: "hmf-wu:",
       title: function () { return "WARM-UP · BEFORE YOUR WORKOUT"; },
       ask: function () { return "Add a warm-up to today: about 7 minutes, before you start your workout."; },
       added: function (n) { return n + " warm-up, added to today. Do it before your workout: easy pace, smooth movements, no straining."; },
@@ -39,7 +39,7 @@
     if (!packs.length || !window.HMFPlan || !HMFPlan(h).workout) return null;
     var cur = picked(k), p = packs.filter(function (x) { return x[0] === cur; })[0];
     var kids = [h("h2", { text: k.title(CO) }),
-      h("p", { class: "cd-draft", text: "DRAFT · " + CO.title.toUpperCase() + " HASN'T CONFIRMED THESE YET" })];
+      k.draft ? h("p", { class: "cd-draft", text: "DRAFT · " + CO.title.toUpperCase() + " HASN'T CONFIRMED THESE YET" }) : null].filter(Boolean);
     if (!p) {
       kids.push(h("p", { class: "note", style: "margin:0 0 10px", text: k.ask(CO) }),
         h("div", { class: "cd-chips" }, packs.map(function (x) {
