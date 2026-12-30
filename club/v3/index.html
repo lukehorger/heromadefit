@@ -913,7 +913,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         var nm = textIn("name", "First name or nickname", 40); nm.style.font = "700 22px var(--body)";
         var saved = !preview && !token && savedToken();
         return [preview ? h("div", { class: "preview", text: "Preview of version 3 for Luke and " + CO.name + ". Nothing you type is sent or saved." }) : null,
-          head(CO.title, "Your fitness assessment", FRIEND ? "A few minutes. See your stats and rank, and get your own anime hero." : "A few minutes. See your stats and rank, get your own anime hero, and get a plan from " + CO.title + "."),
+          head(CO.title, "Your fitness assessment", "A few minutes. See your stats and rank, and get your own anime hero."),
           field("First name or nickname", nm),
           h("p", { class: "promise", text: "Don't know a number? Skip it. Every stats question has a skip button, and a skipped stat just doesn't count." }),
           saved ? h("button", { type: "button", class: "btn", style: "border-color:var(--frame-dim);color:var(--ice)", text: "Already sent yours? See your results",
@@ -1333,7 +1333,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
         "Your stats, rank and hero art usually take a few minutes, and always under 24 hours. They show up right here on this link."),
       linkBox(),
       h("div", { class: "hex wait", text: "?" }),
-      h("div", { class: "win" }, [h("h2", { text: "SYSTEM" }), h("div", { text: "Your strength, agility and endurance set your hero rank. Then " + CO.title + " reads your answers and sends your plan here." })]),
+      h("div", { class: "win" }, [h("h2", { text: "SYSTEM" }), h("div", { text: "Your strength, agility and endurance set your hero rank." })]),
       h("p", { class: "note", text: "Want to see or delete your data? Email privacy@heromadefit.com." })];
   }
 
