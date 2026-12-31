@@ -157,14 +157,17 @@
     return out;
   }
   // Rest-day reminders (Luke, 31 Dec 2026, his own link only): "rest_reminders": [{id, name, note, days: [0-6, 0 = Sunday],
-  // hour}] in his private custom.json. A small card with one Done at the top of Plan on those weekdays, nothing on the
+  // dates: one-time extra days, hour}] in his private custom.json. A small card with one Done at the top of Plan on those weekdays, nothing on the
   // others (restBox); the Mac sends the notification at that hour (fitcoach/restday.py reads the same list). The words are
   // only in his file, never here.
   function goodRest(x) {
     var l = (Array.isArray(x) ? x : []).filter(function (q) {
       return q && /^[a-z0-9-]{1,30}$/.test(q.id || "") && typeof q.name === "string" && q.name.trim() && Array.isArray(q.days) && q.days.length &&
         q.days.every(function (d) { return d === Math.floor(d) && d >= 0 && d <= 6; });
-    }).slice(0, 5).map(function (q) { return { id: q.id, name: q.name.trim().slice(0, 40), note: String(q.note || "").slice(0, 120), days: q.days.slice(0, 7) }; });
+    }).slice(0, 5).map(function (q) { var o = { id: q.id, name: q.name.trim().slice(0, 40), note: String(q.note || "").slice(0, 120), days: q.days.slice(0, 7) },
+      dates = (Array.isArray(q.dates) ? q.dates : []).filter(function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d); }).slice(0, 20);  // one-time extra days ("2027-01-04")
+      if (dates.length) o.dates = dates;
+      return o; });
     return l.length ? l : null;
   }
   // XI-WARM (29 Dec 2026, Luke): "sections": {"<weekday 0-6>": {"warmup": {name, lines}, "cooldown": {name, lines}}}. Lines
@@ -1559,7 +1562,7 @@
   // Tap again to undo. Each new day starts open.
   function restBox(h) {
     if (!ownOn() || !P.custom || !P.custom.rest_reminders || isWiped()) return null;
-    var dow = new Date().getDay(), list = P.custom.rest_reminders.filter(function (q) { return q.days.indexOf(dow) >= 0; });
+    var dow = new Date().getDay(), list = P.custom.rest_reminders.filter(function (q) { return q.days.indexOf(dow) >= 0 || (q.dates || []).indexOf(todayIso()) >= 0; });
     if (!list.length) return null;
     css();
     return h("div", { class: "win rd-win" }, [h("h2", { text: "REST DAY" })].concat(list.map(function (q) {
