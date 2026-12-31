@@ -195,7 +195,11 @@
     ".tp-cd { min-height: 44px; margin-top: 6px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--gold); background: rgba(255,202,87,.1); color: var(--gold); font: 800 14px var(--body); cursor: pointer; }",
     ".tp-cd:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
     ".tp-fnote { display: block; min-height: 44px; margin: 2px 0 0; padding: 0; background: none; border: 0; color: var(--gold); font: 600 14px/1.4 var(--body); text-align: left; cursor: pointer; }",
-    ".tp-fnote.empty { color: var(--muted); } .tp-fnote[hidden] { display: none; }",
+    ".tp-fnote { color: var(--muted); } .tp-fnote-l { margin-top: 6px; } .tp-fnote-l[hidden] { display: none; }",
+    ".tp-fnote-h { display: block; color: var(--muted); font: 600 12px/1.4 var(--body); }",
+    ".tp-fnote-r { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; color: var(--gold); font: 600 14px/1.4 var(--body); }",
+    ".tp-fnote-r span { min-width: 0; overflow-wrap: anywhere; } .tp-fnote-x { flex: none; width: 44px; min-height: 44px; padding: 0; background: none; border: 0; color: var(--muted); font: 400 14px var(--body); cursor: pointer; }",
+    ".tp-fnote-x:focus-visible { outline: 2px solid var(--ice); outline-offset: -2px; }",
     ".tp-fnote-ed { display: flex; gap: 8px; align-items: center; margin-top: 6px; } .tp-fnote-ed[hidden] { display: none; }",
     ".tp-fnote-ed .fb-in { flex: 1; min-width: 0; min-height: 44px; }",
     ".tp-fnote-save { min-height: 44px; padding: 0 16px; border: 1px solid var(--gold); background: rgba(255,202,87,.1); color: var(--gold); font: 700 14px var(--body); cursor: pointer; }",
@@ -2214,22 +2218,43 @@
         if (!slug || !P || !(P.ownOn ? P.ownOn() : P.on)) return null;
         var nk = (typeof P.linkKey === "function" ? P.linkKey("hmf-sec-note") : "hmf-sec-note") + ":" + slug;
         function get() { try { return localStorage.getItem(nk) || ""; } catch (e) { return ""; } }
-        var show = h("button", { type: "button", class: "tp-fnote", "aria-expanded": "false", onclick: function () { edit(true); } });
-        var box = h("input", { class: "fb-in", maxlength: "120", placeholder: "e.g. osoto-gari, ouchi-gari", "aria-label": nm + " focus",
+        // Several focuses (Luke, 31 Dec 2026: "add multiple foci to my uchikomi thing and see them"): still one text, split at
+        // commas, so what he had and the sync between his phones stay as they are. One row each; the ✕ that takes one off shows only while editing.
+        function items() { return get().split(/[,;\n]+/).map(function (x) { return x.replace(/\s+/g, " ").trim(); }).filter(Boolean); }
+        function put(l) { var v = l.join(", "); try { if (v) localStorage.setItem(nk, v); else localStorage.removeItem(nk); } catch (e) {}
+          if (window.HMFSync) window.HMFSync.touch(1000); }
+        var rows = h("div", { class: "tp-fnote-l" });
+        var show = h("button", { type: "button", class: "tp-fnote", "aria-expanded": "false", onclick: function () { if (ed.hidden) edit(true); else if (add()) edit(false); } });
+        var box = h("input", { class: "fb-in", maxlength: "120", placeholder: "e.g. ouchi gari", "aria-label": nm + " focus", enterkeyhint: "done",
           onkeydown: function (e) { if (e && e.key === "Enter") { if (e.preventDefault) e.preventDefault(); save.click(); } } });
-        var save = h("button", { type: "button", class: "tp-fnote-save", text: "Save", onclick: function () {
-          var v = String(box.value || "").replace(/\s+/g, " ").trim().slice(0, 120);
-          try { if (v) localStorage.setItem(nk, v); else localStorage.removeItem(nk); } catch (e) {}
-          if (window.HMFSync) window.HMFSync.touch(1000);
-          edit(false); } });
+        var save = h("button", { type: "button", class: "tp-fnote-save", text: "Add", onclick: function () {
+          var had = !!String(box.value || "").trim(); if (!add()) return;
+          if (had) { try { box.focus(); } catch (e) {} } else edit(false); } });
         var ed = h("div", { class: "tp-fnote-ed", hidden: true }, [box, save]);
-        function label() { var v = get(); show.textContent = v ? "Focus: " + v : "+ Add focus"; show.classList.toggle("empty", !v); }
-        function edit(o) {
-          ed.hidden = !o; show.hidden = o; show.setAttribute("aria-expanded", o ? "true" : "false");
-          if (o) { box.value = get(); try { box.focus(); } catch (e) {} } else { label(); try { show.focus(); } catch (e) {} }
+        // Adds what's in the box (commas add several; one already there isn't added twice). False: no room, the words stay.
+        function add() {
+          var l = items(), low = l.map(function (x) { return x.toLowerCase(); });
+          String(box.value || "").split(/[,;]+/).forEach(function (x) { x = x.replace(/\s+/g, " ").trim();
+            if (x && low.indexOf(x.toLowerCase()) < 0) { l.push(x); low.push(x.toLowerCase()); } });
+          if (l.join(", ").length > 120) { toast("No room for more. Take one off first."); return false; }
+          if (l.join(", ") !== items().join(", ")) put(l);
+          box.value = ""; label(); return true;
         }
+        function label() {
+          var l = items(); rows.textContent = ""; rows.hidden = !l.length;
+          if (l.length) rows.appendChild(h("span", { class: "tp-fnote-h", text: "Focus" }));
+          l.forEach(function (x) { rows.appendChild(h("div", { class: "tp-fnote-r" }, [h("span", { text: x }), ed.hidden ? null :
+            h("button", { type: "button", class: "tp-fnote-x", text: "✕", "aria-label": "Remove " + x, onclick: function () {
+              put(items().filter(function (y) { return y !== x; })); label(); try { show.focus({ preventScroll: true }); } catch (e) {} } })].filter(Boolean))); });
+          show.textContent = !ed.hidden ? "Done" : l.length ? "Add or edit" : "+ Add focus";
+        }
+        function edit(o) {
+          ed.hidden = !o; show.setAttribute("aria-expanded", o ? "true" : "false"); box.value = ""; label();
+          try { (o ? box : show).focus(); } catch (e) {}
+        }
+        var wrap = h("div", { class: "tp-fnote-w" }, [rows, ed, show]);
         label();
-        return h("div", { class: "tp-fnote-w" }, [show, ed]);
+        return wrap;
       }
       function secTimer(line, nm, then) {  // XI-WARM: a section line's countdown, or null when it isn't timed
         var pl = planOf(line), n = parseInt(pl.plan, 10), on = false;
