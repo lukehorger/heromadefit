@@ -332,7 +332,7 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
 <script src="plancards.js?v=20261231foci"></script>
 <script src="media-config.js?v=20261229yb1"></script><!-- XI-FREE: public clips + tracks switch -->
 <script src="tracksync.js?v=20261229plan4"></script>
-<script src="private.js?v=20261229plan4"></script>
+<script src="private.js?v=20261231rest"></script>
 <script src="fitcall.js?v=20261228paid"></script>
 <script src="paidsplit.js?v=20261229launch1"></script><!-- v65 paid split: locked previews for free members -->
 <script src="resume.js?v=20261229cdjump1"></script>
@@ -1486,6 +1486,9 @@ button.btn-file.go { background: var(--gold); color: #1a1405; }
     // Daily habit (26 Dec 2026, habit.js; flag habits): its own window at the top of Plan, apart from the day's workout.
     var hbCard = !s.ex && !preview && token && window.HMFHabit ? HMFHabit.card(h) : null;
     if (hbCard) groups.plan = [hbCard].concat(groups.plan);
+    // Rest-day reminders (Luke-only, private.js restBox, 31 Dec 2026): first on Plan on the weekdays in his private file.
+    var rdCard = !s.ex && !gone && !preview && token && window.HMFPrivate && HMFPrivate.restBox ? HMFPrivate.restBox(h) : null;
+    if (rdCard) groups.plan = [rdCard].concat(groups.plan);
     // 27 Dec 2026: a small tile beside the title at the top of Profile, only when the script's reply carried levels
     // (egg.js; the script sends them for one account only). Not under the tour's example.
     if (s.levels && !s.ex && window.HMFEgg && groups.me[0]) { groups.me[0] = HMFEgg.wrap(groups.me[0], s.levels, "egg-me"); HMFEgg.warm(s.levels); }

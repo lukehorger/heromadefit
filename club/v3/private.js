@@ -98,7 +98,7 @@
     return lineFor(cw).replace(/^\u26A0\uFE0F /, "");
   }
   var P = window.HMFPrivate = { on: false, own: false, pub: false, clips: false, tracks: null, custom: null, start: start, section: section, reportsBox: reportsBox, reports: reports,
-    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && libOn() && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, sections: sections, ownOn: ownOn, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
+    weekBox: weekBox, viewToggle: viewToggle, demosButton: demosButton, demosBox: demosBox, demosOpen: function () { return demosOn && libOn() && !!library().length; }, view: view, mine: mine, customToday: customToday, customBox: customBox, restBox: restBox, sections: sections, ownOn: ownOn, customReports: customReports, garmin: null, garminBox: garminBox, rank: null, livingResult: livingResult, rankBanner: rankBanner, rankBox: rankBox,
     customLine: CUSTOM_LINE, labelled: labelled, free: free, weekKey: function () { return WEEK_KEY; }, linkKey: function (b) { return linkKey(b); }, wipe: wipe, blocked: blocked, youtube: youtube };
   var started = false;
   // XI-FREE (28 Dec 2026): the public clips and tracks (see the top). PUB_DIR is relative to this page (club/v3/).
@@ -149,10 +149,23 @@
     });
     // XI-WARM (29 Dec 2026): + Luke's own warm-up and cooldown sections, kept with the workouts (goodSections).
     var secs = goodSections(c.sections);
-    if (!list.length && !secs) return null;
+    var rest = goodRest(c.rest_reminders);
+    if (!list.length && !secs && !rest) return null;
     var out = { version: String(c.version || "1"), workouts: list };
     if (secs) out.sections = secs;
+    if (rest) out.rest_reminders = rest;
     return out;
+  }
+  // Rest-day reminders (Luke, 31 Dec 2026, his own link only): "rest_reminders": [{id, name, note, days: [0-6, 0 = Sunday],
+  // hour}] in his private custom.json. A small card with one Done at the top of Plan on those weekdays, nothing on the
+  // others (restBox); the Mac sends the notification at that hour (fitcoach/restday.py reads the same list). The words are
+  // only in his file, never here.
+  function goodRest(x) {
+    var l = (Array.isArray(x) ? x : []).filter(function (q) {
+      return q && /^[a-z0-9-]{1,30}$/.test(q.id || "") && typeof q.name === "string" && q.name.trim() && Array.isArray(q.days) && q.days.length &&
+        q.days.every(function (d) { return d === Math.floor(d) && d >= 0 && d <= 6; });
+    }).slice(0, 5).map(function (q) { return { id: q.id, name: q.name.trim().slice(0, 40), note: String(q.note || "").slice(0, 120), days: q.days.slice(0, 7) }; });
+    return l.length ? l : null;
   }
   // XI-WARM (29 Dec 2026, Luke): "sections": {"<weekday 0-6>": {"warmup": {name, lines}, "cooldown": {name, lines}}}. Lines
   // are plan lines as in Coach Tom's packs (coach.js); plancards.js draws them at the top and bottom of that day of Coach
@@ -745,6 +758,11 @@
       ".cw-step button { min-height: 44px; background: none; border: 1px solid var(--frame-dim); color: var(--text); font: 700 18px var(--body); cursor: pointer; }",
       ".cw-step output { text-align: center; font: 700 15px var(--body); color: var(--text); }",
       ".cw-pair { display: grid; grid-template-columns: 1fr 96px; gap: 6px; }",
+      ".rd-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .rd-row + .rd-row { margin-top: 10px; } .rd-t { min-width: 0; }",
+      ".rd-t b { display: block; color: var(--text); font: 700 16px/1.35 var(--body); overflow-wrap: anywhere; } .rd-t small { display: block; margin-top: 2px; color: var(--muted); font: 400 14px/1.4 var(--body); } .rd-t small[hidden] { display: none; }",
+      ".rd-done { flex: none; min-height: 44px; min-width: 92px; padding: 0 16px; border: 1.5px solid var(--gold); background: rgba(255,202,87,.1); color: var(--gold); font: 700 15px var(--body); cursor: pointer; }",
+      ".rd-row.is-done .rd-done { border-color: var(--frame-dim); background: none; color: var(--done); } .rd-row.is-done .rd-t b { color: var(--muted); }",
+      ".rd-done:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
       ".cw-today { display: block; width: 100%; min-height: 44px; margin: 0 0 12px; padding: 10px 12px; text-align: left; border: 1.5px dashed #c58bff; background: rgba(197,139,255,.08); color: #e6ccff; font: 500 14px/1.4 var(--body); cursor: pointer; }",
       ".cw-today b { font-weight: 800; } .cw-today small { color: var(--muted); font: 500 13px var(--body); }",
       ".cw-step button:focus-visible, .cw-today:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }",
@@ -1535,6 +1553,28 @@
       var el = document.getElementById("cw-" + cw.id); if (el) el.scrollIntoView({ block: "start" });
       jump = "";
     } }, ["Your own workout today: ", h("b", { text: cw.name }), later ? h("small", { text: " · from the week of " + dayMonth(cw.from) }) : null, " ›"]);
+  }
+  // Plan tab, first: today's rest-day reminders (goodRest), or null. Done keeps today's date as a standing note
+  // (hmf-sec-note:<link>:rest-<id>), so it is on his other phone too (tracksync.js notes) and Delete my data clears it.
+  // Tap again to undo. Each new day starts open.
+  function restBox(h) {
+    if (!ownOn() || !P.custom || !P.custom.rest_reminders || isWiped()) return null;
+    var dow = new Date().getDay(), list = P.custom.rest_reminders.filter(function (q) { return q.days.indexOf(dow) >= 0; });
+    if (!list.length) return null;
+    css();
+    return h("div", { class: "win rd-win" }, [h("h2", { text: "REST DAY" })].concat(list.map(function (q) {
+      var k = secNotes() + "rest-" + q.id;
+      function did() { try { return localStorage.getItem(k) === todayIso(); } catch (e) { return false; } }
+      var b = h("button", { type: "button", class: "rd-done", onclick: function () {
+        var on = !did(); try { if (on) localStorage.setItem(k, todayIso()); else localStorage.removeItem(k); } catch (e) {}
+        if (window.HMFSync) HMFSync.touch(1000);
+        paint(); } });
+      var note = q.note ? h("small", { text: q.note }) : null;
+      var row = h("div", { class: "rd-row" }, [h("div", { class: "rd-t" }, [h("b", { text: q.name }), note]), b]);
+      function paint() { var on = did(); row.className = "rd-row" + (on ? " is-done" : ""); if (note) note.hidden = on; b.textContent = on ? "\u2713 Done" : "Done";
+        b.setAttribute("aria-pressed", on ? "true" : "false"); b.setAttribute("aria-label", q.name + (on ? ": done today. Tap to undo" : ": mark done today")); }
+      paint();
+      return row; })));
   }
   // Progress tab: the custom workouts kept on this phone, newest first, each under its banner.
   function customBox(h) {
