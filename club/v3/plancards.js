@@ -2316,7 +2316,7 @@
             }
             var f = live ? fb : loadFb(key);
             f.ex = f.ex || {}; f.ex[j] = f.ex[j] || {}; f.ex[j].ivDone = res;
-            var tNow = Date.now(); if (!f.t0) f.t0 = tNow - r.secs * 1000; f.t1 = tNow;
+            clockOn(f, f, r.secs * 1000);
             saveFb(key, f);
             if (live && show) show(res);
             if (live) { if (!done[j]) { var b = list.querySelector('[data-k="' + key + j + '"] .tick'); if (b) b.click(); } }
@@ -2337,6 +2337,28 @@
       return wu || cd ? [checkIn(fb, key), wu, count, list, cd, fin] : [checkIn(fb, key), count, list, fin];
     }
     // --- Workout reports (22 Dec 2026) ---
+    // The workout's clock (31 Dec 2026): t0 = its first set, t1 = its last; t0's day dates the report. One stray tap on
+    // Thursday's card on Tuesday dated Thursday's report "Tue", even once unticked. So: a set ticked on another day, 4+ hours
+    // after the last one, with at most 2 sets on the card before it, starts the clock again (a workout really done on
+    // Saturday keeps Saturday when a forgotten set is ticked on Sunday); never once the report is sent or rated. And with
+    // nothing ticked any more the clock is cleared (clockOff). log: the whole day's log with the new set in it; back: how
+    // long the set or timer took, in ms. → true when the start moved.
+    function setsDone(log) {
+      var n = 0, ex = log && log.ex || {};
+      Object.keys(ex).forEach(function (k) { var e = ex[k]; if (!e) return; (e.sets || []).forEach(function (r) { if (r && r.done) n++; }); if (e.ivDone) n++; });
+      return n;
+    }
+    function clockOn(fb, log, back) {
+      var now = Date.now(), from = now - (back || 0), was = +fb.t0 || 0, last = +fb.t1 || was;
+      var again = was && !fb.mid && !fb.mcid && !fb.overall && now - last > 4 * 3600000 && setsDone(log) <= 3 && new Date(was).toDateString() !== new Date(from).toDateString();
+      if (!was || again) fb.t0 = from;
+      fb.t1 = now;
+      return !!again;
+    }
+    function clockOff(fb, log) {
+      if (!fb.t0 || fb.mid || fb.mcid || setsDone(log)) return false;
+      delete fb.t0; delete fb.t1; return true;
+    }
     function loadFb(key) {
       var fb; try { fb = JSON.parse(localStorage.getItem(key + "fb") || "{}") || {}; } catch (e) { fb = {}; }
       Object.keys(fb.ex || {}).forEach(function (i) { if (fb.ex[i] && fb.ex[i].effort === "Right") fb.ex[i].effort = "Normal"; });  // renamed 22 Dec 2026
@@ -2689,13 +2711,18 @@
       var help = h("p", { class: "st-help", hidden: true, text: "RIR = reps in reserve: how many more good reps you could have done. 0 = that was your last rep, 2 = you had two left. Optional." });
       // R2-6 (27 Dec 2026): the log kept on the phone is read again and only this exercise (and the workout's first and last
       // set times) goes into it, so a card the page has since redrawn can't wipe sets saved by the card now on screen.
+      var clock = false;  // the workout's clock was started again or cleared by this tap (clockOn, clockOff)
+      function dayLog() { var l = key ? loadFb(key) : fb, o = { ex: Object.assign({}, l.ex) }; o.ex[i] = Object.assign({}, ex, { sets: rows }); return o; }
       function keep() {
         ex.sets = rows; if (typeof prior !== "undefined") notePr();
         if (!key) { saveFb(key, fb); return; }
         var cur = loadFb(key); cur.ex = cur.ex || {};
         cur.ex[i] = syncs(key) && cur.ex[i] ? merged(JSON.parse(exSeen), JSON.parse(JSON.stringify(ex)), cur.ex[i]) : ex; exSeen = JSON.stringify(ex);  // sync review 1: this card's changes only
-        if (fb.t0 && (!cur.t0 || fb.t0 < cur.t0)) cur.t0 = fb.t0;
-        if (fb.t1 && (!cur.t1 || fb.t1 > cur.t1)) cur.t1 = fb.t1;
+        if (clock) { if (fb.t0) { cur.t0 = fb.t0; cur.t1 = fb.t1; } else { delete cur.t0; delete cur.t1; } clock = false; }
+        else {
+          if (fb.t0 && (!cur.t0 || (fb.t0 < cur.t0 && new Date(fb.t0).toDateString() === new Date(cur.t0).toDateString()))) cur.t0 = fb.t0;
+          if (fb.t1 && (!cur.t1 || fb.t1 > cur.t1)) cur.t1 = fb.t1;
+        }
         seen(fb);
         saveFb(key, cur);
         if (more.changed) more.changed();  // R5-11: the day's "N of M done"
@@ -2856,7 +2883,7 @@
         while (rs.length <= j) rs.push({});
         if (!String(rs[j].r || "").trim()) rs[j].r = String(n);
         rs[j].done = true;
-        var tNow = Date.now(); if (!cur.t0) cur.t0 = tNow; cur.t1 = tNow;
+        clockOn(cur, cur);
         saveFb(key, cur);
         if (opts.redraw) opts.redraw();
       }
@@ -2916,7 +2943,7 @@
               if (r.autoRir) r.rir = "";
             }
             if (!r.done) { delete r.autoW; delete r.autoR; delete r.autoRir; }
-            if (r.done) { var tNow = Date.now(); if (!fb.t0) fb.t0 = tNow; fb.t1 = tNow; }  // the workout's minutes, for the share card (workoutcard.js)
+            clock = r.done ? clockOn(fb, dayLog()) : clockOff(fb, dayLog());  // the workout's minutes, for the share card (workoutcard.js)
             var now = notePr(); keep(); draw();
             // R12-13 (28 Dec 2026): a PR toast only once the planned sets are all done (a later set short of plan withdrew it,
             // R8-26), for the PR as it stands then; until then the row's PR badge only. First time stays on the first set.
@@ -2963,7 +2990,7 @@
           // the plan's whole length; a timer's minutes stay the timer's.
           var byTimer = tm > 0 || !!(ex.ivDone && ex.ivDone.timer);
           if (v >= 0 && v <= 99) ex.ivDone = { rounds: v, of: more.iv.n, mins: tm > 0 ? tm : byTimer ? ex.ivDone.mins : Math.round(v * more.iv.total / (more.iv.n || 1) / 60), timer: byTimer }; else delete ex.ivDone;
-          if (tm > 0 && ex.ivDone) { var tNow = Date.now(); if (!fb.t0) fb.t0 = tNow - tm * 60000; fb.t1 = tNow; }
+          if (tm > 0 && ex.ivDone) { clockOn(fb, fb, tm * 60000); }
           saveFb(key, fb); if (tm > 0 && ex.ivDone) show(ex.ivDone); if (more.changed) more.changed(); } });
         var show = function (r) { rin.value = String(r.rounds); said.hidden = false; said.textContent = "Done: " + r.rounds + " of " + r.of + " rounds" + (r.mins > 0 ? ", " + r.mins + " min" : "") + ". Change the number if it's off."; };
         if (ex.ivDone) show(ex.ivDone);
@@ -3398,8 +3425,12 @@
     // The header's date is the day the workout was done (27 Dec 2026): the first set ticked (fb.t0), else today. A Saturday
     // workout sent on Sunday reads "Sat, Dec 26", so Tom's rest days, "last time" and Progress land on the right day. Same
     // format as ever ("📋 WORKOUT REPORT · Tue, Dec 22 · …"): own_log.py, the Progress charts and Code.gs read it.
-    function doneDay(fb) {
-      var now = new Date(), t0 = fb && +fb.t0 ? new Date(+fb.t0) : null;
+    // day (the plan day's name): a log started by a stray tap before 31 Dec 2026 (clockOn): its last set on that very
+    // weekday, days after a first set on another, is the day it was done.
+    function doneDay(fb, day) {
+      var now = new Date(), t0 = fb && +fb.t0 ? new Date(+fb.t0) : null, t1 = fb && +fb.t1 ? new Date(+fb.t1) : null;
+      var dw = day ? ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(String(day).slice(0, 3).toLowerCase()) : -1;
+      if (dw >= 0 && t0 && t1 && t1 <= now && t1 - t0 > 12 * 3600000 && t1.getDay() === dw && t0.getDay() !== dw) t0 = t1;
       return t0 && !isNaN(t0) && t0 <= now && now - t0 < 14 * 86400000 ? t0 : now;
     }
     // The report's first line ("📋 WORKOUT REPORT · Mon, Dec 28 · Monday's plan"), as reportHead() reads it back.
@@ -3415,7 +3446,7 @@
       var ids = [fb.mid, fb.mcid, fb.mcid && opts.sentId ? opts.sentId(fb.mcid) : ""].filter(Boolean);
       if (ids.length) return !!m.id && ids.indexOf(String(m.id)) !== -1;
       var t0 = +fb.t0 || 0, t = Date.parse(m.at);
-      return t0 > 0 && !isNaN(t) && t >= t0 - 120000 && reportHead(m) === (opts.custom ? "custom|" : "") + reportFirst(fb, day);
+      return t0 > 0 && !isNaN(t) && t >= t0 - 120000 && [fb, Object.assign({}, fb, { t1: 0 })].some(function (f) { return reportHead(m) === (opts.custom ? "custom|" : "") + reportFirst(f, day); });  // t1: 0 = its heading before 31 Dec's rule (doneDay)
     }
     // The id "Send an update" sends as "replaces": this log's newest report in the history (a report still waiting in the
     // outbox has the outbox's id; index.html swaps it for the script's id when it goes). "" when there's none.
@@ -3425,7 +3456,7 @@
       return best ? String(best.id) : "";
     }
     function reportText(fb, names, done, day) {
-      var now = doneDay(fb), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+      var now = doneDay(fb, day), out = ["📋 WORKOUT REPORT · " + now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
         + (opts.custom ? " · Custom: " + clean(opts.custom.name, 60).replace(/·/g, "-") : (day ? " · " + day + "'s plan" : "")
         + (opts.track ? " · Track: " + clean(opts.track, 80).replace(/·/g, "-") : ""))];  // a track's report says so (Tom could tell them apart later)
       if (opts.custom) out.unshift(customLabel(opts.custom.label));  // the very first line, before anything else (25 Dec 2026)

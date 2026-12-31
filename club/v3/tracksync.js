@@ -257,7 +257,9 @@
       else if (/(?:^|:)fb$/.test(k) && h[k] && t[k] && h[k] !== t[k]) {
         try {
           var H = JSON.parse(h[k]), T = JSON.parse(t[k]), F = merge3(b[k] ? JSON.parse(b[k]) : undefined, H, T, newer);
-          if (H.t0 && T.t0) F.t0 = Math.min(H.t0, T.t0);  // the workout's first and last set, whichever phone they were on
+          // (31 Dec 2026) Not where only one of them moved it since they last agreed: a start set again after a stray tap holds.
+          var B0 = b[k] ? (JSON.parse(b[k]) || {}).t0 : 0;
+          if (H.t0 && T.t0 && !(B0 && (B0 === H.t0 || B0 === T.t0))) F.t0 = Math.min(H.t0, T.t0);  // the workout's first and last set, whichever phone they were on
           if (H.t1 && T.t1) F.t1 = Math.max(H.t1, T.t1);
           v = JSON.stringify(F);
         } catch (e) { v = newer === "h" ? h[k] : t[k]; }
